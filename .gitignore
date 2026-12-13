@@ -3,3 +3,6 @@
 .claude/skills/nsh-design-guides/
 .agents/skills/nsh/
 .agents/skills/nsh-design-guides/
+
+app/*/.nsh/
+app/*/target/

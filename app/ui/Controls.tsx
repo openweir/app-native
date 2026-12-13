@@ -1,0 +1,116 @@
+import { Canvas, createMotion, effect, Path2D, Text, token, View } from "nsh";
+import { Button, Radio, RadioGroup } from "nsh/base";
+import { Line, Plot } from "nsh/base/plot";
+import { feedback, type Skin } from "./skin";
+
+export const icons = [
+  "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z",
+  "M6 3v12 M18 9a3 3 0 1 0 0-6a3 3 0 1 0 0 6 M6 21a3 3 0 1 0 0-6a3 3 0 1 0 0 6 M18 9a9 9 0 0 1-9 9",
+  "M3 12h4l3-8 4 16 3-8h4",
+  "M12 12a4 4 0 1 0 0-8a4 4 0 1 0 0 8 M4 21a8 8 0 0 1 16 0",
+  "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  "M12 15a3 3 0 1 0 0-6a3 3 0 1 0 0 6 M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.9 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+];
+
+const markPath = "M15.56 54.92L15.56 34.01Q15.56 32.042 17.036 30.566L30.566 17.036Q32.042 15.56 34.01 15.56L65.99 15.56Q67.958 15.56 69.434 17.036L83.456 31.058Q85.178 32.78 82.718 32.78L62.054 32.78Q59.348 32.78 57.134 34.871L39.176 52.829Q37.085 54.92 34.256 54.92ZM84.44 45.08L84.44 65.99Q84.44 67.958 82.964 69.434L69.434 82.964Q67.958 84.44 65.99 84.44L34.01 84.44Q32.042 84.44 30.566 82.964L16.544 68.942Q14.822 67.22 17.282 67.22L37.946 67.22Q40.652 67.22 42.866 65.129L60.824 47.171Q62.915 45.08 65.744 45.08Z";
+
+export function Mark(props: { size: number; tile?: boolean }) {
+  return <Canvas classList={{ "bg-primary rounded-md": !!props.tile }} style={{ width: props.size, height: props.size }} draw={(context, size) => {
+    context.scale(size.width / 100, size.height / 100);
+    context.fillStyle = token(props.tile ? "primary-foreground" : "foreground");
+    context.fill(new Path2D(markPath));
+  }} />;
+}
+
+export function Glyph(props: { path: string; active?: boolean; size?: number; color?: string }) {
+  return <Canvas style={{ width: props.size ?? 18, height: props.size ?? 18 }} draw={(context, size) => {
+    context.scale(size.width / 24, size.height / 24);
+    context.strokeStyle = props.color ?? token(props.active ? "accent-foreground" : "foreground");
+    context.lineWidth = 1.8;
+    context.lineJoin = "round";
+    context.lineCap = "round";
+    context.stroke(new Path2D(props.path));
+  }} />;
+}
+
+export function Action(props: { label: string; onPress: () => void; disabled?: boolean; icon?: string }) {
+  return <Button accessibilityLabel={props.label} onPress={props.onPress} disabled={props.disabled}
+    android={{ ripple: {} }} class={`px-3 min-h-8 android:min-h-12 justify-center rounded-lg ${feedback}`}>
+    <If when={props.icon} else={<Text class="text-accent-foreground font-medium">{props.label}</Text>}>
+      <Glyph path={props.icon!} />
+    </If>
+  </Button>;
+}
+
+export function Status(props: { label: string; tone: string; skin: Skin; busy: boolean; protected: boolean; failed: boolean }) {
+  const skin = props.skin;
+  const motion = createMotion();
+  effect(() => {
+    if (props.busy) motion.play("spin");
+    else motion.reset();
+  });
+  function path() {
+    if (props.busy) return "M12 3a9 9 0 1 1-9 9";
+    if (props.protected) return icons[0] + " M8.5 12l2.5 2.5 4.5-5";
+    if (skin.rail) return icons[0] + " M4 4l16 16";
+    if (skin.mobile) return icons[0] + " M9.5 9.5l5 5 M14.5 9.5l-5 5";
+    return props.failed ? "M12 21a9 9 0 1 0 0-18a9 9 0 1 0 0 18 M9 9l6 6 M15 9l-6 6" : icons[0];
+  }
+  return <View class="flex-row items-center gap-2.5 self-start">
+    <View style={motion.style}><Glyph path={path()} color={props.tone} size={skin.mobile ? 32 : skin.title} /></View>
+    <Text class={skin.header ? "font-extrabold" : skin.rail ? "font-bold" : "font-semibold"} style={{ color: props.tone, fontSize: skin.title }}>{props.label}</Text>
+  </View>;
+}
+
+export function ConnectButton(props: {
+  skin: Skin; label: string; status: string; busy: boolean; disabled: boolean; connected: boolean; onPress: () => void;
+}) {
+  return <Button testID="connect" accessibilityLabel={`${props.status}，${props.label}`} accessibilityLiveRegion="polite"
+    disabled={props.disabled} onPress={props.onPress} android={{ ripple: {}, elevation: 2 }}
+    class={`items-center justify-center focus-visible:ring-2 focus-visible:ring-ring hover:opacity-90 active:opacity-75 ${props.connected ? "bg-foreground/10" : "bg-primary"}`}
+    style={{ height: props.skin.action, borderRadius: props.skin.control }}>
+    <Text class={props.connected ? "text-destructive font-semibold" : "text-primary-foreground font-semibold"}>
+      {props.busy && !props.disabled ? `${props.status} · ${props.label}` : props.label}
+    </Text>
+  </Button>;
+}
+
+export function Segments<Value extends string>(props: {
+  skin: Skin; label: string; options: Record<Value, string>; value: Value; disabled: boolean; choose: (value: Value) => void;
+}) {
+  return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row bg-foreground/10 p-0.5 gap-0.5" classList={{ "opacity-50": props.disabled }}
+    style={{ borderRadius: props.skin.control, height: props.skin.segment }}>
+    <Each of={Object.keys(props.options) as Value[]}>{value =>
+      <Radio checked={props.value === value()} disabled={props.disabled} accessibilityLabel={props.options[value()]}
+        onChange={() => props.choose(value())} android={{ ripple: {} }}
+        class={`flex-1 items-center justify-center ${feedback}`}
+        style={{ borderRadius: props.skin.control }} classList={{ "bg-card": props.value === value() && !props.skin.mobile, "bg-primary": props.value === value() && !!props.skin.mobile }}>
+        <Text class={props.value === value() && props.skin.mobile ? "text-primary-foreground" : "text-foreground"}>{props.options[value()]}</Text>
+        <If when={props.skin.fluent && props.value === value()}><View class="absolute bottom-0 w-5 h-0.5 rounded-full bg-accent-foreground" /></If>
+      </Radio>
+    }</Each>
+  </RadioGroup>;
+}
+
+export function NodeRow(props: {
+  skin: Skin; name: string; detail?: string; latency?: number | null; timeout: string; selected?: boolean;
+  expanded?: boolean; inset?: number; disabled?: boolean; onPress: () => void;
+}) {
+  const delay = () => props.latency === null ? props.timeout : props.latency === undefined ? "" : `${props.latency} ms`;
+  return <Button accessibilityLabel={[props.name, props.detail, delay()].filter(Boolean).join("，")}
+    selected={props.selected} expanded={props.expanded} disabled={props.disabled} onPress={props.onPress} android={{ ripple: {} }}
+    class={`flex-row items-center rounded-lg gap-2 pr-2 ${feedback}`} classList={{ "bg-accent": !!props.selected }}
+    style={{ minHeight: props.skin.row, paddingLeft: 8 + (props.inset ?? 0) }}>
+    <If when={props.expanded !== undefined}><Glyph size={14} path={props.expanded ? "M5 9l7 7 7-7" : "M9 5l7 7-7 7"} /></If>
+    <Text class={props.selected ? "text-accent-foreground font-semibold" : "text-foreground"}>{props.name}</Text>
+    <Text class="text-muted-foreground text-xs flex-1">{props.detail ?? ""}</Text>
+    <Text class={props.latency === null || (props.latency ?? 0) > 300 ? "text-destructive" : (props.latency ?? 0) >= 100 ? "text-warning" : "text-success"}>{delay()}</Text>
+  </Button>;
+}
+
+export function Sparkline(props: { label: string; samples: { down: number; up: number }[] }) {
+  return <Plot class="h-7 w-24" data={props.samples} yScale={{ type: "linear", domain: [0, 16] }} interactive={false} accessibilityLabel={props.label}>
+    <Line y="down" class="stroke-accent-foreground stroke-2" />
+    <Line y="up" class="stroke-success stroke-2" />
+  </Plot>;
+}

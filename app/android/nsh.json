@@ -1,0 +1,55 @@
+{
+  "name": "OpenWeir",
+  "id": "org.openweir.app",
+  "version": "0.1.0",
+  "icon": "../icons/android.png",
+  "build": 1,
+  "theme": {
+    "cssVars": {
+      "light": {
+        "exit-land": "#AFC0FA",
+        "node-dot": "#A1A3AD",
+        "background": "#FAF8FF",
+        "card": "#F3F5FA",
+        "muted": "#EDEFF4",
+        "foreground": "#1A1B21",
+        "muted-foreground": "#45464F",
+        "sea": "#FAF8FF",
+        "land": "#E1E3E9",
+        "boundary": "#FFFFFF",
+        "primary": "#365FF5",
+        "primary-foreground": "#FFFFFF",
+        "accent": "#EBEFFE",
+        "accent-foreground": "#2449D8",
+        "ring": "#365FF5",
+        "success": "#007A55",
+        "warning": "#B45309",
+        "destructive": "#C10007",
+        "info": "#0069A8",
+        "border": "#DADCE2"
+      },
+      "dark": {
+        "exit-land": "#24356F",
+        "node-dot": "#6E717C",
+        "background": "#0E0F13",
+        "card": "#17181D",
+        "muted": "#202128",
+        "foreground": "#F2F3F5",
+        "muted-foreground": "#A1A3AD",
+        "sea": "#0E0F13",
+        "land": "#2A2B33",
+        "boundary": "#33343C",
+        "primary": "#365FF5",
+        "primary-foreground": "#FFFFFF",
+        "accent": "#24356F",
+        "accent-foreground": "#51A2FF",
+        "ring": "#51A2FF",
+        "success": "#00D492",
+        "warning": "#FFB86A",
+        "destructive": "#FF6467",
+        "info": "#74D4FF",
+        "border": "#414149"
+      }
+    }
+  }
+}
