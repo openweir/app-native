@@ -5,6 +5,8 @@
 # - nsh: the NSH CLI, pinned to v0.9.x (upgrades in their own PR).
 # - android-sdk: the Android command-line tools (sdkmanager); the SDK packages
 #   themselves are installed with sdkmanager.
+# - protoc: generates core/internal/controlpb from proto/openweir (with protoc-gen-go
+#   built from core/go.mod).
 # Xcode is not managed by mise.
 [tools]
 rust = { version = "1.97", profile = "default", targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"] }
@@ -12,3 +14,4 @@ go = "1.27.3"
 java = "temurin-17"
 "github:longbridge/nsh" = "0.9.0"
 android-sdk = "24.0"
+protoc = "33.4"

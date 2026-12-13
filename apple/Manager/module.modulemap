@@ -1,0 +1,5 @@
+// Lets Exports.swift check its exports against the header.
+module OpenWeirManagerHeader {
+  header "OpenWeirManager.h"
+  export *
+}
