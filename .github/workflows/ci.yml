@@ -1,0 +1,49 @@
+name: CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: rust protoc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: taiki-e/install-action@cargo-deny
+      - run: mise exec -- cargo fmt --all --check
+      - run: mise exec -- cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: mise exec -- cargo test --workspace --locked
+      - run: mise exec -- cargo deny check
+      - run: mise exec -- cargo check -p nsh-bindings --no-default-features --locked
+      - name: Check every configured Rust target
+        run: |
+          targets=$(python3 -c 'import tomllib; print(*tomllib.load(open("mise.toml", "rb"))["tools"]["rust"]["targets"])')
+          for target in $targets; do
+            mise exec -- rustup target add "$target"
+            mise exec -- cargo check --workspace --locked --target "$target"
+          done
+
+  nsh:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [macos, windows, linux, android]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: github:longbridge/nsh
+      - run: mise exec -- nsh check
+        working-directory: app/${{ matrix.app }}
+      - run: mise exec -- nsh test
+        working-directory: app/${{ matrix.app }}
+      - name: Type-check the shared API independently of page imports
+        if: matrix.app == 'macos'
+        run: npx --yes -p typescript@5.9.3 tsc -p app/shared/api

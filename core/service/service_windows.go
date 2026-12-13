@@ -39,8 +39,6 @@ const (
 	logFile        = "service.log"
 	// logLimit is when service.log moves aside to service.log.1, replacing it, at any write.
 	logLimit = 1 << 20
-	// geodataDir, beside the executable, holds the GEO data the installer ships.
-	geodataDir = "geodata"
 	// restartDelay lets the answer to a claim leave before the process stops.
 	restartDelay = 200 * time.Millisecond
 	// stopWait bounds how long the restart helper waits for the old process to stop.
@@ -125,7 +123,7 @@ func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power
 	} else if err := crashlog.PruneNative(nativeCrashes, time.Now()); err != nil {
 		logger.Warn("prune native crash reports", "error", err)
 	}
-	host, home, err := owner.Open(ctx, root, filepath.Join(filepath.Dir(executable), geodataDir), platform, logger)
+	host, home, err := owner.Open(ctx, root, platform, logger)
 	if err != nil {
 		logger.Error("open the owner's home", "error", err)
 		return err

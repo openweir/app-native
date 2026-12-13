@@ -54,7 +54,7 @@ func front(t *testing.T, root string, platform Platform, engine *stubEngine) (se
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
 		t.Fatal(err)
 	}
-	service, _, err := Open(context.Background(), root, bundled(t), platform, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	service, _, err := Open(context.Background(), root, platform, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,19 +21,14 @@ enum Core {
     return try decoder.decode(TunnelNetwork.self, from: Data(bytes: buffer, count: length))
   }
 
-  /// Opens the engine in fd mode on the utun descriptor, after copying the GEO data in
-  /// `resources` into `home` where it is missing. Go runs mihomo on duplicates of the
+  /// Opens the engine in fd mode on the utun descriptor. Go runs mihomo on duplicates of the
   /// descriptor and never closes the descriptor itself. `includeAllNetworks` is the tunnel's
   /// setting, which rules out the system and mixed stacks.
   static func attach(
-    _ fileDescriptor: Int32, home: URL, resources: URL, includeAllNetworks: Bool
+    _ fileDescriptor: Int32, home: URL, includeAllNetworks: Bool
   ) throws {
     let failure = home.path.withCString { home in
-      resources.path.withCString { resources in
-        openweir_attach_tun(
-          fileDescriptor, UnsafeMutablePointer(mutating: home),
-          UnsafeMutablePointer(mutating: resources), includeAllNetworks)
-      }
+      openweir_attach_tun(fileDescriptor, UnsafeMutablePointer(mutating: home), nil, includeAllNetworks)
     }
     if let failure {
       defer { openweir_free(failure) }

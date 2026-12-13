@@ -1,0 +1,13 @@
+[package]
+name = "ffi"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+app.workspace = true
+uniffi.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true

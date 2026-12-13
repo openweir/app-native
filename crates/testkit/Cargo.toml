@@ -1,0 +1,11 @@
+[package]
+name = "testkit"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+store.workspace = true
+client = { workspace = true, features = ["testing"] }

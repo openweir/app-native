@@ -1,0 +1,21 @@
+[package]
+name = "nsh-bindings"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+app.workspace = true
+ffi.workspace = true
+nsh-core.workspace = true
+
+[features]
+default = ["control"]
+control = ["app/control"]
+foreign = ["app/foreign"]
+apple-manager = ["app/apple-manager"]
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]

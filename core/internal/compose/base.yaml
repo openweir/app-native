@@ -13,16 +13,10 @@ profile:
   store-fake-ip: true
 
 # GEO data: .dat files for GEOSITE and GEOIP, read on demand (memconservative). The
-# installer ships a copy; the core refreshes it every geo-update-interval hours from geox-url.
+# host fetches missing data and refreshes it from the MetaCubeX release mirrors.
 geodata-mode: true
 geodata-loader: memconservative
-geo-auto-update: true
-geo-update-interval: 24
-geox-url:
-  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat
-  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat
-  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb
-  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb
+geo-auto-update: false
 
 sniffer:
   enable: true

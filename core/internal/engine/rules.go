@@ -21,20 +21,18 @@ type ruleKey struct{ kind, payload, target string }
 
 // newRuleEntries matches the final rules, after the overrides, to the lines the plan
 // produced. It gives up when the parsed rules do not line up with the configuration's.
-func newRuleEntries(composed *compose.Result, doc map[string]any, cfg *config.Config) *ruleEntries {
+func newRuleEntries(composed *compose.Result, lines []string, cfg *config.Config) *ruleEntries {
 	byLine := map[string]string{}
 	for i, line := range composed.Lines {
 		if _, ok := byLine[line]; !ok {
 			byLine[line] = composed.Report.Rules[i].EntryId
 		}
 	}
-	lines, _ := doc["rules"].([]any)
 	if len(lines) != len(cfg.Rules) {
 		return nil
 	}
 	entries := &ruleEntries{byIndex: make([]string, len(lines)), byRule: map[ruleKey]string{}}
-	for i, raw := range lines {
-		line, _ := raw.(string)
+	for i, line := range lines {
 		entries.byIndex[i] = byLine[line]
 		rule := cfg.Rules[i]
 		key := ruleKey{rule.RuleType().String(), rule.Payload(), rule.Adapter()}

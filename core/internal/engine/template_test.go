@@ -40,7 +40,7 @@ func TestForkEveryFormatIsAdmitted(t *testing.T) {
 			t.Logf("%s: %v", entry.Name(), err)
 			continue
 		case err != nil && strings.Contains(err.Error(), "not found in GeoSite.dat"):
-			// The test home's GEO data has a few categories; the bundled data has them all.
+			// The test home's GEO data has fewer categories than the release files.
 			t.Logf("%s: %v", entry.Name(), err)
 			continue
 		case err != nil:

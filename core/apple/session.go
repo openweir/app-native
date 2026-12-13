@@ -16,7 +16,6 @@ import (
 	"github.com/openweir/app-native/core/internal/control"
 	"github.com/openweir/app-native/core/internal/controlpb"
 	"github.com/openweir/app-native/core/internal/engine"
-	"github.com/openweir/app-native/core/internal/geodata"
 	"github.com/openweir/app-native/core/internal/operation"
 	"github.com/openweir/app-native/core/internal/peer"
 	"google.golang.org/protobuf/encoding/protowire"
@@ -45,9 +44,7 @@ var (
 	current *session
 )
 
-// attach seeds home with the GEO data in resources, unless resources is empty, then opens
-// the engine and the dispatcher on the descriptor. includeAllNetworks is the tunnel's.
-func attach(fd int, home, resources string, includeAllNetworks bool) error {
+func attach(fd int, home string, includeAllNetworks bool) error {
 	defer operation.Guard("attach_tunnel", 50*time.Second, operation.Terminate)()
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
@@ -56,11 +53,6 @@ func attach(fd int, home, resources string, includeAllNetworks bool) error {
 	mu.RUnlock()
 	if attached {
 		return errors.New("a tunnel is already attached")
-	}
-	if resources != "" {
-		if err := geodata.Seed(resources, home); err != nil {
-			return err
-		}
 	}
 	core, err := engine.New(engine.Options{
 		HomeDir:            home,

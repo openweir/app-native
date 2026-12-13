@@ -36,13 +36,18 @@ func (e *Engine) Validate(profile admission.Profile) (*controlpb.CompositionRepo
 
 // apply puts an admitted configuration in place and keeps what goes with it.
 func (e *Engine) apply(admitted *admittedConfig) {
+	e.stopGeo()
+	e.applyRuntime(admitted)
+	e.startGeo(admitted)
+}
+
+func (e *Engine) applyRuntime(admitted *admittedConfig) {
 	mesh := e.adoptMesh(admitted)
 	closeReplaced(mesh)
 	hub.ApplyConfig(admitted.cfg)
 	e.settleTUN()
 	e.setEntries(admitted.entries)
 	e.clearTCPDelays()
-	e.syncGeoConfig(admitted)
 	e.runMesh(mesh)
 }
 
@@ -266,7 +271,7 @@ func idleConfig() (*config.Config, error) {
 // teardown takes the running configuration down. executor.Shutdown alone is meant for
 // process exit: it closes the TUN but leaves the ports, DNS server and providers.
 func (e *Engine) teardown() {
-	e.geo.reset()
+	e.stopGeo()
 	e.setEntries(nil)
 	e.clearTCPDelays()
 	proxies := tunnel.Proxies()

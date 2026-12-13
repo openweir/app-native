@@ -1,0 +1,10 @@
+[package]
+name = "i18n"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+chrono-tz.workspace = true

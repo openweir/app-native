@@ -3,6 +3,8 @@
 package geodatatest
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -10,6 +12,20 @@ import (
 	"github.com/metacubex/mihomo/component/geodata/router"
 	"google.golang.org/protobuf/proto"
 )
+
+type loopback struct{ server *httptest.Server }
+
+func (local loopback) RoundTrip(request *http.Request) (*http.Response, error) {
+	copy := request.Clone(request.Context())
+	copy.Host = request.URL.Host
+	copy.URL.Scheme = "http"
+	copy.URL.Host = local.server.Listener.Addr().String()
+	return local.server.Client().Transport.RoundTrip(copy)
+}
+
+func Client(server *httptest.Server) *http.Client {
+	return &http.Client{Transport: loopback{server}}
+}
 
 // Sites and IPs are the categories Write puts in the files. mihomo checks the files with
 // "cn", the base section's DNS reads "cn" and "private", and the DNS of the OpenWeir panel's

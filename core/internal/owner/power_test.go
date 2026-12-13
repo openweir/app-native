@@ -97,7 +97,7 @@ func powered(t *testing.T, connected bool) (*Service, *powerCore, *powerMachine,
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
 		t.Fatal(err)
 	}
-	s, home, err := Open(context.Background(), root, bundled(t), m, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, home, err := Open(context.Background(), root, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

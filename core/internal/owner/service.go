@@ -15,7 +15,6 @@ import (
 	"github.com/openweir/app-native/core/internal/control"
 	"github.com/openweir/app-native/core/internal/controlpb"
 	"github.com/openweir/app-native/core/internal/engine"
-	"github.com/openweir/app-native/core/internal/geodata"
 	"github.com/openweir/app-native/core/internal/peer"
 	"github.com/openweir/app-native/core/internal/power"
 	"github.com/openweir/app-native/core/internal/sysproxy"
@@ -112,10 +111,8 @@ type Service struct {
 var _ control.Host = (*Service)(nil)
 
 // Open secures the service's root and readies its owner's home, which it returns for the
-// engine: the home gets the GEO data in geodataDir, the files the installer ships, unless
-// it has its own. With no owner yet the home is "", and the process serves GetInfo and
-// Claim only.
-func Open(ctx context.Context, root, geodataDir string, platform Platform, log *slog.Logger) (*Service, string, error) {
+// engine. With no owner yet the home is empty and only GetInfo and Claim are available.
+func Open(ctx context.Context, root string, platform Platform, log *slog.Logger) (*Service, string, error) {
 	for _, dir := range []string{root, filepath.Join(root, usersDir)} {
 		if err := platform.SecureDir(dir, ""); err != nil {
 			return nil, "", err
@@ -144,11 +141,6 @@ func Open(ctx context.Context, root, geodataDir string, platform Platform, log *
 	home := Home(root, record.SID)
 	if err := platform.SecureDir(home, record.SID); err != nil {
 		return nil, "", err
-	}
-	// Keep the service available for diagnostics if seeding fails. The embedded core
-	// rejects profiles needing missing GEO data; it does not download during admission.
-	if err := geodata.Seed(geodataDir, home); err != nil {
-		log.Warn("seed the GEO data", "error", err)
 	}
 	s.owner, s.bound, s.home, s.homeSID = &record, true, kept{home}, record.SID
 	s.wantRunning = s.home.wasRunning()

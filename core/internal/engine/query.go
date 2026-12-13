@@ -34,6 +34,8 @@ const (
 
 // Status describes the core. The host fills in what it owns, such as the system proxy.
 func (e *Engine) Status() *controlpb.GetStatusResponse {
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
 	e.mu.RLock()
 	status := &controlpb.GetStatusResponse{
 		State: e.state,
@@ -44,6 +46,8 @@ func (e *Engine) Status() *controlpb.GetStatusResponse {
 	}
 	if e.lastError != nil {
 		status.LastError = &controlpb.Error{Code: "apply_failed", Message: e.lastError.Error()}
+	} else if len(e.geoStatus) > 0 {
+		status.LastError = e.geoDiagnostic()
 	}
 	e.mu.RUnlock()
 	if status.State == controlpb.RunState_RUN_STATE_RUNNING {
@@ -71,6 +75,8 @@ func modeToProto(mode T.TunnelMode) controlpb.Mode {
 
 // SetMode switches the routing mode of the running core.
 func (e *Engine) SetMode(mode controlpb.Mode) error {
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
 	var target T.TunnelMode
 	switch mode {
 	case controlpb.Mode_MODE_RULE:
@@ -102,6 +108,8 @@ func selectable(proxy C.Proxy) bool {
 // ListGroups returns the proxy groups in configuration order, which mihomo keeps as the
 // member order of GLOBAL; GLOBAL itself comes last. Hidden groups are left out.
 func (e *Engine) ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) []*controlpb.ProxyGroup {
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
 	if !e.running() {
 		return nil
 	}
@@ -132,6 +140,8 @@ func (e *Engine) ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool)
 }
 
 func (e *Engine) GetGroup(name string, sort controlpb.GroupSort) (*controlpb.ProxyGroup, error) {
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
 	if !e.running() {
 		return nil, ErrNotRunning
 	}
@@ -216,6 +226,8 @@ func sortableDelay(proxy *controlpb.Proxy) uint64 {
 // SelectProxy picks a group member and records it, so a restart keeps the choice (§3.3 #5).
 // Groups that choose for themselves (url-test, fallback) are pinned to the member.
 func (e *Engine) SelectProxy(groupName, proxyName string) error {
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
 	if !e.running() {
 		return ErrNotRunning
 	}
@@ -244,6 +256,7 @@ func (e *Engine) HealthCheck(ctx context.Context, name string, test controlpb.De
 	if !e.running() {
 		return ErrNotRunning
 	}
+	e.lifecycle.RLock()
 	var targets []C.Proxy
 	if name == "" {
 		for _, proxy := range T.Proxies() {
@@ -254,10 +267,12 @@ func (e *Engine) HealthCheck(ctx context.Context, name string, test controlpb.De
 	} else {
 		proxy, _, err := findGroup(name)
 		if err != nil {
+			e.lifecycle.RUnlock()
 			return err
 		}
 		targets = append(targets, proxy)
 	}
+	e.lifecycle.RUnlock()
 	ctx, cancel := context.WithTimeout(ctx, defaultDelayTimeout)
 	defer cancel()
 	if test == controlpb.DelayTest_DELAY_TEST_TCP {
@@ -294,7 +309,9 @@ func (e *Engine) TestDelay(ctx context.Context, name, url string, timeout time.D
 	if !e.running() {
 		return 0, ErrNotRunning
 	}
+	e.lifecycle.RLock()
 	proxy, ok := findProxy(name)
+	e.lifecycle.RUnlock()
 	if !ok {
 		return 0, fmt.Errorf("%w: no proxy named %q", ErrInvalidArgument, name)
 	}
@@ -344,6 +361,8 @@ func findProxy(name string) (C.Proxy, bool) {
 // ListProviders returns the providers the profile declares. mihomo also wraps the
 // proxies listed inline in each group in a compatible provider; those are internal.
 func (e *Engine) ListProviders() []*controlpb.Provider {
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
 	if !e.running() {
 		return nil
 	}
@@ -386,11 +405,15 @@ func (e *Engine) UpdateProvider(kind controlpb.ProviderKind, name string) error 
 	switch kind {
 	case controlpb.ProviderKind_PROVIDER_KIND_PROXY:
 		var proxyProvider P.ProxyProvider
+		e.lifecycle.RLock()
 		proxyProvider, ok = T.Providers()[name]
+		e.lifecycle.RUnlock()
 		ok = ok && proxyProvider.VehicleType() != P.Compatible
 		provider = proxyProvider
 	case controlpb.ProviderKind_PROVIDER_KIND_RULE:
+		e.lifecycle.RLock()
 		provider, ok = T.RuleProviders()[name]
+		e.lifecycle.RUnlock()
 	default:
 		return fmt.Errorf("%w: unknown provider kind %v", ErrInvalidArgument, kind)
 	}
@@ -459,6 +482,8 @@ func ruleKeyword(name string) string {
 }
 
 func (e *Engine) ListRules() []*controlpb.Rule {
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
 	if !e.running() {
 		return nil
 	}

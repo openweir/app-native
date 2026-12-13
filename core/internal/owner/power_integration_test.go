@@ -44,7 +44,7 @@ func TestWakeRestoresSelectionWithTheRealCore(t *testing.T) {
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
 		t.Fatal(err)
 	}
-	host, home, err := Open(context.Background(), root, bundled(t), machine, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	host, home, err := Open(context.Background(), root, machine, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

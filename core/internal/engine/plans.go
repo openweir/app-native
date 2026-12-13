@@ -151,6 +151,8 @@ func (e *Engine) MatchRule(request MatchRequest) (*controlpb.MatchRuleResponse, 
 		entries *ruleEntries
 	)
 	if request.Draft == nil {
+		e.lifecycle.RLock()
+		defer e.lifecycle.RUnlock()
 		if !e.running() {
 			return nil, ErrNotRunning
 		}
@@ -161,6 +163,8 @@ func (e *Engine) MatchRule(request MatchRequest) (*controlpb.MatchRuleResponse, 
 			return nil, err
 		}
 		rules, proxies, entries = admitted.cfg.Rules, admitted.cfg.Proxies, admitted.entries
+		e.lifecycle.RLock()
+		defer e.lifecycle.RUnlock()
 	}
 	// The inbound is the TUN when it runs, and otherwise the mixed port as a browser's
 	// CONNECT reaches it.

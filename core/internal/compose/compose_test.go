@@ -323,7 +323,7 @@ func TestEmptyPool(t *testing.T) {
 func TestBaseSection(t *testing.T) {
 	config := composeOK(t, `{"version": 1}`).Config
 	dns := config["dns"].(map[string]any)
-	if config["geodata-mode"] != true || config["geo-auto-update"] != true || dns["enhanced-mode"] != "fake-ip" ||
+	if config["geodata-mode"] != true || config["geo-auto-update"] != false || dns["enhanced-mode"] != "fake-ip" ||
 		dns["proxy-server-nameserver"] == nil || config["sniffer"].(map[string]any)["enable"] != true {
 		t.Fatalf("base section = %v", config)
 	}

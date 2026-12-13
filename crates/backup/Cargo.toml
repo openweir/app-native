@@ -1,0 +1,14 @@
+[package]
+name = "backup"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+product.workspace = true
+store.workspace = true
+net.workspace = true
+async-trait.workspace = true
+url.workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "accounts"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+product.workspace = true
+store.workspace = true
+net.workspace = true
+async-trait.workspace = true
+url.workspace = true
+chrono-tz.workspace = true
+serde.workspace = true
+serde_json.workspace = true

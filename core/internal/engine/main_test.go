@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 	testHome = dir
 	// Tests that only run the pipeline still resolve provider paths against the home.
 	C.SetHomeDir(dir)
-	// Composed configurations read GEO data; without it mihomo would download it.
+	// Composed configurations read GEO data; keep background downloads offline.
 	if err := geodatatest.Write(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

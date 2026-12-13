@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -149,26 +148,11 @@ func (c *fakeCore) SuspendContext(ctx context.Context) error {
 	return c.Suspend()
 }
 
-// bundled is the GEO data an installer ships, in a directory of its own.
-func bundled(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	for name, content := range map[string]string{
-		"GeoSite.dat": "bundled site", "GeoIP.dat": "bundled ip",
-		"geoip.metadb": "bundled mmdb", "ASN.mmdb": "bundled asn",
-	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dir
-}
-
 // start runs the service as a new process would: Open, then Attach, whose sign-in it waits
 // for.
 func start(t *testing.T, root string, m *machine) (*Service, *fakeCore, string) {
 	t.Helper()
-	service, home, err := Open(context.Background(), root, bundled(t), m, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	service, home, err := Open(context.Background(), root, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,21 +180,6 @@ func signOut(t *testing.T, s *Service, session uint32) {
 	t.Helper()
 	s.SessionChanged(session, false)
 	settle(t, s)
-}
-
-// geoData is what home holds of the GEO data, by file name.
-func geoData(t *testing.T, home string) map[string]string {
-	t.Helper()
-	found := map[string]string{}
-	for _, name := range []string{"GeoSite.dat", "GeoIP.dat", "geoip.metadb", "ASN.mmdb"} {
-		content, err := os.ReadFile(filepath.Join(home, name))
-		if err == nil {
-			found[name] = string(content)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal(err)
-		}
-	}
-	return found
 }
 
 // current and supersede stand in for the dispatcher's stop generation, which the tests
@@ -363,8 +332,8 @@ func TestClaimRestartsForANewOwner(t *testing.T) {
 	if home != Home(root, alice) || m.secured[home] != alice {
 		t.Fatalf("home %q, secured %v", home, m.secured)
 	}
-	if got := geoData(t, home); len(got) != 4 || got["GeoSite.dat"] != "bundled site" || got["GeoIP.dat"] != "bundled ip" || got["geoip.metadb"] != "bundled mmdb" || got["ASN.mmdb"] != "bundled asn" {
-		t.Fatalf("GEO data = %v", got)
+	if _, err := os.Stat(filepath.Join(home, "GeoSite.dat")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected GEO data: %v", err)
 	}
 	if err := service.Admit(as(alice, 1)); err != nil {
 		t.Fatal(err)
@@ -387,44 +356,6 @@ func TestClaimRestartsForANewOwner(t *testing.T) {
 	}
 	if err := service.Claim(context.Background(), as("not a user", 2)); err == nil {
 		t.Fatal("claimed without a user ID")
-	}
-}
-
-// The home keeps the GEO data the engine's updates wrote there (docs/routing.md §8.4), and
-// a service without the bundled data still opens it: mihomo downloads what a rule needs.
-func TestOpenSeedsWhatTheHomeLacks(t *testing.T) {
-	root, m := t.TempDir(), newMachine()
-	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
-		t.Fatal(err)
-	}
-	home := Home(root, alice)
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for name, content := range map[string]string{
-		"GeoIP.dat": "updated ip", "geoip.metadb": "updated mmdb", "ASN.mmdb": "updated asn",
-	} {
-		if err := os.WriteFile(filepath.Join(home, name), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, _, opened := start(t, root, m); opened != home {
-		t.Fatalf("home = %q", opened)
-	}
-	if got := geoData(t, home); len(got) != 4 || got["GeoSite.dat"] != "bundled site" || got["GeoIP.dat"] != "updated ip" || got["geoip.metadb"] != "updated mmdb" || got["ASN.mmdb"] != "updated asn" {
-		t.Fatalf("GEO data = %v", got)
-	}
-
-	root = t.TempDir()
-	if err := SaveRecord(root, Record{SID: bob, Session: 2}); err != nil {
-		t.Fatal(err)
-	}
-	_, opened, err := Open(context.Background(), root, filepath.Join(t.TempDir(), "missing"), m, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil || opened != Home(root, bob) {
-		t.Fatalf("home = %q, %v", opened, err)
-	}
-	if got := geoData(t, opened); len(got) != 0 {
-		t.Fatalf("GEO data = %v", got)
 	}
 }
 
@@ -770,7 +701,7 @@ func TestFailedResumeGivesTheProxyBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A crash: no Close. The next process's core cannot open the mixed port.
-	service, _, err := Open(context.Background(), root, bundled(t), m, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	service, _, err := Open(context.Background(), root, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

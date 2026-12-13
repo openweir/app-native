@@ -1,7 +1,10 @@
+import type { FlagCode } from "../../ui/Flag";
 import { zh } from "../zh";
 
+const codes: FlagCode[] = ["HK", "JP", "SG", "TW", "US"];
+
 export const regions = zh.regions.map((name, index) => ({
-  name, index, point: [[252.2, 388.8], [338.9, 336.7], [217, 462.1], [277.3, 378.8], [686, 343.5]][index],
+  name, index, code: codes[index], point: [[252.2, 388.8], [338.9, 336.7], [217, 462.1], [277.3, 378.8], [686, 343.5]][index],
   landIndex: [null, 59, null, 52, 3][index],
 }));
 
@@ -16,6 +19,7 @@ export const nodes = [
 ];
 
 export type Node = typeof nodes[number];
+export type Region = typeof regions[number];
 export const usage = { used: 128.85, total: 644.25 };
 export const traffic = {
   elapsed: "01:24:08", down: "12.4 MB/s", up: "860 KB/s", total: "5.2 GB",

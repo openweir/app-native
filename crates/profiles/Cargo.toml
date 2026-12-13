@@ -1,0 +1,16 @@
+[package]
+name = "profiles"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+client.workspace = true
+store.workspace = true
+net.workspace = true
+accounts.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+url.workspace = true

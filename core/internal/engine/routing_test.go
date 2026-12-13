@@ -310,31 +310,3 @@ func TestInspectSourceAndGeoCategories(t *testing.T) {
 }
 
 // Composed configurations start and stop the updater with the core.
-func TestGeoUpdatePlanFollowsTheCore(t *testing.T) {
-	engine := openEngine(t, admission.TunNone)
-	server := target(t)
-	port := porttest.Free(t)
-	plan := fmt.Sprintf(`{"version": 1, "test_url": %q, "fallback": "DIRECT"}`, server.URL)
-	if _, err := engine.Start(admission.Profile{Composition: composition(plan), Options: admission.RunOptions{MixedPort: uint16(port)}}); err != nil {
-		t.Fatal(err)
-	}
-	if engine.geo.plan == nil {
-		t.Fatal("no updater for geo-auto-update")
-	}
-	if _, err := engine.Reload(admission.Profile{Composition: composition(plan), Options: admission.RunOptions{MixedPort: uint16(port)},
-		Overrides: [][]byte{[]byte("geo-auto-update: false\n")}}); err != nil {
-		t.Fatal(err)
-	}
-	if engine.geo.plan != nil {
-		t.Fatal("the updater runs after geo-auto-update went off")
-	}
-	if _, err := engine.Reload(admission.Profile{Composition: composition(plan), Options: admission.RunOptions{MixedPort: uint16(port)}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := engine.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	if engine.geo.plan != nil {
-		t.Fatal("the updater outlived the core")
-	}
-}

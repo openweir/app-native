@@ -1,0 +1,4 @@
+{
+  "extends": "../../macos/.nsh/tsconfig.json",
+  "include": ["./*.ts"]
+}

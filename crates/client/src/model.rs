@@ -1,0 +1,630 @@
+/// Lifecycle reported by the host.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum RunState {
+    Unspecified,
+    Stopped,
+    Starting,
+    Running,
+    Stopping,
+    Failed,
+}
+
+/// Ownership of the shared service.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum Ownership {
+    Unspecified,
+    Available,
+    Caller,
+    Other,
+}
+
+/// Active proxy selection policy.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum Mode {
+    Rule,
+    Global,
+    Direct,
+}
+
+/// Independent latency measurements.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum DelayTest {
+    Http,
+    Tcp,
+}
+
+/// Minimum log severity.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum LogLevel {
+    Debug,
+    Info,
+    Warning,
+    Error,
+}
+
+/// Automatic recovery after a network or power transition.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum RecoveryState {
+    None,
+    Sleeping,
+    WaitingNetwork,
+    Connecting,
+    Failed,
+}
+
+/// TUN implementation; Profile preserves the source value.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum TunStack {
+    Profile,
+    System,
+    Mips,
+    Gvisor,
+    Mixed,
+}
+
+/// How the backend overrides capture preferences.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum Takeover {
+    Settings,
+    Tun,
+    None,
+}
+
+/// Current mesh connection state.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum MeshState {
+    Starting,
+    NeedsLogin,
+    Waiting,
+    Online,
+    Failed,
+}
+
+/// Protocol chosen for an exit.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum WarpProtocol {
+    MasqueH2,
+    MasqueH3,
+    Wireguard,
+}
+
+/// Portable or expanded configuration output.
+#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+pub enum ExportFormat {
+    Share,
+    Generated,
+}
+
+/// Android package allowlist or bypass list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PerAppProxy {
+    Include(Vec<String>),
+    Exclude(Vec<String>),
+}
+
+/// Native controller options, never part of wire RunOptions.
+#[derive(Clone)]
+pub struct PlatformTunnelOptions {
+    pub include_all_networks: bool,
+    pub per_app: Option<PerAppProxy>,
+}
+
+/// Capture policy and listeners for this run.
+#[derive(Clone)]
+pub struct RunOptions {
+    pub tun_enabled: bool,
+    pub system_proxy_enabled: bool,
+    pub mixed_port: u16,
+    pub allow_lan: bool,
+    pub tun_stack: TunStack,
+    pub platform: PlatformTunnelOptions,
+}
+
+/// Apply backend capture policy without mutating saved preferences.
+pub fn taken_over(options: &RunOptions, takeover: Takeover) -> RunOptions {
+    let mut effective = options.clone();
+    if takeover != Takeover::Settings {
+        effective.tun_enabled = takeover == Takeover::Tun;
+        effective.system_proxy_enabled = false;
+    }
+    effective
+}
+
+/// Operations supported by this backend.
+#[derive(Clone)]
+pub struct Capabilities {
+    pub takeover: Takeover,
+    pub claims_owner: bool,
+    pub can_take_over: bool,
+    pub can_manage_extension: bool,
+    pub core_always_available: bool,
+}
+
+/// One source of tunnel configuration.
+#[derive(Clone)]
+#[allow(clippy::large_enum_variant)]
+pub enum ConfigSource {
+    Yaml(String),
+    Composition(Composition),
+}
+/// Source with ordered overrides and effective run options.
+#[derive(Clone)]
+pub struct TunnelConfig {
+    pub source: ConfigSource,
+    pub overrides: Vec<String>,
+    pub options: RunOptions,
+}
+
+/// Imported network-specific settings.
+#[derive(Clone)]
+pub enum MeshSettings {
+    Tailscale(TailscaleSettings),
+    ZeroTier(ZeroTierSettings),
+    EasyTier(EasyTierSettings),
+}
+/// Transport-independent composition source.
+#[derive(Clone)]
+pub struct CompositionSource {
+    pub id: String,
+    pub name: String,
+    pub yaml: String,
+}
+
+/// Transport-independent warp account.
+#[derive(Clone)]
+pub struct WarpAccount {
+    pub device_id: String,
+    pub token: String,
+    pub protocol: WarpProtocol,
+    pub private_key: String,
+    pub peer_public_key: String,
+    pub endpoint: String,
+    pub address_v4: String,
+    pub address_v6: String,
+    pub client_id: String,
+    pub registered_at_unix_ms: i64,
+}
+
+/// Transport-independent open vpn options.
+#[derive(Clone)]
+pub struct OpenVpnOptions {
+    pub server: String,
+    pub port: u32,
+    pub proto: String,
+    pub cipher: String,
+    pub data_ciphers: Vec<String>,
+    pub auth: String,
+    pub comp_lzo: String,
+    pub ca: String,
+    pub cert: String,
+    pub key: String,
+    pub tls_auth: String,
+    pub key_direction: String,
+}
+
+/// Transport-independent vpn gate server.
+#[derive(Clone)]
+pub struct VpnGateServer {
+    pub host_name: String,
+    pub ip: String,
+    pub country: String,
+    pub score: i64,
+    pub ping_ms: u32,
+    pub speed_bps: u64,
+    pub sessions: u32,
+    pub uptime_ms: u64,
+    pub operator: String,
+    pub openvpn: OpenVpnOptions,
+}
+
+/// Transport-independent egress.
+#[derive(Clone)]
+pub struct Egress {
+    pub warp: Option<WarpAccount>,
+    pub vpngate: Vec<VpnGateServer>,
+}
+
+/// Transport-independent tailscale settings.
+#[derive(Clone)]
+pub struct TailscaleSettings {
+    pub auth_key: String,
+    pub control_url: String,
+    pub hostname: String,
+}
+
+/// Transport-independent zero tier settings.
+#[derive(Clone)]
+pub struct ZeroTierSettings {
+    pub network: String,
+    pub identity_secret: String,
+}
+
+/// Transport-independent easy tier settings.
+#[derive(Clone)]
+pub struct EasyTierSettings {
+    pub network_name: String,
+    pub network_secret: String,
+    pub peers: Vec<String>,
+    pub ipv4: String,
+    pub hostname: String,
+}
+
+/// Transport-independent mesh network.
+#[derive(Clone)]
+pub struct MeshNetwork {
+    pub id: String,
+    pub name: String,
+    pub settings: MeshSettings,
+    pub via: String,
+}
+
+/// Ordered pool inputs and localized plan, including imported exits and networks.
+#[derive(Clone)]
+pub struct Composition {
+    pub sources: Vec<CompositionSource>,
+    pub plan_json: String,
+    pub info_filter: String,
+    pub egress: Egress,
+    pub mesh: Vec<MeshNetwork>,
+}
+
+/// Transport-independent composition warning.
+#[derive(Clone)]
+pub struct CompositionWarning {
+    pub entry_id: String,
+    pub reason: String,
+    pub target: String,
+}
+
+/// Transport-independent composed group.
+#[derive(Clone)]
+pub struct ComposedGroup {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub region: String,
+    pub node_count: u32,
+}
+
+/// Transport-independent rule.
+#[derive(Clone)]
+pub struct Rule {
+    pub kind: String,
+    pub payload: String,
+    pub proxy: String,
+    pub entry_id: String,
+}
+
+/// Transport-independent pool node.
+#[derive(Clone)]
+pub struct PoolNode {
+    pub name: String,
+    pub original_name: String,
+    pub source_id: String,
+    pub kind: String,
+    pub region: String,
+}
+
+/// Transport-independent mesh outbound.
+#[derive(Clone)]
+pub struct MeshOutbound {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub source_id: String,
+}
+
+/// Effective groups, rules, nodes and warnings after composition.
+#[derive(Clone)]
+pub struct CompositionReport {
+    pub warnings: Vec<CompositionWarning>,
+    pub groups: Vec<ComposedGroup>,
+    pub rules: Vec<Rule>,
+    pub nodes: Vec<PoolNode>,
+    pub mesh: Vec<MeshOutbound>,
+}
+
+/// Transport-independent group preview.
+#[derive(Clone)]
+pub struct GroupPreview {
+    pub nodes: Vec<PoolNode>,
+    pub others: Vec<String>,
+}
+
+/// Transport-independent rule match.
+#[derive(Clone)]
+pub struct RuleMatch {
+    pub matched: bool,
+    pub index: u32,
+    pub rule: Option<Rule>,
+    pub chain: Vec<String>,
+    pub resolved_ip: String,
+}
+
+/// Transport-independent skipped rule.
+#[derive(Clone)]
+pub struct SkippedRule {
+    pub rule: String,
+    pub reason: String,
+}
+
+/// Transport-independent plan conversion.
+#[derive(Clone)]
+pub struct PlanConversion {
+    pub plan_json: String,
+    pub group_count: u32,
+    pub merged_group_count: u32,
+    pub rule_count: u32,
+    pub raw_rule_count: u32,
+    pub entry_count: u32,
+    pub skipped: Vec<SkippedRule>,
+}
+
+/// Transport-independent source node.
+#[derive(Clone)]
+pub struct SourceNode {
+    pub name: String,
+    pub kind: String,
+    pub region: String,
+    pub info: bool,
+    pub mesh: bool,
+}
+
+/// Transport-independent source warning.
+#[derive(Clone)]
+pub struct SourceWarning {
+    pub code: String,
+    pub detail: String,
+}
+
+/// Counts and warnings before applying a source.
+#[derive(Clone)]
+pub struct SourceInspection {
+    pub nodes: Vec<SourceNode>,
+    pub has_rules: bool,
+    pub group_count: u32,
+    pub rule_count: u32,
+    pub warnings: Vec<SourceWarning>,
+}
+
+/// Transport-independent geo dataset.
+#[derive(Clone)]
+pub struct GeoDataset {
+    pub names: Vec<String>,
+    pub sha256: String,
+    pub updated_at_unix_ms: u64,
+    pub bundled: bool,
+}
+
+/// Transport-independent geo categories.
+#[derive(Clone)]
+pub struct GeoCategories {
+    pub geosite: GeoDataset,
+    pub geoip: GeoDataset,
+}
+
+/// Transport-independent host info.
+#[derive(Clone)]
+pub struct HostInfo {
+    pub protocol_version: u32,
+    pub service_version: String,
+    pub core_version: String,
+    pub state: RunState,
+    pub ownership: Ownership,
+}
+
+/// Running state; start time is zero when stopped.
+#[derive(Clone)]
+pub struct HostStatus {
+    pub state: RunState,
+    pub mode: Mode,
+    pub started_at_unix_ms: u64,
+    pub memory_bytes: u64,
+    pub connection_count: u32,
+    pub tun_enabled: bool,
+    pub system_proxy_enabled: bool,
+    pub recovery_state: RecoveryState,
+    pub recovery_error: String,
+}
+
+/// Delay is absent until measured; zero indicates failure.
+#[derive(Clone)]
+pub struct Proxy {
+    pub name: String,
+    pub kind: String,
+    pub delay_ms: Option<u32>,
+    pub tcp_delay_ms: Option<u32>,
+}
+
+/// Transport-independent proxy group.
+#[derive(Clone)]
+pub struct ProxyGroup {
+    pub name: String,
+    pub kind: String,
+    pub now: String,
+    pub proxies: Vec<Proxy>,
+}
+
+/// Live flow with TYPE,payload rule and outermost-first chain.
+#[derive(Clone)]
+pub struct Connection {
+    pub id: String,
+    pub host: String,
+    pub network: String,
+    pub rule: String,
+    pub chains: Vec<String>,
+    pub process: String,
+    pub upload: u64,
+    pub download: u64,
+    pub started_at_unix_ms: u64,
+    pub source: String,
+    pub destination: String,
+    pub rule_entry_id: String,
+}
+
+/// Transport-independent mesh status.
+#[derive(Clone)]
+pub struct MeshStatus {
+    pub name: String,
+    pub id: String,
+    pub kind: String,
+    pub state: MeshState,
+    pub login_url: String,
+    pub addresses: Vec<String>,
+    pub peer_count: u32,
+    pub node_id: String,
+    pub network_name: String,
+    pub error: String,
+}
+
+/// Transport-independent log entry.
+#[derive(Clone)]
+pub struct LogEntry {
+    pub level: LogLevel,
+    pub message: String,
+    pub time_unix_ms: u64,
+}
+
+/// Byte rates per second and cumulative byte counters.
+#[derive(Clone)]
+pub struct TrafficSample {
+    pub up_bps: u64,
+    pub down_bps: u64,
+    pub up_total: u64,
+    pub down_total: u64,
+}
+impl SourceInspection {
+    /// Count usable nodes, excluding information and mesh outbounds.
+    pub fn node_count(&self) -> usize {
+        self.nodes
+            .iter()
+            .filter(|node| !node.info && !node.mesh)
+            .count()
+    }
+
+    /// Whether the source supplies routing through the template.
+    pub fn template(&self) -> bool {
+        self.warnings
+            .iter()
+            .any(|warning| warning.code == "template_applied")
+    }
+
+    /// Count nodes excluded from the pool.
+    pub fn nodes_left_out(&self) -> usize {
+        self.warnings
+            .iter()
+            .filter(|warning| {
+                matches!(
+                    warning.code.as_str(),
+                    "unsupported_proxy"
+                        | "unsupported_option"
+                        | "invalid_proxy"
+                        | "invalid_credential"
+                )
+            })
+            .count()
+    }
+
+    /// Count unsupported rules unless the template replaced the source rules.
+    pub fn rules_left_out(&self) -> usize {
+        if self.template() {
+            return 0;
+        }
+        self.warnings
+            .iter()
+            .filter(|warning| warning.code == "unsupported_rule")
+            .count()
+    }
+}
+impl ProxyGroup {
+    /// Whether users can select a member manually.
+    pub fn selectable(&self) -> bool {
+        self.kind == "Selector"
+    }
+}
+impl Proxy {
+    /// Read the selected measurement without falling back to another test.
+    pub fn delay(&self, test: DelayTest) -> Option<u32> {
+        match test {
+            DelayTest::Http => self.delay_ms,
+            DelayTest::Tcp => self.tcp_delay_ms,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taken_over() {
+        let options = RunOptions {
+            tun_enabled: false,
+            system_proxy_enabled: true,
+            mixed_port: 7890,
+            allow_lan: true,
+            tun_stack: TunStack::Mixed,
+            platform: PlatformTunnelOptions {
+                include_all_networks: true,
+                per_app: Some(PerAppProxy::Exclude(vec!["app".into()])),
+            },
+        };
+        for (policy, tun, proxy) in [
+            (Takeover::Tun, true, false),
+            (Takeover::None, false, false),
+            (Takeover::Settings, false, true),
+        ] {
+            let effective = super::taken_over(&options, policy);
+            assert_eq!(
+                (effective.tun_enabled, effective.system_proxy_enabled),
+                (tun, proxy)
+            );
+            assert_eq!(effective.mixed_port, 7890);
+            assert!(effective.allow_lan && effective.platform.include_all_networks);
+            assert_eq!(effective.tun_stack, TunStack::Mixed);
+            assert_eq!(effective.platform.per_app, options.platform.per_app);
+        }
+    }
+
+    #[test]
+    fn nodes_are_counted_without_info_nodes_and_mesh_outbounds() {
+        let nodes = [(false, false), (true, false), (false, true), (false, false)]
+            .into_iter()
+            .map(|(info, mesh)| SourceNode {
+                name: String::new(),
+                kind: String::new(),
+                region: String::new(),
+                info,
+                mesh,
+            })
+            .collect();
+        let mut inspection = SourceInspection {
+            nodes,
+            has_rules: false,
+            group_count: 0,
+            rule_count: 0,
+            warnings: vec![],
+        };
+        assert_eq!(inspection.node_count(), 2);
+        assert!(!inspection.template());
+        let warning = |code: &str| SourceWarning {
+            code: code.into(),
+            detail: String::new(),
+        };
+        inspection.warnings = [
+            "unsupported_proxy",
+            "unsupported_option",
+            "invalid_proxy",
+            "invalid_credential",
+            "unsupported_rule",
+            "unknown",
+        ]
+        .map(warning)
+        .into();
+        assert_eq!(inspection.nodes_left_out(), 4);
+        assert_eq!(inspection.rules_left_out(), 1);
+        inspection.warnings.push(warning("template_applied"));
+        assert!(inspection.template());
+        assert_eq!(inspection.rules_left_out(), 0);
+    }
+}

@@ -1,0 +1,30 @@
+{
+  "displayName": "OpenWeir",
+  "productId": "openweir",
+  "bundleId": "org.openweir.app",
+  "repository": "openweir/app-native",
+  "urlSchemes": ["openweir", "clash", "mihomo", "clashmeta"],
+  "windows": {
+    "serviceName": "OpenWeirService",
+    "uiExecutable": "OpenWeir.exe",
+    "serviceExecutable": "openweir-service.exe"
+  },
+  "linux": {
+    "installDir": "/opt/openweir",
+    "uiExecutable": "openweir-ui",
+    "serviceExecutable": "openweir-service",
+    "unit": "openweir",
+    "socket": "/run/openweir/control.sock",
+    "stateDir": "/var/lib/openweir",
+    "desktopId": "org.openweir.app",
+    "tunDevice": "openweir0",
+    "routeTable": 9347,
+    "ruleIndex": 9347
+  },
+  "signing": {
+    "appleTeamId": "",
+    "windowsSigner": "",
+    "windowsSignerEku": "",
+    "linuxUpdateKey": ""
+  }
+}

@@ -1,208 +1,229 @@
 package engine
 
 import (
-	"bytes"
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	geo "github.com/metacubex/mihomo/component/geodata"
-	"github.com/metacubex/mihomo/component/geodata/router"
-	"google.golang.org/protobuf/proto"
+	"github.com/metacubex/mihomo/config"
+	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/tunnel"
 
 	"github.com/openweir/app-native/core/internal/admission"
-	"github.com/openweir/app-native/core/internal/controlpb"
-	"github.com/openweir/app-native/core/internal/porttest"
+	"github.com/openweir/app-native/core/internal/geodata/geodatatest"
 )
 
-func startGeo(t *testing.T) (*Engine, *controlpb.GetGeoUpdateResponse) {
+func geoFixture(t *testing.T, path string, stale bool) []byte {
 	t.Helper()
-	e := openEngine(t, admission.TunNone)
-	profile := admission.Profile{Config: []byte("geodata-mode: true\ngeo-auto-update: true\nrules:\n  - GEOSITE,cn,DIRECT\n")}
-	if _, err := e.Start(profile); err != nil {
-		t.Fatal(err)
-	}
-	plan, err := e.GetGeoUpdate()
-	if err != nil || len(plan.Files) != 1 || plan.Files[0].Name != "GeoSite.dat" {
-		t.Fatalf("plan = %v, %v", plan, err)
-	}
-	return e, plan
-}
-
-func uploadRequest(plan *controlpb.GetGeoUpdateResponse, data []byte) *controlpb.UploadGeoRequest {
-	digest := sha256.Sum256(data)
-	return &controlpb.UploadGeoRequest{Generation: plan.Generation, TransferId: strings.Repeat("a", 32), Name: "GeoSite.dat", Size: uint64(len(data)), Sha256: hex.EncodeToString(digest[:])}
-}
-
-func TestGeoUploadChecksBeforeReplacingAndCancels(t *testing.T) {
-	e, plan := startGeo(t)
-	target := e.geo.paths["GeoSite.dat"]
-	before, err := os.ReadFile(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.WriteFile(target, before, 0o600) })
-	for _, test := range []string{"format", "checksum", "cancelled", "offset", "oversize", "path"} {
-		t.Run(test, func(t *testing.T) {
-			r := uploadRequest(plan, []byte("bad database"))
-			r.Data = []byte("bad database")
-			if test == "offset" {
-				r.Offset = 1
-			}
-			if test == "oversize" {
-				r.Size = geoMaxBytes + 1
-			}
-			if test == "path" {
-				r.Name = "../GeoSite.dat"
-			}
-			err := e.UploadGeo(context.Background(), r)
-			if test == "offset" || test == "oversize" || test == "path" {
-				if err == nil {
-					t.Fatal("accepted invalid first chunk")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			r.Offset, r.Data, r.Complete = r.Size, nil, true
-			if test == "checksum" {
-				_ = os.WriteFile(e.geo.upload.path, []byte("corrupted"), 0o600)
-			}
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			if test == "cancelled" {
-				cancel()
-			}
-			if err := e.UploadGeo(ctx, r); err == nil {
-				t.Fatal("accepted incomplete/invalid/cancelled data")
-			}
-			e.geo.abort()
-			got, _ := os.ReadFile(target)
-			if !bytes.Equal(before, got) {
-				t.Fatal("changed installed data on failure")
-			}
-		})
-	}
-	paths, _ := filepath.Glob(filepath.Join(e.home, ".geo-upload-*"))
-	if len(paths) != 0 {
-		t.Fatal(paths)
-	}
-}
-
-func TestGeoUploadCommitsAndOldGenerationCannotResume(t *testing.T) {
-	e, plan := startGeo(t)
-	target := e.geo.paths["GeoSite.dat"]
-	before, _ := os.ReadFile(target)
-	t.Cleanup(func() { _ = os.WriteFile(target, before, 0o600) })
-	data, err := proto.Marshal(&router.GeoSiteList{Entry: []*router.GeoSite{{CountryCode: "cn", Domain: []*router.Domain{{Type: router.Domain_Domain, Value: "updated.example"}}}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := uploadRequest(plan, data)
-	for offset := 0; offset < len(data); {
-		n := min(7, len(data)-offset)
-		r.Offset, r.Data = uint64(offset), data[offset:offset+n]
-		if err := e.UploadGeo(context.Background(), r); err != nil {
-			t.Fatal(err)
-		}
-		offset += n
-	}
-	r.Offset, r.Data, r.Complete = r.Size, nil, true
-	if err := e.UploadGeo(context.Background(), r); err != nil {
-		t.Fatal(err)
-	}
-	got, _ := os.ReadFile(target)
-	if !bytes.Equal(got, data) {
-		t.Fatal("not installed")
-	}
-	updated, _ := e.GetGeoUpdate()
-	if updated.Files[0].UpdatedAtUnixMs < time.Now().Add(-time.Minute).UnixMilli() {
-		t.Fatal("timestamp not refreshed")
-	}
-	r.Complete, r.Offset, r.Data = false, 0, data[:1]
-	if err := e.UploadGeo(context.Background(), r); err != nil {
-		t.Fatal(err)
-	}
-	partial := e.geo.upload.path
-	if err := e.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(partial); !os.IsNotExist(err) {
-		t.Fatal("Stop kept partial upload", err)
-	}
-	if err := e.UploadGeo(context.Background(), r); err == nil {
-		t.Fatal("resumed stopped upload")
-	}
-}
-
-func TestGeoPlanIgnoresValidationAndUnusedDatabases(t *testing.T) {
-	e, plan := startGeo(t)
-	if _, err := e.Validate(admission.Profile{Config: []byte("geodata-mode: true\nrules:\n - GEOIP,cn,DIRECT\n")}); err != nil {
-		t.Fatal(err)
-	}
-	after, _ := e.GetGeoUpdate()
-	if !proto.Equal(plan, after) {
-		t.Fatal("validation replaced active plan")
-	}
-	if _, err := e.Reload(admission.Profile{Config: []byte("geo-auto-update: true\nrules:\n - MATCH,DIRECT\n")}); err != nil {
-		t.Fatal(err)
-	}
-	after, _ = e.GetGeoUpdate()
-	if len(after.Files) != 0 || after.Generation == plan.Generation {
-		t.Fatal("unused databases retained", after)
-	}
-}
-
-// The UI fetches GEO data and uploads it; the core never downloads any (the fork's
-// SetExternalDownloads, which New turns on). A GEOSITE rule whose data the home lacks fails
-// admission, though the profile's geox-url points at a server that would answer.
-func TestEngineNeverDownloadsGeoData(t *testing.T) {
-	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests.Add(1)
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer server.Close()
-	geo.SetExternalDownloads(false) // as mihomo has it, until New turns it on
-	e := openEngine(t, admission.TunNone)
-	geox := fmt.Sprintf("geox-url: {geosite: %q, geoip: %q, mmdb: %q, asn: %q}\n",
-		server.URL+"/GeoSite.dat", server.URL+"/GeoIP.dat", server.URL+"/geoip.metadb", server.URL+"/ASN.mmdb")
-	// Applying a profile makes its geox-url mihomo's download source.
-	running := fmt.Sprintf("mixed-port: %d\n%srules: [\"MATCH,DIRECT\"]\n", porttest.Free(t), geox)
-	if _, err := e.Start(admission.Profile{Config: []byte(running)}); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(testHome, "GeoSite.dat")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
-		if err := os.WriteFile(path, data, 0o644); err != nil {
+		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Error(err)
 		}
+		geo.ClearGeoSiteCache()
+		geo.ClearGeoIPCache()
 	})
-	_, err = e.Validate(admission.Profile{Config: []byte(geox + "rules: [\"GEOSITE,cn,DIRECT\"]\n")})
-	if err == nil {
-		t.Fatal("a GEOSITE rule was admitted without the GEO data")
+	if stale {
+		past := time.Now().Add(-25 * time.Hour)
+		err = os.Chtimes(path, past, past)
+	} else {
+		err = os.Remove(path)
 	}
-	if got := requests.Load(); got != 0 {
-		t.Fatalf("the core asked the geox-url server %d times", got)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(path); err == nil {
-		t.Fatal("GeoSite.dat came back without an upload")
+	geo.ClearGeoSiteCache()
+	geo.ClearGeoIPCache()
+	return data
+}
+
+func fileStatus(t *testing.T, engine *Engine, name string) geoStatus {
+	t.Helper()
+	diagnostic := engine.Status().GetLastError()
+	var files map[string]geoStatus
+	if diagnostic.GetCode() != "geo_status" || json.Unmarshal([]byte(diagnostic.GetMessage()), &files) != nil {
+		t.Fatalf("status: %v", diagnostic)
+	}
+	return files[name]
+}
+
+func TestGeoActivation(t *testing.T) {
+	site := geoFixture(t, C.Path.GeoSite(), false)
+	ip := geoFixture(t, C.Path.GeoIP(), false)
+	releaseSite, releaseIP := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		gate, data := releaseSite, site
+		if filepath.Base(request.URL.Path) == "geoip.dat" {
+			gate, data = releaseIP, ip
+		}
+		select {
+		case <-gate:
+			writer.Write(data)
+		case <-request.Context().Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	engine := openEngine(t, admission.TunNone)
+	engine.geoClient = geodatatest.Client(server)
+	profile := admission.Profile{Config: []byte(`geodata-mode: true
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-filter: ['geosite:private']
+  nameserver: [1.1.1.1]
+  nameserver-policy: {'geosite:cn': [1.1.1.1]}
+rules:
+  - GEOSITE,cn,REJECT
+  - GEOIP,cn,REJECT,no-resolve
+  - DOMAIN,other.test,DIRECT
+  - MATCH,REJECT
+`)}
+	if _, err := engine.Start(profile); err != nil {
+		t.Fatal(err)
+	}
+	started := engine.Status().StartedAtUnixMs
+	if rules := engine.ListRules(); len(rules) != 2 || rules[0].Payload != "other.test" {
+		t.Fatalf("initial: %v", rules)
+	}
+	if fileStatus(t, engine, "GeoIP.dat").State != "pending" || fileStatus(t, engine, "GeoSite.dat").State != "pending" {
+		t.Fatal("expected pending")
+	}
+	close(releaseSite)
+	if !eventually(func() bool { return len(engine.ListRules()) == 3 }) {
+		t.Fatal(engine.Status())
+	}
+	close(releaseIP)
+	if !eventually(func() bool { return len(engine.ListRules()) == 4 }) {
+		t.Fatal(engine.Status())
+	}
+	for _, name := range []string{"GeoSite.dat", "GeoIP.dat"} {
+		if status := fileStatus(t, engine, name); status.State != "ready" || status.Age == nil {
+			t.Fatal(status)
+		}
+	}
+	if engine.Status().StartedAtUnixMs != started {
+		t.Fatal("restarted")
+	}
+	for index, metadata := range []*C.Metadata{{Host: "baidu.com"}, {DstIP: netip.MustParseAddr("1.0.1.1")}, {Host: "other.test"}} {
+		if matched, _ := tunnel.Rules()[index].Match(metadata, C.RuleMatchHelper{}); !matched {
+			t.Fatalf("rule %d did not match", index)
+		}
+	}
+}
+
+func TestGeoMaintenance(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		stale bool
+		state string
+	}{
+		{"missing", false, "failed"}, {"invalid", true, "failed"}, {"refresh", true, "ready"}, {"corrupt", true, "ready"}, {"stop", false, "pending"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := C.Path.GeoSite()
+			data := geoFixture(t, path, test.stale)
+			if test.name == "corrupt" {
+				if err := os.WriteFile(path, []byte("corrupt"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			began, stopped := make(chan struct{}), make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				switch test.name {
+				case "stop":
+					close(began)
+					<-request.Context().Done()
+					close(stopped)
+				case "refresh", "corrupt":
+					writer.Write(data)
+				case "invalid":
+					writer.Write([]byte("corrupt"))
+				default:
+					writer.WriteHeader(404)
+				}
+			}))
+			t.Cleanup(server.Close)
+			engine := openEngine(t, admission.TunNone)
+			engine.geoClient = geodatatest.Client(server)
+			if _, err := engine.Start(admission.Profile{Config: []byte("rules: [ 'GEOSITE,cn,DIRECT', 'MATCH,REJECT' ]")}); err != nil {
+				t.Fatal(err)
+			}
+			if test.name == "stop" {
+				select {
+				case <-began:
+				case <-time.After(3 * time.Second):
+					t.Fatal("no request")
+				}
+				if err := engine.Stop(); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case <-stopped:
+				case <-time.After(3 * time.Second):
+					t.Fatal("not canceled")
+				}
+				if engine.Status().LastError != nil {
+					t.Fatal("stale status")
+				}
+				return
+			}
+			if !eventually(func() bool {
+				status := fileStatus(t, engine, "GeoSite.dat")
+				return status.State == test.state && (status.State != "ready" || status.Age != nil && *status.Age < 60)
+			}) {
+				t.Fatal(engine.Status())
+			}
+			status := fileStatus(t, engine, "GeoSite.dat")
+			if test.state == "failed" && status.Reason == "" {
+				t.Fatal(status)
+			}
+			if test.stale {
+				if got, err := os.ReadFile(path); err != nil || string(got) != string(data) || len(engine.ListRules()) != 2 {
+					t.Fatal("lost database or rules", err)
+				}
+				if test.state == "failed" && (status.Age == nil || *status.Age < 86400) {
+					t.Fatal(status)
+				}
+			} else if _, err := os.Stat(path); !os.IsNotExist(err) || len(engine.ListRules()) != 1 {
+				t.Fatal("failed open incorrectly", err)
+			}
+		})
+	}
+}
+
+func TestGeoSelection(t *testing.T) {
+	for _, test := range []struct{ rule, remote string }{
+		{"GEOIP,lan,DIRECT", ""},
+		{"SRC-GEOIP,cn,DIRECT", "geoip.metadb"},
+		{"NOT,((IP-ASN,42)),DIRECT", "GeoLite2-ASN.mmdb"},
+		{"DOMAIN,example.org,DIRECT", ""},
+		{"DOMAIN-REGEX,(GEOIP,cn),DIRECT", ""},
+	} {
+		t.Run(test.rule, func(t *testing.T) {
+			raw, err := config.UnmarshalRawConfig([]byte("geo-auto-update: true\ngeodata-mode: false\nrules: ['" + test.rule + "']"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files := make(geoFiles)
+			files.deferGeo(raw)
+			if raw.GeoAutoUpdate || len(files) > 1 || (len(files) == 0) != (test.remote == "") {
+				t.Fatal(files)
+			}
+			for _, file := range files {
+				if file.remote != test.remote || !strings.HasPrefix(file.path, testHome) {
+					t.Fatal(file)
+				}
+			}
+		})
 	}
 }

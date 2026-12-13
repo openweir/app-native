@@ -6,3 +6,4 @@
 
 app/*/.nsh/
 app/*/target/
+/target/

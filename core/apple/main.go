@@ -43,8 +43,7 @@ func openweir_tunnel_network(length *C.size_t) unsafe.Pointer {
 
 // openweir_attach_tun opens the engine in fd mode on the utun descriptor, with home as
 // mihomo's home directory, and the dispatcher that answers openweir_handle_message; the
-// core runs once a Start message brings its configuration. Before that, it copies the GEO
-// data in resources, the extension's resource directory, into home where home lacks it.
+// core runs once a Start message brings its configuration. The resources argument is unused.
 // include_all_networks is the VPN configuration's includeAllNetworks: while it is set, the
 // engine replaces the system and mixed TUN stacks with gVisor (D19).
 // The descriptor stays the caller's: Go never closes it, and mihomo runs on duplicates of
@@ -52,7 +51,7 @@ func openweir_tunnel_network(length *C.size_t) unsafe.Pointer {
 //
 //export openweir_attach_tun
 func openweir_attach_tun(fd C.int, home *C.char, resources *C.char, include_all_networks C.bool) *C.char {
-	if err := attach(int(fd), C.GoString(home), C.GoString(resources), bool(include_all_networks)); err != nil {
+	if err := attach(int(fd), C.GoString(home), bool(include_all_networks)); err != nil {
 		return C.CString(err.Error())
 	}
 	return nil

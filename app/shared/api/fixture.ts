@@ -1,0 +1,244 @@
+import { computed, signal } from "nsh";
+import type * as Api from "./types";
+
+function channel<Value>() {
+  const listeners = new Set<(value: Value) => void>();
+  return {
+    subscribe(callback: (value: Value) => void) {
+      listeners.add(callback);
+      return () => { listeners.delete(callback); };
+    },
+    emit(value: Value) { listeners.forEach(callback => callback(value)); },
+  };
+}
+
+/** Isolated sample session. No network, filesystem, credential or OS access. */
+export function createFixture(): Api.OpenWeir {
+  const now = () => Math.floor(Date.now() / 1000);
+  const events = channel<Api.Event>();
+  const preferences = signal<Api.SettingsView>({
+    language: "system", appearance: "system", closeAction: "hide", launchAtLogin: false,
+    tun: false, systemProxy: true, mixedPort: 7890, allowLan: false, tunStack: "profile",
+    includeAllNetworks: false, warpProtocol: "auto", delayTest: "http", perAppMode: "off",
+    perAppPackages: [], notifications: true,
+  });
+  const Settings: Api.Settings = {
+    async settings() { return preferences; },
+    async update(patch) {
+      const changes = Object.entries(patch).filter(([, value]) => value != null);
+      preferences.set({ ...preferences(), ...Object.fromEntries(changes) });
+    },
+    async loginItem() { return computed(() => ({ enabled: preferences().launchAtLogin, needsApproval: false })); },
+    async setLaunchAtLogin(launchAtLogin) { await Settings.update({ launchAtLogin }); },
+    async systemProxyAvailable() { return () => true; },
+  };
+
+  const started = signal(0);
+  const mode = signal<Api.Mode>("rule");
+  const selected = signal("Tokyo");
+  const measured = signal(false);
+  const regions = [
+    { code: "JP", name: "Tokyo", lon: 139.7, lat: 35.7 },
+    { code: "SG", name: "Singapore", lon: 103.8, lat: 1.3 },
+  ];
+  const history = (rate: number) => Array.from({ length: 40 }, (_, index) => Math.round(rate * (1 + Math.sin(index) / 2)));
+  const state = computed<Api.TunnelState>(() => {
+    const { tun, systemProxy } = preferences();
+    const up = started() ? 4096 : 0;
+    const down = up * 16;
+    return {
+      phase: started() ? "connected" : "idle", mode: mode(), startedAtMs: started(),
+      tunEnabled: tun, systemProxyEnabled: systemProxy, canTakeOver: false, coreAvailable: true,
+      takeover: !started() ? "none" : tun ? "tun" : systemProxy ? "settings" : "none",
+      traffic: { up, down, upTotal: up * 60, downTotal: down * 60 },
+      history: { up: history(up), down: history(down) },
+    };
+  });
+  const connections = channel<Api.ConnectionRow[]>();
+  let rows: Api.ConnectionRow[] = [];
+  const setRows = (next: Api.ConnectionRow[]) => { rows = next; connections.emit(rows); };
+  const cursors = channel<Api.LogsCursor>();
+  let cursor = { seq: 1, paused: false };
+  let logs: Api.LogRow[] = [{ seq: 1, level: "info", message: "Ready", timeMs: Date.now() }];
+  const levels = ["debug", "info", "warning", "error"];
+  let minimum: Api.LogLevel = "info";
+  function log(message: string) {
+    if (levels.indexOf(minimum) > 1) return;
+    cursor = { ...cursor, seq: cursor.seq + 1 };
+    logs.push({ seq: cursor.seq, level: "info", message, timeMs: Date.now() });
+    if (!cursor.paused) cursors.emit(cursor);
+  }
+  const Tunnel: Api.Tunnel = {
+    async state() { return state; },
+    async connect() {
+      started.set(Date.now());
+      setRows([{ id: "sample", host: "example.org", network: "tcp", rule: "MATCH",
+        chains: [selected()], process: "Browser", upload: 1024, download: 8192, up: 128,
+        down: 512, startedAtMs: started(), source: "127.0.0.1", destination: "192.0.2.1", ruleEntryId: "default" }]);
+      log("Connected");
+    },
+    async disconnect() { started.set(0); setRows([]); log("Disconnected"); },
+    async toggle() { await (started() ? Tunnel.disconnect() : Tunnel.connect()); },
+    async setMode(value) { mode.set(value); },
+    async setTun(tun) { await Settings.update({ tun }); },
+    async setSystemProxy(systemProxy) { await Settings.update({ systemProxy }); },
+    async takeOver() { await Tunnel.connect(); },
+    async deactivateExtension() { await Tunnel.disconnect(); },
+    async refresh() {},
+  };
+
+  const origin = "https://example.org";
+  const provider = { name: "Example", origin };
+  const usage = { upload: 2048, download: 1048576, total: 1073741824, expire: now() + 2592000 };
+  const account: Api.AccountRow = {
+    ...provider, id: "example", account: "demo@example.org", state: "signedIn", active: 1,
+    subscriptions: [{ id: 1, planId: "demo", name: "Demo", status: "active", usable: true, condition: "active", usage }],
+  };
+  const accounts = signal<Api.AccountsView>({ rows: [account] });
+  const sample: Api.ProfileRow = {
+    id: "demo", name: "Demo", kind: "provider", active: true, inPool: false, autoUpdate: true,
+    hours: 24, updatedAt: now(), usage, proxyCount: 2, status: "active", condition: "active", updateFailed: false,
+  };
+  const profiles = signal<Api.ProfilesView>({ rows: [sample], active: sample.id });
+  let nextId = 1;
+  function publish(items: Api.ProfileRow[], active = profiles().active) {
+    if (!items.some(item => item.id === active)) active = items[0]?.id ?? null;
+    profiles.set({ active, rows: items.map(item => ({ ...item, active: item.id === active })) });
+  }
+  function add(kind: Api.ProfileKind, name: string, autoUpdate = false, hours = 24) {
+    publish([...profiles().rows, { ...sample, id: String(nextId++), name, kind, autoUpdate, hours, usage: null, condition: null }]);
+  }
+  function change(id: string, patch: Partial<Api.ProfileRow>) {
+    publish(profiles().rows.map(row => row.id === id ? { ...row, ...patch } : row));
+  }
+  const Profiles: Api.Profiles = {
+    async view() { return profiles; },
+    async importUrl(_url, name, auto, hours) { add("subscription", name || "Subscription", auto ?? true, hours ?? 24); },
+    async importFile(path) { add("file", path.split(/[\\/]/).pop() || "File"); },
+    async importLinks(_text, name) { add("file", name); },
+    async edit(id, { name, autoUpdate, hours }) {
+      change(id, { ...(name != null && { name }), ...(autoUpdate != null && { autoUpdate }), ...(hours != null && { hours }) });
+    },
+    async update(id) { change(id, { updatedAt: now(), updateFailed: false }); },
+    async activate(id) { publish(profiles().rows, id); },
+    async setAutoUpdate(id, autoUpdate) { change(id, { autoUpdate }); },
+    async removal(id) {
+      const profile = profiles().rows.find(row => row.id === id);
+      if (!profile) throw { code: "not_found", message: "Profile not found", retryable: false };
+      return { profile, active: profile.active, successor: profiles().rows.find(row => row.id !== id) };
+    },
+    async remove(id) { publish(profiles().rows.filter(row => row.id !== id)); },
+  };
+  class SignInFlow implements Api.SignInFlow {
+    private disposed = false;
+    private check() {
+      if (this.disposed) throw { code: "cancelled", message: "Sign-in cancelled", retryable: false };
+    }
+    async probe() { this.check(); return { ...provider, methods: ["password", "email"], captcha: [], codeLength: 6 }; }
+    async signInPassword(): Promise<Api.Step> { this.check(); return { kind: "twoFactor", methods: ["totp"] }; }
+    async sendEmailCode() { this.check(); }
+    async signInEmailCode(): Promise<Api.Step> { return this.verifyTwoFactor(); }
+    async verifyTwoFactor(): Promise<Api.Step> {
+      this.check(); return { kind: accounts().rows.length ? "replace" : "confirm", methods: [] };
+    }
+    async complete(replace: boolean) {
+      this.check();
+      if (!replace && accounts().rows.length) throw { code: "conflict", message: "Already signed in", retryable: false };
+      accounts.set({ rows: [account] });
+      if (!profiles().rows.some(row => row.id === sample.id)) publish([...profiles().rows, sample]);
+      this.dispose();
+      return { provider: account, profiles: profiles() };
+    }
+    dispose() { this.disposed = true; }
+  }
+  const Accounts: Api.Accounts = {
+    SignInFlow, async view() { return accounts; }, async directory() { return [provider]; }, async logo() { return null; },
+    async sync(id) { accounts.set({ rows: accounts().rows.map(row => row.id === id ? { ...row, syncedAt: now() } : row) }); },
+    async syncAll() { await Accounts.sync(account.id); },
+    async signOutRemoval() {
+      return { provider: account, profiles: profiles().rows.filter(row => row.id === sample.id),
+        active: profiles().active === sample.id, successor: profiles().rows.find(row => row.id !== sample.id) };
+    },
+    async signOut() { accounts.set({ rows: [] }); await Profiles.remove(sample.id); },
+    async use() { await Profiles.activate(sample.id); },
+    securityUrl: () => `${origin}/security`, devicesUrl: () => `${origin}/devices`,
+  };
+  const backup = signal<Api.BackupView>({ targets: [], icloudAvailable: true, busy: false });
+  const info = () => ({ legacy: false, createdAt: now(), device: "Demo", appVersion: "0.1.0", profiles: profiles().rows.length, plans: 0 });
+  const entries = new Map<string, Api.BackupEntry[]>();
+  function enable(id: string, provider: string) {
+    if (!backup().targets.some(target => target.id === id)) {
+      backup.set({ ...backup(), targets: [...backup().targets, { id, provider, account: "Demo" }] });
+    }
+  }
+  const restored = async () => events.emit({ kind: "restoreCompleted" });
+  const Activity: Api.Activity = {
+    onConnections(callback) { callback(rows); return connections.subscribe(callback); },
+    async closeConnection(id) { setRows(rows.filter(row => row.id !== id)); }, async closeAll() { setRows([]); },
+    logs(since, level, query) {
+      return { rows: logs.filter(row => row.seq > since && levels.indexOf(row.level) >= levels.indexOf(level)
+        && row.message.toLowerCase().includes(query.toLowerCase())), nextSeq: cursor.seq, truncated: false };
+    },
+    onLogs(callback) { callback(cursor); return cursors.subscribe(callback); },
+    async setLogLevel(level) { minimum = level; },
+    pauseLogs(paused) { cursor = { ...cursor, paused }; cursors.emit(cursor); },
+    clearLogs() { logs = []; cursors.emit(cursor); },
+    exportLogs(level, query) { return Activity.logs(0, level, query).rows.map(row => row.message).join("\n"); },
+  };
+  const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+  return {
+    Tunnel, Profiles, Accounts, Settings, Activity,
+    App: {
+      setForeground() {}, setPage() {}, onEvent: events.subscribe,
+      handleLink(raw) { return raw.startsWith("openweir://install") ? { kind: "install", handle: "demo" } : { kind: "ignored" }; },
+      async quit() { return "quit"; },
+    },
+    Home: {
+      async panel() {
+        return computed<Api.HomePanel>(() => ({ mode: mode(), groups: !started() || mode() === "direct" ? [] : [{
+          name: mode() === "global" ? "GLOBAL" : "Proxy", kind: "Selector", now: selected(), selectable: true, others: [],
+          regions: regions.map(({ code, name }, index) => ({ code, nodes: [{ name, kind: "Proxy",
+            selected: name === selected(), delayMs: measured() ? 47 + index * 50 : null }] })),
+        }] }));
+      },
+      async selectProxy(_group, proxy) { selected.set(proxy); }, async testDelays() { measured.set(true); },
+      regions: () => regions, async flagPath() { return null; },
+    },
+    Backup: {
+      async view() { return backup; }, async exportFile() {},
+      async inspectFile(path) { return { ...info(), legacy: path.includes("legacy") }; },
+      restoreFile: restored, restore: restored,
+      async enableICloud() { enable("icloud", "iCloud"); },
+      async signInGoogle() { enable("google-drive", "Google Drive"); },
+      async signOutGoogle() { await this.disableTarget("google-drive"); },
+      async disableTarget(id) { backup.set({ ...backup(), targets: backup().targets.filter(target => target.id !== id) }); },
+      async backupNow() {
+        if (!backup().targets.length) return;
+        for (const { id } of backup().targets) {
+          entries.set(id, [{ id: String(nextId++), info: info(), size: 4096 }, ...entries.get(id) ?? []]);
+        }
+        backup.set({ ...backup(), targets: backup().targets.map(target => ({ ...target, lastBackupAt: now() })) });
+      },
+      async list(id) { return entries.get(id) ?? []; }, async deleteAll(id) { entries.delete(id); },
+    },
+    About: {
+      versions: () => ({ app: "0.1.0", core: "fixture", service: "fixture" }),
+      licenses: () => [{ name: "OpenWeir", version: "0.1.0", license: "GPL-3.0-only", text: "GNU General Public License v3" }],
+      async exportDiagnostics() {}, async crashReports() { return []; },
+    },
+    I18n: {
+      async language() { return computed(() => preferences().language === "zh" ? "zh" : "en"); },
+      t: (key, args) => key.replace(/\{(\w+)\}/g, (match, name) => args?.[name] ?? match),
+      errorText: error => error.message || error.code,
+      format: {
+        size, rate: bytes => `${size(bytes)}/s`, uptime: seconds => `${Math.floor(seconds / 60)}m ${seconds % 60}s`,
+        latency: ms => ms == null ? { text: "—", level: "unknown" } : { text: `${ms} ms`, level: ms < 100 ? "good" : ms < 250 ? "fair" : "poor" },
+        date: ts => new Date(ts * 1000).toISOString().slice(0, 10), ago: ts => `${Math.max(0, now() - ts)}s ago`,
+      },
+    },
+    Desktop: {
+      async tray() { return computed(() => ({ connected: !!started(), items: [{ id: "toggle", label: started() ? "Disconnect" : "Connect", enabled: true, checked: !!started() }] })); },
+      closeRequested: () => preferences().closeAction, launchedAtLogin: false,
+    },
+  };
+}

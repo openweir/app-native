@@ -14,6 +14,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -89,10 +90,11 @@ type Engine struct {
 
 	// lifecycle serializes Validate, Start, Reload, Stop and Close; mihomo parses into
 	// global state and must not do two of them at once.
-	lifecycle sync.Mutex
+	lifecycle sync.RWMutex
 
-	// geo describes the applied profile and receives uploads; lifecycle guards it.
-	geo geoState
+	geoCancel context.CancelFunc
+	geoClient *http.Client
+	geoStatus map[string]geoStatus
 
 	mu        sync.RWMutex
 	state     controlpb.RunState
@@ -158,7 +160,6 @@ func newEngine(options Options) (*Engine, error) {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return nil, err
 	}
-	cleanGeoUploads(home)
 	// Second line of defense: should a controller ever start, it cannot restart the
 	// process, rewrite the configuration or upgrade the core (§3.3 #3).
 	route.SetEmbedMode(true)
@@ -248,7 +249,7 @@ func (e *Engine) Close() error {
 	e.closed = true
 	e.state = controlpb.RunState_RUN_STATE_STOPPED
 	e.mu.Unlock()
-	e.geo.reset()
+	e.stopGeo()
 	open.Store(false)
 	return nil
 }

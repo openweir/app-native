@@ -5,7 +5,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,60 +16,6 @@ import (
 	"github.com/openweir/app-native/core/internal/product"
 	"google.golang.org/protobuf/proto"
 )
-
-func writeFiles(t *testing.T, dir string, files map[string]string) {
-	t.Helper()
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func readDir(t *testing.T, dir string) map[string]string {
-	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{}
-	for _, entry := range entries {
-		content, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[entry.Name()] = string(content)
-	}
-	return files
-}
-
-func TestAttachSeedsTheHomeBeforeOpeningTheEngine(t *testing.T) {
-	resources := t.TempDir()
-	files := map[string]string{
-		"GeoSite.dat": "site", "GeoIP.dat": "ip", "geoip.metadb": "mmdb", "ASN.mmdb": "asn",
-	}
-	writeFiles(t, resources, files)
-	home := t.TempDir()
-	reader, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reader.Close()
-	defer writer.Close()
-	if err := attach(int(reader.Fd()), home, resources, false); err == nil {
-		detach()
-		t.Fatal("attached a pipe as the TUN")
-	}
-	got := readDir(t, home)
-	for name, content := range files {
-		if got[name] != content {
-			t.Fatalf("home[%q] = %q, want %q", name, got[name], content)
-		}
-	}
-}
-
-// These tests never attach a real TUN; the fd mode on one runs in CI
-// (internal/engine/tun_fd_linux_test.go).
 
 func TestNetworkIsTheFDNetwork(t *testing.T) {
 	var got network
@@ -120,7 +65,7 @@ func TestAttachRefusesADescriptorThatIsNotATUN(t *testing.T) {
 	}
 	defer reader.Close()
 	defer writer.Close()
-	if err := attach(int(reader.Fd()), t.TempDir(), "", false); err == nil {
+	if err := attach(int(reader.Fd()), t.TempDir(), false); err == nil {
 		detach()
 		t.Fatal("attached a pipe as the TUN")
 	}

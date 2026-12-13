@@ -52,16 +52,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     guard let tunnel = TunnelDescriptor.find() else {
       return TunnelError("Could not find the tunnel's utun descriptor")
     }
-    // GeoSite.dat and GeoIP.dat, which the build copies into the extension's resources.
-    guard let resources = Bundle.main.resourceURL else {
-      return TunnelError("The extension has no resource directory")
-    }
     // The VPN configuration's setting (D19): with it, the core cannot run the system or mixed
     // stack and runs gVisor instead.
     let includeAllNetworks = protocolConfiguration.includeAllNetworks
     do {
       try Core.attach(
-        tunnel.fileDescriptor, home: try Self.coreHome(), resources: resources,
+        tunnel.fileDescriptor, home: try Self.coreHome(),
         includeAllNetworks: includeAllNetworks)
     } catch {
       logger.error("attaching the core failed: \(error.localizedDescription, privacy: .public)")

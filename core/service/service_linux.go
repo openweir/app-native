@@ -37,8 +37,6 @@ import (
 const noMode = "-system or -socket is required: -system runs the service under systemd, -socket the development server"
 
 const (
-	// geodataDir, beside the executable, holds the GEO data the package ships.
-	geodataDir = "geodata"
 	// restartDelay lets the answer to a claim leave before the process exits.
 	restartDelay = 200 * time.Millisecond
 	// takeOverWait bounds the take-over helper's exchange: systemd may have to start the
@@ -179,7 +177,7 @@ func serveSystem(ctx context.Context, listener net.Listener, logger *slog.Logger
 		return err
 	}
 	directory := filepath.Dir(executable)
-	host, home, err := owner.Open(ctx, machine.root, filepath.Join(directory, geodataDir), machine.platform, logger)
+	host, home, err := owner.Open(ctx, machine.root, machine.platform, logger)
 	if err != nil {
 		logger.Error("open the owner's home", "error", err)
 		return err

@@ -22,11 +22,19 @@ export function Mark(props: { size: number; tile?: boolean }) {
   }} />;
 }
 
-export function Glyph(props: { path: string; active?: boolean; size?: number; color?: string }) {
+/** A line icon from the app's one family (24-unit paths), or a filled mark with `fill` and its `box`. */
+export function Glyph(props: { path: string; active?: boolean; size?: number; color?: string; weight?: number; fill?: boolean; box?: number }) {
   return <Canvas style={{ width: props.size ?? 18, height: props.size ?? 18 }} draw={(context, size) => {
-    context.scale(size.width / 24, size.height / 24);
-    context.strokeStyle = props.color ?? token(props.active ? "accent-foreground" : "foreground");
-    context.lineWidth = 1.8;
+    const box = props.box ?? 24;
+    context.scale(size.width / box, size.height / box);
+    const color = props.color ?? token(props.active ? "accent-foreground" : "foreground");
+    if (props.fill) {
+      context.fillStyle = color;
+      context.fill(new Path2D(props.path));
+      return;
+    }
+    context.strokeStyle = color;
+    context.lineWidth = props.weight ?? 1.8;
     context.lineJoin = "round";
     context.lineCap = "round";
     context.stroke(new Path2D(props.path));

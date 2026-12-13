@@ -1,0 +1,28 @@
+[package]
+name = "app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+product.workspace = true
+client.workspace = true
+store.workspace = true
+net.workspace = true
+accounts.workspace = true
+profiles.workspace = true
+backup.workspace = true
+i18n.workspace = true
+platform.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[features]
+default = ["control"]
+control = ["client/control"]
+apple-manager = ["client/apple-manager"]
+foreign = ["client/foreign"]
+
+[dev-dependencies]
+testkit.workspace = true
