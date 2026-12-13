@@ -4,26 +4,20 @@ import { Glyph } from "../../ui/Controls";
 import { BarIcon, CardAction, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, UsageBar } from "../../ui/Mobile";
 import type { AccountData, Entitlement, Provider } from "../fixtures/account";
 import { accountStore, usable } from "../state/account";
-import { accountStrings } from "../strings/account";
+import { accountStrings, phoneAccountStrings } from "../strings/account";
+import { bilingual } from "../strings/feedback";
 
 // The phone 账号 tab (iOS 账号与登录 board): one section per provider account — its current plan
 // (usage, reset, expiry, devices), its subscriptions, account and security links on the provider's
 // site, signing out — and, with no account, the provider directory and the sign-in flow. Nothing
-// is bought in the app (D10).
+// is bought in the app (D10). Every text is read through the bilingual tables in a binding, so it
+// follows the app's language.
 
-const w = accountStrings.zh;
-const t = {
-  count: (count: number) => `${count} 个订阅`, days: (days: number) => `还有 ${days} 天`, allCount: (count: number) => `${w.all}（${count}）`,
-  open: "打开", profileNote: "账户资料与安全设置", logoutNote: "这个账户的订阅会从本机移除", builtin: (count: number) => `${w.directory} · ${count}`,
-  listNote: "列表在线获取，新服务商不用更新 App；没有标志的服务商显示名称首字", missing: "列表里没有？",
-  noAccount: "没有账号也能用：在「订阅」里从链接导入", via: (host: string) => `${host} · 名称和 Logo 来自面板`,
-  signInTo: (name: string) => `登录 ${name}`, factorNote: "验证码 30 秒更新一次；凭证只存在本机钥匙串，不会上传",
-  chooseNote: (name: string, count: number) => `${name} 账户下有 ${count} 个订阅，之后可以在「账号」里切换`,
-  unusable: "不可用的订阅没有单选圈，只显示状态", settings: "设置", more: (name: string) => `「${name}」的更多操作`,
-  used: (sub: Entitlement) => `${sub.used} / ${sub.total} GB · ${sub.expires} 到期`, trial: "试用",
-};
+const w = bilingual(accountStrings);
+const t = bilingual(phoneAccountStrings);
 const tones: Record<Entitlement["status"], ChipTone> = { valid: "ok", high: "warn", expiring: "warn", expired: "bad", disabled: "bad", reauth: "warn" };
-const status = (sub: Entitlement) => sub.status === "high" ? `流量已用 ${Math.round(sub.used / sub.total * 100)}%` : (w as Record<string, unknown>)[sub.status] as string ?? w.valid;
+const status = (sub: Entitlement) => sub.status === "high" ? t.high(Math.round(sub.used / sub.total * 100)) : (w as Record<string, unknown>)[sub.status] as string ?? w.valid;
+const used = (sub: Entitlement) => t.used(sub.used, sub.total, sub.expires);
 const planName = (sub: Entitlement) => sub.localName ?? sub.name ?? w.names[sub.id] ?? w.names[0];
 /** Expired subscriptions are not listed: nothing can be done with them in the app (D10). */
 const listed = (account: AccountData) => account.subscriptions.filter(sub => sub.status !== "expired");
@@ -68,7 +62,7 @@ export function PhoneAccount(props: { bottom: number; push: (route: AccountRoute
   const accounts = () => accountStore.listAccounts();
   const open = signal<string | null>(accounts().length === 1 ? accounts()[0].provider.host : null);
   const actions = <GlassGroup>
-    <BarIcon label={w.add} path={glyphs.plus} weight={2.2} onPress={() => props.push("providers")} />
+    <BarIcon label={t.add} path={glyphs.plus} weight={2.2} onPress={() => props.push("providers")} />
     <BarIcon label={t.settings} path={glyphs.gear} weight={2} onPress={() => props.push("settings")} />
   </GlassGroup>;
   return <If when={accounts().length > 0} else={<Directory root bottom={props.bottom} push={props.push} subscriptions={props.subscriptions} />}>
@@ -86,16 +80,16 @@ export function ProviderAccounts(props: { add: () => void }) {
   const accounts = () => accountStore.listAccounts();
   const open = signal<string | null>(accounts().length === 1 ? accounts()[0].provider.host : null);
   return <If when={accounts().length > 0} else={
-    <Button accessibilityLabel={w.login} onPress={props.add} class="mx-4 mb-5 rounded-2xl bg-list px-4 py-3.5 flex-row items-center gap-3 active:bg-foreground/5">
+    <Button accessibilityLabel={t.login} onPress={props.add} class="mx-4 mb-5 rounded-2xl bg-list px-4 py-3.5 flex-row items-center gap-3 active:bg-foreground/5">
       <IconTile path={glyphs.person} tint={token("primary")} size={40} />
       <View class="flex-1">
-        <Text class="text-foreground text-[17px] font-semibold">{w.login}</Text>
+        <Text class="text-foreground text-[17px] font-semibold">{t.login}</Text>
         <Text class="text-muted-foreground text-[13px]">{w.intro}</Text>
       </View>
       <Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} />
     </Button>
   }>
-    <Text class="text-muted-foreground text-[13px] mx-8 mb-1.5">服务商</Text>
+    <Text class="text-muted-foreground text-[13px] mx-8 mb-1.5">{t.providers}</Text>
     <Each of={accounts()}>{account =>
       <ProviderCard account={account()} open={open() === account().provider.host}
         toggle={() => open.set(open() === account().provider.host ? null : account().provider.host)} />
@@ -123,10 +117,10 @@ export function ProviderCard(props: { account: AccountData; open: boolean; toggl
   const site = (section: "profile") => void accountStore.openProvider(account().provider, section).catch(() => {});
   const short = (date: string) => date.length === 10 ? date.slice(5) : date;
   return <View class="mx-4 mb-3 rounded-2xl overflow-hidden bg-list">
-    <ConfirmSheet open={leaving()} icon={glyphs.logout} destructive confirm={w.logout} cancel={w.cancel}
+    <ConfirmSheet open={leaving()} icon={glyphs.logout} destructive confirm={t.logout} cancel={w.cancel}
       title={w.confirm(account().provider.name)} message={w.remove(account().email, account().subscriptions.length)}
       onClose={() => leaving.set(false)} onConfirm={() => { leaving.set(false); accountStore.signOut(account().provider.host); }} />
-    <Button accessibilityLabel={`${account().provider.name}，${account().email}`} expanded={props.open} onPress={props.toggle}
+    <Button accessibilityLabel={t.pair(account().provider.name, account().email)} expanded={props.open} onPress={props.toggle}
       class="px-4 pt-3.5 pb-3.5 gap-3 active:bg-foreground/5">
       <View class="flex-row items-center gap-3">
         <ProviderLogo provider={account().provider} size={40} />
@@ -165,7 +159,7 @@ export function ProviderCard(props: { account: AccountData; open: boolean; toggl
             <Text class="text-muted-foreground text-[13px] font-medium mb-1">{t.allCount(listed(account()).length)}</Text>
             <Each of={listed(account())}>{sub => {
               const chosen = () => account().current === sub().id;
-              return <Button accessibilityLabel={`${planName(sub())}，${status(sub())}`} role="radio" selected={chosen()} disabled={!usable(sub())}
+              return <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen()} disabled={!usable(sub())}
                 onPress={() => accountStore.choose(account().provider.host, sub().id)}
                 class="flex-row items-center gap-3 py-2 rounded-xl active:bg-foreground/5 disabled:opacity-50">
                 <View class="size-5 rounded-full items-center justify-center border-2"
@@ -174,7 +168,7 @@ export function ProviderCard(props: { account: AccountData; open: boolean; toggl
                 </View>
                 <View class="flex-1">
                   <Text class="text-foreground text-[15px]" style={{ fontWeight: chosen() ? "600" : "400" }}>{planName(sub())}</Text>
-                  <Text class="text-muted-foreground text-[12px]">{sub().total ? t.used(sub()) : `${t.trial} · ${sub().expires} 到期`}</Text>
+                  <Text class="text-muted-foreground text-[12px]">{sub().total ? used(sub()) : t.trial(sub().expires)}</Text>
                 </View>
                 <Chip label={chosen() ? w.active : status(sub())} tone={chosen() ? "ok" : tones[sub().status]} />
               </Button>;
@@ -182,9 +176,9 @@ export function ProviderCard(props: { account: AccountData; open: boolean; toggl
           </View>
         </If>
         <View class="flex-row gap-2">
-          <SmallAction label={w.profile} icon={glyphs.external} onPress={() => site("profile")} />
+          <SmallAction label={t.profile} icon={glyphs.external} onPress={() => site("profile")} />
           <SmallAction label={busy() ? w.refreshing : w.refresh} icon={glyphs.refresh} onPress={() => void refresh()} />
-          <SmallAction label={w.logout} icon={glyphs.logout} destructive onPress={() => void signOut()} />
+          <SmallAction label={t.logout} icon={glyphs.logout} destructive onPress={() => void signOut()} />
         </View>
       </View>
     </If>
@@ -264,7 +258,7 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
             }</Each>
           }>
             <Each of={shown()}>{(provider, index) =>
-              <Button accessibilityLabel={`${provider().name}，${provider().host}`} disabled={added(provider())} onPress={() => start(provider())}
+              <Button accessibilityLabel={t.pair(provider().name, provider().host)} disabled={added(provider())} onPress={() => start(provider())}
                 class="flex-row items-center gap-3 px-4 h-14 active:bg-foreground/5 disabled:opacity-50">
                 <If when={index() > 0}><View class="absolute top-0 right-0 left-[64px] h-[0.5px] bg-separator" /></If>
                 <ProviderLogo provider={provider()} size={36} />
@@ -281,25 +275,25 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
           </If>
         </Group>
       </If>
-      <Group title={failed() ? w.address : t.missing} note={props.root ? t.noAccount : undefined}>
+      <Group title={failed() ? t.address : t.missing} note={props.root ? t.noAccount : undefined}>
         <If when={manual()} else={
-          <Cell title={w.manual} tile={<IconTile path={glyphs.pencil} />} chevron onPress={() => manual.set(true)} />
+          <Cell title={t.manual} tile={<IconTile path={glyphs.pencil} />} chevron onPress={() => manual.set(true)} />
         }>
           <View class="px-4 py-3 gap-2.5">
-            <Input class="h-11 rounded-xl bg-field px-3 text-foreground text-[15px] font-mono" accessibilityLabel={w.address}
+            <Input class="h-11 rounded-xl bg-field px-3 text-foreground text-[15px] font-mono" accessibilityLabel={t.address}
               placeholder="https://panel.example.com" keyboardType="url" autoCapitalize="none" value={address()} onChange={({ value }) => address.set(value)} />
             <If when={!!error()}><Text class="text-destructive text-[13px]">{error()}</Text></If>
-            <CardAction variant="primary" label={checking() ? w.verifying : w.validate} busy={checking()} disabled={!address().trim() || checking()} onPress={() => void verify()} />
+            <CardAction variant="primary" label={checking() ? t.verifying : t.validate} busy={checking()} disabled={!address().trim() || checking()} onPress={() => void verify()} />
           </View>
         </If>
       </Group>
       <If when={props.root && props.subscriptions}>
-        <Group><Cell title={w.link} tile={<IconTile path={glyphs.link} tint={token("primary")} />} chevron onPress={() => props.subscriptions?.()} /></Group>
+        <Group><Cell title={t.link} tile={<IconTile path={glyphs.link} tint={token("primary")} />} chevron onPress={() => props.subscriptions?.()} /></Group>
       </If>
   </>;
   return <If when={props.root} else={
     <View class="flex-1 bg-background">
-      <Header title={w.add} back={props.back} />
+      <Header title={t.add} back={props.back} />
       <Scroll class="flex-1" contentStyle={{ paddingBottom: props.bottom + 16 }}>{body}</Scroll>
     </View>
   }>
@@ -350,7 +344,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
         <Text class="text-foreground text-[24px] font-bold mt-2">{t.signInTo(provider()!.name)}</Text>
         <Text class="text-muted-foreground text-[13px]">{t.via(provider()!.host)}</Text>
       </View>
-      <ModeSwitch label={w.login} options={{ password: w.password, emailCode: w.emailCode }} value={method()} disabled={false}
+      <ModeSwitch label={t.login} options={{ password: w.password, emailCode: t.emailCode }} value={method()} disabled={false}
         choose={value => { method.set(value); secret.set(""); error.set(""); }} />
       <View class="mt-4 rounded-2xl overflow-hidden bg-list" classList={{ "border border-destructive": !!emailError() }}>
         <View class="flex-row items-center px-4 min-h-[52px] gap-3">
@@ -366,8 +360,8 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
             masked={method() === "password" && !reveal()} keyboardType={method() === "password" ? "default" : "number-pad"}
             autoComplete={method() === "password" ? "current-password" : "one-time-code"} value={secret()} onChange={({ value }) => secret.set(value)} />
           <If when={method() === "password"} else={
-            <Button accessibilityLabel={sentFor() ? w.resend : w.send} onPress={() => void send()} class="h-8 px-2 justify-center active:opacity-60">
-              <Text class="text-accent-foreground text-[15px]">{sentFor() ? w.resend : w.send}</Text>
+            <Button accessibilityLabel={sentFor() ? w.resend : t.send} onPress={() => void send()} class="h-8 px-2 justify-center active:opacity-60">
+              <Text class="text-accent-foreground text-[15px]">{sentFor() ? w.resend : t.send}</Text>
             </Button>
           }>
             <Button accessibilityLabel={reveal() ? w.hide : w.show} onPress={() => reveal.update(value => !value)} class="size-8 items-center justify-center active:opacity-60">
@@ -379,13 +373,13 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
       <View class="flex-row justify-between mt-2 min-h-5">
         <Text class="text-destructive text-[13px]">{emailError() || message() || (sentFor() && method() === "emailCode" ? w.sent : "")}</Text>
         <If when={method() === "password"}>
-          <Button accessibilityLabel={w.forgot} onPress={() => void accountStore.openProvider(provider()!, "forgot").catch(() => {})} class="flex-row items-center gap-1 active:opacity-60">
-            <Text class="text-accent-foreground text-[13px]">{w.forgot}</Text>
+          <Button accessibilityLabel={t.forgot} onPress={() => void accountStore.openProvider(provider()!, "forgot").catch(() => {})} class="flex-row items-center gap-1 active:opacity-60">
+            <Text class="text-accent-foreground text-[13px]">{t.forgot}</Text>
             <Glyph path={glyphs.external} size={12} weight={2.2} color={token("accent-foreground")} />
           </Button>
         </If>
       </View>
-      <CardAction class="mt-5" variant="primary" label={busy() ? w.busy : w.submit} busy={busy()}
+      <CardAction class="mt-5" variant="primary" label={busy() ? t.busy : t.submit} busy={busy()}
         disabled={!email().trim() || !secret() || busy()} onPress={() => void submit()} />
     </Scroll>
   </View>;
@@ -418,7 +412,7 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
   return <View class="flex-1 bg-background">
     <Header back={() => { accountStore.cancelChallenge(); props.back(); }} />
     <Scroll class="flex-1" contentClass="px-5" contentStyle={{ paddingBottom: props.bottom + 16 }}>
-      <Text class="text-foreground text-[30px] font-bold mt-4">{w.two}</Text>
+      <Text class="text-foreground text-[30px] font-bold mt-4">{t.two}</Text>
       <Text class="text-muted-foreground text-[13px] mt-1">{`${provider().name} · ${signInFlow.email()}`}</Text>
       <Text class="text-foreground text-[15px] mt-5 mb-3">{recovery() ? w.recover : w.hint}</Text>
       <If when={recovery()} else={
@@ -438,9 +432,9 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
         <Input class="h-[52px] rounded-xl bg-field px-4 text-foreground text-[17px] font-mono" accessibilityLabel={w.recover}
           autoCapitalize="none" value={value()} onChange={({ value: next }) => value.set(next)} />
       </If>
-      <Button accessibilityLabel={recovery() ? w.authenticator : w.recovery} onPress={() => { recovery.update(on => !on); value.set(""); error.set(""); }}
+      <Button accessibilityLabel={recovery() ? t.authenticator : t.recovery} onPress={() => { recovery.update(on => !on); value.set(""); error.set(""); }}
         class="self-start mt-3 active:opacity-60">
-        <Text class="text-accent-foreground text-[15px]">{recovery() ? w.authenticator : w.recovery}</Text>
+        <Text class="text-accent-foreground text-[15px]">{recovery() ? t.authenticator : t.recovery}</Text>
       </Button>
       <If when={!!error()}><Text class="text-destructive text-[13px] mt-2">{error()}</Text></If>
       <CardAction class="mt-5" variant="primary" label={w.verify} busy={busy()} disabled={busy() || (recovery() ? !value().trim() : value().length < 6)} onPress={() => void verify()} />
@@ -460,12 +454,12 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
     <Header back={props.back} />
     <Scroll class="flex-1" contentStyle={{ paddingBottom: props.bottom + 90 }}>
       <View class="px-5 mt-4 mb-5 gap-1">
-        <Text class="text-foreground text-[30px] font-bold">{w.choose}</Text>
+        <Text class="text-foreground text-[30px] font-bold">{t.choose}</Text>
         <Text class="text-muted-foreground text-[13px]">{t.chooseNote(account()!.provider.name, listed(account()!).length)}</Text>
       </View>
       <Group note={t.unusable}>
         <Each of={listed(account()!)}>{(sub, index) =>
-          <Button accessibilityLabel={`${planName(sub())}，${status(sub())}`} role="radio" selected={chosen() === sub().id} disabled={!usable(sub())}
+          <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen() === sub().id} disabled={!usable(sub())}
             onPress={() => chosen.set(sub().id)} class="flex-row items-center gap-3 px-4 py-3 active:bg-foreground/5">
             <If when={index() > 0}><View class="absolute top-0 right-0 left-12 h-[0.5px] bg-separator" /></If>
             <View class="size-[22px] rounded-full items-center justify-center border-2"
@@ -477,7 +471,7 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
                 <Text class="text-foreground text-[16px] font-semibold">{planName(sub())}</Text>
                 <Chip label={status(sub())} tone={tones[sub().status]} />
               </View>
-              <Text class="text-muted-foreground text-[13px]">{sub().total ? t.used(sub()) : `${sub().expires} 到期`}</Text>
+              <Text class="text-muted-foreground text-[13px]">{sub().total ? used(sub()) : t.expires(sub().expires)}</Text>
             </View>
           </Button>
         }</Each>

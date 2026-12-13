@@ -48,7 +48,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void }
   function subtitle() {
     if (home.phase() === "failed") return zh.failure;
     if (direct() || home.phase() === "off") return zh.local;
-    if (home.phase() === "connecting") return `${zh.connecting} ${location()} · ${home.node().protocol}`;
+    if (home.phase() === "connecting") return `${zh.connectingTo(location())} · ${home.node().protocol}`;
     return skin.mobile ? `${location()} · ${zh.exit}` : location();
   }
   function detail() {

@@ -1,0 +1,147 @@
+use super::*;
+use std::{
+    sync::{Mutex, OnceLock},
+    time::SystemTime,
+};
+use store::{Clock, Database, SettingsStore};
+use tokio::runtime::{Builder, Handle, Runtime};
+
+pub(super) static GLOBAL: OnceLock<Arc<App>> = OnceLock::new();
+
+struct WallClock;
+impl Clock for WallClock {
+    fn now(&self) -> f64 {
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs_f64()
+    }
+}
+
+pub(super) struct Shared {
+    pub config: AppConfig,
+    pub backend: Arc<dyn KernelBackend>,
+    pub _library: profiles::Library,
+    pub _settings: SettingsStore,
+    pub events: broadcast::Sender<AppEvent>,
+    pub foreground: watch::Sender<bool>,
+    pub page: watch::Sender<Page>,
+    pub handle: Handle,
+    runtime: Mutex<Option<Runtime>>,
+    closed: tokio::sync::OnceCell<()>,
+}
+
+impl Shared {
+    pub fn open(mut config: AppConfig) -> Result<Self, AppError> {
+        let backend = match config.backend.take() {
+            Some(backend) => backend,
+            None => host::connect_default(config.platform)?,
+        };
+        let clock = Arc::new(WallClock);
+        let db = Arc::new(Database::open(&config.data_dir, clock.clone())?);
+        let settings = SettingsStore::new(db.clone())?;
+        settings.seed_new_install(config.platform);
+        let preferences = settings.subscribe();
+        let system_zh = config.ui_languages.first().is_some_and(|language| {
+            language
+                .split(['-', '_'])
+                .next()
+                .is_some_and(|tag| tag.eq_ignore_ascii_case("zh"))
+        });
+        let library = profiles::Library::new(profiles::LibraryDeps {
+            db,
+            clock,
+            backend: backend.clone(),
+            credentials: config.credentials.clone(),
+            settings: settings.clone(),
+            fetcher: Arc::new(profiles::subscription::UrlFetcher::new(
+                net::HttpClient::new(),
+                product::config_user_agent(config.platform),
+            )),
+            provider_api: Arc::new(provider::UnavailableProvider),
+            plan_locale: Arc::new(move || match preferences.borrow().language.as_str() {
+                "zh" => "zh",
+                "system" if system_zh => "zh",
+                _ => "en",
+            }),
+        })?;
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("openweir-business")
+            .enable_all()
+            .build()
+            .map_err(|_| AppError::new("runtime_failed", "Cannot start business runtime", false))?;
+        Ok(Self {
+            foreground: watch::Sender::new(!config.launched_at_login),
+            page: watch::Sender::new(Page::Home),
+            events: broadcast::Sender::new(64),
+            config,
+            backend,
+            _library: library,
+            _settings: settings,
+            handle: runtime.handle().clone(),
+            runtime: Mutex::new(Some(runtime)),
+            closed: tokio::sync::OnceCell::new(),
+        })
+    }
+
+    pub async fn run<Output: Send + 'static>(
+        &self,
+        command: impl Future<Output = Result<Output, AppError>> + Send + 'static,
+    ) -> Result<Output, AppError> {
+        self.handle.spawn(command).await.map_err(|error| {
+            if error.is_cancelled() {
+                AppError::new("cancelled", "Application is shutting down", false)
+            } else {
+                AppError::new("internal_error", "Business task failed", false)
+            }
+        })?
+    }
+
+    pub async fn quit(&self, reason: QuitReason) -> QuitOutcome {
+        let result = self
+            .closed
+            .get_or_try_init(|| async {
+                let backend = self.backend.clone();
+                self.run(async move {
+                    if reason == QuitReason::User
+                        && let Ok(status) = backend.get_status().await
+                        && matches!(
+                            status.state,
+                            client::RunState::Running | client::RunState::Starting
+                        )
+                    {
+                        backend.stop().await?;
+                    }
+                    backend.close().await;
+                    Ok(())
+                })
+                .await?;
+                self.shutdown();
+                Ok::<_, AppError>(())
+            })
+            .await;
+        if result.is_ok() {
+            QuitOutcome::Quit
+        } else {
+            QuitOutcome::Cancelled
+        }
+    }
+
+    fn shutdown(&self) {
+        if let Some(runtime) = self
+            .runtime
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            runtime.shutdown_background();
+        }
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}

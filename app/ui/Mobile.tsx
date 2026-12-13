@@ -1,7 +1,11 @@
 import { AnimatedValue, context, createMotion, effect, nativeComponent, platform, reduceMotion, safeArea, Scroll, signal, Text, token, View, type ViewStyle } from "nsh";
-import { Button, Dialog, MenuButton, Progress, Radio, RadioGroup, Switch, type MenuButtonItem } from "nsh/base";
+import { Button, Dialog, Input, Progress, Radio, RadioGroup, Switch, type MenuButtonItem } from "nsh/base";
 import type { JSX, ScrollRef } from "nsh/types";
+import { say } from "../shared/strings/feedback";
 import { Glyph } from "./Controls";
+
+// The few words the controls say themselves, [Chinese, English].
+const words = { cancel: ["取消", "Cancel"], close: ["关闭", "Close"], done: ["完成", "Done"], back: ["返回", "Back"] } as const;
 
 // The phone layer of the ui kit (iOS home board, Client-design-base): floating glass surfaces,
 // round glass buttons, the mode switch and the card's 50 pt action buttons.
@@ -149,16 +153,6 @@ export function CardAction(props: {
     <Text class={`${text()} text-[17px] font-semibold`}>{props.label}</Text>
     <If when={props.trailing}><Text class={`${text()} text-[17px] font-medium`}>{props.trailing!}</Text></If>
   </Button>;
-}
-
-/** Glass content that opens the system's own pull-down menu (UIMenu; Liquid Glass on iOS 26). */
-export function GlassMenu(props: {
-  label: string; title?: string; items: MenuButtonItem[]; onSelect: (id: string) => void; children: JSX.Element; round?: boolean; class?: string;
-}) {
-  return <MenuButton accessibilityLabel={props.label} title={props.title} items={props.items} onSelect={({ id }) => props.onSelect(id)}
-    class={`h-11 flex-row items-center justify-center ${props.round ? "w-11" : ""} ${props.class ?? ""}`} style={liquid(22)}>
-    {props.children}
-  </MenuButton>;
 }
 
 /** Latency as the boards colour it: green under 100 ms, amber to 300, red above or on timeout. */
@@ -316,7 +310,7 @@ export function FormSheet(props: {
     class="flex-1 bg-sheet" accessibilityLabel={props.title}>
     <Surface.Provider value="sheet">
     <View class="flex-row items-center justify-between px-4 pt-5 pb-3">
-      <GlassButton label={props.confirm ? "取消" : "关闭"} round onPress={props.onClose}>
+      <GlassButton label={say(props.confirm ? words.cancel : words.close)} round onPress={props.onClose}>
         <Glyph path={glyphs.close} size={18} weight={2.4} color={token("foreground")} />
       </GlassButton>
       <View class="absolute left-16 right-16 items-center">
@@ -324,7 +318,7 @@ export function FormSheet(props: {
         <If when={props.subtitle}><Text class="text-muted-foreground text-[12px]">{props.subtitle!}</Text></If>
       </View>
       <If when={props.onConfirm}>
-        <Button accessibilityLabel={props.confirm ?? "完成"} disabled={props.canConfirm === false || props.busy} onPress={() => props.onConfirm?.()}
+        <Button accessibilityLabel={props.confirm ?? say(words.done)} disabled={props.canConfirm === false || props.busy} onPress={() => props.onConfirm?.()}
           class="size-11 rounded-full bg-primary items-center justify-center active:opacity-75 disabled:opacity-40">
           <Glyph path={props.busy ? glyphs.spinner : glyphs.check} size={20} weight={2.6} color={token("primary-foreground")} />
         </Button>
@@ -358,9 +352,9 @@ export function ConfirmSheet(props: {
       </View>
       {props.children}
       <View class="flex-row gap-3">
-        <Button accessibilityLabel={props.cancel ?? "取消"} onPress={props.onClose}
+        <Button accessibilityLabel={props.cancel ?? say(words.cancel)} onPress={props.onClose}
           class="flex-1 h-[52px] rounded-full bg-field items-center justify-center active:opacity-75 focus-visible:ring-2 focus-visible:ring-ring">
-          <Text class="text-foreground text-[17px] font-semibold">{props.cancel ?? "取消"}</Text>
+          <Text class="text-foreground text-[17px] font-semibold">{props.cancel ?? say(words.cancel)}</Text>
         </Button>
         <Button accessibilityLabel={props.confirm} disabled={props.busy} onPress={props.onConfirm}
           class="flex-1 h-[52px] rounded-full items-center justify-center flex-row gap-2 active:opacity-75 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring"
@@ -369,6 +363,35 @@ export function ConfirmSheet(props: {
           <Text class="text-primary-foreground text-[17px] font-semibold">{props.confirm}</Text>
         </Button>
       </View>
+    </View>
+    </Surface.Provider>
+  </Dialog>;
+}
+
+/** A choice of actions as an iOS bottom sheet instead of a pop-up menu: the system sheet (Liquid
+ * Glass) at its content's height, the options as rows, and 取消 below. Choosing one closes it. */
+export function OptionSheet(props: {
+  open: boolean; title?: string; options: { id: string; label: string; icon?: string; note?: string }[];
+  onSelect: (id: string) => void; onClose: () => void; cancel?: string;
+}) {
+  const height = signal(280);
+  return <Dialog open={props.open} presentation="pageSheet" detents={[{ height: height() }]} grabber
+    onOpenChange={({ open }) => { if (!open) props.onClose(); }} class="flex-1" accessibilityLabel={props.title ?? say(words.cancel)}>
+    <View class="absolute left-0 right-0 top-0 bg-sheet-tint" style={{ height: height() + 1200, pointerEvents: "none" }} />
+    <Surface.Provider value="glass">
+    <View class="px-5 pt-6 pb-4 gap-4" onLayout={({ bounds }) => height.set(Math.ceil(bounds.size.height))}>
+      <If when={props.title}><Text class="text-foreground text-[17px] font-semibold text-center" role="header">{props.title!}</Text></If>
+      <Group class="mx-0 mb-0">
+        <Each of={props.options}>{(option, index) =>
+          <Cell title={option().label} note={option().note} divider={index() > 0}
+            tile={option().icon ? <IconTile path={option().icon!} tint={token("primary")} /> : undefined}
+            onPress={() => { props.onClose(); props.onSelect(option().id); }} />
+        }</Each>
+      </Group>
+      <Button accessibilityLabel={props.cancel ?? say(words.cancel)} onPress={props.onClose}
+        class="h-[52px] rounded-full bg-field items-center justify-center active:opacity-75 focus-visible:ring-2 focus-visible:ring-ring">
+        <Text class="text-foreground text-[17px] font-semibold">{props.cancel ?? say(words.cancel)}</Text>
+      </Button>
     </View>
     </Surface.Provider>
   </Dialog>;
@@ -386,43 +409,48 @@ export function PillButton(props: { label: string; icon: string; onPress: () => 
 /** A tab's page under a large title on the row of its buttons; scrolling up shrinks the title where
  * it stands, with no bar behind it (the scroll offset drives it natively). A pushed page, with a
  * back button, has a small centred title instead. */
-export function CollapsingPage(props: {
-  title: string; subtitle?: string; actions?: JSX.Element; back?: () => void; bottom: number; children: JSX.Element; scroll?: AnimatedValue;
-}) {
+export function CollapsingPage(props: { title: string; actions?: JSX.Element; back?: () => void; bottom: number; children: JSX.Element; scroll?: AnimatedValue }) {
   const scroll = props.scroll ?? new AnimatedValue(0);
   const view = signal<ScrollRef | null>(null);
   const top = () => safeArea().top;
-  const travel = 44;
-  // The bar is one 44pt row: the back button or the title (and its subtitle), then the actions.
   const header = () => 54;
-  const shrink = (to: number) => scroll.interpolate({ inputRange: [0, travel], outputRange: [1, to], extrapolate: "clamp" });
+  const fade = (from: number, to: number, a: number, b: number) =>
+    scroll.interpolate({ inputRange: [from, to], outputRange: [a, b], extrapolate: "clamp" });
   // The bar over the content: on iOS 26 the system's scroll edge effect takes its shape (content
   // scrolling under it blurs and fades, translucent, as in every iOS app); elsewhere a blur that
   // fades out downward stands in for it, showing once the content has scrolled.
-  const edge = () => view() ? { scrollEdgeElement: { scrollView: view()!, edge: "top" as const } } : undefined;
+  // The edge is the bar's only while content is under it: at rest nothing is covered or blurred.
+  const under = signal(false);
+  const edge = () => view() && under() ? { scrollEdgeElement: { scrollView: view()!, edge: "top" as const } } : undefined;
   return <View class="flex-1 bg-background">
-    <Scroll class="flex-1" ref={ref => view.set(ref)} scrollValue={scroll} contentStyle={{ paddingTop: top() + header() + 6, paddingBottom: props.bottom + 16 }}>
+    <Scroll class="flex-1" ref={ref => view.set(ref)} scrollValue={scroll} contentStyle={{ paddingTop: top() + header() + 10, paddingBottom: props.bottom + 16 }}
+      onScroll={({ offset }) => under.set(offset.y > 4)}>
       {props.children}
     </Scroll>
     <If when={platform.os !== "ios"}>
       <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "none", height: top() + header() + 24, backdropFilter: "blur(16px)",
-        maskImage: "linear-gradient(#000 55%, #0000)", opacity: scroll.interpolate({ inputRange: [0, 16], outputRange: [0, 1], extrapolate: "clamp" }) }} />
+        maskImage: "linear-gradient(#000 55%, #0000)", opacity: fade(0, 16, 0, 1) }} />
     </If>
-    {/* The bar ends a little above the content, so its edge effect only touches content scrolled under it. */}
+    {/* The bar ends at its row, above the content, so its edge effect only reaches content scrolled under it. */}
     <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "box-none", height: top() + header() - 6 }} ios={edge()}>
       <If when={props.back} else={
-        // A tab's own page: the title and its subtitle make one block as tall as the bar's buttons,
-        // and shrink together as the content scrolls up, their top edge staying where it is.
-        <View class="absolute left-5 right-28 h-11 justify-center" style={{ top: top() + 4, transformOrigin: "left top", transform: [{ scale: shrink(0.82) }] }}>
-          <Text class="text-foreground text-[24px] leading-[28px] font-bold line-clamp-1" role="header">{props.title}</Text>
-          <If when={props.subtitle}><Text class="text-muted-foreground text-[13px] leading-[16px] line-clamp-1">{props.subtitle!}</Text></If>
-        </View>
+        // A tab's own page, as iOS's large titles go: the title at the left of the bar's row, which
+        // fades and rises as the content scrolls up while the small title fades in at the centre.
+        <>
+          <View class="absolute left-5 right-28 h-11 justify-center" style={{ top: top() + 4, opacity: fade(0, 22, 1, 0),
+            transform: [{ translateY: fade(0, 22, 0, -6) }] }}>
+            <Text class="text-foreground text-[24px] leading-[28px] font-bold line-clamp-1" role="header">{props.title}</Text>
+          </View>
+          <View class="absolute left-24 right-24 h-11 items-center justify-center" style={{ pointerEvents: "none", top: top() + 4, opacity: fade(14, 34, 0, 1) }}>
+            <Text class="text-foreground text-[17px] font-semibold line-clamp-1">{props.title}</Text>
+          </View>
+        </>
       }>
+        {/* A pushed page: the back button and its small title in the middle, from the start. */}
         <View class="absolute left-4 right-4 h-11 flex-row items-center" style={{ top: top() + 4 }}>
-          <GlassButton label="返回" round onPress={() => props.back?.()}><Glyph path={glyphs.back} size={22} weight={2.2} color={token("foreground")} /></GlassButton>
+          <GlassButton label={say(words.back)} round onPress={() => props.back?.()}><Glyph path={glyphs.back} size={22} weight={2.2} color={token("foreground")} /></GlassButton>
           <View class="absolute left-14 right-14 items-center">
             <Text class="text-foreground text-[17px] font-semibold line-clamp-1" role="header">{props.title}</Text>
-            <If when={props.subtitle}><Text class="text-muted-foreground text-[12px] line-clamp-1">{props.subtitle!}</Text></If>
           </View>
         </View>
       </If>
@@ -430,6 +458,20 @@ export function CollapsingPage(props: {
         <View class="absolute right-4 flex-row gap-2" style={{ top: top() + 4 }}>{props.actions}</View>
       </If>
     </View>
+  </View>;
+}
+
+/** A form row with its label on the left and the text field on the right, as iOS forms put them. */
+export function FieldCell(props: {
+  label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
+  keyboardType?: "default" | "url" | "number-pad"; mono?: boolean;
+}) {
+  return <View class="min-h-11 flex-row items-center gap-3 px-4">
+    <If when={props.divider}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+    <Text class="text-foreground text-[17px]">{props.label}</Text>
+    <Input class={`flex-1 h-11 text-muted-foreground text-[17px] text-right ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
+      value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
+      onChange={({ value }) => props.onChange(value)} />
   </View>;
 }
 
@@ -445,31 +487,40 @@ export function BarIcon(props: { label: string; path: string; onPress: () => voi
   </Button>;
 }
 
-/** A menu button inside a GlassGroup: the system's pull-down from a bare icon. */
-export function BarMenu(props: { label: string; path: string; items: MenuButtonItem[]; onSelect: (id: string) => void; weight?: number }) {
-  return <MenuButton accessibilityLabel={props.label} items={props.items} onSelect={({ id }) => props.onSelect(id)}
-    class="size-10 rounded-full items-center justify-center">
-    <Glyph path={props.path} size={21} weight={props.weight ?? 2.1} color={token("foreground")} />
-  </MenuButton>;
-}
-
 /** One value to pick, iOS-style: a page of its options with a check on the current one. */
 export interface Choice {
   title: string;
   note?: string;
-  options: { id: string; label: string; note?: string }[];
+  /** The options, or a function of them when they change while the page is open. */
+  options: ChoiceOption[] | (() => ChoiceOption[]);
   value: () => string;
   choose: (id: string) => void;
+  /** Several may be checked: each press toggles one (choose), and `selected` says which are. */
+  selected?: (id: string) => boolean;
+  /** Rows of actions below the options (管理订阅, 新建方案…), each closing the page or not as it does. */
+  actions?: ChoiceAction[] | (() => ChoiceAction[]);
 }
+export interface ChoiceOption { id: string; label: string; note?: string }
+export interface ChoiceAction { label: string; onPress: () => void; destructive?: boolean }
 
 /** The page a Choice opens on: choosing moves the check at once; back returns. */
 export function ChoicePage(props: { request: Choice; back: () => void; bottom: number }) {
+  const options = () => typeof props.request.options === "function" ? props.request.options() : props.request.options;
+  const actions = () => typeof props.request.actions === "function" ? props.request.actions() : props.request.actions ?? [];
   return <CollapsingPage title={props.request.title} back={props.back} bottom={props.bottom}>
     <Group note={props.request.note}>
-      <Each of={props.request.options}>{(option, index) =>
+      <Each of={options()}>{(option, index) =>
         <Cell title={option().label} note={option().note} divider={index() > 0} onPress={() => props.request.choose(option().id)}
-          trailing={<If when={props.request.value() === option().id}><Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} /></If>} />
+          trailing={<If when={props.request.selected ? props.request.selected(option().id) : props.request.value() === option().id}>
+            <Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} /></If>} />
       }</Each>
     </Group>
+    <If when={actions().length}>
+      <Group>
+        <Each of={actions()}>{(action, index) =>
+          <Cell title={action().label} accent={!action().destructive} destructive={action().destructive} divider={index() > 0} onPress={action().onPress} />
+        }</Each>
+      </Group>
+    </If>
   </CollapsingPage>;
 }

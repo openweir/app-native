@@ -1,3 +1,4 @@
+import { samples } from "../samples";
 import { Clipboard, Picker, signal } from "nsh";
 import { sources, type Source } from "../fixtures/subscriptions";
 
@@ -22,7 +23,7 @@ function validate(url: string) {
   if (!/^https?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d+)?(?:[/?#][^\s]*)?$/i.test(url)) throw new Error("invalid");
 }
 
-export function createSubscriptions(initial = sources) {
+export function createSubscriptions(initial = samples ? sources : []) {
   const rows = signal(initial);
   let next = 0;
   const wait = () => new Promise<void>(resolve => setTimeout(resolve, 450));

@@ -24,7 +24,18 @@ pub enum BackupError {
 impl BackupError {
     /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
-        todo!()
+        match self {
+            Self::InvalidFormat | Self::InvalidData => "not_a_backup",
+            Self::UnsupportedVersion => "newer_backup",
+            Self::TooLarge => "too_large",
+            Self::Unavailable => "cloud_unavailable",
+            Self::NotSignedIn => "not_signed_in",
+            Self::NotFound => "backup_missing",
+            Self::Conflict => "conflict",
+            Self::Storage(_) => "storage_failed",
+            Self::Transfer(_) => "cloud_failed",
+            Self::Cancelled => "cancelled",
+        }
     }
 }
 
@@ -67,46 +78,8 @@ pub struct Outcome {
     pub error: Option<BackupError>,
 }
 
-/// Validated portable document with no platform credentials.
-pub struct Snapshot {
-    _private: (),
-}
-impl Snapshot {
-    /// Read preview metadata.
-    pub fn info(&self) -> SnapshotInfo {
-        todo!()
-    }
-
-    /// Whether the snapshot has no portable records.
-    pub fn empty(&self) -> bool {
-        todo!()
-    }
-
-    /// Stable content digest for deduplication.
-    pub fn digest(&self) -> String {
-        todo!()
-    }
-
-    /// Encode the portable document.
-    pub fn encode(&self) -> Vec<u8> {
-        todo!()
-    }
-
-    /// Validate a native snapshot before use.
-    pub fn decode(b: &[u8]) -> Result<Self, BackupError> {
-        todo!()
-    }
-}
-
-/// Export portable data, excluding credentials.
-pub fn export(db: &Database, device: &str, app_version: &str) -> Result<Snapshot, BackupError> {
-    todo!()
-}
-
-/// Apply the selected restore policy atomically.
-pub fn restore(db: &Database, s: &Snapshot, mode: RestoreMode) -> Result<(), BackupError> {
-    todo!()
-}
+mod snapshot;
+pub use snapshot::{Snapshot, export, restore};
 
 /// Import older backup files, never live databases.
 pub mod legacy {

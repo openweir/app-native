@@ -1,31 +1,34 @@
 import { expect, open, test, type Platform } from "nsh/test";
-import { zh } from "./zh";
+import { cities } from "./fixtures/home";
+import { homeStrings } from "./zh";
+
+const zh = homeStrings.zh;
 
 export function homeTests(platform: Platform) {
-  const launch = () => open("./App.tsx", { width: platform === "android" ? 412 : 1360, height: 860, platform, clock: {}, colorScheme: "dark" });
-  test("mode and speed testing are available only while connected", async () => {
+  const launch = () => open("./App.tsx", { width: platform === "android" ? 412 : 1360, height: 860, platform, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true } } });
+  test("mode and speed testing are available whether or not connected (D25)", async () => {
     const app = await launch();
-    async function checkControls(connected: boolean) {
+    async function checkControls() {
       for (const mode of Object.values(zh.modes)) {
-        expect(app.accessibility(`label:${mode}`)?.disabled).toBe(!connected);
+        expect(app.accessibility(`label:${mode}`)?.disabled).toBe(false);
       }
       if (platform === "android") {
         await app.press(`label:${zh.nodes}`);
         await app.clock!.runFor(500);
       }
-      expect(app.texts().includes(zh.test)).toBe(connected);
+      expect(app.texts().includes(zh.test)).toBe(true);
       if (platform === "android") {
         await app.press(`label:${zh.back}`);
         await app.clock!.runFor(500);
       }
     }
-    await checkControls(false);
+    await checkControls();
     await app.press("id:connect");
     await app.clock!.runFor(1000);
-    await checkControls(true);
+    await checkControls();
     await app.press("id:connect");
     await app.clock!.runFor(600);
-    await checkControls(false);
+    await checkControls();
   });
   test("home renders and connects, cancels and disconnects", async () => {
     const app = await launch();
@@ -68,8 +71,8 @@ export function homeTests(platform: Platform) {
       await app.press(`label:${zh.change}`);
       await app.clock!.runFor(500);
     }
-    await app.press(`label:${zh.filter}，${zh.regions[3]}`);
-    await app.press(`text:${zh.cities[3]} 01`);
+    await app.press(`label:${zh.filterBy(zh.regions[3])}`);
+    await app.press(`text:${cities[3]} 01`);
     await app.clock!.runFor(1000);
     expect(app.texts()).toContain(zh.title.failed);
     await app.press(`label:${zh.action.failed}`);

@@ -17,7 +17,8 @@ const en: typeof zh = {
   title: "Account", add: "Add provider", current: "Current subscription", usage: "Usage", reset: "Next reset", expiry: "Expires", devices: "Devices", online: "online",
   all: "Account subscriptions", active: "In use", valid: "Active", high: "94% used", expired: "Expired", use: "Use", later: "Later",
   security: "Account and security", profile: "User center", passwordSettings: "Password and two-factor authentication", sessions: "Signed-in devices", external: "These pages open on the provider’s website",
-  logout: "Sign out", confirm: name => `Sign out of ${name}?`, remove: (email, count) => `Remove ${count} subscriptions for ${email} from this device only. Your provider account is unaffected.`,
+  logout: "Sign out", confirm: name => `Sign out of ${name}?`,
+  remove: (email, count) => `${count === 1 ? "1 subscription" : `${count} subscriptions`} for ${email} will be removed from this device. Your subscriptions with the provider are not affected.`,
   cancel: "Cancel", back: "Back", login: "Sign in to a provider", search: "Search by name or address", added: "Already added", manual: "Enter provider address", address: "Provider address",
   loading: "Fetching providers…", failed: "Provider list unavailable. Enter an address instead.", retry: "Retry", validate: "Verify provider", verifying: "Verifying provider…",
   invalid: "Could not verify provider. Check the address.", none: "No matching providers", link: "Import subscription from link", web: "This provider only supports web sign-in. Import a link instead.", openFailed: "Could not open provider website",
@@ -27,3 +28,47 @@ const en: typeof zh = {
 };
 
 export const accountStrings = { zh, en };
+
+// The phone 账号 pages' own lines, and the shared labels they show as titles, buttons and segments.
+// Their English follows iOS: Title Case on titles, section headers and buttons; sentence case on
+// notes and status lines.
+const phoneZh = {
+  settings: "设置", providers: "服务商", add: "添加服务商", login: "登录服务商", profile: "用户中心", logout: "退出登录",
+  /** Two parts of one accessibility label, e.g. the provider and the address. */
+  pair: (first: string, second: string) => `${first}，${second}`,
+  high: (percent: number) => `流量已用 ${percent}%`, days: (days: number) => `还有 ${days} 天`,
+  allCount: (count: number) => `此账户的订阅（${count}）`,
+  used: (used: number, total: number, expires: string) => `${used} / ${total} GB · ${expires} 到期`,
+  trial: (expires: string) => `试用 · ${expires} 到期`, expires: (date: string) => `${date} 到期`,
+  builtin: (count: number) => `内置服务商 · ${count}`,
+  listNote: "列表在线获取，新服务商不用更新 App；没有标志的服务商显示名称首字", missing: "列表里没有？",
+  address: "服务商地址", manual: "手动输入服务商地址", validate: "验证服务商", verifying: "正在验证服务商…",
+  link: "从链接导入订阅", noAccount: "没有账号也能用：在「订阅」里从链接导入",
+  signInTo: (name: string) => `登录 ${name}`, via: (host: string) => `${host} · 名称和 Logo 来自面板`,
+  emailCode: "邮箱验证码", send: "发送验证码", forgot: "忘记密码", submit: "登录", busy: "正在登录…",
+  two: "两步验证", recovery: "改用恢复码", authenticator: "改用验证器", factorNote: "验证码 30 秒更新一次；凭证只存在本机钥匙串，不会上传",
+  choose: "选择要使用的订阅", chooseNote: (name: string, count: number) => `${name} 账户下有 ${count} 个订阅，之后可以在「账号」里切换`,
+  unusable: "不可用的订阅没有单选圈，只显示状态",
+};
+
+const phoneEn: typeof phoneZh = {
+  settings: "Settings", providers: "Providers", add: "Add Provider", login: "Sign In to a Provider", profile: "User Center", logout: "Sign Out",
+  pair: (first, second) => `${first}, ${second}`,
+  high: percent => `${percent}% used`, days: days => days === 1 ? "1 day left" : `${days} days left`,
+  allCount: count => `Subscriptions (${count})`,
+  used: (used, total, expires) => `${used} / ${total} GB · Expires ${expires}`,
+  trial: expires => `Trial · Expires ${expires}`, expires: date => `Expires ${date}`,
+  builtin: count => `Providers · ${count}`,
+  listNote: "The list is fetched online, so new providers appear without an app update. Providers without a logo show their initial.", missing: "Not Listed?",
+  address: "Provider Address", manual: "Enter Provider Address", validate: "Verify Provider", verifying: "Verifying…",
+  link: "Import Subscription from Link", noAccount: "No account? You can still import a link in Subscriptions.",
+  signInTo: name => `Sign In to ${name}`, via: host => `${host} · Name and logo from the panel`,
+  emailCode: "Email Code", send: "Send Code", forgot: "Forgot Password?", submit: "Sign In", busy: "Signing In…",
+  two: "Two-Factor Authentication", recovery: "Use Recovery Code", authenticator: "Use Authenticator App",
+  factorNote: "Codes change every 30 seconds. Credentials stay in this device’s keychain and are never uploaded.",
+  choose: "Choose a Subscription",
+  chooseNote: (name, count) => `Your ${name} account has ${count === 1 ? "1 subscription" : `${count} subscriptions`}. You can switch later in Account.`,
+  unusable: "Subscriptions that can’t be used have no selection circle and show only their status.",
+};
+
+export const phoneAccountStrings = { zh: phoneZh, en: phoneEn };

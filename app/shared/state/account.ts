@@ -1,3 +1,4 @@
+import { samples } from "../samples";
 import { openUrl, signal } from "nsh";
 import { entitlements, exampleAccount, providers, type AccountData, type Entitlement, type Provider } from "../fixtures/account";
 
@@ -5,7 +6,7 @@ export function usable(item: Entitlement) {
   return item.status === "valid" || item.status === "high" || item.status === "expiring";
 }
 
-export function createAccounts(initial: AccountData[] = [exampleAccount], failDirectory = false) {
+export function createAccounts(initial: AccountData[] = samples ? [exampleAccount] : [], failDirectory = false) {
   const accounts = signal(initial);
   const remainingAttempts = signal<number | null>(null);
   const wait = () => new Promise<void>(resolve => setTimeout(resolve, 400));

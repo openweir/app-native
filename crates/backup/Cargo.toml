@@ -12,3 +12,11 @@ store.workspace = true
 net.workspace = true
 async-trait.workspace = true
 url.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "0.11"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+tempfile = "3"

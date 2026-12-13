@@ -49,38 +49,5 @@ impl store::Clock for FakeClock {
     }
 }
 
-/// Local scripted HTTP provider; drops its listener on teardown.
-pub struct FakeProvider {
-    _private: (),
-}
-impl FakeProvider {
-    /// Start a loopback server on an ephemeral port.
-    pub async fn start() -> std::io::Result<Self> {
-        todo!()
-    }
-
-    /// Return the origin to probe.
-    pub fn address(&self) -> String {
-        todo!()
-    }
-
-    /// Choose the billing access mode.
-    pub fn set_access(&self, mode: &str) {
-        todo!()
-    }
-
-    /// Script an HTTP error or redirect.
-    pub fn respond_next(&self, status: u16, redirect: Option<String>) {
-        todo!()
-    }
-
-    /// Require captcha in the named scenes.
-    pub fn set_captcha(&self, scenes: Vec<String>) {
-        todo!()
-    }
-
-    /// Return the ordered, sanitized request log.
-    pub fn requests(&self) -> Vec<String> {
-        todo!()
-    }
-}
+mod provider;
+pub use provider::FakeProvider;

@@ -1,14 +1,16 @@
-export const zh = {
-  tabs: ["首页", "规则", "活动", "账号", "订阅", "设置"],
+import { bilingual } from "./strings/feedback";
+
+const chinese = {
+  firstTitle: "添加一份订阅开始使用", firstBody: "登录服务商，或者用链接、文件、二维码导入订阅。", signIn: "登录服务商", importSub: "导入订阅", noProfileTitle: "还没有订阅", noProfileBody: "在「订阅」里登录服务商或导入订阅后，这里会列出它的节点。",
+  tabs: ["首页", "规则", "路由", "账号", "订阅", "设置"],
   brand: "OpenWeir", profile: "专业版", provider: "Example Cloud",
   modes: { smart: "智能", global: "全局", direct: "直连" },
   mode: "代理模式", regions: ["香港", "日本", "新加坡", "台湾", "美国"],
   groups: ["节点选择", "自动选择", "流媒体", "AI 服务", "全球直连"],
-  cities: ["香港", "东京", "新加坡", "台北", "洛杉矶"],
   title: { off: "未保护", connecting: "连接中…", on: "已保护", disconnecting: "断开中…", failed: "连接失败" },
   action: { off: "快速连接", connecting: "取消", on: "断开", disconnecting: "断开中…", failed: "重试" },
   local: "本机 IP 198.51.100.23 · 上海 电信", unprotected: "流量没有经过代理",
-  connecting: "正在连接", connected: "已连接", exit: "出口 IP 203.0.113.8",
+  connecting: "正在连接", connectingTo: (place: string) => `正在连接 ${place}`, connected: "已连接", exit: "出口 IP 203.0.113.8",
   failure: "没有连上 · 网络照常直连", reason: "连续 3 次没有响应", fallback: "改用 香港 01",
   direct: "直连模式下所有流量不经过代理", offline: "连接后显示这份订阅的节点",
   search: "搜索国家、城市或节点", all: "全部", change: "更换", nodes: "节点", back: "返回",
@@ -16,18 +18,65 @@ export const zh = {
   switched: (mode: string) => `已切换到${mode}模式`,
   count: (count: number) => `${count} 个节点`, policies: "5 个策略组", auto: "延迟最低 · 当前",
   timeout: "超时", latency: "延迟", empty: "没有匹配的节点", filter: "按地区筛选",
+  filterBy: (region: string) => `按地区筛选，${region}`,
   session: "本次", pending: "连接后开始统计", usage: "本期流量", reset: "12月28日重置",
   traffic: "下载与上传速率", menu: "切换侧栏", settings: "设置", map: "出口地区",
+  mapRegion: (region: string, count: number) => `出口地区，${region}，${count} 个节点`,
   smart: "智能分流", byRules: "按规则分流", view: "查看", exits: (count: number) => `${count} 个出口`,
   last: "上次", noReply: "10 秒内没有响应", unreachable: (name: string) => `连不上 ${name}`, unreachableIn: (name: string) => `${name} 连不上`,
   notProxied: "流量没有经过代理", pendingProxy: "本机 IP 198.51.100.23 · 流量暂未经过代理",
   building: "正在建立连接", useInstead: "改用", notThroughProxy: "不经过代理", cancel: "取消",
-  switchProfile: (name: string) => `切换订阅，当前 ${name}`, manage: "管理订阅…", disconnecting: "断开中…",
+  switchProfile: (name: string) => `切换订阅，当前 ${name}`, subscriptionTitle: "订阅", manage: "管理订阅", disconnecting: "断开中…",
   measuring: "测速中", testingAll: (done: number, total: number) => `正在测速 ${done} / ${total}`,
   lowest: (name: string) => `延迟最低 · 当前 ${name}`, groupCurrent: (name: string) => `策略组 · 当前 ${name}`,
   directTitle: "直连模式下所有流量不经过代理", directBody: "切回「智能」或「全局」后显示节点；全部测速不可用",
   offBody: "未连接时内核不列出策略组；在首页点「快速连接」", notConnected: "未连接",
   globalNote: "全局模式下所有流量走这里选中的节点；组和 DIRECT 排在地区之后",
   useIn: (group: string) => `在「${group}」中使用`, measure: "测速", copyInfo: "复制节点信息",
-  exclude: "在自动选择中排除", include: "在自动选择中恢复", backHome: "返回首页",
+  exclude: "在自动选择中排除", include: "在自动选择中恢复", excluded: "排除", backHome: "返回首页",
 };
+
+const nodeCount = (count: number) => `${count} ${count === 1 ? "node" : "nodes"}`;
+
+const english: typeof chinese = {
+  firstTitle: "Add a Subscription to Start", firstBody: "Sign in to your provider, or import a subscription from a link, a file or a QR code.", signIn: "Sign In to Provider", importSub: "Import Subscription", noProfileTitle: "No Subscription Yet", noProfileBody: "Sign in to a provider or import a subscription in Subscriptions, and its nodes appear here.",
+  tabs: ["Home", "Rules", "Routing", "Account", "Subscriptions", "Settings"],
+  brand: "OpenWeir", profile: "Pro", provider: "Example Cloud",
+  modes: { smart: "Smart", global: "Global", direct: "Direct" },
+  mode: "Proxy Mode", regions: ["Hong Kong", "Japan", "Singapore", "Taiwan", "United States"],
+  // The bundled routing template's names for the same groups.
+  groups: ["Proxy", "Auto", "Streaming", "AI Suite", "Domestic"],
+  title: { off: "Unprotected", connecting: "Connecting…", on: "Protected", disconnecting: "Disconnecting…", failed: "Connection Failed" },
+  action: { off: "Quick Connect", connecting: "Cancel", on: "Disconnect", disconnecting: "Disconnecting…", failed: "Retry" },
+  local: "Local IP 198.51.100.23 · China Telecom, Shanghai", unprotected: "Traffic isn't going through the proxy",
+  connecting: "Connecting", connectingTo: place => `Connecting to ${place}`, connected: "Connected", exit: "Exit IP 203.0.113.8",
+  failure: "Couldn't connect · Traffic goes direct", reason: "didn't respond 3 times in a row", fallback: "Use 香港 01 Instead",
+  direct: "In Direct mode, no traffic goes through the proxy", offline: "Connect to see this subscription's nodes",
+  search: "Search countries, cities or nodes", all: "All", change: "Change", nodes: "Nodes", back: "Back",
+  test: "Test All", testing: "Stop Testing", tested: "Tested just now", previous: "Tested 2 min ago",
+  switched: mode => `Switched to ${mode} mode`,
+  count: nodeCount, policies: "5 policy groups", auto: "Lowest latency · Using",
+  timeout: "Timeout", latency: "Latency", empty: "No matching nodes", filter: "Filter by region",
+  filterBy: region => `Filter by region, ${region}`,
+  session: "Session", pending: "Starts counting once connected", usage: "Data this cycle", reset: "Resets Dec 28",
+  traffic: "Download and upload speed", menu: "Toggle Sidebar", settings: "Settings", map: "Exit region",
+  mapRegion: (region, count) => `Exit region, ${region}, ${nodeCount(count)}`,
+  smart: "Smart Routing", byRules: "Routing by rules", view: "View", exits: count => `${count} ${count === 1 ? "exit" : "exits"}`,
+  last: "Last", noReply: "No response in 10 s", unreachable: name => `Can't reach ${name}`, unreachableIn: name => `${name} unreachable`,
+  notProxied: "Traffic isn't going through the proxy", pendingProxy: "Local IP 198.51.100.23 · Not through the proxy yet",
+  building: "Establishing connection", useInstead: "Use", notThroughProxy: "Bypasses the proxy", cancel: "Cancel",
+  switchProfile: name => `Switch subscription, current: ${name}`, subscriptionTitle: "Subscription", manage: "Manage Subscriptions", disconnecting: "Disconnecting…",
+  measuring: "Testing", testingAll: (done, total) => `Testing ${done} of ${total}`,
+  lowest: name => `Lowest latency · Using ${name}`, groupCurrent: name => `Policy group · Using ${name}`,
+  directTitle: "Direct mode bypasses the proxy", directBody: "Switch to Smart or Global to see nodes. Test All is unavailable.",
+  offBody: "Policy groups appear once connected. Tap Quick Connect on Home.", notConnected: "Not connected",
+  globalNote: "In Global mode, all traffic goes through the choice here. Groups and DIRECT come after the regions.",
+  useIn: group => `Use in “${group}”`, measure: "Test Latency", copyInfo: "Copy Node Info",
+  exclude: "Exclude from Auto", include: "Include in Auto", excluded: "Excluded", backHome: "Back to Home",
+};
+
+/** Both tables, for tests that open the app in one language. */
+export const homeStrings = { zh: chinese, en: english };
+
+// The name `zh` is historical: the table follows the app's language (Chinese, English for any other).
+export const zh = bilingual({ zh: chinese, en: english });

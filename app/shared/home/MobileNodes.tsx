@@ -1,9 +1,9 @@
 import { Clipboard, cleanup, createMotion, effect, safeArea, Scroll, signal, Text, token, View } from "nsh";
-import { Button, ContextMenu, Input } from "nsh/base";
+import { Button, Input } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
 import { Flag } from "../../ui/Flag";
-import { GlassButton, glyphs, Latency, ListRow } from "../../ui/Mobile";
+import { GlassButton, glyphs, Latency, ListRow, OptionSheet } from "../../ui/Mobile";
 import { nodes, regions, type Node, type Region } from "../fixtures/home";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
@@ -81,31 +81,22 @@ export function MobileNodes(props: { home: HomeState; back: () => void; bottom: 
     ? home.globalVia() === "node" && home.node() === server
     : group === 0 ? !home.automatic() && home.node() === server : home.selections()[group] === server;
 
-  /** A node row: the long press offers the board's menu (use, measure, copy, exclude). */
+  // The node whose ⓘ was pressed: its actions open in a bottom sheet (no pop-up menus).
+  const inspecting = signal<Node | null>(null);
+  /** A node row: tapping uses it; ⓘ opens what else can be done with it (measure, copy, exclude). */
   function NodeLine(props: { server: Node; group: number; inset: number; divider: boolean }) {
     const server = props.server;
-    const groupName = () => home.mode() === "global" ? "GLOBAL" : zh.groups[props.group];
     const off = () => excluded().includes(server);
-    const row = () => <ListRow title={server.name} detail={off() ? `${server.protocol} · ${zh.exclude.slice(-2)}` : server.protocol}
+    return <ListRow title={server.name} detail={off() ? `${server.protocol} · ${zh.excluded}` : server.protocol}
       inset={props.inset} divider={props.divider} strong={selected(server, props.group)}
       accessory={selected(server, props.group) ? "check" : "none"} selected={selected(server, props.group)}
       disabled={props.group === 1} onPress={() => choose(server, props.group)}
-      trailing={<Latency value={server.latency} timeout={zh.timeout} measuring={pending(server) ? zh.measuring : undefined} />} />;
-    return <ContextMenu trigger={row()}
-      items={[
-        { id: "use", label: zh.useIn(groupName()), icon: "checkmark.circle" },
-        { id: "measure", label: zh.measure, icon: "gauge.with.needle" },
-        { id: "copy", label: zh.copyInfo, icon: "doc.on.doc" },
-        { id: "more", label: "", inline: true, items: [
-          { id: "exclude", label: off() ? zh.include : zh.exclude, icon: off() ? "plus.circle" : "minus.circle" },
-        ] },
-      ]}
-      onSelect={({ id }) => {
-        if (id === "use") choose(server, props.group);
-        else if (id === "measure") measureAll();
-        else if (id === "copy") void Clipboard.writeText(`${server.name} · ${server.region.name} · ${server.protocol}`);
-        else if (id === "exclude") excluded.update(list => off() ? list.filter(item => item !== server) : [...list, server]);
-      }} />;
+      trailing={<View class="flex-row items-center gap-1">
+        <Latency value={server.latency} timeout={zh.timeout} measuring={pending(server) ? zh.measuring : undefined} />
+        <Button accessibilityLabel={zh.copyInfo} onPress={() => inspecting.set(server)} class="size-8 items-center justify-center active:opacity-60">
+          <Glyph path={glyphs.info} size={18} weight={2} color={token("accent-foreground")} />
+        </Button>
+      </View>} />;
   }
 
   /** Regions as an accordion, each with its nodes; under a group the rows sit one step in. */
@@ -181,7 +172,7 @@ export function MobileNodes(props: { home: HomeState; back: () => void; bottom: 
         <Each of={[-1, ...ordered.map(region => region.index)]}>{index => {
           const on = () => home.region() === index();
           return <Button selected={on()} onPress={() => home.region.set(index())}
-            accessibilityLabel={`${zh.filter}，${index() === -1 ? zh.all : regions[index()].name}`}
+            accessibilityLabel={zh.filterBy(index() === -1 ? zh.all : regions[index()].name)}
             class="h-8 px-3 rounded-full items-center justify-center active:opacity-75 transition-colors duration-150 motion-reduce:transition-none"
             classList={{ "bg-chip-on": on(), "bg-field": !on() }}>
             <Text class={on() ? "text-accent-foreground text-[14px] font-semibold" : "text-foreground text-[14px] font-medium"}>
@@ -242,5 +233,18 @@ export function MobileNodes(props: { home: HomeState; back: () => void; bottom: 
         </If>
       </Scroll>
     </If>
+    <OptionSheet open={!!inspecting()} title={inspecting()?.name} onClose={() => inspecting.set(null)} cancel={zh.cancel}
+      options={inspecting() ? [
+        { id: "measure", label: zh.measure, icon: glyphs.gauge },
+        { id: "copy", label: zh.copyInfo, icon: glyphs.copy },
+        { id: "exclude", label: excluded().includes(inspecting()!) ? zh.include : zh.exclude, icon: excluded().includes(inspecting()!) ? glyphs.plus : glyphs.minus },
+      ] : []}
+      onSelect={id => {
+        const server = inspecting();
+        if (!server) return;
+        if (id === "measure") measureAll();
+        else if (id === "copy") void Clipboard.writeText(`${server.name} · ${server.region.name} · ${server.protocol}`);
+        else if (id === "exclude") excluded.update(list => list.includes(server) ? list.filter(item => item !== server) : [...list, server]);
+      }} />
   </View>;
 }

@@ -4,7 +4,7 @@ import type { Platform } from "../../ui/FormControls";
 export function activityTests(platform: Platform) {
   test("activity: compact light detail opens and dismisses in English", async () => {
     const app = await open("./pages/Activity.preview.tsx", { platform, locale: "en-US", clock: {},
-      width: platform === "android" ? 360 : 640, height: 780, colorScheme: "light" });
+      width: platform === "android" ? 360 : 640, height: 780, colorScheme: "light", host: { params: { samples: true } } });
     await app.clock!.runFor(400);
     await app.press("video.example.com:443");
     await app.clock!.runFor(400);
@@ -19,7 +19,7 @@ export function activityTests(platform: Platform) {
     expect(app.texts()).toContain("No matches");
   });
   const launch = (scenario = "ready") => open("./pages/Activity.preview.tsx", { platform, locale: "zh-CN", clock: {},
-    width: platform === "android" ? 412 : 1100, height: 860, colorScheme: "dark", host: { params: { scenario } } });
+    width: platform === "android" ? 412 : 1100, height: 860, colorScheme: "dark", host: { params: { scenario, samples: true } } });
   test("activity: load, retry, filter, sort, search and reset", async () => {
     const app = await launch("error");
     expect(app.texts()).toContain("正在加载…");
@@ -89,7 +89,7 @@ export function activityTests(platform: Platform) {
     await app.press("复制");
     expect(app.texts()).toContain("已复制日志");
     await app.press("导出…");
-    expect(app.texts()).toContain("已导出示例文件");
+    expect(app.texts()).toContain("已导出");
     await app.clear("搜索日志");
     await app.press("清空");
     expect(app.texts()).toContain("暂无日志");

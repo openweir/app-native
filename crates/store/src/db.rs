@@ -31,6 +31,11 @@ pub struct Database {
 }
 
 impl Database {
+    /// Current Unix timestamp from the same clock used for repository writes.
+    pub fn now(&self) -> f64 {
+        self.clock.now()
+    }
+
     /// Open the native database, validating schema ownership without touching older databases.
     pub fn open(dir: &Path, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
         fs::create_dir_all(dir).map_err(unwritable)?;

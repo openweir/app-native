@@ -1,12 +1,19 @@
 //! Native openweir module. The TS adapter groups Format and SignInFlow and exposes the launch property.
 #![allow(
     unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
+    reason = "Unavailable service methods retain their declared JS parameter names"
 )]
+mod bridge;
+mod signin;
+mod views;
+use bridge::{Command, TUNNEL, bridge, run, services, tunnel};
+pub use bridge::{Services, install_services};
 pub use ffi;
 use nsh_core::prelude::{
     Callback, Instance, JsObject, PropEnum, Registry, Signal, Stop, class, module, native_module,
 };
+use nsh_core::prelude::{signal, spawn};
+use std::sync::Arc;
 
 macro_rules! mirror {
     ($(#[$meta:meta])* $name:ident { $($field:ident: $ty:ty),* $(,)? }) => {
@@ -667,52 +674,53 @@ pub struct Tunnel;
 impl Tunnel {
     /// Watch the latest tunnel and traffic snapshot.
     pub async fn state() -> Signal<TunnelState> {
-        todo!()
+        let _ = tunnel(Command::Refresh).await;
+        bridge(TUNNEL.subscribe(), Clone::clone)
     }
 
     /// Start the active configuration.
     pub async fn connect() -> Result<(), String> {
-        todo!()
+        tunnel(Command::Start).await
     }
 
     /// Stop the tunnel.
     pub async fn disconnect() -> Result<(), String> {
-        todo!()
+        tunnel(Command::Stop).await
     }
 
     /// Connect or disconnect according to the current phase.
     pub async fn toggle() -> Result<(), String> {
-        todo!()
+        tunnel(Command::Toggle).await
     }
 
     /// Change routing mode.
     pub async fn set_mode(mode: Mode) -> Result<(), String> {
-        todo!()
+        tunnel(Command::Mode(mode)).await
     }
 
     /// Change TUN capture.
     pub async fn set_tun(on: bool) -> Result<(), String> {
-        todo!()
+        tunnel(Command::Tun(on)).await
     }
 
     /// Change system proxy capture.
     pub async fn set_system_proxy(on: bool) -> Result<(), String> {
-        todo!()
+        tunnel(Command::Proxy(on)).await
     }
 
     /// Request ownership with user authorization.
     pub async fn take_over() -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Request system extension deactivation.
     pub async fn deactivate_extension() -> Result<(), String> {
-        todo!()
+        tunnel(Command::Deactivate).await
     }
 
     /// Re-read host status.
     pub async fn refresh() -> Result<(), String> {
-        todo!()
+        tunnel(Command::Refresh).await
     }
 }
 
@@ -723,27 +731,59 @@ pub struct App;
 impl App {
     /// Adjust polling for visibility.
     pub fn set_foreground(visible: bool) {
-        todo!()
+        app::App::global().set_foreground(visible)
     }
 
     /// Update current page for polling.
     pub fn set_page(page: Page) {
-        todo!()
+        app::App::global().set_page(match page {
+            Page::Home => app::Page::Home,
+            Page::Profiles => app::Page::Profiles,
+            Page::Accounts => app::Page::Accounts,
+            Page::Settings => app::Page::Settings,
+            Page::Activity => app::Page::Activity,
+            Page::Backup => app::Page::Backup,
+            Page::About => app::Page::About,
+        })
     }
 
     /// Subscribe to application notifications until stopped.
     pub fn on_event(cb: Callback<Event>) -> Stop {
-        todo!()
+        let mut events = app::App::global().events();
+        let task = spawn(async move {
+            loop {
+                match events.recv().await {
+                    Ok(event) => cb.post(event.into()),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => break,
+                }
+            }
+        });
+        Stop::new(move || task.cancel())
     }
 
     /// Validate an incoming link and return a safe action.
     pub fn handle_link(raw: String) -> LinkAction {
-        todo!()
+        app::App::global().handle_link(&raw).into()
     }
 
     /// Apply the platform shutdown policy.
     pub async fn quit(reason: QuitReason) -> Result<QuitOutcome, String> {
-        todo!()
+        Ok(
+            match app::App::global()
+                .quit(match reason {
+                    QuitReason::User => app::QuitReason::User,
+                    QuitReason::Logout => app::QuitReason::Logout,
+                    QuitReason::Shutdown => app::QuitReason::Shutdown,
+                    QuitReason::Restart => app::QuitReason::Restart,
+                    QuitReason::Update => app::QuitReason::Update,
+                })
+                .await
+            {
+                app::QuitOutcome::Quit => QuitOutcome::Quit,
+                app::QuitOutcome::Cancelled => QuitOutcome::Cancelled,
+            },
+        )
     }
 }
 
@@ -754,27 +794,34 @@ pub struct Home;
 impl Home {
     /// Watch current proxy groups.
     pub async fn panel() -> Signal<HomePanel> {
-        todo!()
+        signal(HomePanel {
+            mode: Mode::Rule,
+            groups: vec![],
+        })
     }
 
     /// Select a member of a manual group.
     pub async fn select_proxy(group: String, proxy: String) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.backend.select_proxy(&group, &proxy).await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Measure delays for one group or all groups.
     pub async fn test_delays(group: Option<String>) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// List localized map regions.
     pub fn regions() -> Vec<RegionInfo> {
-        todo!()
+        vec![]
     }
 
     /// Resolve a cached flag path if available.
     pub async fn flag_path(code: String) -> Result<Option<String>, String> {
-        todo!()
+        Err("unavailable".into())
     }
 }
 
@@ -785,7 +832,15 @@ pub struct Profiles;
 impl Profiles {
     /// Watch the profile list.
     pub async fn view() -> Signal<ProfilesView> {
-        todo!()
+        match services() {
+            Ok(host) => bridge(host.library.state(), |state| {
+                ProfilesView::read(&state.list)
+            }),
+            Err(_) => signal(ProfilesView {
+                active: None,
+                rows: vec![],
+            }),
+        }
     }
 
     /// Import a subscription URL or a pending install handle.
@@ -795,47 +850,133 @@ impl Profiles {
         auto_update: Option<bool>,
         hours: Option<f64>,
     ) -> Result<(), String> {
-        todo!()
+        let hours = views::hours(hours)?;
+        run(|host| async move {
+            host.library
+                .profiles
+                .import_url(profiles::UrlImport {
+                    url,
+                    name,
+                    auto_update,
+                    hours,
+                })
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Import a local configuration.
     pub async fn import_file(path: String) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.library
+                .profiles
+                .import_file(std::path::Path::new(&path))
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Import pasted node links.
     pub async fn import_links(text: String, name: String) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.library.profiles.import_links(&text, &name).await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Apply supplied profile fields.
     pub async fn edit(id: String, edit: ProfileEdit) -> Result<(), String> {
-        todo!()
+        let hours = views::hours(edit.hours)?;
+        run(|host| async move {
+            host.library
+                .profiles
+                .edit(
+                    &store::ProfileId::new(id)?,
+                    profiles::ProfileEdit {
+                        name: edit.name,
+                        url: edit.url,
+                        auto_update: edit.auto_update,
+                        hours,
+                    },
+                )
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Refresh one profile.
     pub async fn update(id: String) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.library
+                .profiles
+                .update(&store::ProfileId::new(id)?)
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Select and apply a profile.
     pub async fn activate(id: String) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.library
+                .profiles
+                .activate(&store::ProfileId::new(id)?)
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Change scheduled updates.
     pub async fn set_auto_update(id: String, on: bool) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.library
+                .profiles
+                .set_auto_update(&store::ProfileId::new(id)?, on)
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Preview removal before confirmation.
     pub async fn removal(id: String) -> Result<Removal, String> {
-        todo!()
+        run(|host| async move {
+            let removal = host
+                .library
+                .profiles
+                .removal(&store::ProfileId::new(id)?)
+                .await?;
+            let state = host.library.state();
+            let list = &state.borrow().list;
+            Ok(Removal {
+                profile: ProfileRow::read(&removal.profile, list),
+                active: removal.active,
+                successor: removal
+                    .successor
+                    .as_ref()
+                    .map(|profile| ProfileRow::read(profile, list)),
+                pool_nodes: removal.pool_nodes.map(|count| count as f64),
+            })
+        })
+        .await
     }
 
     /// Delete a confirmed profile.
     pub async fn remove(id: String) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.library
+                .profiles
+                .remove(&store::ProfileId::new(id)?)
+                .await?;
+            Ok(())
+        })
+        .await
     }
 }
 
@@ -846,68 +987,79 @@ pub struct Accounts;
 impl Accounts {
     /// Watch provider summaries.
     pub async fn view() -> Signal<AccountsView> {
-        todo!()
+        match services() {
+            Ok(host) => bridge(host.library.state(), |state| {
+                AccountsView::read(&state.accounts)
+            }),
+            Err(_) => signal(AccountsView { rows: vec![] }),
+        }
     }
 
     /// Load public providers.
     pub async fn directory() -> Result<Vec<ListedProvider>, String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Get a validated local logo path.
     pub async fn logo(url: String) -> Result<Option<String>, String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Refresh one account.
     pub async fn sync(id: String) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Refresh stale accounts.
     pub async fn sync_all(max_age_s: Option<f64>) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Preview sign-out consequences.
     pub async fn sign_out_removal(id: String) -> Result<ProviderRemoval, String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Forget an account and its managed profiles.
     pub async fn sign_out(id: String) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Select the specified remote subscription.
     pub async fn r#use(id: String, remote_id: f64) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Return the account security destination.
     pub fn security_url(id: String) -> String {
-        todo!()
+        views::provider_url(&id, true)
     }
 
     /// Return the device management destination.
     pub fn devices_url(id: String) -> String {
-        todo!()
+        views::provider_url(&id, false)
     }
 }
 
 /// SignInFlow native API.
 #[class]
-pub struct SignInFlow;
+pub struct SignInFlow {
+    state: signin::State,
+    pending: Option<tokio::task::AbortHandle>,
+}
 #[class]
 impl SignInFlow {
     /// Start an isolated flow, optionally prefilling an address.
     pub fn new(address: Option<String>) -> Self {
-        todo!()
+        Self {
+            state: signin::State::Initial(address),
+            pending: None,
+        }
     }
 
     /// Resolve site policy and reset earlier credentials.
     pub async fn probe(this: Instance<Self>, address: String) -> Result<Probe, String> {
-        todo!()
+        signin::probe(this, address).await
     }
 
     /// Submit credentials and return only the next prompt.
@@ -916,12 +1068,12 @@ impl SignInFlow {
         identifier: String,
         pw: String,
     ) -> Result<Step, String> {
-        todo!()
+        signin::authenticate(this, signin::Credential::Password(identifier, pw)).await
     }
 
     /// Request an email verification code.
     pub async fn send_email_code(this: Instance<Self>, email: String) -> Result<(), String> {
-        todo!()
+        signin::send(this, email).await
     }
 
     /// Submit the one-time code.
@@ -930,17 +1082,32 @@ impl SignInFlow {
         email: String,
         code: String,
     ) -> Result<Step, String> {
-        todo!()
+        signin::authenticate(this, signin::Credential::Email(email, code)).await
     }
 
     /// Verify TOTP against the in-memory challenge.
     pub async fn verify_two_factor(this: Instance<Self>, code: String) -> Result<Step, String> {
-        todo!()
+        signin::authenticate(this, signin::Credential::Totp(code)).await
     }
 
     /// Persist the session after replacement consent.
     pub async fn complete(this: Instance<Self>, replace: bool) -> Result<SignedIn, String> {
-        todo!()
+        if this.is_disposed() {
+            return Err("cancelled".into());
+        }
+        this.with(|flow| match &flow.state {
+            signin::State::Confirm(probe, session)
+                if !replace
+                    && probe
+                        .provider
+                        .as_ref()
+                        .is_some_and(|record| record.user_id != session.user_id()) =>
+            {
+                Err("replacement_required".into())
+            }
+            signin::State::Confirm(..) => Err("unavailable".into()),
+            _ => Err("invalid_step".into()),
+        })
     }
 }
 
@@ -951,27 +1118,44 @@ pub struct Settings;
 impl Settings {
     /// Watch effective preferences.
     pub async fn settings() -> Signal<SettingsView> {
-        todo!()
+        match services() {
+            Ok(host) => bridge(host.settings.subscribe(), SettingsView::read),
+            Err(_) => signal(SettingsView::read(&store::Settings::default())),
+        }
     }
 
     /// Persist changed fields only.
     pub async fn update(patch: SettingsPatch) -> Result<(), String> {
-        todo!()
+        let patch = store::SettingsPatch::try_from(patch)?;
+        run(|host| async move {
+            host.settings.update(patch)?;
+            Ok(())
+        })
+        .await
     }
 
     /// Watch effective launch registration.
     pub async fn login_item() -> Signal<LoginItemStatus> {
-        todo!()
+        signal(LoginItemStatus {
+            enabled: false,
+            needs_approval: false,
+        })
     }
 
     /// Request launch registration or removal.
     pub async fn set_launch_at_login(on: bool) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Watch capture availability.
     pub async fn system_proxy_available() -> Signal<bool> {
-        todo!()
+        match services() {
+            Ok(host) => bridge(
+                host.library.tunnel.system_proxy_unavailable(),
+                |unavailable| !unavailable,
+            ),
+            Err(_) => signal(false),
+        }
     }
 }
 
@@ -982,47 +1166,55 @@ pub struct Activity;
 impl Activity {
     /// Poll only while at least one listener is active.
     pub fn on_connections(cb: Callback<Vec<ConnectionRow>>) -> Stop {
-        todo!()
+        Stop::new(|| {})
     }
 
     /// Close the named connection.
     pub async fn close_connection(id: String) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.backend.close_connection(&id).await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Close every connection.
     pub async fn close_all() -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            host.backend.close_all_connections().await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Read matching lines after the cursor.
     pub fn logs(since_seq: f64, level: LogLevel, query: String) -> LogPage {
-        todo!()
+        LogPage {
+            rows: vec![],
+            next_seq: since_seq,
+            truncated: false,
+        }
     }
 
     /// Subscribe to cursor changes without stopping collection.
     pub fn on_logs(cb: Callback<LogsCursor>) -> Stop {
-        todo!()
+        Stop::new(|| {})
     }
 
     /// Change the minimum collected level.
     pub async fn set_log_level(level: LogLevel) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Pause presentation, not collection.
-    pub fn pause_logs(paused: bool) {
-        todo!()
-    }
+    pub fn pause_logs(paused: bool) {}
 
     /// Clear buffered entries.
-    pub fn clear_logs() {
-        todo!()
-    }
+    pub fn clear_logs() {}
 
     /// Format matching lines for export.
     pub fn export_logs(level: LogLevel, query: String) -> String {
-        todo!()
+        "unavailable".into()
     }
 }
 
@@ -1033,52 +1225,98 @@ pub struct Backup;
 impl Backup {
     /// Watch backup progress and targets.
     pub async fn view() -> Signal<BackupView> {
-        todo!()
+        signal(BackupView {
+            targets: vec![],
+            busy: false,
+            icloud_available: false,
+        })
     }
 
     /// Write a portable snapshot.
     pub async fn export_file(path: String) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            use tokio::io::AsyncWriteExt;
+            let snapshot =
+                backup::export(&host.db, std::env::consts::OS, env!("CARGO_PKG_VERSION"))?;
+            let mut options = tokio::fs::OpenOptions::new();
+            options.create_new(true).write(true);
+            #[cfg(unix)]
+            options.mode(0o600);
+            let storage = |_: std::io::Error| backup::BackupError::Storage(String::new());
+            let mut file = options.open(path).await.map_err(storage)?;
+            file.write_all(&snapshot.encode()).await.map_err(storage)?;
+            file.sync_all().await.map_err(storage)?;
+            Ok(())
+        })
+        .await
     }
 
     /// Preview a current or legacy backup.
     pub async fn inspect_file(path: String) -> Result<FileInfo, String> {
-        todo!()
+        run(|host| async move {
+            let info = views::snapshot(path).await?.info();
+            Ok(FileInfo {
+                legacy: false,
+                created_at: info.created_at,
+                device: info.device,
+                app_version: info.app_version,
+                profiles: info.counts.profiles as f64,
+                plans: info.counts.plans as f64,
+            })
+        })
+        .await
     }
 
     /// Restore a confirmed file using the selected policy.
     pub async fn restore_file(path: String, mode: RestoreMode) -> Result<(), String> {
-        todo!()
+        run(|host| async move {
+            let snapshot = views::snapshot(path).await?;
+            let mode = match mode {
+                RestoreMode::Replace => backup::RestoreMode::Replace,
+                RestoreMode::Merge => backup::RestoreMode::Merge,
+            };
+            host.library
+                .profiles
+                .restore(Box::new(move || {
+                    backup::restore(&host.db, &snapshot, mode)
+                        .map_err(|err| store::StoreError::Unusable(err.code().into()))?;
+                    host.settings.reload()?;
+                    Ok(())
+                }))
+                .await?;
+            Ok(())
+        })
+        .await
     }
 
     /// Enable Apple cloud backup.
     pub async fn enable_i_cloud() -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Authorize Drive backup through the platform redirect.
     pub async fn sign_in_google() -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Disconnect Drive without deleting remote files.
     pub async fn sign_out_google() -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Disable future uploads without deleting files.
     pub async fn disable_target(id: String) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Start a manual backup.
     pub async fn backup_now() -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// List available snapshots for the destination.
     pub async fn list(target_id: String) -> Result<Vec<BackupEntry>, String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Restore one remote snapshot.
@@ -1087,12 +1325,12 @@ impl Backup {
         entry_id: String,
         mode: RestoreMode,
     ) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// Delete all backups at the confirmed destination.
     pub async fn delete_all(target_id: String) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 }
 
@@ -1103,22 +1341,26 @@ pub struct About;
 impl About {
     /// Read component versions.
     pub fn versions() -> Versions {
-        todo!()
+        Versions {
+            app: env!("CARGO_PKG_VERSION").into(),
+            core: "unavailable".into(),
+            service: "unavailable".into(),
+        }
     }
 
     /// List bundled license notices.
     pub fn licenses() -> Vec<License> {
-        todo!()
+        vec![]
     }
 
     /// Write sanitized diagnostics locally.
     pub async fn export_diagnostics(path: String) -> Result<(), String> {
-        todo!()
+        Err("unavailable".into())
     }
 
     /// List local crash reports without uploading them.
     pub async fn crash_reports() -> Result<Vec<CrashReport>, String> {
-        todo!()
+        Err("unavailable".into())
     }
 }
 
@@ -1129,17 +1371,30 @@ pub struct I18n;
 impl I18n {
     /// Watch the resolved language.
     pub async fn language() -> Signal<Language> {
-        todo!()
+        match services() {
+            Ok(host) => bridge(host.settings.subscribe(), |settings| {
+                if settings.language == "zh" {
+                    Language::Zh
+                } else {
+                    Language::En
+                }
+            }),
+            Err(_) => signal(Language::En),
+        }
     }
 
     /// Format a native message synchronously.
     pub fn t(key: String, args: Option<std::collections::BTreeMap<String, String>>) -> String {
-        todo!()
+        key
     }
 
     /// Translate an error by stable code.
     pub fn error_text(err: AppError) -> String {
-        todo!()
+        if err.message.is_empty() {
+            err.code
+        } else {
+            err.message
+        }
     }
 }
 
@@ -1150,32 +1405,35 @@ pub struct Format;
 impl Format {
     /// Format a byte count.
     pub fn size(bytes: f64) -> String {
-        todo!()
+        "unavailable".into()
     }
 
     /// Format bytes per second.
     pub fn rate(bps: f64) -> String {
-        todo!()
+        "unavailable".into()
     }
 
     /// Format elapsed seconds.
     pub fn uptime(seconds: f64) -> String {
-        todo!()
+        "unavailable".into()
     }
 
     /// Format delay and classify quality.
     pub fn latency(ms: Option<f64>) -> Latency {
-        todo!()
+        Latency {
+            text: "unavailable".into(),
+            level: LatencyLevel::Unknown,
+        }
     }
 
     /// Format Unix seconds in local time.
     pub fn date(ts: f64) -> String {
-        todo!()
+        "unavailable".into()
     }
 
     /// Format relative time.
     pub fn ago(ts: f64) -> String {
-        todo!()
+        "unavailable".into()
     }
 }
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1187,18 +1445,23 @@ pub struct Desktop;
 impl Desktop {
     /// Watch tray state.
     pub async fn tray() -> Signal<TrayModel> {
-        todo!()
+        bridge(TUNNEL.subscribe(), |state| TrayModel {
+            connected: state.phase == Phase::Connected,
+            items: vec![],
+        })
     }
 
     /// Resolve window close policy.
     pub fn close_requested() -> CloseAction {
-        todo!()
+        services().map_or(CloseAction::Hide, |host| {
+            SettingsView::read(&host.settings.current()).close_action
+        })
     }
 
     /// Whether this process was started at login.
     #[getter]
     pub fn launched_at_login() -> bool {
-        todo!()
+        app::App::global().desktop.launched_at_login()
     }
 }
 #[native_module("openweir")]

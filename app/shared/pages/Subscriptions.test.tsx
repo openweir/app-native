@@ -5,7 +5,7 @@ export function subscriptionTests(platform: Platform) {
   const strings = subscriptionStrings.zh;
   const mobile = platform === "android";
   const launch = (params = {}, clipboard = "") => open("./pages/Subscriptions.preview.tsx", {
-    platform, width: mobile ? 412 : 1200, height: 900, colorScheme: "dark", clock: {}, host: { params }, clipboard,
+    platform, width: mobile ? 412 : 1200, height: 900, colorScheme: "dark", clock: {}, host: { params: { ...params, samples: true } }, clipboard,
   });
   async function select(app: App, action: string, trigger = "label:添加") {
     await app.press(trigger);

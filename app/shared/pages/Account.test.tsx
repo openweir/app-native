@@ -4,7 +4,7 @@ import { accountStrings } from "../strings/account";
 export function accountTests(platform: Platform) {
   const strings = accountStrings.zh;
   const launch = (empty = true, fail = false) => open("./pages/Account.preview.tsx", {
-    platform, width: platform === "android" ? 412 : 1200, height: 960, clock: {}, host: { params: { empty, fail } },
+    platform, width: platform === "android" ? 412 : 1200, height: 960, clock: {}, host: { params: { empty, fail, samples: true } },
   });
   async function pick(app: App, name: string) {
     await app.wait(500);

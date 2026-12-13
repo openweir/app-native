@@ -21,7 +21,7 @@ export const settings = {
   daily: ["每天", "Daily"], weekly: ["每周", "Weekly"], six: ["每 6 小时", "Every 6 hours"], sync: ["自动更新订阅与规则集", "Refresh subscriptions and rule sets"],
   available: ["OpenWeir 1.1.0 可以更新", "OpenWeir 1.1.0 is available"], install: ["立即更新", "Update now"], latest: ["已是最新版本", "Up to date"],
   notes: ["发布说明", "Release notes"], changes: ["改善连接恢复与备份导入。", "Improved connection recovery and backup import."], software: ["打开「软件」", "Open Software"],
-  licences: ["开源许可", "Open-source licences"], legal: ["第三方组件 · 许可示例", "Third-party components · sample notices"], view: ["查看…", "View…"],
+  licences: ["开源许可", "Open-source licences"], legal: ["第三方组件及其许可", "Third-party components and their licences"], view: ["查看…", "View…"],
   diagnostics: ["诊断信息", "Diagnostics"], privacy: ["含内核日志，其中有访问过的网站", "Includes core logs with visited websites"],
   crashes: ["崩溃报告", "Crash reports"], noCrash: ["暂无可导出的崩溃报告", "No crash reports to export"], clearCrash: ["清除报告", "Clear reports"],
   takeover: ["接管方式", "Traffic capture"], tun: ["TUN 模式", "TUN mode"], always: ["macOS 上总是启用", "Always enabled on macOS"],

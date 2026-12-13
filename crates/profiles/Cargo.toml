@@ -12,7 +12,7 @@ store.workspace = true
 net.workspace = true
 accounts.workspace = true
 async-trait.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
 url.workspace = true
 protocol.workspace = true
 reqwest.workspace = true
@@ -25,5 +25,6 @@ fancy-regex = "0.20"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+testkit.workspace = true
 tempfile = "3"
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

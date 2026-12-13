@@ -1,0 +1,323 @@
+use super::*;
+use client::{
+    Composition, CompositionSource, ConfigSource, Egress, KernelError, PerAppProxy,
+    PlatformTunnelOptions, RunState, TunStack, TunnelConfig,
+};
+use store::{Plan, ProfileKind, Routing, RoutingPatch};
+use tokio::sync::Mutex;
+
+mod account_ops;
+mod imports;
+#[cfg(test)]
+mod tests;
+mod tunnel;
+mod updates;
+
+const INFO_PATTERN: &str = "(?i)剩余|到期|过期|流量|官网|套餐|expire|traffic|website";
+
+impl ProfileError {
+    fn new(code: ProfileCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+impl From<StoreError> for ProfileError {
+    fn from(error: StoreError) -> Self {
+        Self::new(ProfileCode::from_code(error.code()), error.code())
+    }
+}
+
+impl From<KernelError> for ProfileError {
+    fn from(error: KernelError) -> Self {
+        Self::new(ProfileCode::from_code(error.code()), error.message)
+    }
+}
+
+/// Project settings into platform-neutral kernel options.
+pub fn run_options(settings: &Settings) -> RunOptions {
+    RunOptions {
+        tun_enabled: settings.tun,
+        system_proxy_enabled: settings.system_proxy,
+        mixed_port: settings.mixed_port,
+        allow_lan: settings.allow_lan,
+        tun_stack: match settings.tun_stack.as_str() {
+            "system" => TunStack::System,
+            "mips" => TunStack::Mips,
+            "mixed" => TunStack::Mixed,
+            "gvisor" => TunStack::Gvisor,
+            _ => TunStack::Profile,
+        },
+        platform: PlatformTunnelOptions {
+            include_all_networks: settings.include_all_networks,
+            per_app: match settings.per_app_mode.as_str() {
+                "include" => Some(PerAppProxy::Include(settings.per_app_packages.clone())),
+                "exclude" => Some(PerAppProxy::Exclude(settings.per_app_packages.clone())),
+                _ => None,
+            },
+        },
+    }
+}
+
+pub(super) struct Core {
+    deps: LibraryDeps,
+    lock: Arc<Mutex<updates::RefreshState>>,
+    state: watch::Sender<LibraryState>,
+}
+
+impl Library {
+    /// Open and reconcile stored state.
+    pub fn new(deps: LibraryDeps) -> Result<Self, ProfileError> {
+        let list = store::Profiles(&deps.db).load()?;
+        let mut routing = Routing(&deps.db).state()?;
+        routing.profile_id = list.active.clone();
+        let mut refresh = updates::RefreshState::default();
+        let accounts = account_ops::load(&deps, &list, &[], &mut refresh)?;
+        let core = Arc::new(Core {
+            deps,
+            lock: Arc::new(Mutex::new(refresh)),
+            state: watch::Sender::new(LibraryState {
+                list,
+                routing,
+                inspections: BTreeMap::new(),
+                report: None,
+                accounts,
+            }),
+        });
+        Ok(Self {
+            profiles: Profiles { core: core.clone() },
+            accounts: Accounts { core: core.clone() },
+            tunnel: Tunnel {
+                core,
+                proxy_unavailable: watch::Sender::new(false),
+            },
+        })
+    }
+
+    /// Subscribe to coherent library snapshots.
+    pub fn state(&self) -> watch::Receiver<LibraryState> {
+        self.profiles.core.state.subscribe()
+    }
+}
+
+impl Core {
+    fn store(&self) -> store::Profiles<'_> {
+        store::Profiles(&self.deps.db)
+    }
+
+    fn info_filter(routing: &RoutingState) -> &str {
+        routing.info_pattern.as_deref().unwrap_or(INFO_PATTERN)
+    }
+
+    async fn inspect_missing(&self, state: &mut LibraryState) {
+        if !self.deps.backend.core_available() {
+            return;
+        }
+        for profile in &state.list.profiles {
+            if profile.unread || state.inspections.contains_key(&profile.id) {
+                continue;
+            }
+            if let Ok(text) = self.store().read_config(&profile.id)
+                && let Ok(inspection) = self
+                    .deps
+                    .backend
+                    .inspect_source(&text, Self::info_filter(&state.routing))
+                    .await
+            {
+                state.inspections.insert(profile.id.clone(), inspection);
+            }
+        }
+    }
+
+    fn config(
+        &self,
+        source: ConfigSource,
+        id: Option<&ProfileId>,
+    ) -> Result<TunnelConfig, ProfileError> {
+        let mut overrides = vec![self.store().read_override(None)?];
+        if let Some(id) = id {
+            overrides.push(self.store().read_override(Some(id))?);
+        }
+        overrides.retain(|text| !text.trim().is_empty());
+        Ok(TunnelConfig {
+            source,
+            overrides,
+            options: run_options(&self.deps.settings.current()),
+        })
+    }
+
+    async fn read(
+        &self,
+        routing: &RoutingState,
+        profile: &Profile,
+        text: &str,
+    ) -> Result<Option<SourceInspection>, ProfileError> {
+        let backend = &self.deps.backend;
+        if !backend.core_available() {
+            return Ok(None);
+        }
+        let inspection = backend
+            .inspect_source(text, Self::info_filter(routing))
+            .await?;
+        if matches!(profile.kind, ProfileKind::File { path: None }) {
+            let expected = text.lines().filter(|line| !line.trim().is_empty()).count();
+            if expected == 0 || inspection.nodes.len() != expected {
+                let details = inspection
+                    .warnings
+                    .iter()
+                    .filter(|warning| {
+                        matches!(
+                            warning.code.as_str(),
+                            "unsupported_proxy"
+                                | "unsupported_option"
+                                | "invalid_proxy"
+                                | "invalid_credential"
+                        )
+                    })
+                    .map(|warning| warning.detail.as_str())
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                return Err(ProfileError::new(
+                    ProfileCode::InvalidNodeLinks,
+                    if details.is_empty() {
+                        "not every link produced a node"
+                    } else {
+                        &details
+                    },
+                ));
+            }
+        }
+        if inspection.has_rules {
+            backend
+                .validate(&self.config(ConfigSource::Yaml(text.into()), Some(&profile.id))?)
+                .await?;
+        }
+        Ok(Some(inspection))
+    }
+
+    fn current_plan(&self, routing: &RoutingState) -> Result<Plan, ProfileError> {
+        let mut stored = Routing(&self.deps.db).plans()?;
+        if stored.is_empty() {
+            return Ok(plans::default_plan(if (self.deps.plan_locale)() == "en" {
+                "Everyday"
+            } else {
+                "日常"
+            }));
+        }
+        let index = stored
+            .iter()
+            .position(|plan| Some(&plan.id) == routing.plan_id.as_ref())
+            .unwrap_or_default();
+        Ok(stored.swap_remove(index))
+    }
+
+    fn plan_config(
+        &self,
+        state: &LibraryState,
+        plan: &Plan,
+        pending: Option<(&ProfileId, &str)>,
+    ) -> Result<TunnelConfig, ProfileError> {
+        let mut sources = Vec::new();
+        for profile in &state.list.profiles {
+            if !profile.in_pool {
+                continue;
+            }
+            let yaml = match pending {
+                Some((id, text)) if id == &profile.id => text.into(),
+                _ if profile.unread => continue,
+                _ => match self.store().read_config(&profile.id) {
+                    Ok(text) => text,
+                    Err(StoreError::ConfigMissing) => continue,
+                    Err(error) => return Err(error.into()),
+                },
+            };
+            sources.push(CompositionSource {
+                id: profile.id.as_str().into(),
+                name: profile.name.clone(),
+                yaml,
+            });
+        }
+        self.config(
+            ConfigSource::Composition(Composition {
+                sources,
+                plan_json: plans::plan_json(plan, (self.deps.plan_locale)()),
+                info_filter: Self::info_filter(&state.routing).into(),
+                egress: Egress {
+                    warp: None,
+                    vpngate: vec![],
+                },
+                mesh: vec![],
+            }),
+            None,
+        )
+    }
+
+    async fn check(
+        &self,
+        config: &TunnelConfig,
+    ) -> Result<Option<CompositionReport>, ProfileError> {
+        if !self.deps.backend.core_available() {
+            return Ok(None);
+        }
+        Ok(self.deps.backend.validate(config).await?)
+    }
+
+    fn current_config(&self, state: &LibraryState) -> Result<TunnelConfig, ProfileError> {
+        if state.routing.mode.as_deref() == Some("plan") {
+            return self.plan_config(state, &self.current_plan(&state.routing)?, None);
+        }
+        let id = state
+            .list
+            .active
+            .as_ref()
+            .ok_or_else(|| ProfileError::new(ProfileCode::NoProfile, "no active profile"))?;
+        self.config(ConfigSource::Yaml(self.store().read_config(id)?), Some(id))
+    }
+
+    async fn try_config(&self, mut config: TunnelConfig) -> Result<(), ProfileError> {
+        if !self.reload_if_running(&mut config).await? {
+            self.check(&config).await?;
+        }
+        Ok(())
+    }
+
+    async fn reload_if_running(&self, config: &mut TunnelConfig) -> Result<bool, ProfileError> {
+        let status = self.deps.backend.get_status().await?;
+        if status.state != RunState::Running {
+            return Ok(false);
+        }
+        config.options = run_options(&self.deps.settings.current());
+        config.options.tun_enabled = status.tun_enabled;
+        config.options.system_proxy_enabled = status.system_proxy_enabled;
+        let report = self.deps.backend.reload(config).await?;
+        if matches!(config.source, ConfigSource::Composition(_)) {
+            self.state.send_modify(|state| state.report = report);
+        }
+        Ok(true)
+    }
+
+    fn save(&self, mut state: LibraryState) -> Result<ProfileList, ProfileError> {
+        account_ops::project(&mut state);
+        let routing_changed = {
+            let old = self.state.borrow();
+            old.routing.mode != state.routing.mode
+                || old.routing.plan_id != state.routing.plan_id
+                || old.routing.resume_profile != state.routing.resume_profile
+        };
+        self.store().save(&state.list)?;
+        state.routing.profile_id = state.list.active.clone();
+        if routing_changed {
+            state.routing = Routing(&self.deps.db).update_state(RoutingPatch {
+                mode: Some(state.routing.mode),
+                plan_id: Some(state.routing.plan_id),
+                resume_profile: Some(state.routing.resume_profile),
+                ..Default::default()
+            })?;
+        }
+        let list = state.list.clone();
+        self.state.send_replace(state);
+        Ok(list)
+    }
+}

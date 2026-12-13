@@ -10,6 +10,15 @@ publish = false
 app.workspace = true
 ffi.workspace = true
 nsh-core.workspace = true
+accounts.workspace = true
+backup.workspace = true
+client.workspace = true
+profiles.workspace = true
+store.workspace = true
+tokio = { workspace = true, features = ["rt", "fs", "io-util"] }
+
+[dev-dependencies]
+nsh-core = { workspace = true, features = ["declarations"] }
 
 [features]
 default = ["control"]

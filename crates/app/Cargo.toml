@@ -16,12 +16,12 @@ profiles.workspace = true
 backup.workspace = true
 i18n.workspace = true
 platform.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 
 [features]
 default = ["control"]
-control = ["client/control"]
-apple-manager = ["client/apple-manager"]
+control = ["client/control", "tokio/net"]
+apple-manager = ["control", "client/apple-manager"]
 foreign = ["client/foreign"]
 
 [dev-dependencies]

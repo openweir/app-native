@@ -1,0 +1,688 @@
+use super::*;
+use accounts::{Account, RemoteSubscription, SignInOptions, Site};
+use std::sync::Mutex as SyncMutex;
+use store::{
+    EntityTag,
+    secrets::{MemoryCredentials, Secret},
+};
+use subscription::{Download, Fetched};
+use testkit::{FakeClock, FakeKernel};
+
+mod provider_library;
+mod tunnel;
+mod updates;
+
+struct Offline;
+
+#[async_trait::async_trait]
+impl ProviderApi for Offline {
+    async fn site(&self, _o: &Origin) -> Result<Site, ProviderError> {
+        unreachable!()
+    }
+    async fn sign_in_options(&self, _o: &Origin) -> Result<SignInOptions, ProviderError> {
+        unreachable!()
+    }
+    async fn sign_in_password(
+        &self,
+        _o: &Origin,
+        _identifier: &str,
+        _password: &str,
+    ) -> Result<SignInOutcome, ProviderError> {
+        unreachable!()
+    }
+    async fn send_email_code(&self, _o: &Origin, _email: &str) -> Result<(), ProviderError> {
+        unreachable!()
+    }
+    async fn sign_in_email_code(
+        &self,
+        _o: &Origin,
+        _email: &str,
+        _code: &str,
+    ) -> Result<SignInOutcome, ProviderError> {
+        unreachable!()
+    }
+    async fn verify_totp(
+        &self,
+        _c: &TwoFactorChallenge,
+        _code: &str,
+    ) -> Result<Session, ProviderError> {
+        unreachable!()
+    }
+    async fn account(&self, _o: &Origin, _token: &Secret) -> Result<Account, ProviderError> {
+        unreachable!()
+    }
+    async fn sign_out(&self, _o: &Origin, _token: &Secret) -> Result<(), ProviderError> {
+        unreachable!()
+    }
+    async fn subscriptions(
+        &self,
+        _o: &Origin,
+        _token: &Secret,
+    ) -> Result<Vec<RemoteSubscription>, ProviderError> {
+        unreachable!()
+    }
+    async fn subscription(
+        &self,
+        _o: &Origin,
+        _token: &Secret,
+        _id: i64,
+    ) -> Result<RemoteSubscription, ProviderError> {
+        unreachable!()
+    }
+    async fn config(
+        &self,
+        _o: &Origin,
+        _token: &Secret,
+        _id: i64,
+    ) -> Result<net::Response, ProviderError> {
+        unreachable!()
+    }
+    async fn link(&self, _url: &Secret) -> Result<net::Response, ProviderError> {
+        unreachable!()
+    }
+}
+
+const RULES: &str = "proxies: [{name: Tokyo, type: ss}]\nrules: ['MATCH,DIRECT']\n";
+const NODES: &str = "proxies:\n  - {name: 香港 01, type: ss}\n  - {name: 日本 01, type: ss}\n  - {name: 剩余流量, type: ss}\n";
+const LINK: &str = "vless://12345678-1234-1234-1234-123456789abc@node.example:443#Tokyo";
+const URL: &str = "https://sub.example.com/x";
+
+struct Fetch {
+    tags: SyncMutex<Vec<EntityTag>>,
+    not_modified: SyncMutex<Option<subscription::NotModified>>,
+    pause: SyncMutex<Option<Arc<updates::Gate>>>,
+    response: SyncMutex<Result<Download, ProfileError>>,
+    requests: SyncMutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl Fetcher for Fetch {
+    async fn fetch(&self, url: &Url) -> Result<Download, ProfileError> {
+        self.requests.lock().unwrap().push(url.to_string());
+        let response = self.response.lock().unwrap().clone();
+        self.wait().await;
+        response
+    }
+    async fn fetch_if_changed(&self, url: &Url, tag: &EntityTag) -> Result<Fetched, ProfileError> {
+        self.tags.lock().unwrap().push(tag.clone());
+        let metadata = self.not_modified.lock().unwrap().take();
+        if let Some(metadata) = metadata {
+            self.requests.lock().unwrap().push(url.to_string());
+            self.wait().await;
+            return Ok(Fetched::NotModified(metadata));
+        }
+        self.fetch(url).await.map(Fetched::Download)
+    }
+}
+
+fn request(url: &str) -> UrlImport {
+    UrlImport {
+        url: url.into(),
+        name: None,
+        auto_update: None,
+        hours: None,
+    }
+}
+
+struct Scene {
+    clock: Arc<FakeClock>,
+    library: Library,
+    kernel: Arc<FakeKernel>,
+    fetch: Arc<Fetch>,
+    dir: tempfile::TempDir,
+}
+
+impl Scene {
+    fn new(body: &str, locale: &'static str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(FakeClock::new(1800000000.0));
+        let db = Arc::new(Database::open(dir.path(), clock.clone()).unwrap());
+        let kernel = Arc::new(FakeKernel::new());
+        let fetch = Arc::new(Fetch {
+            tags: Default::default(),
+            not_modified: Default::default(),
+            pause: Default::default(),
+            requests: Default::default(),
+            response: SyncMutex::new(Ok(Download {
+                body: body.as_bytes().to_vec(),
+                usage: Some(Usage {
+                    upload: 1,
+                    download: 2,
+                    total: 3,
+                    expire: 4,
+                }),
+                filename: None,
+                interval: None,
+                title: String::new(),
+                website: "https://example.com".into(),
+                support: String::new(),
+                etag: Some(EntityTag {
+                    value: "v1".into(),
+                    resource: URL.into(),
+                }),
+            })),
+        });
+        let library = Library::new(LibraryDeps {
+            settings: SettingsStore::new(db.clone()).unwrap(),
+            db,
+            clock: clock.clone(),
+            backend: kernel.clone(),
+            fetcher: fetch.clone(),
+            provider_api: Arc::new(Offline),
+            credentials: Arc::new(MemoryCredentials::default()),
+            plan_locale: Arc::new(move || locale),
+        })
+        .unwrap();
+        Self {
+            clock,
+            library,
+            kernel,
+            fetch,
+            dir,
+        }
+    }
+    fn core(&self) -> &Core {
+        &self.library.profiles.core
+    }
+    fn state(&self) -> LibraryState {
+        self.library.state().borrow().clone()
+    }
+    fn stored(&self) -> ProfileList {
+        self.core().store().load().unwrap()
+    }
+    async fn import(&self) -> ProfileId {
+        self.library
+            .profiles
+            .import_url(request(URL))
+            .await
+            .unwrap()
+            .profiles
+            .last()
+            .unwrap()
+            .id
+            .clone()
+    }
+    fn plan_config(&self) -> TunnelConfig {
+        self.core().current_config(&self.state()).unwrap()
+    }
+    async fn start(&self) {
+        let config = self.core().current_config(&self.state()).unwrap();
+        assert!(matches!(&config.source, ConfigSource::Yaml(text) if text == RULES));
+        self.kernel.start(&config).await.unwrap();
+    }
+    fn reopen(&mut self) {
+        self.reopen_with(self.kernel.clone());
+    }
+    fn reopen_with(&mut self, backend: Arc<dyn KernelBackend>) {
+        let deps = &self.core().deps;
+        self.library = Library::new(LibraryDeps {
+            db: deps.db.clone(),
+            settings: deps.settings.clone(),
+            clock: deps.clock.clone(),
+            backend,
+            fetcher: self.fetch.clone(),
+            provider_api: deps.provider_api.clone(),
+            credentials: deps.credentials.clone(),
+            plan_locale: deps.plan_locale.clone(),
+        })
+        .unwrap();
+    }
+    fn reloads(&self) -> usize {
+        self.kernel
+            .recorder()
+            .calls()
+            .iter()
+            .filter(|call| *call == "reload")
+            .count()
+    }
+}
+
+#[tokio::test]
+async fn import_url_validates_and_stores() {
+    let scene = Scene::new(RULES, "zh");
+    scene
+        .fetch
+        .response
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .filename = Some("机场".into());
+    let mut watch = scene.library.state();
+    let list = scene
+        .library
+        .profiles
+        .import_url(request(&format!(" {URL} ")))
+        .await
+        .unwrap();
+    assert!(watch.has_changed().unwrap());
+    let state = watch.borrow_and_update().clone();
+    assert_eq!(state.routing.profile_id, list.active);
+    let stored = scene.stored();
+    let profile = &stored.profiles[0];
+    assert_eq!(stored.active.as_ref(), Some(&profile.id));
+    assert_eq!(profile.name, "机场");
+    assert!(matches!(&profile.kind, ProfileKind::Subscription { url } if url == URL));
+    assert_eq!(profile.auto_update_hours, 12);
+    assert_eq!(profile.usage.as_ref().unwrap().download, 2);
+    assert_eq!(profile.website, "https://example.com");
+    assert_eq!(profile.proxy_count, Some(1));
+    assert_eq!(profile.updated_at, 1800000000.0);
+    assert_eq!(
+        scene.core().store().read_config(&profile.id).unwrap(),
+        RULES
+    );
+    assert_eq!(
+        scene
+            .core()
+            .store()
+            .cached_etag(&profile.id, URL)
+            .unwrap()
+            .unwrap()
+            .value,
+        "v1"
+    );
+    assert_eq!(
+        scene.kernel.recorder().calls(),
+        ["inspect_source", "validate"]
+    );
+}
+
+#[tokio::test]
+async fn import_names_the_profile() {
+    let scene = Scene::new(RULES, "zh");
+    let active = scene.import().await;
+    let profiles = &scene.library.profiles;
+    let list = profiles
+        .import_url(UrlImport {
+            name: Some(" 我的订阅 ".into()),
+            auto_update: Some(false),
+            ..request(URL)
+        })
+        .await
+        .unwrap();
+    assert_eq!(list.active, Some(active));
+    assert_eq!(list.profiles[1].name, "我的订阅");
+    assert_eq!(list.profiles[1].auto_update_hours, -12);
+    let list = profiles
+        .import_url(request("https://b.example.com/s"))
+        .await
+        .unwrap();
+    assert_eq!(list.profiles[2].name, "b.example.com");
+}
+
+#[tokio::test]
+async fn rejected_config_is_not_stored() {
+    let scene = Scene::new("vmess://not-a-clash-config", "zh");
+    let error = scene
+        .library
+        .profiles
+        .import_url(request(URL))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.code, ProfileCode::InvalidConfig);
+    assert!(scene.stored().profiles.is_empty());
+    assert!(scene.state().routing.mode.is_none());
+}
+
+#[tokio::test]
+async fn download_failure_is_reported() {
+    let scene = Scene::new(RULES, "zh");
+    *scene.fetch.response.lock().unwrap() =
+        Err(ProfileError::new(ProfileCode::HttpError, "HTTP 403"));
+    for (url, code) in [
+        (URL, "http_error"),
+        ("ftp://sub.example.com/x", "invalid_url"),
+    ] {
+        assert_eq!(
+            scene
+                .library
+                .profiles
+                .import_url(request(url))
+                .await
+                .err()
+                .unwrap()
+                .code(),
+            code
+        );
+    }
+    assert_eq!(*scene.fetch.requests.lock().unwrap(), [URL]);
+}
+
+#[tokio::test]
+async fn import_file() {
+    let scene = Scene::new(RULES, "zh");
+    let path = scene.dir.path().join("work.yaml");
+    std::fs::write(&path, RULES).unwrap();
+    let list = scene.library.profiles.import_file(&path).await.unwrap();
+    let profile = &list.profiles[0];
+    assert_eq!(profile.name, "work");
+    assert!(matches!(&profile.kind, ProfileKind::File { path: Some(source) } if source == &path));
+    assert_eq!(profile.proxy_count, Some(1));
+    assert_eq!(
+        scene.core().store().read_config(&profile.id).unwrap(),
+        RULES
+    );
+}
+
+#[tokio::test]
+async fn node_import_refuses_partial_conversion_without_saving() {
+    let scene = Scene::new(RULES, "zh");
+    let error = scene
+        .library
+        .profiles
+        .import_links(&format!("{LINK}\nunknown://bad"), "Nodes")
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), "invalid_node_links");
+    assert!(scene.stored().profiles.is_empty());
+}
+
+#[tokio::test]
+async fn node_import_without_core_stores_original_links_for_later_validation() {
+    let scene = Scene::new(RULES, "zh");
+    scene.kernel.set_core_available(false);
+    scene
+        .library
+        .profiles
+        .import_links(&format!("{LINK}\n{LINK}"), "Nodes")
+        .await
+        .unwrap();
+    let profile = &scene.stored().profiles[0];
+    assert!(profile.unread);
+    assert!(matches!(profile.kind, ProfileKind::File { path: None }));
+    assert_eq!(profile.has_rules, Some(false));
+    assert_eq!(profile.proxy_count, None);
+    assert_eq!(
+        scene.core().store().read_config(&profile.id).unwrap(),
+        format!("{LINK}\n")
+    );
+    assert!(scene.state().routing.mode.is_none());
+    assert!(scene.kernel.recorder().calls().is_empty());
+    scene.kernel.set_core_available(true);
+    let text = scene.core().store().read_config(&profile.id).unwrap();
+    let inspection = scene
+        .core()
+        .read(&scene.state().routing, profile, &text)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(inspection.node_count(), 1);
+}
+
+#[tokio::test]
+async fn switching_while_running_reloads_and_keeps_tun() {
+    let scene = Scene::new(RULES, "zh");
+    scene.import().await;
+    scene.start().await;
+    scene
+        .core()
+        .deps
+        .settings
+        .update(store::SettingsPatch {
+            tun: Some(false),
+            system_proxy: Some(false),
+            ..Default::default()
+        })
+        .unwrap();
+    let next = scene.import().await;
+    scene.library.profiles.activate(&next).await.unwrap();
+    let status = scene.kernel.get_status().await.unwrap();
+    assert!(status.tun_enabled && status.system_proxy_enabled);
+    assert_eq!(status.state, RunState::Running);
+    assert_eq!(scene.reloads(), 1);
+    assert_eq!(scene.stored().active, Some(next));
+}
+
+#[tokio::test]
+async fn switching_while_stopped_only_stores() {
+    let scene = Scene::new(RULES, "zh");
+    scene.import().await;
+    let next = scene.import().await;
+    scene.library.profiles.activate(&next).await.unwrap();
+    assert_eq!(scene.reloads(), 0);
+    assert_eq!(scene.kernel.recorder().calls().last().unwrap(), "validate");
+    assert_eq!(scene.stored().active, Some(next));
+}
+
+#[tokio::test]
+async fn rejected_switch_keeps_the_old_profile() {
+    let scene = Scene::new(RULES, "zh");
+    let old = scene.import().await;
+    let next = scene.import().await;
+    scene.start().await;
+    scene
+        .core()
+        .store()
+        .write_config(&next, "just text", false)
+        .unwrap();
+    assert!(scene.library.profiles.activate(&next).await.is_err());
+    assert_eq!(scene.stored().active.as_ref(), Some(&old));
+    assert_eq!(scene.state().list.active, Some(old));
+}
+
+#[tokio::test]
+async fn using_a_profiles_rules_needs_some() {
+    let mut scene = Scene::new(RULES, "zh");
+    let old = scene.import().await;
+    let next = scene.import().await;
+    scene
+        .core()
+        .store()
+        .write_config(&next, NODES, false)
+        .unwrap();
+    scene.reopen();
+    assert_eq!(
+        scene
+            .library
+            .profiles
+            .activate(&next)
+            .await
+            .err()
+            .unwrap()
+            .code(),
+        "no_rules"
+    );
+    assert!(scene.state().inspections[&old].has_rules);
+    assert!(!scene.state().inspections[&next].has_rules);
+}
+
+#[tokio::test]
+async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
+    let scene = Scene::new(NODES, "zh");
+    scene.import().await;
+    let state = scene.state();
+    assert!(state.list.active.is_none());
+    assert_eq!(state.list.profiles[0].proxy_count, Some(2));
+    let routing = Routing(&scene.core().deps.db);
+    assert_eq!(routing.state().unwrap().mode.as_deref(), Some("plan"));
+    let plans = routing.plans().unwrap();
+    assert_eq!(plans.len(), 1);
+    assert_eq!(state.routing.plan_id.as_ref(), Some(&plans[0].id));
+    assert_eq!(plans[0].name, "日常");
+    assert_eq!(
+        plans[0]
+            .rules
+            .iter()
+            .map(|rule| rule.content["service"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["ads", "private", "openai", "anthropic", "gemini", "cn"]
+    );
+    let config = scene.plan_config();
+    scene.kernel.start(&config).await.unwrap();
+    let ConfigSource::Composition(source) = config.source else {
+        panic!()
+    };
+    assert_eq!(source.sources.len(), 1);
+    assert_eq!(source.sources[0].yaml, NODES);
+    assert_eq!(source.info_filter, INFO_PATTERN);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&source.plan_json).unwrap()["locale"],
+        "zh"
+    );
+    let report = state.report.unwrap();
+    assert_eq!(
+        report
+            .nodes
+            .iter()
+            .map(|node| node.original_name.as_str())
+            .collect::<Vec<_>>(),
+        ["香港 01", "日本 01"]
+    );
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.target == "region:US")
+    );
+}
+
+#[tokio::test]
+async fn a_first_import_with_rules_routes_with_them() {
+    let scene = Scene::new(RULES, "zh");
+    let active = scene.import().await;
+    scene.start().await;
+    scene.fetch.response.lock().unwrap().as_mut().unwrap().body = NODES.into();
+    scene.import().await;
+    assert_eq!(scene.stored().active, Some(active));
+    assert_eq!(scene.state().routing.mode.as_deref(), Some("profile"));
+    assert!(Routing(&scene.core().deps.db).plans().unwrap().is_empty());
+    assert_eq!(scene.reloads(), 0);
+}
+
+#[tokio::test]
+async fn nodes_are_counted_without_info_nodes_and_mesh_outbounds() {
+    let scene = Scene::new(
+        &format!("{NODES}  - {{name: Home, type: tailscale}}\n"),
+        "zh",
+    );
+    scene.import().await;
+    assert_eq!(scene.stored().profiles[0].proxy_count, Some(2));
+    assert_eq!(scene.state().report.unwrap().nodes.len(), 2);
+}
+
+#[tokio::test]
+async fn the_pool_follows_the_profiles() {
+    let scene = Scene::new(NODES, "zh");
+    let first = scene.import().await;
+    let second = scene.import().await;
+    scene.kernel.start(&scene.plan_config()).await.unwrap();
+    let third = scene.import().await;
+    scene
+        .library
+        .profiles
+        .set_in_pool(&second, false)
+        .await
+        .unwrap();
+    assert!(!scene.stored().profiles[1].in_pool);
+    let report = scene.state().report.unwrap();
+    assert_eq!(
+        report
+            .nodes
+            .iter()
+            .map(|node| node.source_id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            first.as_str(),
+            first.as_str(),
+            third.as_str(),
+            third.as_str()
+        ]
+    );
+    assert_eq!(scene.reloads(), 2);
+}
+
+#[tokio::test]
+async fn fallback_resumes_only_when_rules_arrive() {
+    let mut scene = Scene::new(NODES, "zh");
+    scene.import().await;
+    Routing(&scene.core().deps.db)
+        .update_state(RoutingPatch {
+            resume_profile: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    scene.reopen();
+    scene.kernel.start(&scene.plan_config()).await.unwrap();
+    scene.import().await;
+    assert!(scene.state().routing.resume_profile);
+    scene.fetch.response.lock().unwrap().as_mut().unwrap().body = RULES.into();
+    let active = scene.import().await;
+    assert_eq!(scene.stored().active, Some(active));
+    let routing = Routing(&scene.core().deps.db).state().unwrap();
+    assert_eq!(routing.mode.as_deref(), Some("profile"));
+    assert!(!routing.resume_profile);
+    assert_eq!(scene.reloads(), 2);
+}
+
+#[tokio::test]
+async fn refused_pool_change_preserves_report_and_membership() {
+    let scene = Scene::new(NODES, "zh");
+    let id = scene.import().await;
+    scene.kernel.fail_next(KernelError {
+        code: client::ErrorCode::Other("future_error".into()),
+        message: String::new(),
+        retryable: false,
+    });
+    let error = scene
+        .library
+        .profiles
+        .set_in_pool(&id, false)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), "future_error");
+    assert!(scene.stored().profiles[0].in_pool);
+    assert!(scene.state().list.profiles[0].in_pool);
+    assert_eq!(scene.state().report.unwrap().nodes.len(), 2);
+}
+
+#[tokio::test]
+async fn explicit_intervals_override_download_suggestions() {
+    let scene = Scene::new(RULES, "zh");
+    {
+        let mut response = scene.fetch.response.lock().unwrap();
+        let download = response.as_mut().unwrap();
+        download.interval = Some(6);
+        download.filename = Some("filename".into());
+        download.title = "title".into();
+    }
+    scene.import().await;
+    let profiles = &scene.library.profiles;
+    profiles
+        .import_url(UrlImport {
+            hours: Some(9),
+            ..request(URL)
+        })
+        .await
+        .unwrap();
+    let error = profiles
+        .import_url(UrlImport {
+            hours: Some(0),
+            ..request(URL)
+        })
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), "invalid_update_interval");
+    assert_eq!(scene.fetch.requests.lock().unwrap().len(), 2);
+    let stored = scene.stored();
+    assert_eq!(stored.profiles[0].name, "title");
+    assert_eq!(stored.profiles[0].auto_update_hours, 6);
+    assert_eq!(stored.profiles[1].auto_update_hours, 9);
+}
+
+#[tokio::test]
+async fn the_plan_uses_the_ui_locale() {
+    let scene = Scene::new(NODES, "en");
+    scene.import().await;
+    let ConfigSource::Composition(source) = scene.plan_config().source else {
+        panic!()
+    };
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&source.plan_json).unwrap()["locale"],
+        "en"
+    );
+}

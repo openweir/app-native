@@ -1,27 +1,94 @@
-// Sample rules for the 规则 tab until the routing backend lands (v1: read-only, D24).
+// The 规则 tab's data until the routing backend lands (v1: read-only, D24). 我的方案 is the bundled
+// routing template (resources/routing, rendered by core/cmd/routingfixture); 订阅自带 is a sample of
+// what a subscription ships.
 
-export type PlanRule = { name: string; matcher: string; target: string; patterns: string[] };
-export type PlanGroup = { name: string; kind: string; detail: string; section: "builtin" | "regions" | "custom"; tint: "warning" | "success" | "info" | "destructive"; warning?: string };
+import { say } from "../strings/feedback";
+import { templateGroups, templateRules, templateVersion, type TemplateGroup, type TemplateRule } from "./template.generated";
 
-/** 我的方案: the default plan, top to bottom; 其他流量 is fixed last. */
-export const planRules: PlanRule[] = [
-  { name: "广告", matcher: "GEOSITE category-ads-all", target: "拒绝", patterns: ["ads.", "doubleclick", "adservice"] },
-  { name: "私有网络", matcher: "GEOSITE private · GEOIP private", target: "直连", patterns: ["localhost", ".local", "192.168.", "10."] },
-  { name: "Apple 服务", matcher: "GEOSITE apple", target: "直连", patterns: ["apple.com", "icloud.com", "mzstatic.com"] },
-  { name: "OpenAI", matcher: "GEOSITE openai", target: "美国", patterns: ["openai.com", "chatgpt.com", "oaistatic.com"] },
-  { name: "Google 学术", matcher: "DOMAIN-SUFFIX scholar.google.com", target: "美国", patterns: ["scholar.google.com"] },
-  { name: "YouTube", matcher: "GEOSITE youtube", target: "流媒体", patterns: ["youtube.com", "youtu.be", "googlevideo.com"] },
-  { name: "国内网站", matcher: "GEOSITE cn · GEOIP cn", target: "直连", patterns: [".cn", "qq.com", "baidu.com", "taobao.com"] },
-];
-export const fallbackTarget = "节点选择";
+export { templateGroups, templateRules, templateVersion };
 
-export const planGroups: PlanGroup[] = [
-  { name: "节点选择", kind: "手动选择", detail: "自动选择、5 个地区组、直连", section: "builtin", tint: "warning" },
-  { name: "自动选择", kind: "自动选择", detail: "27 个节点", section: "builtin", tint: "success" },
-  { name: "地区组", kind: "按节点名称自动生成", detail: "5 个，台湾已隐藏", section: "regions", tint: "info" },
-  { name: "流媒体", kind: "手动选择", detail: "15 个节点", section: "custom", tint: "warning" },
-  { name: "AI 服务", kind: "故障转移", detail: "6 个节点", section: "custom", tint: "destructive", warning: "1 个筛选的节点已失效" },
-];
+/** How the template's groups read in the app, [Chinese, English], by their name without the emoji. */
+const groupNames: Record<string, readonly [string, string]> = {
+  Proxy: ["节点选择", "Proxy"], Domestic: ["国内", "Domestic"], Others: ["其他", "Others"], AdBlock: ["广告拦截", "Ad Blocking"],
+  "CN Mainland TV": ["国内影音", "China Mainland Media"], Streaming: ["国际流媒体", "Streaming"],
+  "Apple Push": ["Apple 推送", "Apple Push"], "Apple Services": ["Apple 服务", "Apple Services"],
+  "Google FCM": ["Google 推送", "Google FCM"], Crypto: ["加密货币", "Crypto"], "AI Suite": ["AI 服务", "AI Services"],
+  Scholar: ["学术", "Scholar"], Speedtest: ["测速", "Speedtest"], miHoYo: ["米哈游", "miHoYo"], Auto: ["自动选择", "Auto"],
+  DIRECT: ["直连", "Direct"], REJECT: ["拒绝", "Reject"],
+};
+
+/** How the template's rule sets read, where their name is not a service's own. */
+const setNames: Record<string, readonly [string, string]> = {
+  AdBlock: ["广告", "Ads"], Special: ["特殊", "Special"], PROXY: ["代理", "Proxy"], Domestic: ["国内", "Domestic"],
+  "Domestic IPs": ["国内 IP 段", "Domestic IP ranges"], LAN: ["局域网", "Local network"], Crypto: ["加密货币", "Crypto"],
+  Scholar: ["学术", "Scholar"], Speedtest: ["测速", "Speedtest"], "Google FCM": ["Google 推送", "Google FCM"],
+  "AI Suite": ["AI 服务", "AI services"], miHoYo: ["米哈游", "miHoYo"],
+};
+
+const behaviors: Record<string, readonly [string, string]> = {
+  domain: ["域名", "Domains"], ipcidr: ["IP 段", "IP ranges"], classical: ["混合", "Mixed"],
+};
+
+/** The name a group (or DIRECT / REJECT) shows. Read it in a binding: it follows the language. */
+export function groupName(name: string) {
+  const key = templateGroups.find(group => group.name === name)?.key ?? name;
+  const pair = groupNames[key];
+  return pair ? say(pair) : key;
+}
+
+/** The name a rule shows: its rule set's, a port's, a country's, or 其他流量 for MATCH. */
+export function ruleName(rule: TemplateRule) {
+  if (rule.kind === "MATCH") return say(["其他流量", "Everything else"]);
+  if (rule.kind === "DST-PORT") return say([`目标端口 ${rule.value}`, `Destination port ${rule.value}`]);
+  if (rule.kind === "GEOIP" && rule.value === "CN") return say(["中国大陆 IP", "China mainland IPs"]);
+  if (rule.kind !== "RULE-SET") return `${rule.kind} ${rule.value}`;
+  const [, base, suffix] = /^(.*?)( \((?:IP|classical)\))?$/.exec(rule.value) ?? [rule.value, rule.value, ""];
+  const pair = setNames[base];
+  return `${pair ? say(pair) : base}${suffix ?? ""}`;
+}
+
+/** What a rule matches, under its name. */
+export function ruleDetail(rule: TemplateRule) {
+  if (rule.kind === "MATCH") return say(["以上规则都不匹配时 · 固定在最后", "When no rule above matches · always last"]);
+  const what = rule.kind === "RULE-SET" && rule.behavior ? `${say(["规则集", "Rule set"])} · ${say(behaviors[rule.behavior] ?? [rule.behavior, rule.behavior])}`
+    : `${rule.kind} ${rule.value}`;
+  return rule.noResolve ? `${what} · ${say(["不解析域名", "no DNS lookup"])}` : what;
+}
+
+/** What a group picks by default: its first option, or every node. */
+export function groupDefault(group: TemplateGroup) {
+  if (group.type === "url-test") return say(["自动测速", "Fastest"]);
+  return group.options.length ? groupName(group.options[0]) : say(["所有节点", "All nodes"]);
+}
+
+/** The template's base groups; the rest route one service or kind of traffic each. */
+export const baseGroups = ["Proxy", "Domestic", "Others", "AdBlock", "Auto"];
+
+// Hosts a few rule sets hold, for the host test until the routing backend answers it (it reads the
+// rule sets themselves).
+const samples: Record<string, string[]> = {
+  AdBlock: ["doubleclick.net", "googlesyndication.com", "adservice."], Netflix: ["netflix.com", "nflxvideo.net"],
+  YouTube: ["youtube.com", "youtu.be", "googlevideo.com"], Spotify: ["spotify.com"], Bilibili: ["bilibili.com"],
+  Telegram: ["telegram.org", "t.me"], Discord: ["discord.com", "discord.gg"],
+  "AI Suite": ["openai.com", "chatgpt.com", "anthropic.com", "claude.ai", "gemini.google.com"],
+  Microsoft: ["microsoft.com", "office.com", "live.com"], PayPal: ["paypal.com"], Scholar: ["scholar.google.com"],
+  Steam: ["steampowered.com", "steamcommunity.com"], TikTok: ["tiktok.com"], Apple: ["apple.com", "icloud.com", "mzstatic.com"],
+  PROXY: ["google.com", "github.com", "x.com", "twitter.com", "wikipedia.org"],
+  Domestic: [".cn", "qq.com", "baidu.com", "taobao.com", "jd.com", "weibo.com"], LAN: ["localhost", ".local", "192.168.", "10."],
+};
+
+/** The first rule of the plan a host meets, as the routing preview would answer. */
+export function matchHost(host: string, rules: TemplateRule[] = templateRules): TemplateRule | null {
+  const value = host.trim().toLowerCase();
+  if (!value) return null;
+  return rules.find(rule => {
+    if (rule.kind === "RULE-SET") return (samples[rule.value] ?? []).some(pattern => value.includes(pattern));
+    if (rule.kind === "DOMAIN-SUFFIX") return value === rule.value || value.endsWith(`.${rule.value}`);
+    if (rule.kind === "DOMAIN") return value === rule.value;
+    if (rule.kind === "DOMAIN-KEYWORD") return !!rule.value && value.includes(rule.value);
+    return false;
+  }) ?? rules[rules.length - 1];
+}
 
 /** 订阅自带: what the subscription ships, as written. */
 export const subscriptionGroups = [
@@ -37,11 +104,3 @@ export const subscriptionRules = [
   ["GEOIP,CN", "全球直连"], ["MATCH", "节点选择"],
 ] as const;
 export const subscriptionRuleCount = 412;
-
-/** The first rule of the plan a host meets, as the routing preview would answer. */
-export function matchHost(host: string) {
-  const value = host.trim().toLowerCase();
-  if (!value) return null;
-  const rule = planRules.find(item => item.patterns.some(pattern => value.includes(pattern)));
-  return rule ? { rule: rule.name, target: rule.target } : { rule: "其他流量", target: fallbackTarget };
-}

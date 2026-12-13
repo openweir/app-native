@@ -3,13 +3,18 @@ import { zh } from "../zh";
 
 const codes: FlagCode[] = ["HK", "JP", "SG", "TW", "US"];
 
-export const regions = zh.regions.map((name, index) => ({
-  name, index, code: codes[index], point: [[252.2, 388.8], [338.9, 336.7], [217, 462.1], [277.3, 378.8], [686, 343.5]][index],
+export const regions = codes.map((code, index) => ({
+  /** The region's name in the app's language: read it where it is shown so it follows a change. */
+  get name() { return zh.regions[index]; },
+  index, code, point: [[252.2, 388.8], [338.9, 336.7], [217, 462.1], [277.3, 378.8], [686, 343.5]][index],
   landIndex: [null, 59, null, 52, 3][index],
 }));
 
+/** The cities in the subscription's node names: subscription data, the same in every language. */
+export const cities = ["香港", "东京", "新加坡", "台北", "洛杉矶"];
+
 function server(region: number, number: string, protocol: string, latency: number | null) {
-  return { region: regions[region], name: `${zh.cities[region]} ${number}`, protocol, latency };
+  return { region: regions[region], name: `${cities[region]} ${number}`, protocol, latency };
 }
 
 export const nodes = [

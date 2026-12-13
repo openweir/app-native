@@ -1,3 +1,4 @@
+import { samples } from "../samples";
 import { cleanup, Clipboard, computed, signal } from "nsh";
 import { confirmAction, createFeedback } from "../../ui/Feedback";
 import type { Platform } from "../../ui/FormControls";
@@ -10,7 +11,7 @@ export function maskLog(text: string) {
     .replace(/(authorization|password|passwd|token|credential|secret|api[-_]?key|密码|凭证)["']?\s*[:：=].*/gi, "$1=***");
 }
 
-export function createActivity(platform: Platform, language: () => Language, scenario: Scenario = "ready") {
+export function createActivity(platform: Platform, language: () => Language, scenario: Scenario = samples ? "ready" : "empty") {
   const api = activityFixtures(platform, scenario);
   const feedback = createFeedback();
   const text = (key: keyof typeof activity) => translate(language(), activity[key]);

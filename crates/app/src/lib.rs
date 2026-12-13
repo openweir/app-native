@@ -13,6 +13,13 @@ pub use product::ClientPlatform;
 use std::{path::PathBuf, sync::Arc};
 use store::secrets::CredentialStore;
 use tokio::sync::{broadcast, watch};
+mod error;
+mod host;
+mod provider;
+mod runtime;
+use runtime::Shared;
+#[cfg(test)]
+mod tests;
 /// Supported phase values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Phase {
@@ -558,7 +565,7 @@ pub struct TrayModel {
 impl AppError {
     /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
-        todo!()
+        &self.code
     }
 }
 
@@ -578,6 +585,7 @@ pub struct AppConfig {
 
 /// Process-wide services sharing one business runtime.
 pub struct App {
+    shared: Arc<Shared>,
     pub tunnel: TunnelService,
     pub home: HomeService,
     pub profiles: ProfilesService,
@@ -600,49 +608,99 @@ pub enum AppEvent {
 }
 impl App {
     /// Open the application and its separate two-worker runtime.
-    pub fn open(c: AppConfig) -> Result<Arc<App>, AppError> {
-        todo!()
+    pub fn open(config: AppConfig) -> Result<Arc<App>, AppError> {
+        let shared = Arc::new(Shared::open(config)?);
+        Ok(Arc::new(Self {
+            tunnel: TunnelService {
+                _shared: shared.clone(),
+            },
+            home: HomeService {
+                _shared: shared.clone(),
+            },
+            profiles: ProfilesService {
+                _shared: shared.clone(),
+            },
+            accounts: AccountsService {
+                _shared: shared.clone(),
+            },
+            settings: SettingsService {
+                _shared: shared.clone(),
+            },
+            activity: ActivityService {
+                _shared: shared.clone(),
+            },
+            backup: BackupService {
+                _shared: shared.clone(),
+            },
+            about: AboutService {
+                _shared: shared.clone(),
+            },
+            desktop: DesktopService {
+                shared: shared.clone(),
+            },
+            i18n: I18nService {
+                _shared: shared.clone(),
+            },
+            shared,
+        }))
     }
 
     /// Install the process-wide application once.
-    pub fn install_global(a: Arc<App>) {
-        todo!()
+    pub fn install_global(app: Arc<App>) {
+        let _ = runtime::GLOBAL.set(app);
     }
 
-    /// Get the installed application.
+    /// Get the installed application. Panics if called before installation.
     pub fn global() -> Arc<App> {
-        todo!()
+        runtime::GLOBAL
+            .get()
+            .cloned()
+            .expect("install_global must precede global")
     }
 
     /// Adjust polling to match visibility.
     pub fn set_foreground(&self, visible: bool) {
-        todo!()
+        self.shared
+            .foreground
+            .send_if_modified(|current| std::mem::replace(current, visible) != visible);
     }
 
     /// Set the visible page for polling.
     pub fn set_page(&self, page: Page) {
-        todo!()
+        self.shared
+            .page
+            .send_if_modified(|current| std::mem::replace(current, page) != page);
     }
 
-    /// Validate and sanitize an incoming link.
+    /// Publish a sanitized action. Until link parsing is available, reject all input.
     pub fn handle_link(&self, raw: &str) -> LinkAction {
-        todo!()
+        let action = LinkAction {
+            kind: LinkKind::Ignored,
+            origin: None,
+            name: None,
+            handle: None,
+        };
+        let _ = self
+            .shared
+            .events
+            .send(AppEvent::LinkReceived(action.clone()));
+        action
     }
 
     /// Subscribe to one-shot events.
     pub fn events(&self) -> broadcast::Receiver<AppEvent> {
-        todo!()
+        self.shared.events.subscribe()
     }
 
     /// Shut down according to the platform termination policy.
     pub async fn quit(&self, reason: QuitReason) -> QuitOutcome {
-        todo!()
+        self.shared.quit(reason).await
     }
 }
 
 /// Shared tunnel operations.
 pub struct TunnelService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl TunnelService {
     /// Watch the latest tunnel and traffic snapshot.
@@ -698,7 +756,7 @@ impl TunnelService {
 
 /// Shared home operations.
 pub struct HomeService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl HomeService {
     /// Watch current proxy groups.
@@ -729,7 +787,7 @@ impl HomeService {
 
 /// Shared profiles operations.
 pub struct ProfilesService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl ProfilesService {
     /// Watch the profile list.
@@ -791,7 +849,7 @@ impl ProfilesService {
 
 /// Shared accounts operations.
 pub struct AccountsService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl AccountsService {
     /// Start an isolated sign-in with no secret values in the UI.
@@ -893,7 +951,7 @@ impl SignInFlow {
 
 /// Shared settings operations.
 pub struct SettingsService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl SettingsService {
     /// Watch effective preferences.
@@ -924,7 +982,7 @@ impl SettingsService {
 
 /// Shared activity operations.
 pub struct ActivityService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl ActivityService {
     /// Poll only while at least one listener is active.
@@ -975,7 +1033,7 @@ impl ActivityService {
 
 /// Shared backup operations.
 pub struct BackupService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl BackupService {
     /// Watch backup progress and targets.
@@ -1046,7 +1104,7 @@ impl BackupService {
 
 /// Shared about operations.
 pub struct AboutService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl AboutService {
     /// Read component versions.
@@ -1072,7 +1130,7 @@ impl AboutService {
 
 /// Shared i18n operations.
 pub struct I18nService {
-    _private: (),
+    _shared: Arc<Shared>,
 }
 impl I18nService {
     /// Watch the resolved language.
@@ -1128,7 +1186,7 @@ impl I18nService {
 
 /// Shared desktop operations.
 pub struct DesktopService {
-    _private: (),
+    shared: Arc<Shared>,
 }
 impl DesktopService {
     /// Watch tray state.
@@ -1143,6 +1201,6 @@ impl DesktopService {
 
     /// Whether this process was started at login.
     pub fn launched_at_login(&self) -> bool {
-        todo!()
+        self.shared.config.launched_at_login
     }
 }

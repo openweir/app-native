@@ -17,3 +17,32 @@ export const activity = {
   copy: ["复制", "Copy"], copied: ["已复制日志", "Logs copied"], redact: ["订阅链接、密码和凭证自动打码", "Subscription URLs, passwords and credentials are masked"],
   cleared: ["已清空显示", "View cleared"], sort: ["排序", "Sort by"],
 } as const;
+
+// The phone 活动 tab's own lines, and the shared labels it shows as buttons and menu items. Its
+// English follows iOS: Title Case on buttons and menu items; sentence case on status lines.
+const phoneZh = {
+  connectionsTab: "连接",
+  toAscending: "改为从低到高", toDescending: "改为从高到低",
+  offline: "未连接", offlineTitle: "未连接", offlineBody: "连接后，这里会实时显示每条连接和速率。",
+  live: "实时滚动", paused: "已暂停 · 新记录", count: (count: number, route: string) => `${count} 个连接 · ${route}`, smart: "智能分流", direct: "直连",
+  more: "查看", filter: "筛选主机或规则", sort: "排序", descending: "从高到低", ascending: "从低到高",
+  none: "没有匹配的连接", copyHost: "复制主机", close: "关闭连接", closeAll: "全部关闭", dismiss: "关闭",
+  connected: (protocol: string) => `${protocol} · 已连接`, lasted: (started: string, duration: string) => `${started} · 已持续 ${duration}`,
+  /** Two parts of one accessibility label, e.g. the host and its rule. */
+  pair: (first: string, second: string) => `${first}，${second}`,
+  level: "最低日志级别", atLeast: (level: string) => `${level}及以上`, pending: (count: number) => `已暂停 · 新记录 ${count}`, noLogs: "没有日志",
+};
+
+const phoneEn: typeof phoneZh = {
+  connectionsTab: "Live",
+  toAscending: "Sort Low to High", toDescending: "Sort High to Low",
+  offline: "Not connected", offlineTitle: "Not Connected", offlineBody: "Once you connect, each connection and the speed show here live.",
+  live: "Live", paused: "Paused", count: (count, route) => `${count === 1 ? "1 connection" : `${count} connections`} · ${route}`, smart: "Smart Routing", direct: "Direct",
+  more: "More", filter: "Filter by host or rule", sort: "Sort By", descending: "High to Low", ascending: "Low to High",
+  none: "No matching connections", copyHost: "Copy Host", close: "Close Connection", closeAll: "Close All", dismiss: "Close",
+  connected: protocol => `${protocol} · Connected`, lasted: (started, duration) => `${started} · ${duration} elapsed`,
+  pair: (first, second) => `${first}, ${second}`,
+  level: "Minimum Level", atLeast: level => `${level} and Above`, pending: count => `Paused · ${count} new ${count === 1 ? "entry" : "entries"}`, noLogs: "No log entries",
+};
+
+export const phoneActivityStrings = { zh: phoneZh, en: phoneEn };

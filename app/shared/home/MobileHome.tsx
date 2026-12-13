@@ -3,8 +3,9 @@ import type { JSX } from "nsh/types";
 import { Button } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { Flag } from "../../ui/Flag";
-import { CardAction, GlassButton, GlassMenu, glyphs, liquid, ModeSwitch } from "../../ui/Mobile";
-import { sources } from "../fixtures/subscriptions";
+import { CardAction, type Choice, GlassButton, glyphs, liquid, ModeSwitch } from "../../ui/Mobile";
+import { hasProfile, profiles } from "./profiles";
+import { shown } from "../strings/feedback";
 import { subscriptionStrings } from "../strings/subscriptions";
 import type { Skin } from "../../ui/skin";
 import { nodes, traffic, type Node, type Region } from "../fixtures/home";
@@ -25,6 +26,10 @@ export interface MobileHomeProps {
   /** Open the node page, optionally filtered to one region. */
   nodes: (region?: number) => void;
   subscriptions: () => void;
+  /** Start signing in to a provider. */
+  addProvider: () => void;
+  /** Open a list page to choose from. */
+  choose: (request: Choice) => void;
 }
 
 const tones = { on: "success", connecting: "info", disconnecting: "info", off: "destructive", failed: "destructive" } as const;
@@ -39,15 +44,8 @@ function Line(props: { children: JSX.Element | string; class: string }) {
 
 export function MobileHome(props: MobileHomeProps) {
   const home = props.home;
-  // The subscriptions to route through: the provider's plan, then the imported ones in use.
-  const words = subscriptionStrings.zh;
-  const profiles = [
-    { title: zh.profile, detail: `${zh.provider} · ${zh.count(nodes.length)}` },
-    ...sources.filter(source => source.state !== "broken").slice(0, 2).map(source => ({
-      title: source.name || words.names[source.nameKey ?? 0], detail: words.nodes(source.nodes),
-    })),
-  ];
   const profile = signal(0);
+  const chosen = () => profiles()[Math.min(profile(), profiles().length - 1)];
   // The map pans without edges under a finger and eases back to the exit, from the nearest copy
   // of the world, five seconds after it lets go. The region label steps aside meanwhile.
   const pan = { x: new AnimatedValue(0), y: new AnimatedValue(0) };
@@ -112,7 +110,7 @@ export function MobileHome(props: MobileHomeProps) {
     if (phase() === "disconnecting") return zh.disconnecting;
     if (phase() === "connecting") return smart()
       ? `${zh.connecting} · ${zh.smart} · ${zh.policies}`
-      : `${zh.connecting} ${place(node)} · ${node.protocol}`;
+      : `${zh.connectingTo(place(node))} · ${node.protocol}`;
     if (direct()) return zh.local;
     return smart() ? `${zh.byRules} · ${zh.exits(home.exits().length)}` : `${place(node)} · ${zh.exit}`;
   }
@@ -129,8 +127,8 @@ export function MobileHome(props: MobileHomeProps) {
     <View class="absolute left-0 right-0 top-0 transition-colors duration-300 motion-reduce:transition-none"
       style={{ height: top() + 206, backgroundImage: `linear-gradient(${tone()}47, ${tone()}00)` }} />
 
-    <If when={phase() === "on" || phase() === "off"}>
-      <Button accessibilityLabel={`${zh.map}，${labelled().name}，${zh.count(regionCount(labelled()))}`}
+    <If when={hasProfile() && (phase() === "on" || phase() === "off")}>
+      <Button accessibilityLabel={zh.mapRegion(labelled().name, regionCount(labelled()))}
         onPress={() => props.nodes(labelled().index)}
         class="absolute h-[30px] flex-row items-center gap-1.5 pl-[9px] pr-3 active:opacity-75 transition-opacity duration-200 motion-reduce:transition-none"
         disabled={moved()}
@@ -143,20 +141,22 @@ export function MobileHome(props: MobileHomeProps) {
     </If>
 
     <View class="absolute left-4 right-4 flex-row items-center justify-between" style={{ top: top() }}>
-      <GlassMenu label={zh.switchProfile(profiles[profile()].title)} class="pl-[7px] pr-[15px] gap-[7px]"
-        items={[
-          { id: "profiles", label: "", inline: true, singleSelection: true,
-            items: profiles.map((item, index) => ({ id: `profile:${index}`, label: `${item.title} · ${item.detail}`, checked: profile() === index })) },
-          { id: "manage", label: zh.manage, icon: "list.bullet" },
-        ]}
-        onSelect={id => id === "manage" ? props.subscriptions() : profile.set(Number(id.split(":")[1]))}>
+      <If when={hasProfile()}>
+      {/* The subscription in use is chosen on a list page, with 管理订阅 below the choices. */}
+      <GlassButton label={zh.switchProfile(chosen().title)} class="pl-[7px] pr-[15px] gap-[7px]" onPress={() => props.choose({
+        title: zh.subscriptionTitle, value: () => String(profile()),
+        options: () => profiles().map((item, index) => ({ id: String(index), label: item.title, note: item.detail })),
+        choose: id => profile.set(Number(id)),
+        actions: [{ label: zh.manage, onPress: props.subscriptions }],
+      })}>
         <Glyph path={glyphs.cloud} box={100} fill size={32} color={token("foreground")} />
-        <Text class="text-foreground text-[15px] font-semibold">{profiles[profile()].title}</Text>
-        <Glyph path={glyphs.down} size={14} weight={2.4} color={token("muted-foreground")} />
-      </GlassMenu>
+        <Text class="text-foreground text-[15px] font-semibold">{chosen().title}</Text>
+        <Glyph path={glyphs.forward} size={12} weight={2.6} color={token("muted-foreground")} />
+      </GlassButton>
       <GlassButton label={zh.nodes} round onPress={() => props.nodes()}>
         <Glyph path={glyphs.globe} size={22} weight={2} color={token("foreground")} />
       </GlassButton>
+      </If>
     </View>
 
     <View class="absolute left-5 right-5" style={{ top: top() + 54 }}>
@@ -171,7 +171,19 @@ export function MobileHome(props: MobileHomeProps) {
     </View>
 
     <View class="absolute left-3 right-3" style={{ bottom: props.bottom }}>
-      <ConnectionCard {...props} fallback={fallback()} />
+      {/* With no subscription yet, the card is the way in: sign in to a provider or import one. */}
+      <If when={hasProfile()} else={
+        <View class="p-[17px] gap-3.5" style={liquid(22)}>
+          <View class="gap-1 px-1">
+            <Text class="text-foreground text-[17px] font-semibold" role="header">{zh.firstTitle}</Text>
+            <Text class="text-muted-foreground text-[15px]">{zh.firstBody}</Text>
+          </View>
+          <CardAction testID="sign-in" variant="primary" icon={glyphs.person} label={zh.signIn} onPress={() => props.addProvider()} />
+          <CardAction testID="import" variant="tinted" icon={glyphs.plus} label={zh.importSub} onPress={() => props.subscriptions()} />
+        </View>
+      }>
+        <ConnectionCard {...props} fallback={fallback()} />
+      </If>
     </View>
   </View>;
 }

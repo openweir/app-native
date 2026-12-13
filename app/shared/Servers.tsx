@@ -28,7 +28,7 @@ export function ServerHeader(props: { home: HomeState; header?: boolean }) {
       <Text class="text-foreground font-semibold">{zh.profile}</Text>
       <Text class="text-xs text-muted-foreground">{props.home.mode() === "smart" ? `${zh.policies} · ` : ""}{zh.count(nodes.length)} · {tested() ? zh.tested : zh.previous}</Text>
     </View>
-    <If when={props.home.phase() === "on"}><Action label={testing() ? zh.testing : zh.test} onPress={measure} /></If>
+    <Action label={testing() ? zh.testing : zh.test} onPress={measure} />
   </View>;
 }
 
@@ -55,7 +55,9 @@ export function Servers(props: { home: HomeState; skin: Skin; compact?: boolean;
     home.select(server, group);
     props.close?.();
   }
-  const available = () => (home.phase() === "on" || props.compact || skin.mobile || home.phase() === "failed") && home.mode() !== "direct";
+  // The list comes from the subscription in use, not the running kernel: it shows, can be measured
+  // and chosen from while disconnected too (D25). Direct mode has no nodes to use.
+  const available = () => home.mode() !== "direct";
   return <View class="flex-1" classList={{ "bg-muted": !!skin.rail, "bg-background": !skin.rail, "border-r border-border": !skin.mobile }}>
     <If when={!skin.header}><ServerHeader home={home} /></If>
     <If when={available()} else={<Text class="text-muted-foreground text-center px-4 my-auto">{home.mode() === "direct" ? zh.direct : zh.offline}</Text>}>
@@ -65,7 +67,7 @@ export function Servers(props: { home: HomeState; skin: Skin; compact?: boolean;
         <View class="flex-row flex-wrap gap-1">
           <Each of={[zh.all, ...zh.regions]}>{(name, index) =>
             <Button selected={home.region() === index() - 1} onPress={() => home.region.set(index() - 1)}
-              accessibilityLabel={`${zh.filter}，${name()}`} android={{ ripple: {} }}
+              accessibilityLabel={zh.filterBy(name())} android={{ ripple: {} }}
               class={`px-2 min-h-7 android:min-h-12 justify-center ${feedback}`} style={{ borderRadius: skin.control }}
               classList={{ "bg-primary": home.region() === index() - 1, "bg-foreground/5": home.region() !== index() - 1 }}>
               <Text class={home.region() === index() - 1 ? "text-primary-foreground text-xs" : "text-foreground text-xs"}>{name()}</Text>

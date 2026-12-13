@@ -1,3 +1,3 @@
-import { homeTests } from "../shared/homeTests";
+import { phoneTests } from "../shared/phoneTests";
 
-homeTests("android");
+phoneTests("android");

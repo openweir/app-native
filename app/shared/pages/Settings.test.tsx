@@ -5,7 +5,7 @@ export function settingsTests(platform: Platform) {
   const mobile = platform === "android";
   test("settings: scroll to release notes in a compact light window", async () => {
     const app = await open("./pages/Settings.preview.tsx", { platform, locale: "en-US", clock: {},
-      width: mobile ? 360 : 640, height: 780, colorScheme: "light" });
+      width: mobile ? 360 : 640, height: 780, colorScheme: "light", host: { params: { samples: true } } });
     await app.clock!.runFor(400);
     await app.scroll("id:settings-scroll", 2500);
     await app.clock!.runFor(400);
@@ -15,7 +15,7 @@ export function settingsTests(platform: Platform) {
     await app.press("Done");
   });
   const launch = (scenario = "ready") => open("./pages/Settings.preview.tsx", { platform, locale: "zh-CN", clock: {},
-    width: mobile ? 412 : 1000, height: mobile ? 2400 : 1300, colorScheme: "dark", host: { params: { scenario } } });
+    width: mobile ? 412 : 1000, height: mobile ? 2400 : 1300, colorScheme: "dark", host: { params: { scenario, samples: true } } });
   test("settings: retry, change appearance and language", async () => {
     const app = await launch("error");
     expect(app.texts()).toContain("正在加载…");
