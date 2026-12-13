@@ -230,7 +230,8 @@ function ConnectionCard(props: MobileHomeProps & { fallback: Node }) {
         </Button>
       </If>
     </View>
-    <ModeSwitch label={zh.mode} options={zh.modes} value={home.mode()} disabled={!on()} choose={(mode: Mode) => home.mode.set(mode)} />
+    {/* The mode is a preference: it can be chosen before connecting and applies from the next connection. */}
+    <ModeSwitch label={zh.mode} options={zh.modes} value={home.mode()} disabled={false} choose={(mode: Mode) => home.mode.set(mode)} />
     <If when={failed()} else={
       <CardAction testID="connect" variant={on() ? "danger" : phase() === "off" ? "primary" : "tinted"}
         icon={glyphs.power} busy={busy()} disabled={phase() === "disconnecting"} onPress={home.activate}

@@ -28,22 +28,24 @@ impl FakeGoogle {
 }
 /// Controllable wall clock in Unix seconds.
 pub struct FakeClock {
-    _private: (),
+    seconds: std::sync::Mutex<f64>,
 }
 impl FakeClock {
     /// Set initial epoch seconds.
     pub fn new(now: f64) -> Self {
-        todo!()
+        Self {
+            seconds: std::sync::Mutex::new(now),
+        }
     }
 
     /// Move time forward without sleeping.
     pub fn advance(&self, seconds: f64) {
-        todo!()
+        *self.seconds.lock().unwrap_or_else(|err| err.into_inner()) += seconds;
     }
 }
 impl store::Clock for FakeClock {
     fn now(&self) -> f64 {
-        todo!()
+        *self.seconds.lock().unwrap_or_else(|err| err.into_inner())
     }
 }
 

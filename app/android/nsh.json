@@ -26,7 +26,18 @@
         "warning": "#B45309",
         "destructive": "#C10007",
         "info": "#0069A8",
-        "border": "#DADCE2"
+        "border": "#DADCE2",
+        "tile-blue": "#007AFF",
+        "tile-green": "#34C759",
+        "tile-orange": "#FF9500",
+        "tile-red": "#FF3B30",
+        "tile-gray": "#8E8E93",
+        "tile-indigo": "#5856D6",
+        "tile-cyan": "#32ADE6",
+        "tile-pink": "#FF2D55",
+        "sheet": "#FAF8FF",
+        "glass-fill": "#7676801F",
+        "sheet-tint": "#FFFFFF00"
       },
       "dark": {
         "exit-land": "#24356F",
@@ -48,7 +59,18 @@
         "warning": "#FFB86A",
         "destructive": "#FF6467",
         "info": "#74D4FF",
-        "border": "#414149"
+        "border": "#414149",
+        "tile-blue": "#0A84FF",
+        "tile-green": "#30D158",
+        "tile-orange": "#FF9F0A",
+        "tile-red": "#FF453A",
+        "tile-gray": "#8E8E93",
+        "tile-indigo": "#5E5CE6",
+        "tile-cyan": "#64D2FF",
+        "tile-pink": "#FF375F",
+        "sheet": "#17181D",
+        "glass-fill": "#FFFFFF14",
+        "sheet-tint": "#1C1C1EC7"
       }
     }
   }

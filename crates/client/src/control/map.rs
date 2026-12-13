@@ -633,7 +633,6 @@ impl From<pb::MatchRuleResponse> for RuleMatch {
     }
 }
 
-#[allow(dead_code, reason = "Used by the control backend once implemented")]
 pub(super) fn report(response: pb::Response) -> Option<CompositionReport> {
     match response.result {
         Some(pb::response::Result::Composition(report)) => Some(report.into()),

@@ -1,14 +1,15 @@
-import { effect, safeArea, Scroll, signal, Text, token, View } from "nsh";
-import { AlertDialog, Button, ContextMenu, Input, MenuButton, type MenuButtonItem } from "nsh/base";
+import { effect, host, Scroll, signal, Text, token, View } from "nsh";
+import { Button, ContextMenu, Input, MenuButton, type MenuButtonItem } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { Flag, type FlagCode } from "../../ui/Flag";
-import { Cell, Chip, FormSheet, GlassMenu, glyphs, Group, IconTile, PageTitle, PillButton, Toggle, UsageBar } from "../../ui/Mobile";
+import { Cell, Chip, CollapsingPage, ConfirmSheet, FormSheet, GlassButton, GlassMenu, glyphs, Group, IconTile, PillButton, Toggle, UsageBar } from "../../ui/Mobile";
 import type { Source } from "../fixtures/subscriptions";
 import { subscriptionStore } from "../state/subscriptions";
 import { subscriptionStrings } from "../strings/subscriptions";
+import { ProviderAccounts } from "./Account";
 import { zh as home } from "../zh";
 
-// The phone 订阅 tab (iOS 订阅 board): external subscriptions only (the provider's are in 账号),
+// The phone 订阅 tab (iOS 订阅 board, with 账号 merged in: D23): the provider accounts, then the external subscriptions
 // added from a link, a file or pasted nodes; each row's ⋯ and long press offer the same system
 // menu; deleting asks with the system's action sheet. Overrides are read-only in v1 (D18).
 
@@ -17,7 +18,7 @@ const t = {
   title: "订阅", count: (count: number) => `${count} 份外部订阅`, external: "外部订阅",
   link: "从链接导入…", file: "导入文件…", text: "导入节点…", add: "添加",
   inUse: "使用中", fileTag: "文件", overrides: "覆写", global: "全局覆写", globalNote: "两种分流方式都生效 · 未设置",
-  overridesNote: "覆写在后续版本开放编辑；从旧版备份导入的覆写照常生效。服务商账户的订阅在「账号」里",
+  overridesNote: "覆写在后续版本开放编辑；从旧版备份导入的覆写照常生效",
   usage: (usage: string, expires?: string) => expires ? `${usage} · ${expires} 到期` : usage,
   updated: ["2 小时前更新", "昨天 22:10 更新", "12 月 1 日更新"], now: "刚刚更新",
   pool: "加入节点池", outside: "不加入节点池", poolNote: "「我的方案」可以用它的节点",
@@ -29,35 +30,45 @@ const t = {
   formats: "支持 Clash、sing-box 与通用 Base64 订阅；也可以从剪贴板粘贴或扫二维码",
   lines: "粘贴分享链接，一行一个", paste: "从剪贴板粘贴", scan: "扫码", found: (count: number) => `已识别 ${count} 个节点`,
   saveAs: "保存为", imported: "导入的节点", staticNote: "导入的节点是一份不会自动更新的订阅，可以随时再往里添加",
-  editing: "编辑订阅信息", address: "订阅地址",
+  editing: "编辑订阅信息", address: "订阅地址", scanLabel: "扫码添加",
 };
 
 const cities: Record<string, FlagCode> = { 香港: "HK", 东京: "JP", 新加坡: "SG", 台北: "TW", 洛杉矶: "US" };
 const flagOf = (label: string) => cities[Object.keys(cities).find(city => label.startsWith(city)) ?? ""] ?? null;
 
-export function PhoneSubscriptions(props: { bottom: number }) {
+export function PhoneSubscriptions(props: { bottom: number; addProvider: () => void }) {
   const store = subscriptionStore;
-  const top = () => safeArea().top;
   const rows = () => store.listSubscriptions();
   const name = (row: Source) => row.name || words.names[row.nameKey ?? 0];
   const sheet = signal<"" | "link" | "text" | "edit">("");
   const editing = signal<Source | null>(null);
   const error = signal("");
+  const prefill = signal("");
 
   async function importFile() {
     try { await store.importFile(words.formats); } catch { error.set(words.unsupported); }
   }
+  /** A scanned code: a subscription link opens 从链接导入 filled in, node links open 导入节点. The
+   * camera is the host's (`scanCode`: VisionKit on iOS); without a host the store answers with a sample. */
+  async function scan() {
+    let value: string | null;
+    try { value = await host.call("scanCode", null, { timeout: 0 }) as string | null; }
+    catch { value = store.scan(false); }
+    if (!value) return;
+    error.set("");
+    prefill.set(value);
+    sheet.set(/^https?:\/\//i.test(value) ? "link" : "text");
+  }
   function choose(id: string) {
     error.set("");
-    if (id === "link" || id === "text") sheet.set(id);
+    if (id === "provider") props.addProvider();
+    else if (id === "link" || id === "text") sheet.set(id);
     else if (id === "file") void importFile();
   }
-  async function remove(row: Source) {
-    const { action } = await AlertDialog.show({
-      title: t.deleteTitle(name(row)), description: t.deleteNote(row.nodes), presentation: "actionSheet",
-      actions: [{ id: "delete", label: t.deleteAction, role: "destructive" }, { id: "cancel", label: t.cancel, role: "cancel" }],
-    });
-    if (action === "delete") store.remove(row.id);
+  // The subscription asked about in the delete sheet.
+  const removing = signal<Source | null>(null);
+  function remove(row: Source) {
+    removing.set(row);
   }
   function rowItems(row: Source): MenuButtonItem[] {
     return [
@@ -118,8 +129,24 @@ export function PhoneSubscriptions(props: { bottom: number }) {
   }
 
   return <View class="flex-1 bg-background">
-    <Scroll class="flex-1" contentStyle={{ paddingBottom: props.bottom + 16 }}>
-      <PageTitle title={t.title} subtitle={t.count(rows().length)} top={top() + 50} />
+    <CollapsingPage title={t.title} subtitle={t.count(rows().length)} bottom={props.bottom} actions={
+      <View class="flex-row gap-2">
+        <GlassButton label={t.scanLabel} round onPress={() => void scan()}>
+          <Glyph path={glyphs.scan} size={21} weight={2.1} color={token("foreground")} />
+        </GlassButton>
+        <GlassMenu label={t.add} round onSelect={choose} items={[
+        { id: "provider", label: "添加服务商…", icon: "person.crop.circle.badge.plus" },
+        { id: "imports", label: "外部订阅", inline: true, items: [
+        { id: "link", label: t.link, icon: "link" },
+        { id: "file", label: t.file, icon: "doc" },
+        { id: "text", label: t.text, icon: "doc.on.clipboard" },
+        ] },
+      ]}>
+          <Glyph path={glyphs.plus} size={22} weight={2.2} color={token("foreground")} />
+        </GlassMenu>
+      </View>
+    }>
+      <ProviderAccounts add={props.addProvider} />
       <If when={!!error()}><Text class="text-destructive text-[13px] mx-5 -mt-3 mb-3">{error()}</Text></If>
       <Group title={t.external}>
         <Each of={rows()}>{(row, index) => <Row row={row()} first={index() === 0} />}</Each>
@@ -127,19 +154,13 @@ export function PhoneSubscriptions(props: { bottom: number }) {
       <Group title={t.overrides} note={t.overridesNote}>
         <Cell title={t.global} note={t.globalNote} tile={<IconTile path={glyphs.code} tint={token("primary")} size={40} />} />
       </Group>
-    </Scroll>
-    <View class="absolute right-4 flex-row" style={{ top: top() }}>
-      <GlassMenu label={t.add} round onSelect={choose} items={[
-        { id: "link", label: t.link, icon: "link" },
-        { id: "file", label: t.file, icon: "doc" },
-        { id: "text", label: t.text, icon: "doc.on.clipboard" },
-      ]}>
-        <Glyph path={glyphs.plus} size={22} weight={2.2} color={token("foreground")} />
-      </GlassMenu>
-    </View>
-    <LinkSheet open={sheet() === "link"} close={() => sheet.set("")} />
-    <TextSheet open={sheet() === "text"} close={() => sheet.set("")} />
+    </CollapsingPage>
+    <LinkSheet open={sheet() === "link"} prefill={prefill()} close={() => { sheet.set(""); prefill.set(""); }} />
+    <TextSheet open={sheet() === "text"} prefill={prefill()} close={() => { sheet.set(""); prefill.set(""); }} />
     <EditSheet open={sheet() === "edit"} row={editing()} close={() => sheet.set("")} />
+    <ConfirmSheet open={!!removing()} icon={glyphs.trash} destructive confirm={t.deleteAction} cancel={t.cancel}
+      title={removing() ? t.deleteTitle(name(removing()!)) : ""} message={removing() ? t.deleteNote(removing()!.nodes) : undefined}
+      onClose={() => removing.set(null)} onConfirm={() => { const row = removing(); removing.set(null); if (row) store.remove(row.id); }} />
   </View>;
 }
 
@@ -152,7 +173,7 @@ function Field(props: { label: string; value: string; placeholder?: string; onCh
   </View>;
 }
 
-function LinkSheet(props: { open: boolean; close: () => void }) {
+function LinkSheet(props: { open: boolean; prefill: string; close: () => void }) {
   const store = subscriptionStore;
   const url = signal("");
   const name = signal("");
@@ -160,7 +181,13 @@ function LinkSheet(props: { open: boolean; close: () => void }) {
   const pool = signal(true);
   const busy = signal(false);
   const error = signal("");
+  const interval = signal("6h");
+  const picking = signal(false);
+  const intervals = [{ id: "1h", label: "每 1 小时" }, { id: "6h", label: t.every }, { id: "12h", label: "每 12 小时" }, { id: "24h", label: "每天" }];
   const preview = () => store.previewLink(url().trim());
+  effect(() => {
+    if (props.open && props.prefill) url.set(props.prefill);
+  });
   async function confirm() {
     busy.set(true);
     error.set("");
@@ -193,24 +220,33 @@ function LinkSheet(props: { open: boolean; close: () => void }) {
         </View>
       </If>
       <If when={!!error()}><Text class="text-destructive text-[13px]">{error()}</Text></If>
-      <Group title={t.info} class="mx-0 mb-0 mt-2">
+      <Group title={t.info} class="mx-0 mb-0 mt-2" note={`${t.poolNote}。${t.formats}`}>
         <Field label={t.name} value={name()} placeholder={preview() ? words.names[preview()!.nameKey] : words.optional} onChange={value => name.set(value)} />
         <Cell title={words.auto} divider trailing={<Toggle checked={auto()} label={words.auto} onChange={value => auto.set(value)} />} />
-        <Cell title={t.interval} value={t.every} divider />
-        <Cell title={t.pool} note={t.poolNote} divider trailing={<Toggle checked={pool()} label={t.pool} onChange={value => pool.set(value)} />} />
+        <Cell title={t.interval} value={intervals.find(item => item.id === interval())!.label} divider chevron={!picking()}
+          onPress={() => picking.update(open => !open)} />
+        <If when={picking()}>
+          <Each of={intervals}>{item =>
+            <Cell title={item().label} onPress={() => { interval.set(item().id); picking.set(false); }}
+              trailing={<If when={interval() === item().id}><Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} /></If>} />
+          }</Each>
+        </If>
+        <Cell title={t.pool} divider trailing={<Toggle checked={pool()} label={t.pool} onChange={value => pool.set(value)} />} />
       </Group>
-      <Text class="text-muted-foreground text-[13px]">{t.formats}</Text>
     </Scroll>
   </FormSheet>;
 }
 
-function TextSheet(props: { open: boolean; close: () => void }) {
+function TextSheet(props: { open: boolean; prefill: string; close: () => void }) {
   const store = subscriptionStore;
   const text = signal("");
   const name = signal(t.imported);
   const busy = signal(false);
   const error = signal("");
   const found = () => store.inspectNodes(text());
+  effect(() => {
+    if (props.open && props.prefill) text.set(props.prefill);
+  });
   async function paste() {
     const value = await store.paste();
     if (value) text.set(value);
@@ -235,7 +271,7 @@ function TextSheet(props: { open: boolean; close: () => void }) {
         autoCapitalize="none" value={text()} onChange={({ value }) => text.set(value)} />
       <View class="flex-row gap-2">
         <PillButton label={t.paste} icon={glyphs.paste} onPress={paste} />
-        <PillButton label={t.scan} icon={glyphs.scan} onPress={() => text.set(store.scan(true))} />
+        <PillButton label={t.scan} icon={glyphs.scan} onPress={() => void host.call("scanCode", null, { timeout: 0 }).then(value => { if (value) text.set(String(value)); }, () => text.set(store.scan(true)))} />
       </View>
       <If when={found().length > 0}>
         <Group title={t.found(found().length)} class="mx-0 mb-0 mt-3">

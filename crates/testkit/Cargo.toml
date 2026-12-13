@@ -9,3 +9,7 @@ publish = false
 [dependencies]
 store.workspace = true
 client = { workspace = true, features = ["testing"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }

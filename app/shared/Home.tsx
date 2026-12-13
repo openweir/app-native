@@ -1,4 +1,4 @@
-import { cleanup, signal, Text, token, View } from "nsh";
+import { signal, Text, token, View } from "nsh";
 import { Progress } from "nsh/base";
 import { Action, ConnectButton, Segments, Sparkline, Status } from "../ui/Controls";
 import type { Skin } from "../ui/skin";
@@ -34,14 +34,9 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void }
   const width = signal(960);
   const height = signal(0);
   const picker = signal(false);
-  const feedback = signal("");
-  let timer: ReturnType<typeof setTimeout>;
-  cleanup(() => clearTimeout(timer));
+  // The mode is a preference: it can be chosen before connecting, and switching says nothing (D21).
   function switchMode(mode: Mode) {
     home.mode.set(mode);
-    feedback.set(zh.switched(zh.modes[mode]));
-    clearTimeout(timer);
-    timer = setTimeout(() => feedback.set(""), 1000);
   }
   const wide = () => !skin.mobile && width() >= skin.panel + 420;
   const direct = () => home.mode() === "direct";
@@ -102,8 +97,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void }
               </View>
             </If>
             <If when={!skin.mobile}><Session home={home} /></If>
-            <Segments skin={skin} label={zh.mode} options={zh.modes} value={home.mode()} choose={switchMode} disabled={!connected()} />
-            <If when={connected() && !!feedback()}><Text class="text-muted-foreground text-xs text-center" accessibilityLiveRegion="polite">{feedback()}</Text></If>
+            <Segments skin={skin} label={zh.mode} options={zh.modes} value={home.mode()} choose={switchMode} disabled={false} />
             <ConnectButton skin={skin} label={home.phase() === "failed" ? zh.fallback : zh.action[home.phase()]} status={status()} busy={busy()}
               disabled={home.phase() === "disconnecting"} connected={connected()} onPress={() => home.phase() === "failed" ? home.select(nodes[0]) : home.activate()} />
           </View>

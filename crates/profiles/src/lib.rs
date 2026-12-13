@@ -10,7 +10,7 @@ use accounts::{
 use client::{CompositionReport, KernelBackend, RunOptions, SourceInspection};
 use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
 use store::{
-    Clock, Database, Plan, Profile, ProfileId, ProfileList, RoutingState, Settings, SettingsStore,
+    Clock, Database, Profile, ProfileId, ProfileList, RoutingState, Settings, SettingsStore,
     StoreError, Usage, secrets::CredentialStore,
 };
 use subscription::Fetcher;
@@ -399,153 +399,16 @@ pub fn run_options(s: &Settings) -> RunOptions {
 }
 
 /// Subscription downloads and decoding.
-pub mod subscription {
-    use super::*;
-    pub use store::EntityTag;
-    /// Injectable subscription transport.
-    #[async_trait::async_trait]
-    pub trait Fetcher: Send + Sync {
-        /// Download bounded subscription data.
-        async fn fetch(&self, url: &Url) -> Result<Download, ProfileError>;
-        /// Perform a conditional request for this resource.
-        async fn fetch_if_changed(
-            &self,
-            url: &Url,
-            tag: &EntityTag,
-        ) -> Result<Fetched, ProfileError>;
-    }
-
-    /// HTTP subscription transport.
-    pub struct UrlFetcher {
-        _private: (),
-    }
-    impl UrlFetcher {
-        /// Select the platform configuration user agent.
-        pub fn new(client: net::HttpClient, user_agent: String) -> Self {
-            todo!()
-        }
-    }
-    #[async_trait::async_trait]
-    impl Fetcher for UrlFetcher {
-        async fn fetch(&self, url: &Url) -> Result<Download, ProfileError> {
-            todo!()
-        }
-        async fn fetch_if_changed(
-            &self,
-            url: &Url,
-            tag: &EntityTag,
-        ) -> Result<Fetched, ProfileError> {
-            todo!()
-        }
-    }
-
-    /// Bounded bytes with subscription response metadata.
-    #[derive(Clone)]
-    pub struct Download {
-        pub body: Vec<u8>,
-        pub usage: Option<Usage>,
-        pub filename: Option<String>,
-        pub interval: Option<u64>,
-        pub title: String,
-        pub website: String,
-        pub support: String,
-        pub etag: Option<EntityTag>,
-    }
-
-    /// Metadata returned without changed content.
-    #[derive(Clone)]
-    pub struct NotModified {
-        pub usage: Option<Usage>,
-        pub website: Option<String>,
-        pub support: Option<String>,
-    }
-
-    /// Conditional response with or without new bytes.
-    pub enum Fetched {
-        Download(Download),
-        NotModified(NotModified),
-    }
-    /// Read metadata and bytes from a bounded response.
-    pub fn read_download(r: &net::Response) -> Download {
-        todo!()
-    }
-
-    /// Parse subscription traffic and expiry counters.
-    pub fn parse_userinfo(h: &str) -> Option<Usage> {
-        todo!()
-    }
-
-    /// Decode configuration bytes or reject invalid data.
-    pub fn decode_config(b: &[u8]) -> Result<String, ProfileError> {
-        todo!()
-    }
-
-    /// Validate an HTTP(S) subscription address.
-    pub fn check_url(s: &str) -> Result<Url, ProfileError> {
-        todo!()
-    }
-
-    /// Convert node links into configuration text.
-    pub fn node_links(text: &str) -> Result<String, ProfileError> {
-        todo!()
-    }
-}
+pub mod subscription;
 
 /// Default plan and restored plan projection.
-pub mod plans {
-    use super::*;
-    /// Create the read-only default plan.
-    pub fn default_plan(name: &str) -> Plan {
-        todo!()
-    }
-
-    /// Serialize a plan with localized built-in names.
-    pub fn plan_json(p: &Plan, locale: &str) -> String {
-        todo!()
-    }
-}
+pub mod plans;
 
 /// Built-in service matching.
-pub mod services {
-    /// One service match clause.
-    #[derive(Clone)]
-    pub struct Match {
-        pub kind: String,
-        pub value: String,
-        pub no_resolve: bool,
-    }
-
-    /// Localized built-in service definition.
-    #[derive(Clone)]
-    pub struct Service {
-        pub id: String,
-        pub name_zh: String,
-        pub name_en: String,
-        pub category: String,
-        pub matches: Vec<Match>,
-        pub suggested: String,
-    }
-
-    /// Look up a built-in service by stable id.
-    pub fn service(id: &str) -> Option<&'static Service> {
-        todo!()
-    }
-}
+pub mod services;
 
 /// Region matching and map coordinates.
-pub mod regions {
-    /// Supported region codes in display order.
-    pub const CODES: &[&str] = &[];
-    /// Infer a region from a node name.
-    pub fn region_of(name: &str) -> &'static str {
-        todo!()
-    }
-
-    /// Return longitude and latitude when known.
-    pub fn place(code: &str) -> Option<(f64, f64)> {
-        todo!()
-    }
-}
+pub mod regions;
 
 /// Deep-link validation.
 pub mod links {

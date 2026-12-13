@@ -1,4 +1,6 @@
 use super::*;
+mod backup_targets;
+mod providers;
 use rusqlite::types::FromSql;
 use serde_json::json;
 use std::{

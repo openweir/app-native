@@ -26,7 +26,9 @@ export function MobileNodes(props: { home: HomeState; back: () => void; bottom: 
   const home = props.home;
   const top = () => safeArea().top;
   const smart = () => home.mode() === "smart";
-  const available = () => home.phase() !== "off" && home.mode() !== "direct";
+  // The list comes from the subscription in use, not from the running kernel: it shows (and a node
+  // can be chosen for the next connection) while disconnected too. Direct mode has no nodes to use.
+  const available = () => home.mode() !== "direct";
 
   // 全部测速: every node in turn, fastest regions first, as the board's 3 / 8 shows.
   const queue = ordered.flatMap(region => nodes.filter(server => server.region === region));
@@ -60,8 +62,8 @@ export function MobileNodes(props: { home: HomeState; back: () => void; bottom: 
     openRegion.update(open => open.map((value, index) => index === group ? (value === region.index ? -1 : region.index) : value));
 
   function subtitle() {
-    if (home.phase() === "off") return `${zh.profile} · ${zh.notConnected}`;
     if (home.mode() === "direct") return `${zh.profile} · ${zh.modes.direct} · ${zh.count(nodes.length)}`;
+    if (home.phase() === "off" && !testing()) return `${zh.profile} · ${zh.notConnected} · ${zh.modes[home.mode()]} · ${zh.count(nodes.length)}`;
     if (testing()) return `${zh.profile} · ${zh.modes[home.mode()]} · ${zh.testingAll(done(), queue.length)}`;
     if (home.mode() === "global") return `${zh.profile} · ${zh.modes.global} · GLOBAL · ${zh.count(nodes.length)}`;
     return `${zh.profile} · ${zh.modes.smart} · ${zh.policies} · ${zh.count(nodes.length)}`;
@@ -164,10 +166,10 @@ export function MobileNodes(props: { home: HomeState; back: () => void; bottom: 
     <If when={available()} else={
       <View class="flex-1 items-center justify-center px-10 gap-2" style={{ paddingBottom: props.bottom }}>
         <View class="size-14 rounded-full bg-field items-center justify-center mb-2">
-          <Glyph path={home.mode() === "direct" && home.phase() !== "off" ? glyphs.route : glyphs.power} size={28} weight={2} color={token("muted-foreground")} />
+          <Glyph path={glyphs.route} size={28} weight={2} color={token("muted-foreground")} />
         </View>
-        <Text class="text-foreground text-[17px] font-semibold text-center">{home.phase() === "off" ? zh.offline : zh.directTitle}</Text>
-        <Text class="text-muted-foreground text-[15px] text-center">{home.phase() === "off" ? zh.offBody : zh.directBody}</Text>
+        <Text class="text-foreground text-[17px] font-semibold text-center">{zh.directTitle}</Text>
+        <Text class="text-muted-foreground text-[15px] text-center">{zh.directBody}</Text>
       </View>
     }>
       <View class="mx-4 mt-2 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">

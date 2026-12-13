@@ -1,11 +1,7 @@
 //! Synchronous persistence and credential boundaries.
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
-use product::ClientPlatform;
-use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
-use tokio::sync::watch;
+#[cfg(test)]
+use std::sync::Arc;
+use std::{collections::BTreeSet, path::PathBuf};
 
 /// Injectable wall clock for expiry and timestamps.
 pub trait Clock: Send + Sync {
@@ -13,13 +9,17 @@ pub trait Clock: Send + Sync {
     fn now(&self) -> f64;
 }
 
+mod backup_targets;
 mod db;
 mod profiles;
+mod providers;
 mod routing;
+mod settings;
 mod state;
 #[cfg(test)]
 mod tests;
 pub use db::Database;
+pub use settings::{Settings, SettingsPatch, SettingsStore};
 
 /// Validated stable profile key, never a filesystem path.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -187,254 +187,21 @@ pub struct Routing<'d>(pub &'d Database);
 
 /// Borrowed database access for providers.
 pub struct Providers<'d>(pub &'d Database);
-impl Providers<'_> {
-    /// List accounts in display order.
-    pub fn providers(&self) -> Result<Vec<ProviderRecord>, StoreError> {
-        todo!()
-    }
-
-    /// Insert a provider identity.
-    pub fn add(&self, provider: &ProviderRecord) -> Result<(), StoreError> {
-        todo!()
-    }
-
-    /// Replace existing account metadata.
-    pub fn update(&self, provider: &ProviderRecord) -> Result<(), StoreError> {
-        todo!()
-    }
-
-    /// Delete an account record.
-    pub fn delete(&self, id: &str) -> Result<(), StoreError> {
-        todo!()
-    }
-
-    /// Read sanitized remote records.
-    pub fn subscriptions(&self, id: &str) -> Result<Vec<serde_json::Value>, StoreError> {
-        todo!()
-    }
-
-    /// Replace cached records without credentials or links.
-    pub fn save_subscriptions(
-        &self,
-        id: &str,
-        records: &[serde_json::Value],
-    ) -> Result<(), StoreError> {
-        todo!()
-    }
-
-    /// Clear cached provider state.
-    pub fn forget(&self, id: &str) -> Result<(), StoreError> {
-        todo!()
-    }
-}
-
 /// Borrowed database access for backup targets.
 pub struct BackupTargets<'d>(pub &'d Database);
-impl BackupTargets<'_> {
-    /// List enabled destinations.
-    pub fn list(&self) -> Result<Vec<Target>, StoreError> {
-        todo!()
-    }
-
-    /// Save destination and last result.
-    pub fn put(&self, target: &Target) -> Result<(), StoreError> {
-        todo!()
-    }
-
-    /// Disable a destination without deleting backups.
-    pub fn delete(&self, id: &str) -> Result<(), StoreError> {
-        todo!()
-    }
-}
-
 /// Borrowed database access for state.
 pub struct State<'d>(pub &'d Database);
 
-/// Validated preferences including platform capture and notification options.
-#[derive(Clone)]
-pub struct Settings {
-    pub language: String,
-    pub appearance: String,
-    pub close_action: String,
-    pub launch_at_login: bool,
-    pub tun: bool,
-    pub system_proxy: bool,
-    pub mixed_port: u16,
-    pub allow_lan: bool,
-    pub tun_stack: String,
-    pub include_all_networks: bool,
-    pub warp_protocol: String,
-    pub delay_test: String,
-    pub per_app_mode: String,
-    pub per_app_packages: Vec<String>,
-    pub notifications: bool,
-}
-
-/// Only supplied settings are changed.
-#[derive(Clone, Default)]
-pub struct SettingsPatch {
-    pub language: Option<String>,
-    pub appearance: Option<String>,
-    pub close_action: Option<String>,
-    pub launch_at_login: Option<bool>,
-    pub tun: Option<bool>,
-    pub system_proxy: Option<bool>,
-    pub mixed_port: Option<u16>,
-    pub allow_lan: Option<bool>,
-    pub tun_stack: Option<String>,
-    pub include_all_networks: Option<bool>,
-    pub warp_protocol: Option<String>,
-    pub delay_test: Option<String>,
-    pub per_app_mode: Option<String>,
-    pub per_app_packages: Option<Vec<String>>,
-    pub notifications: Option<bool>,
-}
-
-/// Shared settings cache and change publisher.
-#[derive(Clone)]
-pub struct SettingsStore {
-    _private: (),
-}
-impl SettingsStore {
-    /// Read persisted preferences and initialize the watch channel.
-    pub fn new(db: Arc<Database>) -> Result<Self, StoreError> {
-        todo!()
-    }
-
-    /// Snapshot without database access.
-    pub fn current(&self) -> Settings {
-        todo!()
-    }
-
-    /// Persist a patch before notifying subscribers.
-    pub fn update(&self, p: SettingsPatch) -> Result<Settings, StoreError> {
-        todo!()
-    }
-
-    /// Watch the latest validated settings.
-    pub fn subscribe(&self) -> watch::Receiver<Settings> {
-        todo!()
-    }
-
-    /// Re-read preferences after restore.
-    pub fn reload(&self) -> Result<Settings, StoreError> {
-        todo!()
-    }
-
-    /// Apply platform defaults on first install only.
-    pub fn seed_new_install(&self, p: ClientPlatform) {
-        todo!()
-    }
-}
-
 /// Credential handling isolated from SQLite.
-pub mod secrets {
-    /// Sensitive value excluded from serialization and diagnostic output.
-    #[derive(Clone)]
-    pub struct Secret {
-        _value: String,
-    }
-    impl std::fmt::Debug for Secret {
-        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            formatter.write_str("[REDACTED]")
-        }
-    }
-    impl Secret {
-        /// Wrap a sensitive value.
-        pub fn new(value: String) -> Self {
-            todo!()
-        }
-
-        /// Borrow only for credential storage or an authenticated request.
-        pub fn expose(&self) -> &str {
-            todo!()
-        }
-    }
-
-    /// Failure accessing the platform credential vault.
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub enum CredentialError {
-        Unavailable,
-        Denied,
-        Failed(String),
-    }
-    impl CredentialError {
-        /// Stable, untranslated error identifier for feedback and diagnostics.
-        pub fn code(&self) -> &str {
-            todo!()
-        }
-    }
-
-    /// Platform vault interface; absence is not an error.
-    pub trait CredentialStore: Send + Sync {
-        /// Read a secret, distinguishing absence from unavailable storage.
-        fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError>;
-        /// Store or replace a credential under a stable key.
-        fn write(&self, key: &str, s: &str) -> Result<(), CredentialError>;
-        /// Forget a credential, including one already absent.
-        fn delete(&self, key: &str) -> Result<(), CredentialError>;
-    }
-
-    /// Namespace credentials by provider identity.
-    pub struct ProviderTokens<'a>(pub &'a dyn CredentialStore);
-    impl ProviderTokens<'_> {
-        /// Read a secret, distinguishing absence from unavailable storage.
-        pub fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError> {
-            todo!()
-        }
-
-        /// Store or replace a credential under a stable key.
-        pub fn write(&self, key: &str, s: &str) -> Result<(), CredentialError> {
-            todo!()
-        }
-
-        /// Forget a credential, including one already absent.
-        pub fn delete(&self, key: &str) -> Result<(), CredentialError> {
-            todo!()
-        }
-    }
-
-    /// Drive credential under the fixed `google-drive` key.
-    pub struct GoogleToken<'a>(pub &'a dyn CredentialStore);
-    impl GoogleToken<'_> {
-        /// Load the refresh credential without exposing it to UI code.
-        pub fn read(&self) -> Result<Option<Secret>, CredentialError> {
-            todo!()
-        }
-        /// Replace the persisted grant after successful authorization.
-        pub fn write(&self, grant: &Secret) -> Result<(), CredentialError> {
-            todo!()
-        }
-        /// Forget the grant on sign-out or revocation.
-        pub fn delete(&self) -> Result<(), CredentialError> {
-            todo!()
-        }
-    }
-
-    /// Ephemeral credential vault for tests.
-    #[derive(Default)]
-    pub struct MemoryCredentials {
-        _private: (),
-    }
-    impl CredentialStore for MemoryCredentials {
-        fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError> {
-            todo!()
-        }
-        fn write(&self, key: &str, s: &str) -> Result<(), CredentialError> {
-            todo!()
-        }
-        fn delete(&self, key: &str) -> Result<(), CredentialError> {
-            todo!()
-        }
-    }
-}
-
+pub mod secrets;
 /// Database and content failures; never include configuration text.
 #[derive(Debug)]
 pub enum StoreError {
     Unusable(String),
     ConfigMissing,
     UnknownProfile,
+    ProviderAccountConflict,
+    UnknownProvider,
     Unwritable(String),
     Sqlite(rusqlite::Error),
 }
@@ -450,6 +217,8 @@ impl StoreError {
         match self {
             Self::ConfigMissing => "config_missing",
             Self::UnknownProfile => "unknown_profile",
+            Self::ProviderAccountConflict => "provider_account_conflict",
+            Self::UnknownProvider => "provider_unknown",
             Self::Unwritable(_) => "settings_unwritable",
             Self::Unusable(_) | Self::Sqlite(_) => "storage_failed",
         }

@@ -48,25 +48,50 @@ impl FramedConnection {
     /// Include opening, send lock and response in one budget.
     pub async fn call(
         &self,
-        mut request: pb::Request,
+        request: pb::Request,
         budget: Duration,
     ) -> Result<pb::Response, KernelError> {
+        self.call_scoped(request, budget, None)
+            .await
+            .map(|(reply, _)| reply)
+    }
+
+    pub(super) async fn close(&self) {
+        if let Some(session) = self.session.lock().await.take() {
+            session.closed.send_replace(true);
+        }
+    }
+
+    pub(super) async fn call_scoped(
+        &self,
+        mut request: pb::Request,
+        budget: Duration,
+        owner: Option<&watch::Receiver<bool>>,
+    ) -> Result<(pb::Response, watch::Receiver<bool>), KernelError> {
         let started = Instant::now();
         timeout(budget, async {
             let session = self.connected().await?;
+            let mut closed = session.closed.subscribe();
+            if owner.is_some_and(|owner| !owner.same_channel(&closed)) {
+                return Err(KernelError {
+                    code: ErrorCode::UnknownSubscription,
+                    message: "subscription connection changed".into(),
+                    retryable: true,
+                });
+            }
             request.id = self.next_id.fetch_add(1, Ordering::Relaxed);
             request.protocol_version = VERSION;
-            let mut closed = session.closed.subscribe();
             let mut call = Call {
                 session: &session,
                 id: request.id,
                 abort_on_drop: true,
             };
-            tokio::select! {
+            let reply = tokio::select! {
                 biased;
                 result = call.run(request, started, budget) => result,
                 _ = closed.wait_for(|value| *value) => Err(connection_closed()),
-            }
+            }?;
+            Ok((reply, closed))
         })
         .await
         .map_err(|_| timed_out())?
@@ -196,7 +221,7 @@ impl Call<'_> {
         }
         let response = receiver.await.map_err(|_| connection_closed())?;
         if let Some(pb::response::Result::Error(error)) = response.result {
-            return Err(host_error(error));
+            return Err(error.into());
         }
         Ok(response)
     }
@@ -223,44 +248,6 @@ fn connection_closed() -> KernelError {
         code: ErrorCode::ConnectionClosed,
         message: "control connection closed".into(),
         retryable: true,
-    }
-}
-
-pub(super) fn host_error(error: pb::Error) -> KernelError {
-    let code = match error.code.as_str() {
-        "invalid_request" => ErrorCode::InvalidRequest,
-        "unsupported_protocol_version" => ErrorCode::UnsupportedProtocolVersion,
-        "unsupported_method" => ErrorCode::UnsupportedMethod,
-        "not_implemented" => ErrorCode::NotImplemented,
-        "not_claimed" => ErrorCode::NotClaimed,
-        "owned_by_other_user" => ErrorCode::OwnedByOtherUser,
-        "service_restarting" => ErrorCode::ServiceRestarting,
-        "invalid_config" => ErrorCode::InvalidConfig,
-        "not_running" => ErrorCode::NotRunning,
-        "already_running" => ErrorCode::AlreadyRunning,
-        "apply_failed" => ErrorCode::ApplyFailed,
-        "inbound_failed" => ErrorCode::InboundFailed,
-        "system_proxy_failed" => ErrorCode::SystemProxyFailed,
-        "system_proxy_unavailable" => ErrorCode::SystemProxyUnavailable,
-        "started_without_system_proxy" => ErrorCode::StartedWithoutSystemProxy,
-        "provider_update_failed" => ErrorCode::ProviderUpdateFailed,
-        "mesh_login_failed" => ErrorCode::MeshLoginFailed,
-        "claim_failed" => ErrorCode::ClaimFailed,
-        "take_over_failed" => ErrorCode::TakeOverFailed,
-        "unknown_subscription" => ErrorCode::UnknownSubscription,
-        "too_many_subscriptions" => ErrorCode::TooManySubscriptions,
-        "operation_failed" => ErrorCode::OperationFailed,
-        "timeout" => ErrorCode::Timeout,
-        "cancelled" => ErrorCode::Cancelled,
-        "core_unresponsive" => ErrorCode::CoreUnresponsive,
-        "response_too_large" => ErrorCode::ResponseTooLarge,
-        "internal_error" => ErrorCode::InternalError,
-        _ => ErrorCode::Other(error.code),
-    };
-    KernelError {
-        code,
-        message: error.message,
-        retryable: error.retryable,
     }
 }
 
