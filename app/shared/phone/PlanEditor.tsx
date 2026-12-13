@@ -49,26 +49,20 @@ const resolvable = (rule: Rule) => rule.kind === "IP-CIDR" || rule.kind === "GEO
 export interface EditorProps { back: () => void; bottom: number; choose: (request: Choice) => void }
 
 /** One rule: `index` in the current plan, or null for a new one. */
-export function RulePage(props: EditorProps & { index: number | null }) {
+export function RulePage(props: EditorProps & { index: number | null; /** A new rule's condition, filled in (from a connection); it goes first. */ prefill?: Partial<Rule> | null }) {
   const store = planStore;
   const existing = props.index === null ? null : store.plan().rules[props.index];
-  // Where the rule is: moving it changes its index, which saving and deleting follow.
-  const at = signal(props.index);
-  const movable = () => store.plan().rules.length - 1;
-  function move(to: number) {
-    const from = at();
-    if (from === null) return;
-    const target = Math.max(0, Math.min(movable() - 1, to));
-    store.moveRule(from, target);
-    at.set(target);
-  }
-  const draft = signal<Rule>(existing ? { ...existing } : { kind: "RULE-SET", value: sets[0], target: store.plan().groups[0]?.name ?? "DIRECT", behavior: "domain" });
+  // Where the rule is; it moves by dragging in the list (D39), not from here.
+  const at = () => props.index;
+  const draft = signal<Rule>(existing ? { ...existing } : props.prefill
+    ? { kind: "DOMAIN-SUFFIX", value: "", target: store.plan().groups[0]?.name ?? "DIRECT", ...props.prefill }
+    : { kind: "RULE-SET", value: sets[0], target: store.plan().groups[0]?.name ?? "DIRECT", behavior: "domain" });
   const match = () => draft().kind === "MATCH";
   const remove = signal(false);
   const targets = () => [...store.plan().groups.map(group => group.name), ...outbounds];
   function save() {
     const index = at();
-    if (index === null) store.addRule(draft());
+    if (index === null) store.addRule(draft(), !!props.prefill);
     else store.updateRule(index, draft());
     props.back();
   }
@@ -79,7 +73,7 @@ export function RulePage(props: EditorProps & { index: number | null }) {
     }>
       <If when={!match()} else={<Group title={t.condition} note={t.matchNote}><Cell title={ruleName(draft())} /></Group>}>
         <Group title={t.condition} note={resolvable(draft()) ? t.noResolveNote : undefined}>
-          <Cell title={t.kind} value={t.kinds[draft().kind] ?? draft().kind} chevron onPress={() => props.choose({
+          <Cell title={t.kind} value={t.kinds[draft().kind] ?? draft().kind} chevron field onPress={() => props.choose({
             title: t.kind, value: () => draft().kind, options: kinds().map(id => ({ id, label: t.kinds[id] })),
             choose: id => set({ kind: id, value: id === "RULE-SET" ? sets[0] : "", behavior: id === "RULE-SET" ? "domain" : undefined, noResolve: undefined }),
           })} />
@@ -87,7 +81,7 @@ export function RulePage(props: EditorProps & { index: number | null }) {
             <FieldCell label={t.content} value={draft().value} placeholder={placeholders[draft().kind]} divider mono
               keyboardType={draft().kind === "DST-PORT" ? "number-pad" : "url"} onChange={value => set({ value: value.trim() })} />
           }>
-            <Cell title={t.set} value={ruleName(draft())} chevron divider onPress={() => props.choose({
+            <Cell title={t.set} value={ruleName(draft())} chevron field divider onPress={() => props.choose({
               title: t.set, value: () => draft().value, options: sets.map(id => ({ id, label: ruleName({ kind: "RULE-SET", value: id, target: "" }) })),
               choose: id => set({ value: id, behavior: templateRules.find(rule => rule.value === id)?.behavior }),
             })} />
@@ -98,18 +92,12 @@ export function RulePage(props: EditorProps & { index: number | null }) {
         </Group>
       </If>
       <Group title={t.target}>
-        <Cell title={t.policy} value={groupName(draft().target)} chevron onPress={() => props.choose({
+        <Cell title={t.policy} value={groupName(draft().target)} chevron field onPress={() => props.choose({
           title: t.policy, value: () => draft().target, options: targets().map(id => ({ id, label: groupName(id) })),
           choose: id => set({ target: id }),
         })} />
       </Group>
       <If when={existing && !match()}>
-        {/* Rules match from the top, so where a rule stands is part of it. */}
-        <Group title={t.order} note={t.position(at()! + 1, movable())}>
-          <Cell title={t.top} accent disabled={at() === 0} onPress={() => move(0)} />
-          <Cell title={t.up} accent divider disabled={at() === 0} onPress={() => move(at()! - 1)} />
-          <Cell title={t.down} accent divider disabled={at() === movable() - 1} onPress={() => move(at()! + 1)} />
-        </Group>
         <Group><Cell title={t.removeRule} destructive onPress={() => remove.set(true)} /></Group>
       </If>
     </CollapsingPage>
@@ -150,14 +138,14 @@ export function GroupPage(props: EditorProps & { name: string | null }) {
     }>
       <Group note={draft().name.trim() ? (problem() || undefined) : undefined}>
         <FieldCell label={t.name} value={draft().name} placeholder={t.newGroup} onChange={value => set({ name: value })} />
-        <Cell title={t.groupKind} value={t.groupKinds[draft().type] ?? draft().type} chevron divider onPress={() => props.choose({
-          title: t.groupKind, value: () => draft().type,
-          options: Object.keys(t.groupKinds).map(id => ({ id, label: t.groupKinds[id], note: t.groupKindNotes[id] })),
+        <Cell title={t.groupKind} value={t.groupKinds[draft().type] ?? draft().type} chevron field divider onPress={() => props.choose({
+          title: t.groupKind, value: () => draft().type, note: () => t.groupKindNotes[draft().type] ?? "",
+          options: Object.keys(t.groupKinds).map(id => ({ id, label: t.groupKinds[id] })),
           choose: id => set({ type: id }),
         })} />
       </Group>
       <Group title={t.members} note={t.membersNote}>
-        <Cell title={t.choose} value={t.count(draft().options.length)} chevron onPress={() => props.choose({
+        <Cell title={t.choose} value={t.count(draft().options.length)} chevron field onPress={() => props.choose({
           title: t.members, value: () => "", options: candidates().map(id => ({ id, label: groupName(id) })),
           selected: id => draft().options.includes(id),
           choose: id => set({ options: draft().options.includes(id) ? draft().options.filter(item => item !== id) : [...draft().options, id] }),

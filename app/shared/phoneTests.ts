@@ -12,14 +12,14 @@ export function phoneTests(platform: "ios" | "android") {
 
   test("globe pushes nodes; back and a global node return to the same home", async () => {
     const app = await launch();
-    await app.press(`label:${zh.nodes}`);
+    await app.press(`id:nodes`);
     await app.clock!.runFor(500);
     expect(app.texts()).toContain(zh.all);
     await app.back();
     await app.clock!.runFor(500);
-    // Global mode routes through one node, chosen with 更换 (D20); the choice stays on the list.
+    // Global mode routes through one node, chosen on the globe's page (D20, D33); the choice stays on the list.
     await app.press(`label:${zh.modes.global}`);
-    await app.press(`label:${zh.change}`);
+    await app.press(`id:nodes`);
     await app.clock!.runFor(500);
     await app.press(`label:${zh.filterBy(zh.regions[0])}`);
     await app.press(`text:${cities[0]} 01 >> nth=0`);
@@ -32,7 +32,7 @@ export function phoneTests(platform: "ios" | "android") {
   test("modes and speed tests work whether or not connected (D25)", async () => {
     const app = await launch();
     for (const mode of Object.values(zh.modes)) expect(app.accessibility(`label:${mode}`)?.disabled).toBe(false);
-    await app.press(`label:${zh.nodes}`);
+    await app.press(`id:nodes`);
     await app.clock!.runFor(500);
     expect(app.accessibility(`label:${zh.test}`)?.disabled).not.toBe(true);
   });
@@ -46,7 +46,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press("id:connect");
     await app.clock!.runFor(1000);
     await app.press(`label:${zh.modes.global}`);
-    await app.press(`label:${zh.change}`);
+    await app.press(`id:nodes`);
     await app.clock!.runFor(500);
     await app.press(`label:${zh.filterBy(zh.regions[3])}`);
     await app.press(`text:${cities[3]} 01`);
@@ -54,7 +54,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.clock!.runFor(1000);
     // A node that times out leaves the tunnel unprotected and says which node and why (D21).
     expect(app.texts().some(text => text.includes(zh.unreachable(`${cities[3]} 01`)))).toBe(true);
-    expect(app.texts()).toContain(zh.noReply);
+    expect(app.texts().some(text => text.includes(zh.noReply))).toBe(true);
   });
 
   test("the home follows the language: English on an English device", async () => {

@@ -1,3 +1,4 @@
+import type { Node } from "../fixtures/home";
 import { samples } from "../samples";
 import { Clipboard, Picker, signal } from "nsh";
 import { sources, type Source } from "../fixtures/subscriptions";
@@ -31,6 +32,13 @@ export function createSubscriptions(initial = samples ? sources : []) {
     const row: Source = { ...data, id: `external-${++next}`, updated: -1, state: "ready" };
     rows.update(items => [...items, row]);
     return row;
+  }
+  // Nodes added by hand (D53): one local subscription holds them, its count following them.
+  const manualNodes = signal<Node[]>([]);
+  function addManualNode(node: Node, name: string) {
+    manualNodes.update(list => [...list, node]);
+    if (rows().some(item => item.id === "manual")) patch("manual", { nodes: manualNodes().length, updated: -1 });
+    else rows.update(items => [...items, { id: "manual", name, kind: "text", nodes: 1, updated: -1, state: "ready" } as Source]);
   }
   function patch(id: string, changes: Partial<Source>) {
     rows.update(items => items.map(item => item.id === id ? { ...item, ...changes } : item));
@@ -77,7 +85,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
   async function copy(url: string) {
     if (await Clipboard.writeText(url) === "failed") throw new Error("clipboard");
   }
-  return { listSubscriptions: () => rows(), importFromLink, importFile, importText, edit, update, copy,
+  return { listSubscriptions: () => rows(), manualNodes: () => manualNodes(), addManualNode, importFromLink, importFile, importText, edit, update, copy,
     load: wait, inspectNodes, previewLink,
     configure: (id: string, changes: Pick<Source, "autoUpdate" | "inPool">) => patch(id, changes),
     remove: (id: string) => rows.update(items => items.filter(item => item.id !== id)),

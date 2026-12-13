@@ -1,9 +1,10 @@
 import { signal, Text, token, View } from "nsh";
 import { Glyph } from "../../ui/Controls";
 import { Feedback } from "../../ui/Feedback";
-import { Cell, type Choice, CollapsingPage, ConfirmSheet, glyphs, Group, IconTile, Toggle } from "../../ui/Mobile";
+import { Cell, type Choice, CollapsingPage, ConfirmSheet, glyphs, Group, IconTile, Toggle, RadioMark } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { createSettings } from "../state/settings";
+import { activityLogging } from "../state/activity";
 import { bilingual, chooseLanguage, language, type Language, say } from "../strings/feedback";
 import { settings } from "../strings/settings";
 
@@ -18,7 +19,7 @@ const t = bilingual({
   zh: {
     general: "通用", vpn: "接管方式 · VPN", profile: "VPN 配置", allowed: "已允许",
     onDemand: "按需连接", includeAll: "包含所有网络", vpnNote: "按需连接：网络变化时自动连接。包含所有网络：断开时阻止联网。",
-    lan: "局域网直连", tests: "测速", latency: "延迟测试方式", tcp: "TCP 握手", latencyNote: "HTTP 测完整的请求往返；TCP 握手只测连上服务器的时间。",
+    lan: "局域网直连", tests: "测速", activity: "活动", logging: "记录连接与日志", activityOpen: "查看连接与日志", activityNote: "默认关闭。开启后记录每个连接和运行日志，可从这里查看；关闭时不记录。", latency: "延迟测试方式", tcp: "TCP 握手", latencyNote: "HTTP 测完整的请求往返；TCP 握手只测连上服务器的时间。",
     live: "实时活动", liveTitle: "在锁屏和灵动岛显示", liveNote: "连接后显示状态和「断开」",
     updates: "更新", syncNote: "每 6 小时 · 只在有网络时", version: "版本",
     backups: "备份与同步", exportFile: "导出到文件…", fromFile: "从文件恢复…", cloud: "iCloud 备份", cloudNote: "上次备份：2 小时前 · 成功",
@@ -33,7 +34,7 @@ const t = bilingual({
     general: "General", vpn: "Traffic Capture · VPN", profile: "VPN Configuration", allowed: "Allowed",
     onDemand: "Connect On Demand", includeAll: "Include All Networks",
     vpnNote: "Connect On Demand connects again when the network changes. Include All Networks blocks traffic while disconnected.",
-    lan: "Direct Local Network", tests: "Latency", latency: "Latency Test", tcp: "TCP Handshake",
+    lan: "Direct Local Network", tests: "Latency", activity: "Activity", logging: "Record Connections & Logs", activityOpen: "View Connections & Logs", activityNote: "Off by default. When on, each connection and the log are recorded and can be read here; when off, nothing is.", latency: "Latency Test", tcp: "TCP Handshake",
     latencyNote: "HTTP measures a whole request; TCP Handshake measures only reaching the server.",
     live: "Live Activity", liveTitle: "Show on Lock Screen and Dynamic Island", liveNote: "Shows the status and Disconnect while connected.",
     updates: "Updates", syncNote: "Every 6 hours, only when online.", version: "Version",
@@ -48,7 +49,7 @@ const t = bilingual({
   },
 });
 
-export function PhoneSettings(props: { skin: Skin; back?: () => void; bottom: number; choose: (request: Choice) => void }) {
+export function PhoneSettings(props: { skin: Skin; back?: () => void; bottom: number; choose: (request: Choice) => void; /** 连接与日志. */ openActivity?: () => void }) {
   const state = createSettings("macos");
   const prefs = () => state.prefs();
   // The backup chosen to restore, asked about in a bottom sheet: merge into this phone or replace it.
@@ -100,6 +101,14 @@ export function PhoneSettings(props: { skin: Skin; back?: () => void; bottom: nu
             options: [{ id: "http", label: "HTTP" }, { id: "tcp", label: t.tcp }],
             choose: id => state.save({ latency: id as "http" | "tcp" }) })} />
       </Group>
+      {/* Connections and logs are recorded only once this is on (D47), and read from here. */}
+      <Group title={t.activity} note={t.activityNote}>
+        <Cell title={t.logging} tile={<IconTile path={glyphs.pulse} tint={token("tile-orange")} />}
+          trailing={<Toggle checked={activityLogging()} label={t.logging} onChange={value => activityLogging.set(value)} />} />
+        <If when={activityLogging() && props.openActivity}>
+          <Cell title={t.activityOpen} chevron divider onPress={() => props.openActivity?.()} />
+        </If>
+      </Group>
       <Group title={t.live} note={t.liveNote}>
         <Cell title={t.liveTitle} tile={<IconTile path={glyphs.phone} tint={token("tile-indigo")} />}
           trailing={<Toggle checked={prefs().notifications} label={t.liveTitle} onChange={value => state.save({ notifications: value })} />} />
@@ -132,10 +141,10 @@ export function PhoneSettings(props: { skin: Skin; back?: () => void; bottom: nu
       confirm={mode() === "replace" ? t.replaceAction : t.restore} destructive={mode() === "replace"}
       onClose={cancelRestore} onConfirm={() => void confirmRestore()}>
       <Group class="mx-0 mb-0" note={mode() === "replace" ? t.replaceNote : t.mergeNote}>
-        <Cell title={t.merge} onPress={() => mode.set("merge")}
-          trailing={<If when={mode() === "merge"}><Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} /></If>} />
-        <Cell title={t.replace} divider onPress={() => mode.set("replace")}
-          trailing={<If when={mode() === "replace"}><Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} /></If>} />
+        <Cell title={t.merge} onPress={() => mode.set("merge")} selected={mode() === "merge"} inset={48}
+          tile={<RadioMark checked={mode() === "merge"} />} />
+        <Cell title={t.replace} divider onPress={() => mode.set("replace")} selected={mode() === "replace"} inset={48}
+          tile={<RadioMark checked={mode() === "replace"} />} />
       </Group>
     </ConfirmSheet>
     <View class="absolute left-0 right-0" style={{ bottom: props.bottom }}>

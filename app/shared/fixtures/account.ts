@@ -20,6 +20,7 @@ export interface Entitlement {
   updating?: boolean;
   url?: string;
   used: number;
+  /** Of what it used, how much went up (GB); the rest came down. */ upload?: number;
   total: number;
   expires: string;
   reset: string;
@@ -28,8 +29,8 @@ export interface Entitlement {
 }
 
 export const entitlements: Entitlement[] = [
-  { id: 0, url: "https://cloud.example/s/pro", used: 128.85, total: 644.25, expires: "2027-01-08", reset: "2026-12-28", nodes: 8, status: "valid" },
-  { id: 1, url: "https://cloud.example/s/basic", used: 101.2, total: 107.37, expires: "2026-12-21", reset: "2026-12-18", nodes: 6, status: "high" },
+  { id: 0, url: "https://cloud.example/s/pro", used: 128.85, upload: 11.42, total: 644.25, expires: "2027-01-08", reset: "2026-12-28", nodes: 8, status: "valid" },
+  { id: 1, url: "https://cloud.example/s/basic", used: 101.2, upload: 7.93, total: 107.37, expires: "2026-12-21", reset: "2026-12-18", nodes: 6, status: "high" },
   { id: 2, used: 0, total: 0, expires: "2026-08-10", reset: "—", nodes: 0, status: "expired" },
 ];
 

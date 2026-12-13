@@ -1,7 +1,7 @@
 import { effect, safeArea, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { BarIcon, CardAction, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, UsageBar } from "../../ui/Mobile";
+import { BarIcon, CardAction, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, UsageBar, RadioMark } from "../../ui/Mobile";
 import type { AccountData, Entitlement, Provider } from "../fixtures/account";
 import { accountStore, usable } from "../state/account";
 import { accountStrings, phoneAccountStrings } from "../strings/account";
@@ -28,9 +28,20 @@ export const signInFlow = { provider: signal<Provider | null>(null), email: sign
 
 export type AccountRoute = "providers" | "signin" | "twofactor" | "choose" | "settings";
 
-function ProviderLogo(props: { provider: Provider; size?: number }) {
+/** A provider's logo. `round` sets it beside a list of flags (D59): no ring or background, the logo
+ * spanning the flags' width (the cloud's 76 of its 100 units), or its initial as tall. */
+export function ProviderLogo(props: { provider: Provider; size?: number; round?: boolean }) {
   const size = () => props.size ?? 44;
-  return <If when={props.provider.host === "cloud.example"} else={
+  return <If when={!props.round} else={
+    <View class="items-center justify-center" style={{ width: size(), height: size() }}>
+      <If when={props.provider.host === "cloud.example"} else={
+        <Text class="text-foreground font-semibold" style={{ fontSize: size() * 0.9 }}>{props.provider.name.slice(0, 1)}</Text>
+      }>
+        <Glyph path={glyphs.cloud} box={100} fill size={Math.round(size() * 100 / 76)} color={token("foreground")} />
+      </If>
+    </View>
+  }>
+  <If when={props.provider.host === "cloud.example"} else={
     <View class="rounded-xl bg-field items-center justify-center" style={{ width: size(), height: size() }}>
       <Text class="text-muted-foreground font-semibold" style={{ fontSize: size() * 0.42 }}>{props.provider.name.slice(0, 1)}</Text>
     </View>
@@ -38,6 +49,7 @@ function ProviderLogo(props: { provider: Provider; size?: number }) {
     <View class="items-center justify-center" style={{ width: size(), height: size() }}>
       <Glyph path={glyphs.cloud} box={100} fill size={size()} color={token("foreground")} />
     </View>
+  </If>
   </If>;
 }
 
@@ -162,10 +174,7 @@ export function ProviderCard(props: { account: AccountData; open: boolean; toggl
               return <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen()} disabled={!usable(sub())}
                 onPress={() => accountStore.choose(account().provider.host, sub().id)}
                 class="flex-row items-center gap-3 py-2 rounded-xl active:bg-foreground/5 disabled:opacity-50">
-                <View class="size-5 rounded-full items-center justify-center border-2"
-                  classList={{ "bg-primary border-primary": chosen(), "border-faint": !chosen() }}>
-                  <If when={chosen()}><View class="size-2 rounded-full bg-primary-foreground" /></If>
-                </View>
+                <RadioMark checked={chosen()} />
                 <View class="flex-1">
                   <Text class="text-foreground text-[15px]" style={{ fontWeight: chosen() ? "600" : "400" }}>{planName(sub())}</Text>
                   <Text class="text-muted-foreground text-[12px]">{sub().total ? used(sub()) : t.trial(sub().expires)}</Text>
@@ -481,5 +490,47 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
       <CardAction class="flex-1" variant="tinted" label={w.later} onPress={props.done} />
       <CardAction class="flex-1" variant="primary" label={w.use} disabled={chosen() === null} onPress={use} />
     </View>
+  </View>;
+}
+
+/** A provider's page, from its account card in 订阅 (D45), laid out as iOS's account page: who, large
+ * and centred; the plans and their usage; the devices; the provider's site and a refresh; signing
+ * out last, alone and red (asked first in a bottom sheet). */
+export function ProviderPage(props: { host: string; back: () => void; bottom: number }) {
+  const account = () => accountStore.listAccounts().find(item => item.provider.host === props.host) ?? null;
+  const busy = signal(false);
+  const leaving = signal(false);
+  async function refresh() {
+    busy.set(true);
+    try { await accountStore.refresh(props.host); } finally { busy.set(false); }
+  }
+  const short = (date: string) => date.length === 10 ? date.slice(5) : date;
+  return <View class="flex-1 bg-background">
+    <CollapsingPage title={account()?.provider.name ?? ""} back={props.back} bottom={props.bottom}>
+      <If when={account()}>
+        <View class="items-center gap-1 pt-1 pb-6">
+          <ProviderLogo provider={account()!.provider} size={84} />
+          <Text class="text-foreground text-[24px] font-bold mt-2">{account()!.provider.name}</Text>
+          <Text class="text-muted-foreground text-[15px]">{busy() ? w.refreshing : account()!.email}</Text>
+        </View>
+        <Group title={t.allCount(listed(account()!).length)}>
+          <Each of={listed(account()!)}>{(sub, index) =>
+            <Cell title={planName(sub())} divider={index() > 0}
+              note={sub().total ? `${used(sub())} · ${w.reset} ${short(sub().reset)}` : t.trial(sub().expires)}
+              trailing={<Chip label={status(sub())} tone={tones[sub().status]} />} />
+          }</Each>
+        </Group>
+        <Group>
+          <Cell title={w.devices} value={`${account()!.online} / ${account()!.limit} ${w.online}`} />
+        </Group>
+        <Group>
+          <Cell title={t.profile} external onPress={() => void accountStore.openProvider(account()!.provider, "profile").catch(() => {})} />
+        </Group>
+        <Group><Cell title={t.logout} destructive onPress={() => leaving.set(true)} /></Group>
+        <ConfirmSheet open={leaving()} icon={glyphs.logout} destructive confirm={t.logout} cancel={w.cancel}
+          title={w.confirm(account()!.provider.name)} message={w.remove(account()!.email, account()!.subscriptions.length)}
+          onClose={() => leaving.set(false)} onConfirm={() => { leaving.set(false); accountStore.signOut(props.host); props.back(); }} />
+      </If>
+    </CollapsingPage>
   </View>;
 }

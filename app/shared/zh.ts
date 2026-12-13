@@ -2,7 +2,7 @@ import { bilingual } from "./strings/feedback";
 
 const chinese = {
   firstTitle: "添加一份订阅开始使用", firstBody: "登录服务商，或者用链接、文件、二维码导入订阅。", signIn: "登录服务商", importSub: "导入订阅", noProfileTitle: "还没有订阅", noProfileBody: "在「订阅」里登录服务商或导入订阅后，这里会列出它的节点。",
-  tabs: ["首页", "规则", "路由", "账号", "订阅", "设置"],
+  tabs: ["首页", "规则", "活动", "账号", "订阅", "设置"],
   brand: "OpenWeir", profile: "专业版", provider: "Example Cloud",
   modes: { smart: "智能", global: "全局", direct: "直连" },
   mode: "代理模式", regions: ["香港", "日本", "新加坡", "台湾", "美国"],
@@ -26,7 +26,7 @@ const chinese = {
   last: "上次", noReply: "10 秒内没有响应", unreachable: (name: string) => `连不上 ${name}`, unreachableIn: (name: string) => `${name} 连不上`,
   notProxied: "流量没有经过代理", pendingProxy: "本机 IP 198.51.100.23 · 流量暂未经过代理",
   building: "正在建立连接", useInstead: "改用", notThroughProxy: "不经过代理", cancel: "取消",
-  switchProfile: (name: string) => `切换订阅，当前 ${name}`, subscriptionTitle: "订阅", manage: "管理订阅", disconnecting: "断开中…",
+  switchProfile: (name: string) => `切换订阅，当前 ${name}`, subscriptionTitle: "订阅", subscriptionsCount: (count: number) => `${count} 个订阅`, manage: "管理订阅", disconnecting: "断开中…",
   measuring: "测速中", testingAll: (done: number, total: number) => `正在测速 ${done} / ${total}`,
   lowest: (name: string) => `延迟最低 · 当前 ${name}`, groupCurrent: (name: string) => `策略组 · 当前 ${name}`,
   directTitle: "直连模式下所有流量不经过代理", directBody: "切回「智能」或「全局」后显示节点；全部测速不可用",
@@ -34,13 +34,16 @@ const chinese = {
   globalNote: "全局模式下所有流量走这里选中的节点；组和 DIRECT 排在地区之后",
   useIn: (group: string) => `在「${group}」中使用`, measure: "测速", copyInfo: "复制节点信息",
   exclude: "在自动选择中排除", include: "在自动选择中恢复", excluded: "排除", backHome: "返回首页",
+  nameRow: "名称", serverRow: "服务器", portRow: "端口", passwordRow: "密码", auth: "认证", security: "安全", sniRow: "SNI", skipVerify: "跳过证书验证", save: "完成",
+  fromSubscription: (name: string) => `这个节点来自订阅「${name}」。修改保存在本机，订阅更新后仍然有效。`, restoreNode: "还原为订阅中的设置", portInvalid: "端口应在 1 到 65535 之间。",
+  inUse: "已选", newNode: "添加节点", manualSource: "手动添加的节点", regionFastest: "用最快的", transportSection: "传输", advanced: "高级", none: "无", routing: "分流", details: "详细信息", inAuto: "参与自动选择", inAutoNote: "关闭后，自动选择和故障转移都不会选它；手动仍可选用。", protocolRow: "协议", regionRow: "地区",
 };
 
 const nodeCount = (count: number) => `${count} ${count === 1 ? "node" : "nodes"}`;
 
 const english: typeof chinese = {
   firstTitle: "Add a Subscription to Start", firstBody: "Sign in to your provider, or import a subscription from a link, a file or a QR code.", signIn: "Sign In to Provider", importSub: "Import Subscription", noProfileTitle: "No Subscription Yet", noProfileBody: "Sign in to a provider or import a subscription in Subscriptions, and its nodes appear here.",
-  tabs: ["Home", "Rules", "Routing", "Account", "Subscriptions", "Settings"],
+  tabs: ["Home", "Rules", "Activity", "Account", "Subscriptions", "Settings"],
   brand: "OpenWeir", profile: "Pro", provider: "Example Cloud",
   modes: { smart: "Smart", global: "Global", direct: "Direct" },
   mode: "Proxy Mode", regions: ["Hong Kong", "Japan", "Singapore", "Taiwan", "United States"],
@@ -65,7 +68,7 @@ const english: typeof chinese = {
   last: "Last", noReply: "No response in 10 s", unreachable: name => `Can't reach ${name}`, unreachableIn: name => `${name} unreachable`,
   notProxied: "Traffic isn't going through the proxy", pendingProxy: "Local IP 198.51.100.23 · Not through the proxy yet",
   building: "Establishing connection", useInstead: "Use", notThroughProxy: "Bypasses the proxy", cancel: "Cancel",
-  switchProfile: name => `Switch subscription, current: ${name}`, subscriptionTitle: "Subscription", manage: "Manage Subscriptions", disconnecting: "Disconnecting…",
+  switchProfile: name => `Switch subscription, current: ${name}`, subscriptionTitle: "Subscription", subscriptionsCount: (count: number) => `${count} subscriptions`, manage: "Manage Subscriptions", disconnecting: "Disconnecting…",
   measuring: "Testing", testingAll: (done, total) => `Testing ${done} of ${total}`,
   lowest: name => `Lowest latency · Using ${name}`, groupCurrent: name => `Policy group · Using ${name}`,
   directTitle: "Direct mode bypasses the proxy", directBody: "Switch to Smart or Global to see nodes. Test All is unavailable.",
@@ -73,6 +76,9 @@ const english: typeof chinese = {
   globalNote: "In Global mode, all traffic goes through the choice here. Groups and DIRECT come after the regions.",
   useIn: group => `Use in “${group}”`, measure: "Test Latency", copyInfo: "Copy Node Info",
   exclude: "Exclude from Auto", include: "Include in Auto", excluded: "Excluded", backHome: "Back to Home",
+  nameRow: "Name", serverRow: "Server", portRow: "Port", passwordRow: "Password", auth: "Authentication", security: "Security", sniRow: "SNI", skipVerify: "Skip Certificate Check", save: "Done",
+  fromSubscription: (name: string) => `This node comes from the subscription “${name}”. Your changes stay on this device and still apply after the subscription updates.`, restoreNode: "Restore the Subscription’s Settings", portInvalid: "The port is a number from 1 to 65535.",
+  inUse: "Selected", newNode: "Add Node", manualSource: "Nodes Added by Hand", regionFastest: "fastest", transportSection: "Transport", advanced: "Advanced", none: "None", routing: "Routing", details: "Details", inAuto: "Use in Auto-Select", inAutoNote: "When off, auto-select and fallback skip this node; you can still choose it yourself.", protocolRow: "Protocol", regionRow: "Region",
 };
 
 /** Both tables, for tests that open the app in one language. */

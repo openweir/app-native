@@ -27,16 +27,12 @@ export interface MobileHomeProps {
   nodes: (region?: number) => void;
   subscriptions: () => void;
   /** Start signing in to a provider. */
-  addProvider: () => void;
+  addProvider: () => void; /** 添加订阅; without it, the 订阅 tab. */ addSubscription?: () => void;
   /** Open a list page to choose from. */
   choose: (request: Choice) => void;
 }
 
 const tones = { on: "success", connecting: "info", disconnecting: "info", off: "destructive", failed: "destructive" } as const;
-
-function latencyClass(latency: number | null) {
-  return latency === null || latency > 300 ? "text-destructive" : latency >= 100 ? "text-warning" : "text-success";
-}
 
 function Line(props: { children: JSX.Element | string; class: string }) {
   return <Text class={`${props.class} line-clamp-1`}>{props.children}</Text>;
@@ -44,11 +40,14 @@ function Line(props: { children: JSX.Element | string; class: string }) {
 
 export function MobileHome(props: MobileHomeProps) {
   const home = props.home;
-  const profile = signal(0);
-  const chosen = () => profiles()[Math.min(profile(), profiles().length - 1)];
-  // The map pans without edges under a finger and eases back to the exit, from the nearest copy
-  // of the world, five seconds after it lets go. The region label steps aside meanwhile.
+  // The map pans without edges under a finger and zooms under two (0.6× to 4×, D37), and eases
+  // back to the exit, from the nearest copy of the world, five seconds after it is let go. The
+  // region labels step aside meanwhile.
   const pan = { x: new AnimatedValue(0), y: new AnimatedValue(0) };
+  // A pinch drives `pinch` from 1; when it ends, its factor folds into `zoom`, so the next one goes on.
+  const zoom = new AnimatedValue(1);
+  const pinch = new AnimatedValue(1);
+  const scale = zoom.mul(pinch);
   const moved = signal(false);
   let recentre: ReturnType<typeof setTimeout> | undefined;
   cleanup(() => clearTimeout(recentre));
@@ -56,18 +55,34 @@ export function MobileHome(props: MobileHomeProps) {
     clearTimeout(recentre);
     moved.set(true);
   };
-  const release = async () => {
-    const [x, y] = await Promise.all([pan.x.getValue(), pan.y.getValue()]);
-    pan.x.set(wrap(x, tile.width));
-    pan.y.set(wrap(y, tile.height));
+  const settle = () => {
+    clearTimeout(recentre);
     recentre = setTimeout(async () => {
       const duration = reduceMotion() ? 0 : 450;
-      await Promise.all([pan.x.timing(0, { duration }), pan.y.timing(0, { duration })]);
+      await Promise.all([pan.x.timing(0, { duration }), pan.y.timing(0, { duration }), zoom.timing(1, { duration })]);
       moved.set(false);
     }, 5000);
   };
+  const release = async () => {
+    const [x, y, kept] = await Promise.all([pan.x.getValue(), pan.y.getValue(), zoom.getValue()]);
+    // On screen the world repeats every tile times the zoom.
+    pan.x.set(wrap(x, tile.width * kept));
+    pan.y.set(wrap(y, tile.height * kept));
+    settle();
+  };
+  const releasePinch = async () => {
+    const [kept, factor] = await Promise.all([zoom.getValue(), pinch.getValue()]);
+    const now = kept * factor;
+    zoom.set(now);
+    pinch.set(1);
+    const bounded = Math.min(4, Math.max(0.6, now));
+    if (bounded !== now) void zoom.timing(bounded, { duration: reduceMotion() ? 0 : 200 });
+    settle();
+  };
   const width = signal(390);
   const top = () => safeArea().top;
+  // Where the map's strip starts: under the status, which sits in the top row (D42).
+  const mapTop = () => top() + 82;
   const phase = () => home.phase();
   const mode = () => home.mode();
   const on = () => phase() === "on";
@@ -86,7 +101,14 @@ export function MobileHome(props: MobileHomeProps) {
   // The map names the fastest region besides the current one, as the boards do.
   const labelled = () => [...nodes].filter(server => server.latency !== null && server.region !== home.node().region)
     .sort((a, b) => a.latency! - b.latency!)[0]?.region ?? nodes[0].region;
-  const labelPoint = () => project(labelled(), home.node().region, width());
+  // The map names what it lights, each exit with its node count (D36); with nothing lit, the fastest region.
+  const named = (): Region[] => lit().length ? lit() : [labelled()];
+  // A lit exit used as a region reads with its node count; one used through a fixed node names that
+  // node (D40). The suggestion shown while off keeps the count.
+  const viaRegion = (region: Region) => mode() === "global" ? home.chosenRegion() === region.index
+    : [0, 1, 2, 3].some(group => home.chosenRegion(group) === region.index);
+  const fixedNode = (region: Region) => !lit().includes(region) || viaRegion(region) ? null
+    : (smart() ? home.groupNodes() : [home.node()]).find(server => server.region === region) ?? null;
   const regionCount = (region: Region) => nodes.filter(server => server.region === region).length;
 
   function title() {
@@ -104,8 +126,8 @@ export function MobileHome(props: MobileHomeProps) {
   function first() {
     const node = home.node();
     if (phase() === "failed") return smart()
-      ? `${zh.groups[0]} → ${zh.unreachableIn(node.name)} · ${zh.notProxied}`
-      : `${zh.unreachable(node.name)} · ${zh.notProxied}`;
+      ? `${zh.groups[0]} → ${zh.unreachableIn(node.name)} · ${zh.noReply}`
+      : `${zh.unreachable(node.name)} · ${zh.noReply}`;
     if (phase() === "off") return zh.local;
     if (phase() === "disconnecting") return zh.disconnecting;
     if (phase() === "connecting") return smart()
@@ -115,7 +137,7 @@ export function MobileHome(props: MobileHomeProps) {
     return smart() ? `${zh.byRules} · ${zh.exits(home.exits().length)}` : `${place(node)} · ${zh.exit}`;
   }
   function second() {
-    if (phase() === "failed") return zh.local;
+    if (phase() === "failed") return zh.notProxied;
     if (phase() === "off") return zh.notProxied;
     if (busy()) return zh.pendingProxy;
     if (direct()) return zh.direct;
@@ -123,48 +145,60 @@ export function MobileHome(props: MobileHomeProps) {
   }
 
   return <View class="flex-1 bg-background overflow-hidden" onLayout={({ bounds }) => width.set(bounds.size.width)}>
-    <StripMap origin={top() + 136} anchor={home.node().region} lit={lit()} tone={tone()} pan={pan} onPanStart={hold} onPanEnd={release} />
+    <StripMap origin={mapTop()} anchor={home.node().region} lit={lit()} tone={tone()} pan={pan} onPanStart={hold} onPanEnd={release}
+      pinch={pinch} scale={scale} onPinchStart={hold} onPinchEnd={releasePinch} />
     <View class="absolute left-0 right-0 top-0 transition-colors duration-300 motion-reduce:transition-none"
       style={{ height: top() + 206, backgroundImage: `linear-gradient(${tone()}47, ${tone()}00)` }} />
 
     <If when={hasProfile() && (phase() === "on" || phase() === "off")}>
-      <Button accessibilityLabel={zh.mapRegion(labelled().name, regionCount(labelled()))}
-        onPress={() => props.nodes(labelled().index)}
-        class="absolute h-[30px] flex-row items-center gap-1.5 pl-[9px] pr-3 active:opacity-75 transition-opacity duration-200 motion-reduce:transition-none"
-        disabled={moved()}
-        style={{ ...liquid(15), left: labelPoint().x + (lit().includes(labelled()) ? 18 : 11.5), top: top() + 136 + labelPoint().y - 15,
-          translate: [pan.x, pan.y], opacity: moved() ? 0 : 1 }}>
-        <Flag code={labelled().code} size={18} ring={token("flag-ring")} />
-        <Text class="text-foreground text-[13px] font-semibold">{labelled().name}</Text>
-        <Text class="text-muted-foreground text-[13px]">{zh.count(regionCount(labelled()))}</Text>
-      </Button>
+      <Each of={named()} key={region => region.index}>{region => {
+        const size = signal(0);
+        const point = () => project(region(), home.node().region, width());
+        const gap = () => lit().includes(region()) ? 18 : 11.5;
+        // Near the right edge the label sits left of its dot, so it stays on screen.
+        const flip = () => point().x + gap() + size() > width() - 12;
+        return <Button accessibilityLabel={fixedNode(region()) ? fixedNode(region())!.name : zh.mapRegion(region().name, regionCount(region()))}
+          onPress={() => props.nodes(region().index)} onLayout={({ bounds }) => size.set(bounds.size.width)}
+          class="absolute h-[30px] flex-row items-center gap-1.5 pl-[9px] pr-3 active:opacity-75 transition-opacity duration-200 motion-reduce:transition-none"
+          disabled={moved()}
+          style={{ ...liquid(15), left: flip() ? point().x - gap() - size() : point().x + gap(), top: mapTop() + point().y - 15,
+            translate: [pan.x, pan.y], opacity: moved() || !size() ? 0 : 1 }}>
+          <Flag code={region().code} size={18} ring={token("flag-ring")} />
+          <If when={fixedNode(region())} else={<>
+            <Text class="text-foreground text-[13px] font-semibold">{region().name}</Text>
+            <Text class="text-muted-foreground text-[13px]">{zh.count(regionCount(region()))}</Text>
+          </>}>
+            <Text class="text-foreground text-[13px] font-semibold">{fixedNode(region())!.name}</Text>
+          </If>
+        </Button>;
+      }}</Each>
     </If>
 
-    <View class="absolute left-4 right-4 flex-row items-center justify-between" style={{ top: top() }}>
-      <If when={hasProfile()}>
-      {/* The subscription in use is chosen on a list page, with 管理订阅 below the choices. */}
-      <GlassButton label={zh.switchProfile(chosen().title)} class="pl-[7px] pr-[15px] gap-[7px]" onPress={() => props.choose({
-        title: zh.subscriptionTitle, value: () => String(profile()),
-        options: () => profiles().map((item, index) => ({ id: String(index), label: item.title, note: item.detail })),
-        choose: id => profile.set(Number(id)),
-        actions: [{ label: zh.manage, onPress: props.subscriptions }],
-      })}>
-        <Glyph path={glyphs.cloud} box={100} fill size={32} color={token("foreground")} />
-        <Text class="text-foreground text-[15px] font-semibold">{chosen().title}</Text>
-        <Glyph path={glyphs.forward} size={12} weight={2.6} color={token("muted-foreground")} />
-      </GlassButton>
-      <GlassButton label={zh.nodes} round onPress={() => props.nodes()}>
-        <Glyph path={glyphs.globe} size={22} weight={2} color={token("foreground")} />
-      </GlassButton>
-      </If>
-    </View>
-
-    <View class="absolute left-5 right-5" style={{ top: top() + 54 }}>
-      <View class="flex-row items-center gap-2.5 h-[41px]">
-        <View class={busy() ? "animate-spin" : ""}><Glyph path={titleIcon()} size={32} weight={2.1} color={tone()} /></View>
-        <Text class="text-[34px] font-bold" style={{ color: tone() }} role="header" accessibilityLiveRegion="polite">{title()}</Text>
+    {/* The status leads the top row, level with the one button on the right (D42: 分流 holds the
+        subscription, the plan and the nodes); a long title shortens rather than run under it. */}
+    <View class="absolute left-5 right-4" style={{ top: top() }}>
+      <View class="flex-row items-center gap-3 min-h-11">
+        <View class="flex-1 flex-row items-center gap-2.5">
+          <View class={busy() ? "animate-spin" : ""}><Glyph path={titleIcon()} size={32} weight={2.1} color={tone()} /></View>
+          <Text class="text-[34px] font-bold line-clamp-1 shrink" style={{ color: tone() }} role="header" accessibilityLiveRegion="polite">{title()}</Text>
+        </View>
+        <If when={hasProfile()}>
+        {/* What routes the traffic opens here (D33, D42): in global mode the button names the node in use;
+            in smart mode the globe leads to the policy groups. */}
+        <If when={props.home.mode() === "global"} else={
+          <GlassButton testID="nodes" label={zh.routing} round onPress={() => props.nodes()}>
+            <Glyph path={glyphs.globe} size={22} weight={2} color={token("foreground")} />
+          </GlassButton>
+        }>
+          <GlassButton testID="nodes" label={`${zh.routing}, ${props.home.node().name}`} class="pl-2 pr-3 gap-2 max-w-[180px]" onPress={() => props.nodes()}>
+            <Flag code={props.home.node().region.code} size={28} ring={token("flag-ring")} />
+            <Text class="text-foreground text-[15px] font-semibold line-clamp-1 shrink">{props.home.node().name}</Text>
+            <Glyph path={glyphs.forward} size={12} weight={2.6} color={token("muted-foreground")} />
+          </GlassButton>
+        </If>
+        </If>
       </View>
-      <View class="mt-1.5 gap-0.5">
+      <View class="mt-1.5 gap-0.5 pr-1">
         <Line class="text-foreground text-[15px] leading-5">{first()}</Line>
         <Line class="text-subtle text-[13px] leading-[18px]">{second()}</Line>
       </View>
@@ -179,7 +213,7 @@ export function MobileHome(props: MobileHomeProps) {
             <Text class="text-muted-foreground text-[15px]">{zh.firstBody}</Text>
           </View>
           <CardAction testID="sign-in" variant="primary" icon={glyphs.person} label={zh.signIn} onPress={() => props.addProvider()} />
-          <CardAction testID="import" variant="tinted" icon={glyphs.plus} label={zh.importSub} onPress={() => props.subscriptions()} />
+          <CardAction testID="import" variant="tinted" icon={glyphs.plus} label={zh.importSub} onPress={() => (props.addSubscription ?? props.subscriptions)()} />
         </View>
       }>
         <ConnectionCard {...props} fallback={fallback()} />
@@ -194,54 +228,10 @@ function ConnectionCard(props: MobileHomeProps & { fallback: Node }) {
   const on = () => phase() === "on";
   const busy = () => phase() === "connecting" || phase() === "disconnecting";
   const failed = () => phase() === "failed";
-  const smart = () => home.mode() === "smart";
-  const direct = () => home.bypass();
-  const node = () => home.node();
-  function detail() {
-    if (direct()) return zh.notThroughProxy;
-    if (smart()) return failed() ? `${zh.groups[0]} → ${node().name} ·` : on() ? `${zh.policies} ·` : zh.policies;
-    const latency = node().latency;
-    const prefix = `${home.mode() === "global" ? zh.modes.global : zh.groups[0]} · ${node().protocol} ·`;
-    return phase() === "off" && latency !== null ? `${prefix} ${zh.last} ${latency} ms` : prefix;
-  }
-  const delay = () => failed() ? zh.noReply : phase() === "off" || node().latency === null ? "" : `${node().latency} ms`;
 
+  // What routes the traffic (智能分流 and its groups, or the global node) is the globe's page, and the
+  // status above already names the exits: the card holds only the mode and the switch (D33).
   return <View class="p-[17px] gap-3.5" style={liquid(22)}>
-    <View class="flex-row items-center gap-3 min-h-[39px]">
-      <If when={!smart() && !direct()} else={
-        <View class="size-[39px] rounded-full items-center justify-center bg-accent">
-          <Glyph path={direct() ? glyphs.direct : glyphs.branch} size={20} weight={2} color={token("accent-foreground")} />
-        </View>
-      }>
-        <Flag code={node().region.code} size={39} ring={token("flag-ring")} />
-      </If>
-      <View class="flex-1 gap-0.5">
-        <Text class="text-foreground text-[17px] font-semibold line-clamp-1">{direct() ? zh.modes.direct : smart() ? zh.smart : node().name}</Text>
-        <View class="flex-row items-center">
-          <Text class="text-muted-foreground text-[13px] line-clamp-1">{detail()}</Text>
-          <If when={smart() && on()}>
-            <View class="flex-row items-center ml-1 mr-1">
-              <Each of={home.exits()}>{(region, index) =>
-                <View class="rounded-full p-[1.5px] bg-card" style={{ marginLeft: index() === 0 ? 0 : -6 }}>
-                  <Flag code={region().code} size={16} ring={token("flag-ring")} />
-                </View>
-              }</Each>
-            </View>
-            <Text class="text-muted-foreground text-[13px]">{zh.exits(home.exits().length)}</Text>
-          </If>
-          <If when={!direct() && (!smart() || failed()) && !!delay()}>
-            <Text class={`ml-1 text-[13px] ${failed() ? "text-destructive" : latencyClass(node().latency)}`}>{delay()}</Text>
-          </If>
-        </View>
-      </View>
-      <If when={!direct()}>
-        <Button accessibilityLabel={smart() ? zh.view : zh.change} disabled={phase() === "disconnecting"}
-          onPress={() => props.nodes()} class="flex-row items-center gap-0.5 min-h-11 pl-2 active:opacity-60">
-          <Text class="text-accent-foreground text-[15px] font-medium">{smart() ? zh.view : zh.change}</Text>
-          <Glyph path={glyphs.forward} size={14} weight={2.4} color={token("accent-foreground")} />
-        </Button>
-      </If>
-    </View>
     {/* The mode is a preference: it can be chosen before connecting and applies from the next connection. */}
     <ModeSwitch label={zh.mode} options={zh.modes} value={home.mode()} disabled={false} choose={(mode: Mode) => home.mode.set(mode)} />
     <If when={failed()} else={

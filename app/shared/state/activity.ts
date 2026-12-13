@@ -92,3 +92,6 @@ export function createActivity(platform: Platform, language: () => Language, sce
   return { phase, load, feedback, text, connections, filtered, detail, selected, protocol, query, sort, descending,
     samples, logs, logQuery, level, paused, pending, togglePause, clear, close, output };
 }
+
+/** Whether connections and logs are recorded (D47): off until turned on in 设置, where they are then read. */
+export const activityLogging = signal(false);

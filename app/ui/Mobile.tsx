@@ -1,16 +1,18 @@
-import { AnimatedValue, context, createMotion, effect, nativeComponent, platform, reduceMotion, safeArea, Scroll, signal, Text, token, View, type ViewStyle } from "nsh";
+import { AnimatedValue, cleanup, context, createMotion, effect, nativeComponent, PanResponder, platform, reduceMotion, safeArea, Scroll, signal, Text, token, View, type ViewStyle } from "nsh";
 import { Button, Dialog, Input, Progress, Radio, RadioGroup, Switch, type MenuButtonItem } from "nsh/base";
-import type { JSX, ScrollRef } from "nsh/types";
+import type { JSX, ScrollRef, TouchProps } from "nsh/types";
 import { say } from "../shared/strings/feedback";
 import { Glyph } from "./Controls";
 
 // The few words the controls say themselves, [Chinese, English].
-const words = { cancel: ["取消", "Cancel"], close: ["关闭", "Close"], done: ["完成", "Done"], back: ["返回", "Back"] } as const;
+const words = { cancel: ["取消", "Cancel"], close: ["关闭", "Close"], done: ["完成", "Done"], back: ["返回", "Back"],
+  expand: ["展开", "Expand"], collapse: ["收起", "Collapse"] } as const;
 
 // The phone layer of the ui kit (iOS home board, Client-design-base): floating glass surfaces,
 // round glass buttons, the mode switch and the card's 50 pt action buttons.
 
 export const glyphs = {
+  layers: "M12 3l9 5-9 5-9-5z M3 12.5l9 5 9-5 M3 17l9 5 9-5",
   cloud: "M29 74C19.6 74 12 66.6 12 57.5C12 49.3 18.1 42.5 26.1 41.2C28.6 30.7 38 23 49.2 23C60.1 23 69.3 30.4 72 40.6C81.2 41.6 88 49.1 88 58C88 66.8 80.8 74 72 74Z",
   down: "M6 9l6 6 6-6",
   forward: "M9 6l6 6-6 6",
@@ -43,7 +45,7 @@ export const glyphs = {
   download: "M12 4v11 M8 11l4 4 4-4 M5 14v5h14v-5",
   cloud24: "M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z",
   bug: "M9 9a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M4 13h5 M15 13h5 M5 8l4 2 M19 8l-4 2 M5 18l4-2 M19 18l-4-2",
-  refresh: "M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7",
+  refresh: "M4.5 12a7.5 7.5 0 0 1 12.8-5.3L19.5 9 M19.5 4.5V9H15 M19.5 12a7.5 7.5 0 0 1-12.8 5.3L4.5 15 M4.5 19.5V15H9",
   sort: "M7 4v16 M3 8l4-4 4 4 M17 20V4 M13 16l4 4 4-4",
   play: "M7 5l12 7-12 7z",
   pause: "M8 5v14 M16 5v14",
@@ -53,6 +55,8 @@ export const glyphs = {
   laptop: "M5 5h14v10H5z M3 19h18",
   logout: "M15 4h4v16h-4 M10 8l-4 4 4 4 M6 12h10",
   trash: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6 M14 11v6",
+  grip: "M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01",
+  pulse: "M3 12h4l3-8 4 16 3-8h4",
   alert: "M12 3l10 18H2z M12 10v4 M12 17h.01",
   pencil: "M4 20h4L19 9l-4-4L4 16z M13 7l4 4",
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6a3 3 0 0 0 0 6z",
@@ -86,16 +90,27 @@ export function liquid(radius: number): ViewStyle {
 
 const press = "active:opacity-75 focus-visible:ring-2 focus-visible:ring-ring transition-opacity duration-150 motion-reduce:transition-none";
 
-export function GlassButton(props: { label: string; onPress: () => void; children: JSX.Element; round?: boolean; class?: string }) {
-  return <Button accessibilityLabel={props.label} onPress={props.onPress}
+export function GlassButton(props: { label: string; onPress: () => void; children: JSX.Element; round?: boolean; class?: string; testID?: string }) {
+  return <Button testID={props.testID} accessibilityLabel={props.label} onPress={props.onPress}
     class={`h-11 flex-row items-center justify-center ${props.round ? "w-11" : ""} ${press} ${props.class ?? ""}`}
     style={liquid(22)}>
     {props.children}
   </Button>;
 }
 
-/** The mode switch: a tinted track and one raised thumb that slides to the chosen mode on a
- * spring, as the system tab bar's selection does (at once with reduced motion). */
+/** A pushed page's text action in its bar (导入, 完成): glass like the back button, dimmed while it
+ * cannot run, a spinner while it runs. Phones push pages for forms rather than raising sheets (D32). */
+export function BarAction(props: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; testID?: string }) {
+  return <Button testID={props.testID} accessibilityLabel={props.label} onPress={props.onPress} disabled={props.disabled || props.busy}
+    class={`h-11 px-4 flex-row items-center justify-center disabled:opacity-40 ${press}`} style={liquid(22)}>
+    <If when={props.busy} else={<Text class="text-accent-foreground text-[17px] font-semibold">{props.label}</Text>}>
+      <Glyph path={glyphs.spinner} size={18} weight={2.4} color={token("accent-foreground")} />
+    </If>
+  </Button>;
+}
+
+/** The mode switch: a tinted track and one raised thumb that slides to the chosen mode without
+ * overshooting, as iOS's segmented control does (at once with reduced motion). */
 export function ModeSwitch<Value extends string>(props: {
   label: string; options: Record<Value, string>; value: Value; disabled: boolean; choose: (value: Value) => void;
 }) {
@@ -111,7 +126,8 @@ export function ModeSwitch<Value extends string>(props: {
         boxShadow: `inset 0 0 0 0.5px ${token("segment-edge")}`,
         translate: `${index() * segment()}px 0`,
         transitionProperty: "transform",
-        transitionTimingFunction: "spring(380, 30)",
+        // Critically damped: it glides into place and stops, as iOS's segmented control does, no bounce.
+        transitionTimingFunction: "spring(400, 40)",
         transitionDuration: reduceMotion() ? 0 : 320,
       }} />
     </If>
@@ -175,48 +191,80 @@ export function Latency(props: { value: number | null | undefined; timeout: stri
   </If>;
 }
 
-export type RowAccessory = "open" | "closed" | "check" | "none";
+/** What a node-list row opens: open, closed, a blank slot in the chevron's place (a header that does not open), or nothing. */
+export type RowAccessory = "open" | "closed" | "blank" | "none";
 
-/** A row of a grouped list: 44 pt headers, 40 pt inset rows, a hairline above that starts at the text. */
+/** The mark in front of a row that can be chosen (D46), as iOS marks choices: one of several shows a
+ * check in front of the chosen row and nothing in front of the others (Wi-Fi, Settings); any of
+ * several shows the selection circle, empty or filled with a check. Either keeps its column, so
+ * titles stay aligned. */
+export function RadioMark(props: { checked: boolean; multiple?: boolean; /** The circle's size (22, or an icon's). */ size?: number }) {
+  return <If when={props.multiple} else={
+    <View class="size-5 items-center justify-center">
+      <If when={props.checked}><Glyph path={glyphs.check} size={18} weight={2.8} color={token("primary")} /></If>
+    </View>
+  }>
+    <View class="rounded-full items-center justify-center border-[1.5px] transition-colors duration-150 motion-reduce:transition-none"
+      classList={{ "bg-primary border-primary": props.checked, "border-faint": !props.checked }} style={{ width: props.size ?? 22, height: props.size ?? 22 }}>
+      <If when={props.checked}><Glyph path={glyphs.check} size={Math.round((props.size ?? 22) * 0.55)} weight={3} color={token("primary-foreground")} /></If>
+    </View>
+  </If>;
+}
+
+/** A row of the node list. Everything that says what the row is sits on the left, in a fixed order:
+ * the disclosure chevron (rows that open), the radio (rows that can be chosen), the flag or icon, then
+ * the title with its detail under it; the right holds only values, so they line up down the list. */
 export function ListRow(props: {
   title: string; detail?: string; inset: number; header?: boolean; strong?: boolean;
   leading?: JSX.Element; trailing?: JSX.Element; accessory?: RowAccessory; divider?: boolean;
   onPress?: () => void; disabled?: boolean; label?: string; expanded?: boolean; selected?: boolean;
+  /** A row that can be chosen: a radio in front, filled while `selected`. */ radio?: boolean;
+  /** The chevron opens and closes on its own, while a press on the row chooses it. */ onToggle?: () => void;
+  right?: number;
+  /** A card's row (D57), as a subscription's nodes: 48 pt, the flag in the card's front column, a 16 pt
+   * regular title and 10 pt detail. */ compact?: boolean;
 }) {
   const accessory = () => props.accessory ?? "none";
+  /** The right padding: 16, or less where the row ends in a button of its own (its hit area pads it). */
+  const right = () => props.right ?? 16;
+  const slot = () => props.compact ? 30 : 32;
+  const textStart = () => props.inset + (accessory() !== "none" ? 22 : 0) + (props.radio ? slot() + 8 : 0) + (props.leading ? slot() + 8 : 0);
   return <Button onPress={() => props.onPress?.()} disabled={props.disabled || !props.onPress}
     accessibilityLabel={props.label ?? [props.title, props.detail].filter(Boolean).join("，")}
     expanded={props.expanded} selected={props.selected}
-    class="flex-row items-center gap-2 active:bg-foreground/5 focus-visible:bg-foreground/5 transition-colors duration-150 motion-reduce:transition-none"
-    classList={{ "h-11 bg-list": !!props.header, "h-10 bg-list-inset": !props.header }}
-    style={{ paddingLeft: props.inset, paddingRight: accessory() === "none" ? 21 : 16 }}>
+    class={`${props.compact ? "min-h-12 py-1" : "min-h-12 py-1"} flex-row items-center gap-2 active:bg-foreground/5 focus-visible:bg-foreground/5 transition-colors duration-150 motion-reduce:transition-none ${rowSurface()}`}
+    style={{ paddingLeft: props.inset, paddingRight: right() }}>
+    {/* Rows at every level share the list's colour (D46); the separator starts where the text does,
+        not under the chevron, mark or flag columns. */}
     <If when={props.divider}>
-      <View class="absolute top-0 right-0 h-[0.5px] bg-separator" style={{ left: props.inset }} />
+      <View class="absolute top-0 right-0 h-[0.5px] bg-separator" style={{ left: textStart() }} />
     </If>
-    {props.leading}
-    <View class="flex-1 flex-row items-baseline gap-1.5">
-      <Text class="text-foreground line-clamp-1"
-        style={{ fontSize: props.header ? 17 : 16, fontWeight: props.header || props.strong ? "600" : props.leading ? "500" : "400" }}>{props.title}</Text>
-      <If when={props.detail}><Text class="text-muted-foreground text-[12px] line-clamp-1 shrink">{props.detail!}</Text></If>
-    </View>
-    {props.trailing}
-    <If when={accessory() !== "none"}>
-      <If when={accessory() === "check"} else={
-        <Glyph path={accessory() === "open" ? glyphs.up : glyphs.down} size={14} weight={2.4} color={token("faint")} />
+    <If when={accessory() === "open" || accessory() === "closed" || accessory() === "blank"}>
+      <If when={props.onToggle && accessory() !== "blank"} else={
+        <View class="w-3.5 items-center">
+          <If when={accessory() !== "blank"}>
+            <Glyph path={accessory() === "open" ? glyphs.down : glyphs.forward} size={16} weight={2} color={token("faint")} />
+          </If>
+        </View>
       }>
-        <Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} />
+        <Button accessibilityLabel={props.expanded ? say(words.collapse) : say(words.expand)} expanded={props.expanded} onPress={() => props.onToggle?.()}
+          class="w-9 -ml-[11px] -mr-[11px] self-stretch items-center justify-center active:opacity-60">
+          <Glyph path={accessory() === "open" ? glyphs.down : glyphs.forward} size={16} weight={2} color={token("faint")} />
+        </Button>
       </If>
     </If>
+    {/* A radio, then the flag or icon, each in a column as tall as the title and its detail together. */}
+    <If when={props.radio}><View class="items-center justify-center" style={{ width: slot() }}><RadioMark checked={!!props.selected} /></View></If>
+    <If when={props.leading}><View class="items-center justify-center" style={{ width: slot() }}>{props.leading}</View></If>
+    <View class="flex-1 gap-0.5">
+      <Text class="text-foreground line-clamp-1"
+        style={{ fontSize: props.header || props.compact ? 16 : 15, fontWeight: props.header || props.strong ? "600" : props.leading && !props.compact ? "500" : "400" }}>{props.title}</Text>
+      <If when={props.detail}><Text class="text-muted-foreground line-clamp-1" style={{ fontSize: props.compact ? fine : 11 }}>{props.detail!}</Text></If>
+    </View>
+    {props.trailing}
   </Button>;
 }
 
-/** A tab's large title and the line under it, scrolling with the page (the boards' 34 pt title). */
-export function PageTitle(props: { title: string; subtitle?: string; top: number }) {
-  return <View class="px-5 gap-1 mb-5" style={{ paddingTop: props.top }}>
-    <Text class="text-foreground text-[34px] font-bold" role="header">{props.title}</Text>
-    <If when={props.subtitle}><Text class="text-muted-foreground text-[13px]">{props.subtitle!}</Text></If>
-  </View>;
-}
 
 /** A titled group of rows on one rounded card, with an optional note under it. */
 /** What a group sits on: the page, an opaque sheet (iOS raises its colours a level: rows a step
@@ -244,12 +292,13 @@ export function IconTile(props: { path: string; tint?: string; size?: number }) 
 
 export type ChipTone = "ok" | "warn" | "bad" | "plain";
 
-/** A status chip: a coloured dot and a word, on a field. */
-export function Chip(props: { label: string; tone?: ChipTone }) {
+/** A status chip: a coloured dot and a word, on a field. `small` sits beside a card's title (D57),
+ * lighter than it: 16 pt tall, 10 pt muted text. */
+export function Chip(props: { label: string; tone?: ChipTone; small?: boolean }) {
   const dot = () => ({ ok: "bg-success", warn: "bg-warning", bad: "bg-destructive", plain: "" })[props.tone ?? "plain"];
-  return <View class="h-5 px-2 rounded-full bg-field flex-row items-center gap-1">
+  return <View class="rounded-full bg-field flex-row items-center gap-1" classList={{ "h-5 px-2": !props.small, "h-4 px-1.5": !!props.small }}>
     <If when={props.tone && props.tone !== "plain"}><View class={`size-1.5 rounded-full ${dot()}`} /></If>
-    <Text class="text-foreground text-[12px] font-medium">{props.label}</Text>
+    <Text class="font-medium" classList={{ "text-foreground text-[12px]": !props.small, "text-muted-foreground text-[10px]": !!props.small }}>{props.label}</Text>
   </View>;
 }
 
@@ -278,56 +327,35 @@ export function Toggle(props: { checked: boolean; label: string; onChange: (chec
 }
 
 /** A row of a settings or form group: an optional tile, a title and its note, then a value, a control or a chevron. */
+/** The type scale's smallest step: what a card or a card's row holds, under its title (D55). */
+export const fine = 10;
+
 export function Cell(props: {
   title: string; note?: string; value?: string; tile?: JSX.Element; trailing?: JSX.Element; chevron?: boolean; external?: boolean;
   destructive?: boolean; accent?: boolean; divider?: boolean; onPress?: () => void; disabled?: boolean; label?: string;
+  /** Where the divider starts, when the leading part is not an icon tile. */ inset?: number; selected?: boolean; testID?: string;
+  /** A form's field: its value is what was entered, so it reads in the text colour, as typed values do. */ field?: boolean;
+  /** Set as a card's head: a 15 pt title and the smallest note, as the cards below it. */ card?: boolean;
 }) {
   const body = <>
-    <If when={props.divider}><View class="absolute top-0 right-0 h-[0.5px] bg-separator" style={{ left: props.tile ? 57 : 16 }} /></If>
+    <If when={props.divider}><View class="absolute top-0 right-0 h-[0.5px] bg-separator" style={{ left: props.inset ?? (props.tile ? 57 : 16) }} /></If>
     {props.tile}
     <View class="flex-1 gap-0.5 py-2.5">
-      <Text class="text-[17px]" classList={{ "text-destructive": !!props.destructive, "text-accent-foreground": !!props.accent,
-        "text-foreground": !props.destructive && !props.accent }}>{props.title}</Text>
-      <If when={props.note}><Text class="text-muted-foreground text-[13px]">{props.note!}</Text></If>
+      <Text classList={{ "text-destructive": !!props.destructive, "text-accent-foreground": !!props.accent,
+        "text-foreground": !props.destructive && !props.accent }} style={{ fontSize: props.card ? 15 : 17, fontWeight: props.card ? "600" : "400" }}>{props.title}</Text>
+      <If when={props.note}><Text class="text-muted-foreground" style={{ fontSize: props.card ? fine : 13 }}>{props.note!}</Text></If>
     </View>
-    <If when={props.value}><Text class="text-muted-foreground text-[17px] line-clamp-1 shrink">{props.value!}</Text></If>
+    <If when={props.value}><Text class="text-[17px] line-clamp-1 shrink" classList={{ "text-foreground": !!props.field, "text-muted-foreground": !props.field }}>{props.value!}</Text></If>
     {props.trailing}
     <If when={props.chevron}><Glyph path={glyphs.forward} size={13} weight={2.6} color={token("faint")} /></If>
     <If when={props.external}><Glyph path={glyphs.external} size={14} weight={2.2} color={token("faint")} /></If>
   </>;
   return <If when={props.onPress} else={<View class="min-h-11 flex-row items-center gap-3 pl-4 pr-4">{body}</View>}>
-    <Button onPress={() => props.onPress?.()} disabled={props.disabled} accessibilityLabel={props.label ?? props.title}
+    <Button testID={props.testID} onPress={() => props.onPress?.()} disabled={props.disabled} accessibilityLabel={props.label ?? props.title} selected={props.selected}
       class="min-h-11 flex-row items-center gap-3 pl-4 pr-4 active:bg-foreground/5 focus-visible:bg-foreground/5 disabled:opacity-40">{body}</Button>
   </If>;
 }
 
-/** A form sheet as the boards draw it: the system's sheet, a close button, the title and a confirm button. */
-export function FormSheet(props: {
-  open: boolean; title: string; subtitle?: string; confirm?: string; busy?: boolean; canConfirm?: boolean;
-  onClose: () => void; onConfirm?: () => void; children: JSX.Element;
-}) {
-  return <Dialog open={props.open} presentation="pageSheet" grabber onOpenChange={({ open }) => { if (!open) props.onClose(); }}
-    class="flex-1 bg-sheet" accessibilityLabel={props.title}>
-    <Surface.Provider value="sheet">
-    <View class="flex-row items-center justify-between px-4 pt-5 pb-3">
-      <GlassButton label={say(props.confirm ? words.cancel : words.close)} round onPress={props.onClose}>
-        <Glyph path={glyphs.close} size={18} weight={2.4} color={token("foreground")} />
-      </GlassButton>
-      <View class="absolute left-16 right-16 items-center">
-        <Text class="text-foreground text-[17px] font-semibold">{props.title}</Text>
-        <If when={props.subtitle}><Text class="text-muted-foreground text-[12px]">{props.subtitle!}</Text></If>
-      </View>
-      <If when={props.onConfirm}>
-        <Button accessibilityLabel={props.confirm ?? say(words.done)} disabled={props.canConfirm === false || props.busy} onPress={() => props.onConfirm?.()}
-          class="size-11 rounded-full bg-primary items-center justify-center active:opacity-75 disabled:opacity-40">
-          <Glyph path={props.busy ? glyphs.spinner : glyphs.check} size={20} weight={2.6} color={token("primary-foreground")} />
-        </Button>
-      </If>
-    </View>
-    {props.children}
-    </Surface.Provider>
-  </Dialog>;
-}
 
 /** A decision that needs a yes, as an iOS bottom sheet: the system sheet at the height of its
  * content, an icon, the question and what it does, any choices, then 取消 and the action side by
@@ -368,34 +396,6 @@ export function ConfirmSheet(props: {
   </Dialog>;
 }
 
-/** A choice of actions as an iOS bottom sheet instead of a pop-up menu: the system sheet (Liquid
- * Glass) at its content's height, the options as rows, and 取消 below. Choosing one closes it. */
-export function OptionSheet(props: {
-  open: boolean; title?: string; options: { id: string; label: string; icon?: string; note?: string }[];
-  onSelect: (id: string) => void; onClose: () => void; cancel?: string;
-}) {
-  const height = signal(280);
-  return <Dialog open={props.open} presentation="pageSheet" detents={[{ height: height() }]} grabber
-    onOpenChange={({ open }) => { if (!open) props.onClose(); }} class="flex-1" accessibilityLabel={props.title ?? say(words.cancel)}>
-    <View class="absolute left-0 right-0 top-0 bg-sheet-tint" style={{ height: height() + 1200, pointerEvents: "none" }} />
-    <Surface.Provider value="glass">
-    <View class="px-5 pt-6 pb-4 gap-4" onLayout={({ bounds }) => height.set(Math.ceil(bounds.size.height))}>
-      <If when={props.title}><Text class="text-foreground text-[17px] font-semibold text-center" role="header">{props.title!}</Text></If>
-      <Group class="mx-0 mb-0">
-        <Each of={props.options}>{(option, index) =>
-          <Cell title={option().label} note={option().note} divider={index() > 0}
-            tile={option().icon ? <IconTile path={option().icon!} tint={token("primary")} /> : undefined}
-            onPress={() => { props.onClose(); props.onSelect(option().id); }} />
-        }</Each>
-      </Group>
-      <Button accessibilityLabel={props.cancel ?? say(words.cancel)} onPress={props.onClose}
-        class="h-[52px] rounded-full bg-field items-center justify-center active:opacity-75 focus-visible:ring-2 focus-visible:ring-ring">
-        <Text class="text-foreground text-[17px] font-semibold">{props.cancel ?? say(words.cancel)}</Text>
-      </Button>
-    </View>
-    </Surface.Provider>
-  </Dialog>;
-}
 
 /** A small pill button on a field (从剪贴板粘贴, 扫码). */
 export function PillButton(props: { label: string; icon: string; onPress: () => void }) {
@@ -406,12 +406,203 @@ export function PillButton(props: { label: string; icon: string; onPress: () => 
   </Button>;
 }
 
+/** The scroll view of the page a part sits on, for a drag that scrolls it near its edges (D39). */
+export interface PageScrollApi {
+  /** How far the page is scrolled. */ offset: () => number;
+  /** Where, in the window, the visible content starts and ends (under the bar, above the tab bar). */ edges: () => { top: number; bottom: number };
+  /** Scrolls by `dy`, within the content; returns how far it went. */ by: (dy: number) => number;
+}
+export const PageScroll = context<PageScrollApi | null>(null);
+/** The colour of a list's rows on the surface they sit on. */
+const rowSurface = () => ({ page: "bg-list", sheet: "bg-list-inset", glass: "bg-glass-fill" } as const)[Surface()];
+
+/** Drag to reorder fixed-height rows (D39): a row's ≡, at its front, lifts it under the finger; the rows
+ * it passes make room and letting go moves it. Near the visible content's top or bottom the page
+ * scrolls under it (faster nearer the edge), and the row's travel adds what the page scrolled. */
+export function createDragOrder(options: { height: number; count: () => number; move: (from: number, to: number) => void }) {
+  const page = PageScroll();
+  const drag = signal<{ from: number; dy: number } | null>(null);
+  let finger = { from: 0, dy: 0, y: 0, start: 0 };
+  let timer: ReturnType<typeof setInterval> | undefined;
+  cleanup(() => clearInterval(timer));
+  const zone = 72;
+  const target = () => {
+    const current = drag();
+    return current ? Math.max(0, Math.min(options.count() - 1, current.from + Math.round(current.dy / options.height))) : null;
+  };
+  function follow() {
+    if (page) {
+      const { top, bottom } = page.edges();
+      const speed = finger.y < top + zone ? -Math.min(1, (top + zone - finger.y) / zone)
+        : finger.y > bottom - zone ? Math.min(1, (finger.y - (bottom - zone)) / zone) : 0;
+      if (speed !== 0) page.by(speed * 14);
+    }
+    drag.set({ from: finger.from, dy: finger.dy + (page?.offset() ?? 0) - finger.start });
+  }
+  const stop = () => { clearInterval(timer); timer = undefined; drag.set(null); };
+  return {
+    /** The row being dragged. */
+    lifted: (index: number) => drag()?.from === index,
+    /** How far a row moves: the dragged one follows the finger, the ones it passed make room. */
+    offset: (index: number) => {
+      const current = drag();
+      const to = target();
+      if (!current || to === null) return 0;
+      if (index === current.from) return current.dy;
+      if (current.from < to && index > current.from && index <= to) return -options.height;
+      if (current.from > to && index >= to && index < current.from) return options.height;
+      return 0;
+    },
+    /** The touch handlers for row `from`'s ≡. */
+    handle: (from: number): TouchProps => PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: (_, gesture) => {
+        finger = { from, dy: 0, y: gesture.y0, start: page?.offset() ?? 0 };
+        drag.set({ from, dy: 0 });
+        clearInterval(timer);
+        timer = setInterval(follow, 16);
+      },
+      onPanResponderMove: (_, gesture) => {
+        finger = { ...finger, dy: gesture.dy, y: gesture.moveY };
+        follow();
+      },
+      onPanResponderRelease: () => {
+        const to = target();
+        if (to !== null && to !== from) options.move(from, to);
+        stop();
+      },
+      onPanResponderTerminate: stop,
+    }).panHandlers,
+  };
+}
+
+/** A row of a list that drags: its place (and lift) while a drag goes on. */
+export function DragSlot(props: { height: number; offset: number; lifted: boolean; children: JSX.Element }) {
+  const rows = rowSurface();
+  return <View class={`${rows} flex-row`} classList={{ "z-10 shadow-lg": props.lifted, "transition-transform duration-150 motion-reduce:transition-none": !props.lifted }}
+    style={{ height: props.height, translate: [0, props.offset] }}>
+    {props.children}
+  </View>;
+}
+
+/** The geometry every card shares (D57, D59): the front column's middle (chevron, flag, logo) 31 pt in,
+ * titles 54 pt in, ⓘ's middle 30 pt from the right edge. Icons are sized from the 16 pt title and share
+ * its regular stroke (~1.4 pt): the chevron ~14 pt tall, ⓘ and update ~17 pt, flags and logos 22 pt. */
+export const cardLayout = { front: 11, column: 40, text: 54, right: 14 };
+
+/** A card's update button: the two-arrow circle, as big as ⓘ; a spinner while it runs. */
+export function UpdateButton(props: { label: string; updating: boolean; onPress: () => void }) {
+  return <Button accessibilityLabel={props.label} disabled={props.updating} onPress={props.onPress} class="size-8 items-center justify-center active:opacity-60">
+    <View class={props.updating ? "animate-spin" : ""}>
+      <If when={props.updating} else={<Glyph path={glyphs.refresh} size={26} weight={1.3} color={token("accent-foreground")} />}>
+        <Glyph path={glyphs.spinner} size={21} weight={1.6} color={token("accent-foreground")} />
+      </If>
+    </View>
+  </Button>;
+}
+
+/** A row inside a card (D60), on the card's columns: its chevron in the front column, a 22 pt flag or
+ * icon where the card's title starts, its title after that (86 pt), so a region's nodes, set in
+ * (`indent`), line up under its name. A tap chooses it; the chosen one is tagged (已选), as a card is.
+ * Titles 16 pt, detail 10 pt, as on the cards; 48 pt tall. */
+export function CardRow(props: {
+  title: string; detail?: string; leading?: JSX.Element; indent?: boolean;
+  opened?: boolean; toggle?: () => void; chosen?: boolean; chosenLabel?: string;
+  onPress?: () => void; disabled?: boolean; divider?: boolean; trailing?: JSX.Element;
+}) {
+  const textAt = () => props.leading || props.indent ? cardLayout.text + 32 : cardLayout.text;
+  return <Button accessibilityLabel={[props.title, props.detail].filter(Boolean).join("，")} selected={!!props.chosen}
+    expanded={props.toggle ? !!props.opened : undefined} disabled={props.disabled || !props.onPress} onPress={() => props.onPress?.()}
+    class={`min-h-12 py-1 flex-row items-center active:bg-foreground/5 transition-colors duration-150 motion-reduce:transition-none ${rowSurface()}`}
+    style={{ paddingLeft: cardLayout.front, paddingRight: 16 }}>
+    <If when={props.divider}><View class="absolute top-0 right-0 h-[0.5px] bg-separator" style={{ left: textAt() }} /></If>
+    <View class="self-stretch" style={{ width: cardLayout.column }}>
+      <If when={props.toggle}>
+        <Button accessibilityLabel={props.opened ? say(words.collapse) : say(words.expand)} expanded={!!props.opened} onPress={() => props.toggle?.()}
+          class="flex-1 items-center justify-center active:opacity-60">
+          <Glyph path={props.opened ? glyphs.down : glyphs.forward} size={28} weight={1.2} color={token("accent-foreground")} />
+        </Button>
+      </If>
+    </View>
+    <View class="flex-1 flex-row items-center" style={{ paddingLeft: cardLayout.text - cardLayout.front - cardLayout.column }}>
+      <If when={props.leading || props.indent}><View class="w-[22px] mr-2.5 items-center justify-center">{props.leading}</View></If>
+      <View class="flex-1 gap-0.5">
+        <View class="h-5 flex-row items-center gap-2">
+          <Text class="text-foreground text-[16px] line-clamp-1 shrink">{props.title}</Text>
+          <If when={props.chosen && props.chosenLabel}><Chip label={props.chosenLabel!} tone="ok" small /></If>
+        </View>
+        <If when={props.detail}><Text class="text-muted-foreground text-[10px] line-clamp-1">{props.detail!}</Text></If>
+      </View>
+    </View>
+    <View class="flex-row items-center ml-2">{props.trailing}</View>
+  </Button>;
+}
+
+/** A card's head (D44, D49, D54, D57), one rule for every card: a tap on it chooses it (已启用 / 当前), its chevron
+ * opens it in place, ⓘ opens its page. A 16 pt title, one 9 pt line of what it holds; its actions
+ * (update, ⓘ) sit together at the right edge. `leading` takes the chevron's column (an account's logo). */
+export function CardHead(props: {
+  title: string; stats: string; opened: boolean; toggle?: () => void; chosen: boolean; chosenLabel: string;
+  choose?: () => void; open?: () => void; openLabel?: string; tags?: JSX.Element; trailing?: JSX.Element; leading?: JSX.Element;
+}) {
+  // A card that can't be chosen opens its page; one with nothing but its chevron opens in place.
+  return <Button accessibilityLabel={props.title} selected={props.chosen} disabled={!props.choose && !props.open && !props.toggle}
+    onPress={() => (props.choose ?? props.open ?? props.toggle)?.()} class="flex-row items-center py-1.5 active:bg-foreground/5"
+    style={{ paddingLeft: cardLayout.front, paddingRight: cardLayout.right }}>
+    <If when={props.leading} else={
+      <If when={props.toggle} else={<View style={{ width: cardLayout.column }} />}>
+        <Button accessibilityLabel={props.opened ? say(words.collapse) : say(words.expand)} expanded={props.opened} onPress={() => props.toggle?.()}
+          class="self-stretch items-center justify-center active:opacity-60" style={{ width: cardLayout.column }}>
+          <Glyph path={props.opened ? glyphs.down : glyphs.forward} size={28} weight={1.2} color={token("accent-foreground")} />
+        </Button>
+      </If>
+    }>
+      <View class="items-center justify-center" style={{ width: cardLayout.column }}>{props.leading}</View>
+    </If>
+    <View class="flex-1 gap-0.5" style={{ paddingLeft: cardLayout.text - cardLayout.front - cardLayout.column }}>
+      {/* The title line is as tall as a tag, so the tag moving doesn't move the list. */}
+      <View class="h-5 flex-row items-center gap-2">
+        <Text class="text-foreground text-[16px] line-clamp-1 shrink">{props.title}</Text>
+        <If when={props.chosen}><Chip label={props.chosenLabel} tone="ok" small /></If>
+        {props.tags}
+      </View>
+      {/* 9 pt, the reference's size, the same on every card: a 50-character ↑ ↓ TOT EXPIRE fits; only a longer
+          one shrinks, a little, rather than cut off. */}
+      <Text class="text-muted-foreground line-clamp-1" adjustsFontSizeToFit minimumFontScale={0.85} style={{ fontSize: 9 }}>{props.stats}</Text>
+    </View>
+    <View class="flex-row items-center ml-2">
+      {props.trailing}
+      <If when={props.open}><InfoButton label={`${props.title} ${props.openLabel ?? ""}`} onPress={() => props.open?.()} /></If>
+    </View>
+  </Button>;
+}
+
+/** The way into a row's details or editor (D48): ⓘ at the row's right edge, the same everywhere. */
+export function InfoButton(props: { label: string; onPress: () => void }) {
+  return <Button accessibilityLabel={props.label} onPress={props.onPress} class="size-8 items-center justify-center active:opacity-60">
+    <Glyph path={glyphs.info} size={23} weight={1.46} color={token("accent-foreground")} />
+  </Button>;
+}
+
+/** The ≡ at a row's front that drags it; without handlers it keeps the room, so titles stay aligned. */
+export function DragHandle(props: { handlers?: TouchProps; label: string }) {
+  return <If when={props.handlers} else={<View class="w-10" />}>
+    <View {...props.handlers!} accessibilityLabel={props.label} class="w-10 self-stretch items-center justify-center pl-1">
+      <Glyph path={glyphs.grip} size={18} weight={3} color={token("faint")} />
+    </View>
+  </If>;
+}
+
 /** A tab's page under a large title on the row of its buttons; scrolling up shrinks the title where
  * it stands, with no bar behind it (the scroll offset drives it natively). A pushed page, with a
  * back button, has a small centred title instead. */
 export function CollapsingPage(props: { title: string; actions?: JSX.Element; back?: () => void; bottom: number; children: JSX.Element; scroll?: AnimatedValue }) {
   const scroll = props.scroll ?? new AnimatedValue(0);
   const view = signal<ScrollRef | null>(null);
+  // Where the content is, for PageScroll: the offset and how far it can go (the last onScroll's sizes).
+  const offsetY = signal(0);
+  const extent = signal({ content: Infinity, size: 0 });
+  const height = signal(0);
   const top = () => safeArea().top;
   const header = () => 54;
   const fade = (from: number, to: number, a: number, b: number) =>
@@ -423,10 +614,27 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
   const under = signal(false);
   const edge = () => view() && under() ? { scrollEdgeElement: { scrollView: view()!, edge: "top" as const } } : undefined;
   return <View class="flex-1 bg-background">
+    <PageScroll.Provider value={{
+      offset: () => offsetY(),
+      edges: () => ({ top: top() + header(), bottom: height() - props.bottom }),
+      by: dy => {
+        const max = Math.max(0, extent().content - extent().size);
+        const next = Math.max(0, Math.min(max, offsetY() + dy));
+        const moved = next - offsetY();
+        if (moved !== 0) { offsetY.set(next); view()?.scrollTo({ y: next, animated: false }); }
+        return moved;
+      },
+    }}>
     <Scroll class="flex-1" ref={ref => view.set(ref)} scrollValue={scroll} contentStyle={{ paddingTop: top() + header() + 10, paddingBottom: props.bottom + 16 }}
-      onScroll={({ offset }) => under.set(offset.y > 4)}>
+      onLayout={({ bounds }) => height.set(bounds.size.height)}
+      onScroll={({ offset, contentSize, size }) => {
+        under.set(offset.y > 4);
+        offsetY.set(offset.y);
+        extent.set({ content: contentSize.height, size: size.height });
+      }}>
       {props.children}
     </Scroll>
+    </PageScroll.Provider>
     <If when={platform.os !== "ios"}>
       <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "none", height: top() + header() + 24, backdropFilter: "blur(16px)",
         maskImage: "linear-gradient(#000 55%, #0000)", opacity: fade(0, 16, 0, 1) }} />
@@ -469,7 +677,7 @@ export function FieldCell(props: {
   return <View class="min-h-11 flex-row items-center gap-3 px-4">
     <If when={props.divider}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
     <Text class="text-foreground text-[17px]">{props.label}</Text>
-    <Input class={`flex-1 h-11 text-muted-foreground text-[17px] text-right ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
+    <Input class={`flex-1 h-11 text-foreground text-[17px] text-right ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
       value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
       onChange={({ value }) => props.onChange(value)} />
   </View>;
@@ -490,7 +698,8 @@ export function BarIcon(props: { label: string; path: string; onPress: () => voi
 /** One value to pick, iOS-style: a page of its options with a check on the current one. */
 export interface Choice {
   title: string;
-  note?: string;
+  /** The footnote under the options, or a function of it when it follows the choice. */
+  note?: string | (() => string);
   /** The options, or a function of them when they change while the page is open. */
   options: ChoiceOption[] | (() => ChoiceOption[]);
   value: () => string;
@@ -503,17 +712,28 @@ export interface Choice {
 export interface ChoiceOption { id: string; label: string; note?: string }
 export interface ChoiceAction { label: string; onPress: () => void; destructive?: boolean }
 
-/** The page a Choice opens on: choosing moves the check at once; back returns. */
+/** The page a Choice opens on: choosing moves the check at once; back returns. Every row is one line
+ * high: an option's note is its value on the right, and longer explanations go in the footnote. */
 export function ChoicePage(props: { request: Choice; back: () => void; bottom: number }) {
+  // One of several: the check moves, then the page returns (D51), as iOS's pickers in a form do.
+  // Any of several stays, since more than one is usually picked.
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => clearTimeout(leaving));
+  function pick(id: string) {
+    props.request.choose(id);
+    if (props.request.selected) return;
+    clearTimeout(leaving);
+    leaving = setTimeout(props.back, reduceMotion() ? 0 : 180);
+  }
   const options = () => typeof props.request.options === "function" ? props.request.options() : props.request.options;
   const actions = () => typeof props.request.actions === "function" ? props.request.actions() : props.request.actions ?? [];
   return <CollapsingPage title={props.request.title} back={props.back} bottom={props.bottom}>
-    <Group note={props.request.note}>
-      <Each of={options()}>{(option, index) =>
-        <Cell title={option().label} note={option().note} divider={index() > 0} onPress={() => props.request.choose(option().id)}
-          trailing={<If when={props.request.selected ? props.request.selected(option().id) : props.request.value() === option().id}>
-            <Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} /></If>} />
-      }</Each>
+    <Group note={typeof props.request.note === "function" ? props.request.note() : props.request.note}>
+      <Each of={options()}>{(option, index) => {
+        const on = () => props.request.selected ? props.request.selected(option().id) : props.request.value() === option().id;
+        return <Cell title={option().label} value={option().note} divider={index() > 0} inset={48} selected={on()}
+          onPress={() => pick(option().id)} tile={<RadioMark checked={on()} multiple={!!props.request.selected} />} />;
+      }}</Each>
     </Group>
     <If when={actions().length}>
       <Group>

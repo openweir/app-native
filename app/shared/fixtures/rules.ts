@@ -37,11 +37,19 @@ export function groupName(name: string) {
 }
 
 /** The name a rule shows: its rule set's, a port's, a country's, or 其他流量 for MATCH. */
+/** A condition's kind in words, for the rules that are not rule sets. */
+const kindNames: Record<string, [string, string]> = {
+  "DOMAIN": ["域名", "Domain"], "DOMAIN-SUFFIX": ["域名后缀", "Domain suffix"], "DOMAIN-KEYWORD": ["域名关键词", "Domain keyword"],
+  "IP-CIDR": ["IP 段", "IP range"], "IP-CIDR6": ["IPv6 段", "IPv6 range"], "GEOIP": ["IP 归属地", "IP location"],
+  "GEOSITE": ["网站分类", "Site category"], "PROCESS-NAME": ["进程", "Process"], "DST-PORT": ["目标端口", "Destination port"],
+};
+
 export function ruleName(rule: TemplateRule) {
   if (rule.kind === "MATCH") return say(["其他流量", "Everything else"]);
   if (rule.kind === "DST-PORT") return say([`目标端口 ${rule.value}`, `Destination port ${rule.value}`]);
   if (rule.kind === "GEOIP" && rule.value === "CN") return say(["中国大陆 IP", "China mainland IPs"]);
-  if (rule.kind !== "RULE-SET") return `${rule.kind} ${rule.value}`;
+  // A rule of one's own is named by what it matches (api.example.com), its kind is the detail.
+  if (rule.kind !== "RULE-SET") return rule.value;
   const [, base, suffix] = /^(.*?)( \((?:IP|classical)\))?$/.exec(rule.value) ?? [rule.value, rule.value, ""];
   const pair = setNames[base];
   return `${pair ? say(pair) : base}${suffix ?? ""}`;
@@ -51,7 +59,7 @@ export function ruleName(rule: TemplateRule) {
 export function ruleDetail(rule: TemplateRule) {
   if (rule.kind === "MATCH") return say(["以上规则都不匹配时 · 固定在最后", "When no rule above matches · always last"]);
   const what = rule.kind === "RULE-SET" && rule.behavior ? `${say(["规则集", "Rule set"])} · ${say(behaviors[rule.behavior] ?? [rule.behavior, rule.behavior])}`
-    : `${rule.kind} ${rule.value}`;
+    : rule.kind === "DST-PORT" ? `DST-PORT ${rule.value}` : kindNames[rule.kind] ? say(kindNames[rule.kind]) : rule.kind;
   return rule.noResolve ? `${what} · ${say(["不解析域名", "no DNS lookup"])}` : what;
 }
 

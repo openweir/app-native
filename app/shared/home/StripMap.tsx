@@ -1,4 +1,4 @@
-import { type AnimatedValue, Canvas, Path2D, token } from "nsh";
+import { type AnimatedNode, type AnimatedValue, Canvas, Path2D, token } from "nsh";
 import { regions, type Region } from "../fixtures/home";
 import { land } from "../fixtures/land";
 import { zh } from "../zh";
@@ -31,37 +31,46 @@ const shapes = land.map(data => new Path2D(data));
 export function StripMap(props: {
   origin: number; anchor: Region; lit: Region[]; tone: string;
   pan: { x: AnimatedValue; y: AnimatedValue }; onPanStart: () => void; onPanEnd: () => void;
+  /** Two fingers zoom the map (D37): `pinch` follows them natively (from 1 in each pinch), `scale` is
+   * what is drawn (the zoom kept between pinches times the pinch), about the middle of the view. */
+  pinch: AnimatedValue; scale: AnimatedNode; onPinchStart: () => void; onPinchEnd: () => void;
 }) {
   return <Canvas class="absolute inset-0" accessibilityLabel={zh.map}
     pan={props.pan} onPanStart={props.onPanStart} onPanEnd={props.onPanEnd}
+    pinch={{ scale: props.pinch }} onPinchStart={props.onPinchStart} onPinchEnd={props.onPinchEnd}
     draw={(context, size) => {
       const zoom = strip.zoom;
       const anchor = props.anchor;
       const lit = props.lit;
+      // A length that keeps its size on screen while the map zooms (dots, rings, borders).
+      const fixed = (length: number) => props.scale.mul(0).add(length / zoom).div(props.scale);
       context.save();
       context.translate(props.pan.x, props.pan.y);
+      context.translate(size.width / 2, size.height / 2);
+      context.scale(props.scale, props.scale);
+      context.translate(-size.width / 2, -size.height / 2);
       context.translate(size.width - strip.right - anchor.point[0] * zoom, props.origin + strip.y - anchor.point[1] * zoom);
       context.scale(zoom, zoom);
       function drawWorld() {
+        // Land is one colour: the exits are the dots and their halos, as small places (Hong Kong,
+        // Singapore) have no outline of their own to fill at this scale.
         const base = token("land");
-        const highlight = token("exit-land");
-        const lands = new Set(lit.map(region => region.landIndex));
         context.strokeStyle = token("boundary");
-        context.lineWidth = 0.8 / zoom;
+        context.lineWidth = fixed(0.8);
         context.lineJoin = "round";
         for (let index = 0; index < shapes.length; index++) {
-          context.fillStyle = lands.has(index) ? highlight : base;
+          context.fillStyle = base;
           context.fill(shapes[index]);
           context.stroke(shapes[index]);
         }
         function dot(region: Region, radius: number, fill: string, stroke?: string, width = 1) {
           context.beginPath();
-          context.arc(region.point[0], region.point[1], radius / zoom, 0, Math.PI * 2);
+          context.arc(region.point[0], region.point[1], fixed(radius), 0, Math.PI * 2);
           context.fillStyle = fill;
           context.fill();
           if (stroke) {
             context.strokeStyle = stroke;
-            context.lineWidth = width / zoom;
+            context.lineWidth = fixed(width);
             context.stroke();
           }
         }
