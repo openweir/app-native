@@ -24,6 +24,22 @@ pub use settings::{Settings, SettingsPatch, SettingsStore};
 /// Validated stable profile key, never a filesystem path.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProfileId(String);
+impl Profile {
+    /// Local node collection, distinct from pasted links and filesystem imports.
+    pub fn is_manual(&self) -> bool {
+        self.id.as_str() == "manual" && matches!(self.kind, ProfileKind::File { path: None })
+    }
+    /// Stable identifiers independent of display names.
+    pub fn provider_identity(&self) -> Option<(&str, i64)> {
+        match &self.kind {
+            ProfileKind::Provider {
+                provider_id,
+                remote_id,
+            } => Some((provider_id, *remote_id)),
+            _ => None,
+        }
+    }
+}
 impl ProfileId {
     /// Validate a persisted profile identifier.
     pub fn new(value: String) -> Result<Self, StoreError> {

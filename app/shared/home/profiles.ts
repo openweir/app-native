@@ -1,6 +1,6 @@
 import type { Usage } from "../api/types";
 import { unlimited, usageOf } from "../traffic";
-import { signal } from "nsh";
+import { effect, signal } from "nsh";
 import { cities, nodes, regions, type Node } from "../fixtures/home";
 import { accountStore } from "../state/account";
 import { planStore } from "../state/plans";
@@ -23,17 +23,16 @@ export interface Profile {
 }
 
 
-/** On the business layer (D144): its profiles in its order, a provider's under the account that
- * holds a plan of that name (the list names no account), the others as imported subscriptions. */
+/** Business profiles in library order, joined to accounts by stable identity. */
 function liveProfiles(): Profile[] {
   const words = subscriptionStrings[shown()];
   const accounts = accountStore.listAccounts();
   return profileView().rows.map(row => {
     const nodes = row.proxyCount ?? 0;
-    if (row.kind !== "provider") return { key: `source:${row.id}`, rules: true, traffic: row.usage ?? undefined, title: row.name, detail: words.nodes(nodes), nodes };
-    const account = accounts.find(item => item.subscriptions.some(plan => plan.name === row.name)) ?? accounts[0];
+    if (row.kind !== "provider") return { key: `source:${row.id}`, rules: row.hasRules !== false, traffic: row.usage ?? undefined, title: row.name, detail: words.nodes(nodes), nodes };
+    const account = accounts.find(item => item.providerId === row.providerId);
     const usage = row.usage ?? undefined;
-    return { key: `provider:${row.id}`, rules: true, host: account?.provider.host, provider: account?.provider.name, traffic: usage, nodes,
+    return { key: `provider:${row.id}`, rules: row.hasRules !== false, host: account?.provider.host, provider: account?.provider.name, traffic: usage, nodes,
       usage: usage ? `${(usage.upload + usage.download) / 1024 ** 3 | 0} / ${usage.total ? `${usage.total / 1024 ** 3 | 0} GB` : unlimited}` : undefined,
       expires: usage?.expire ? new Date(usage.expire * 1000).toISOString().slice(0, 10) : undefined,
       title: row.name, detail: [account?.provider.name, zh.count(nodes)].filter(Boolean).join(" · ") };
@@ -71,13 +70,26 @@ const singleProfile = () => profiles()[Math.min(profile(), profiles().length - 1
 /** Several subscriptions at once (D61): switched on in the 订阅 list, their nodes listed together. */
 export const combine = signal(false);
 const combined = signal<string[]>([]);
+let poolLoaded = false;
+effect(() => {
+  if (poolLoaded || !business() || !profileView().rows.length || !planStore.loaded()) return;
+  poolLoaded = true;
+  const pool = profileView().rows.filter(row => row.inPool).map(row => row.id);
+  if (planStore.current() !== "subscription" && pool.length > 1) {
+    combined.set(profiles().filter(item => pool.includes(idOf(item.key))).map(item => item.key));
+    combine.set(true);
+  }
+});
 /** The subscriptions in use, in the list's order: the chosen one, or while combining, each one switched on. */
 export function usedProfiles(): Profile[] {
-  // The business layer routes through its active profile, one at a time.
   if (business()) {
+    if (combine() && planStore.current() !== "subscription") {
+      const pool = profileView().rows.filter(row => row.inPool).map(row => row.id);
+      return profiles().filter(item => pool.includes(idOf(item.key)));
+    }
     const active = profileView().active;
     const found = profiles().find(item => idOf(item.key) === active);
-    return found ? [found] : [];
+    return found ? [found] : profiles().slice(0, 1);
   }
   const single = singleProfile();
   if (!combine()) return single ? [single] : [];
@@ -94,36 +106,43 @@ export function useProfile(key: string) {
   const index = profiles().findIndex(item => item.key === key);
   if (index < 0) return;
   const api = business();
-  if (api) {
+  if (api && !combine()) {
     activationError.set("");
+    if (!profiles()[index].rules) return planStore.use("default", [idOf(key)]);
     return void call(() => api.Profiles.activate(idOf(key))).catch(error => activationError.set(String((error as Error).message)));
   }
   if (!combine()) { profile.set(index); return; }
+  if (api) {
+    activationError.set("");
+    if (isUsed(key) && usedProfiles().length === 1) return;
+    return void call(() => api.Profiles.setEnabled(idOf(key), !isUsed(key))).then(() => planStore.refresh())
+      .catch(error => activationError.set(String(error.message)));
+  }
   combined.update(list => list.includes(key) ? (list.length > 1 ? list.filter(item => item !== key) : list) : [...list, key]);
 }
 /** Turns combining on (starting from the subscription in use) or off (keeping the first in use). */
 /** Why the business layer refused the subscription chosen last (cleared by the next choice). */
 export const activationError = signal("");
 export function setCombine(on: boolean) {
-  if (business()) return;
+  const first = chosenProfile();
   if (on) combined.set(usedProfiles().map(item => item.key));
   else {
-    const first = usedProfiles()[0];
     const index = first ? profiles().findIndex(item => item.key === first.key) : -1;
     if (index >= 0) profile.set(index);
   }
   combine.set(on);
+  if (!on && business() && first) planStore.use(planStore.current(), [idOf(first.key)]);
 }
 
 // 分流规则 is remembered per subscription (D43): the plan store follows the one chosen here.
-planStore.follow(() => chosenProfile());
+planStore.follow(() => chosenProfile(), () => usedProfiles().map(item => idOf(item.key)));
 
 /** A subscription's nodes (D44). A provider's plan has the sample nodes; an imported one, until the
  * business layer reads its nodes, as many made-up ones as it says it holds (at most 40). */
 const made = new Map<string, Node[]>();
 export function nodesOf(key: string, count: number): Node[] {
   // The business layer lists nodes only for the profile the kernel runs, while it runs.
-  if (business()) return isUsed(key) ? businessHome().nodes() : [];
+  if (business() && key !== "source:manual") return isUsed(key) ? businessHome().nodes() : [];
   if (key.startsWith("provider:")) return nodes;
   if (key === "source:manual") return subscriptionStore.manualNodes();
   const cached = made.get(`${key}:${count}`);

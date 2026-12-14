@@ -37,10 +37,11 @@ func Export(composition Composition) ([]byte, error) {
 		groups = append(groups, c.shareGroup(g))
 	}
 	result := &Result{Report: &controlpb.CompositionReport{}}
-	return MarshalOrdered(map[string]any{
-		"proxy-groups": groups,
-		"rules":        c.rules(result),
-	})
+	config := map[string]any{"proxy-groups": groups, "rules": c.rules(result)}
+	if len(c.plan.Providers) > 0 {
+		config["rule-providers"] = c.plan.Providers
+	}
+	return MarshalOrdered(config)
 }
 
 func (c *composer) shareGroup(g *group) map[string]any {

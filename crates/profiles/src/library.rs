@@ -1,13 +1,17 @@
 use super::*;
 use client::{
-    Composition, CompositionSource, ConfigSource, Egress, KernelError, PerAppProxy,
-    PlatformTunnelOptions, RunState, TunStack, TunnelConfig,
+    Composition, CompositionSource, ConfigSource, KernelError, PerAppProxy, PlatformTunnelOptions,
+    RunState, TunStack, TunnelConfig,
 };
 use store::{Plan, ProfileKind, Routing, RoutingPatch};
 use tokio::sync::Mutex;
 
 mod account_ops;
+mod configured_rules;
 mod imports;
+mod manual;
+mod networks;
+mod routing;
 #[cfg(test)]
 mod tests;
 mod tunnel;
@@ -62,6 +66,7 @@ pub fn run_options(settings: &Settings) -> RunOptions {
 }
 
 pub(super) struct Core {
+    exits: networks::Exits,
     deps: LibraryDeps,
     lock: Arc<Mutex<updates::RefreshState>>,
     state: watch::Sender<LibraryState>,
@@ -80,6 +85,7 @@ impl Library {
         let mut refresh = updates::RefreshState::default();
         let accounts = account_ops::load(&deps, &list, &[], &mut refresh)?;
         let core = Arc::new(Core {
+            exits: Default::default(),
             deps,
             lock: Arc::new(Mutex::new(refresh)),
             state: watch::Sender::new(LibraryState {
@@ -166,7 +172,11 @@ impl Core {
             .inspect_source(text, Self::info_filter(routing))
             .await?;
         if matches!(profile.kind, ProfileKind::File { path: None }) {
-            let expected = text.lines().filter(|line| !line.trim().is_empty()).count();
+            let expected = if profile.is_manual() {
+                manual::parse(text)?.len()
+            } else {
+                text.lines().filter(|line| !line.trim().is_empty()).count()
+            };
             if expected == 0 || inspection.nodes.len() != expected {
                 let details = inspection
                     .warnings
@@ -202,19 +212,19 @@ impl Core {
     }
 
     fn current_plan(&self, routing: &RoutingState) -> Result<Plan, ProfileError> {
-        let mut stored = Routing(&self.deps.db).plans()?;
-        if stored.is_empty() {
-            return Ok(plans::default_plan(if (self.deps.plan_locale)() == "en" {
-                "Everyday"
-            } else {
-                "日常"
-            }));
+        let id = routing.plan_id.as_deref().unwrap_or("default");
+        if let Some(plan) = Routing(&self.deps.db)
+            .plans()?
+            .into_iter()
+            .find(|plan| plan.id == id)
+        {
+            return Ok(plan);
         }
-        let index = stored
-            .iter()
-            .position(|plan| Some(&plan.id) == routing.plan_id.as_ref())
-            .unwrap_or_default();
-        Ok(stored.swap_remove(index))
+        Ok(plans::default_plan(if (self.deps.plan_locale)() == "en" {
+            "Everyday"
+        } else {
+            "日常"
+        }))
     }
 
     fn plan_config(
@@ -243,16 +253,14 @@ impl Core {
                 yaml,
             });
         }
+        let (plan, mesh, egress) = self.networks(plan)?;
         self.config(
             ConfigSource::Composition(Composition {
                 sources,
-                plan_json: plans::plan_json(plan, (self.deps.plan_locale)()),
+                plan_json: plans::plan_json(&plan, (self.deps.plan_locale)()),
                 info_filter: Self::info_filter(&state.routing).into(),
-                egress: Egress {
-                    warp: None,
-                    vpngate: vec![],
-                },
-                mesh: vec![],
+                egress,
+                mesh,
             }),
             None,
         )

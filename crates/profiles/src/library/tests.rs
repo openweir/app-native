@@ -97,6 +97,17 @@ struct Fetch {
 
 #[async_trait::async_trait]
 impl Fetcher for Fetch {
+    async fn resource(
+        &self,
+        url: &Url,
+        _limit: usize,
+        _timeout: Duration,
+    ) -> Result<Vec<u8>, ProfileError> {
+        if url.path().ends_with("/template.yaml") {
+            return Ok(include_bytes!("../../../../resources/routing/template.yaml").to_vec());
+        }
+        Ok(self.fetch(url).await?.body)
+    }
     async fn fetch(&self, url: &Url) -> Result<Download, ProfileError> {
         self.requests.lock().unwrap().push(url.to_string());
         let response = self.response.lock().unwrap().clone();
@@ -490,6 +501,83 @@ async fn using_a_profiles_rules_needs_some() {
 }
 
 #[tokio::test]
+async fn network_document_composes_with_vault_and_exit_results() {
+    use client::MeshSettings;
+    use serde_json::json;
+    let scene = Scene::new(NODES, "en");
+    scene.import().await;
+    scene.kernel.start(&scene.plan_config()).await.unwrap();
+    let deps = scene.library.dependencies();
+    let document = json!({"future":true,"networks":[
+        {"id":"home","name":"Home","kind":"tailscale","device":"mac","enabled":true,"via":"DIRECT","control":"https://example.org","tailscale":{"acceptRoutes":false,"alwaysDerp":true,"exitNode":"exit"}},
+        {"id":"office","name":"Office","kind":"zerotier","enabled":true,"network":"0123456789abcdef","via":"🚀 Proxy"},
+        {"id":"lab","name":"Lab","kind":"easytier","enabled":true,"network":"lab","peers":"tcp://a, tcp://b, "},
+        {"id":"off","kind":"tailscale","enabled":false}],
+        "warp":{"enabled":true,"via":"🚀 Proxy","protocol":"masque-h3"},
+        "gate":{"enabled":true,"via":"♻️ Auto","assign":"rotate","countries":["JP","US"],"count":1}});
+    deps.settings
+        .update(store::SettingsPatch {
+            network_settings: Some(document.to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+    deps.credentials
+        .write("settings.network.home.secret", "auth")
+        .unwrap();
+    deps.credentials
+        .write("settings.network.lab.secret", "shared")
+        .unwrap();
+    let tunnel = &scene.library.tunnel;
+    for reset in [false, false, true] {
+        tunnel
+            .register_warp("🚀 Proxy", "masque-h3", reset)
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        scene
+            .kernel
+            .recorder()
+            .calls()
+            .iter()
+            .filter(|call| *call == "register_warp")
+            .count(),
+        2
+    );
+    assert_eq!(
+        tunnel
+            .list_vpn_gate("♻️ Auto", &["JP".into()], 1)
+            .await
+            .unwrap(),
+        vec![("vpn-JP".into(), "JP".into(), 42)]
+    );
+    let ConfigSource::Composition(config) = scene.plan_config().source else {
+        panic!()
+    };
+    assert_eq!(config.mesh.len(), 3);
+    assert!(config.mesh[0].via.is_empty());
+    assert!(
+        matches!(&config.mesh[0].settings, MeshSettings::Tailscale(settings) if settings.auth_key=="auth" && settings.hostname=="mac" && settings.always_derp && !settings.accept_routes && settings.low_power && settings.exit_node=="exit")
+    );
+    assert_eq!(config.mesh[1].via, "proxy");
+    assert!(
+        matches!(&config.mesh[1].settings, MeshSettings::ZeroTier(settings) if settings.network=="0123456789abcdef")
+    );
+    assert!(
+        matches!(&config.mesh[2].settings, MeshSettings::EasyTier(settings) if settings.network_secret=="shared" && settings.peers==["tcp://a","tcp://b"])
+    );
+    let plan: serde_json::Value = serde_json::from_str(&config.plan_json).unwrap();
+    assert_eq!(
+        plan["egress"],
+        json!({"warp":{"via":"proxy"},"vpngate":{"via":"auto","countries":["JP","US"],"count":1,"mode":"single"}})
+    );
+    assert_eq!(config.egress.warp.unwrap().private_key, "private");
+    assert_eq!(config.egress.vpngate.len(), 1);
+    assert_eq!(config.egress.vpngate[0].openvpn.key, "vpn-key");
+    assert!(!deps.settings.current().network_settings.contains("private"));
+}
+
+#[tokio::test]
 async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
     let scene = Scene::new(NODES, "zh");
     scene.import().await;
@@ -502,14 +590,7 @@ async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
     assert_eq!(plans.len(), 1);
     assert_eq!(state.routing.plan_id.as_ref(), Some(&plans[0].id));
     assert_eq!(plans[0].name, "日常");
-    assert_eq!(
-        plans[0]
-            .rules
-            .iter()
-            .map(|rule| rule.content["service"].as_str().unwrap())
-            .collect::<Vec<_>>(),
-        ["ads", "private", "openai", "anthropic", "gemini", "cn"]
-    );
+    assert_eq!(plans[0].fallback, "🐟 Others");
     let config = scene.plan_config();
     scene.kernel.start(&config).await.unwrap();
     let ConfigSource::Composition(source) = config.source else {
@@ -531,12 +612,7 @@ async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
             .collect::<Vec<_>>(),
         ["香港 01", "日本 01"]
     );
-    assert!(
-        report
-            .warnings
-            .iter()
-            .any(|warning| warning.target == "region:US")
-    );
+    assert!(source.plan_json.contains("AdBlock"));
 }
 
 #[tokio::test]
@@ -685,4 +761,123 @@ async fn the_plan_uses_the_ui_locale() {
         serde_json::from_str::<serde_json::Value>(&source.plan_json).unwrap()["locale"],
         "en"
     );
+}
+
+#[tokio::test]
+async fn manual_nodes_validate_edit_and_remove() {
+    let mut scene = Scene::new(NODES, "zh");
+    let node =
+        r#"{"name":"Tokyo","type":"trojan","server":"example.org","port":443,"password":"secret"}"#;
+    let profiles = &scene.library.profiles;
+    assert!(
+        profiles
+            .change_manual_node(None, Some(&node.replace("443", "0")))
+            .await
+            .is_err()
+    );
+    profiles.change_manual_node(None, Some(node)).await.unwrap();
+    assert!(profiles.change_manual_node(None, Some(node)).await.is_err());
+    profiles
+        .change_manual_node(Some("Tokyo"), Some(&node.replace("Tokyo", "Paris")))
+        .await
+        .unwrap();
+    scene.reopen();
+    let profiles = &scene.library.profiles;
+    let summary = profiles.manual_nodes().await.unwrap();
+    assert!(summary.contains("Paris") && !summary.contains("secret"));
+    profiles
+        .change_manual_node(Some("Paris"), None)
+        .await
+        .unwrap();
+    assert!(scene.stored().profiles.is_empty());
+}
+
+#[tokio::test]
+async fn toggling_sources_retains_one_and_composes_in_order() {
+    let scene = Scene::new(RULES, "zh");
+    let first = scene.import().await;
+    let second = scene.import().await;
+    let profiles = &scene.library.profiles;
+    profiles.set_enabled(&second, true).await.unwrap();
+    let ConfigSource::Composition(source) = scene.plan_config().source else {
+        panic!()
+    };
+    assert_eq!(source.sources.len(), 2);
+    assert_eq!(source.sources[0].id, first.as_str());
+    profiles.set_enabled(&first, false).await.unwrap();
+    assert!(profiles.set_enabled(&second, false).await.is_err());
+    assert_eq!(scene.stored().active, Some(second));
+}
+
+#[tokio::test]
+async fn template_checks_verify_before_installing() {
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../resources/routing/version.json")).unwrap();
+    let mut entry = manifest["template"].take();
+    entry["path"] = serde_json::json!("template.yaml");
+    entry["kind"] = serde_json::json!("template");
+    let mut manifest = serde_json::json!({"version":1800000001,"generated":"2027-01-15T08:00:01Z","files":[entry]});
+    let mut scene = Scene::new(&manifest.to_string(), "zh");
+    let profiles = &scene.library.profiles;
+    assert_eq!(
+        profiles.check_template(false).await.unwrap(),
+        "available: 1800000001"
+    );
+    assert_eq!(scene.fetch.requests.lock().unwrap().len(), 6);
+    let original = profiles.get_plan("default").await.unwrap();
+    let mut edited: serde_json::Value = serde_json::from_str(&original).unwrap();
+    edited["rules"] = serde_json::json!([{"kind":"MATCH","target":"DIRECT"}]);
+    profiles
+        .update_plan("default", &edited.to_string())
+        .await
+        .unwrap();
+    let custom = profiles.get_plan("default").await.unwrap();
+    assert_eq!(
+        profiles.check_template(true).await.unwrap(),
+        "updated to 1800000001"
+    );
+    assert_eq!(profiles.check_template(true).await.unwrap(), "up to date");
+    assert_eq!(profiles.get_plan("default").await.unwrap(), custom);
+    profiles.restore_plan().await.unwrap();
+    assert_eq!(profiles.get_plan("default").await.unwrap(), original);
+    scene.reopen();
+    let mut stale = manifest.clone();
+    stale["version"] = serde_json::json!(1800000000);
+    scene.fetch.response.lock().unwrap().as_mut().unwrap().body = stale.to_string().into_bytes();
+    assert!(scene.library.profiles.check_template(true).await.is_err());
+    manifest["files"][0]["size"] = serde_json::json!(0);
+    let bad = Scene::new(&manifest.to_string(), "zh");
+    assert!(bad.library.profiles.check_template(true).await.is_err());
+}
+
+#[tokio::test]
+async fn edited_plan_routes_a_pool_and_restores() {
+    let scene = Scene::new(RULES, "zh");
+    let first = scene.import().await;
+    let second = scene.import().await;
+    scene.start().await;
+    let profiles = &scene.library.profiles;
+    let original = profiles.get_plan("default").await.unwrap();
+    let id = profiles.create_plan("Home", "default").await.unwrap();
+    let doc=serde_json::json!({"name":"Office","groups":[{"name":"Tokyo","type":"fallback","nodes":false,"options":["DIRECT"],"members":{"nodes":[{"source":first.as_str(),"name":"Tokyo"}]}}],"rules":[{"kind":"IP-CIDR","value":"192.168.0.0/16","noResolve":true,"target":"DIRECT"},{"kind":"MATCH","target":"Tokyo"}]}).to_string();
+    profiles.update_plan(&id, &doc).await.unwrap();
+    profiles
+        .use_plan(&id, &[first.as_str().into(), second.as_str().into()])
+        .await
+        .unwrap();
+    let ConfigSource::Composition(source) = scene.plan_config().source else {
+        panic!()
+    };
+    assert_eq!(source.sources.len(), 2);
+    let plan: serde_json::Value = serde_json::from_str(&source.plan_json).unwrap();
+    assert_eq!(plan["fallback"], "Tokyo");
+    assert_eq!(plan["rules"][0]["items"][0]["no_resolve"], true);
+    assert_eq!(plan["groups"][0]["members"]["nodes"][0]["name"], "Tokyo");
+    profiles.update_plan("default", &doc).await.unwrap();
+    profiles.restore_plan().await.unwrap();
+    assert_eq!(profiles.get_plan("default").await.unwrap(), original);
+    profiles.use_plan("subscription", &[]).await.unwrap();
+    assert!(matches!(scene.plan_config().source, ConfigSource::Yaml(_)));
+    profiles.delete_plan(&id).await.unwrap();
+    assert!(profiles.get_plan(&id).await.is_err());
 }

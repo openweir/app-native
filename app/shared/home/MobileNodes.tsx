@@ -336,7 +336,8 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
     if (creating) {
       const node: Node = { region: regions[region()], name: value.name, protocol: protocolText(value), latency: null };
       edits.update(map => new Map(map).set(node, value));
-      subscriptionStore.addManualNode(node, zh.manualSource);
+      // The business layer stores the node from its full settings (D175); the fixture keeps the row.
+      void Promise.resolve(subscriptionStore.addManualNode(node, zh.manualSource, value)).catch(reason => console.error(String(reason)));
       (props.done ?? props.back)();
       return;
     }

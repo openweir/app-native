@@ -66,6 +66,14 @@ pub trait KernelBackend: Send + Sync + 'static {
             retryable: false,
         })
     }
+    /// Query or activate the system extension without starting a tunnel.
+    async fn extension_active(&self, _activate: bool) -> Result<bool, KernelError> {
+        Err(KernelError {
+            code: ErrorCode::UnsupportedMethod,
+            message: "No system extension".into(),
+            retryable: false,
+        })
+    }
     /// Deactivate the extension within the supplied timeout.
     async fn deactivate_extension(&self, _timeout: Duration) -> Result<(), KernelError> {
         Err(KernelError {

@@ -7,7 +7,11 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-client.workspace = true
+product.workspace = true
+client = { workspace = true, features = ["composition-json"] }
+serde_yaml_ng = "0.10"
+ipnet = "2"
+serde.workspace = true
 store.workspace = true
 net.workspace = true
 accounts.workspace = true

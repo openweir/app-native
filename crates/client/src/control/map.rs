@@ -288,6 +288,10 @@ impl From<&MeshNetwork> for pb::MeshNetwork {
         use pb::mesh_network::Network;
         let network = match &value.settings {
             MeshSettings::Tailscale(settings) => Network::Tailscale(pb::TailscaleNetwork {
+                accept_routes: Some(settings.accept_routes),
+                exit_node: settings.exit_node.clone(),
+                always_derp: settings.always_derp,
+                low_power: settings.low_power,
                 auth_key: settings.auth_key.clone(),
                 control_url: settings.control_url.clone(),
                 hostname: settings.hostname.clone(),

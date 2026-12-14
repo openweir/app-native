@@ -12,12 +12,12 @@ function extend<Base extends object, Extra extends object>(base: Base, extra: Ex
 }
 
 /** The business layer as the shared stores take it (api/types.ts): the `openweir` module, with its
- * sign-in flow under Accounts and its formats under I18n. Rejects where the module isn't linked
- * (headless tests, a host built without it). Only the entries whose host links it import this. */
+ * sign-in flow under Accounts, its formats under I18n and its routing part. Rejects where the module
+ * isn't linked (headless tests, a host built without it). Only the entries whose host links it import this. */
 export async function openBusinessLayer(): Promise<OpenWeir> {
   const native = await import("openweir");
   return {
-    Tunnel: native.Tunnel, App: native.App, Profiles: native.Profiles, Settings: native.Settings,
+    Tunnel: native.Tunnel, App: native.App, Profiles: native.Profiles, Plans: native.Plans, Routing: native.Routing, Settings: native.Settings, Networks: native.Networks,
     Home: extend(native.Home, { localPlace: () => native.Place.local() }),
     Activity: native.Activity, Backup: native.Backup, About: native.About,
     Accounts: extend(native.Accounts, { SignInFlow: native.SignInFlow }),

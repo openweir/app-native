@@ -2,6 +2,7 @@ import { Clipboard, platform, signal, token, untracked, View } from "nsh";
 import { BarAction, Cell, Chip, type ChipTone, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, RadioMark, SwipeRow, Toggle } from "../../ui/Mobile";
 import { feel } from "../../ui/feel";
 import { groupName } from "../fixtures/rules";
+import { business, errorText } from "../live";
 import { planStore } from "../state/plans";
 import { blankNetwork, exitTargets, gateCountries, networkProblems, networkStore, supports, type GateAssign, type Network, type NetworkDraft, type NetworkKind,
   type NetworkStatus, type TailscaleOptions, type VpnGate, type Warp, type WarpProtocol } from "../state/networks";
@@ -59,6 +60,9 @@ const t = bilingual({
     assigns: { site: "按网站分配", rotate: "按连接轮换" } as Record<string, string>,
     assignNotes: { site: "同一网站总走同一台，网站看到的 IP 不变", rotate: "每个连接换一台，网站看到的 IP 会变" } as Record<string, string>,
     serverList: (n: number) => `服务器 · 在用 ${n} 台`, refresh: "立即刷新", refreshing: "正在刷新…", noServers: "启用后列出在用的服务器",
+    registering: "正在注册…", registerOnConnect: "连接后经所选的策略组注册一个免费账户。", warpUnsupported: "这台设备暂时不能注册 WARP。",
+    registerFailed: (why: string) => `注册未成功：${why}。下次连接时再试。`,
+    gateOnConnect: "连接后列出在用的服务器", gateUnsupported: "这台设备暂时取不到 VPN Gate 的服务器", gateFailed: (why: string) => `未能取得服务器：${why}`,
   },
   en: {
     networks: "Networks", exits: "Chained Exits", none: "None", off: "Off",
@@ -106,6 +110,9 @@ const t = bilingual({
     assigns: { site: "By Website", rotate: "Rotate per Connection" },
     assignNotes: { site: "A website always uses the same server and sees the same IP", rotate: "Each connection takes another server; websites see the IP change" },
     serverList: (n: number) => `Servers · ${n} in use`, refresh: "Refresh Now", refreshing: "Refreshing…", noServers: "Servers in use are listed once it's on",
+    registering: "Registering…", registerOnConnect: "A free account is registered through the chosen group once connected.", warpUnsupported: "This device can't register WARP yet.",
+    registerFailed: (why: string) => `Registration didn't go through: ${why}. It's tried again on the next connection.`,
+    gateOnConnect: "Servers in use are listed once connected", gateUnsupported: "This device can't get VPN Gate's servers yet", gateFailed: (why: string) => `Couldn't get the servers: ${why}`,
   },
 });
 
@@ -355,6 +362,17 @@ export function WarpPage(props: { back: () => void; bottom: number; choose: (req
   const warp = () => networkStore.warp();
   const set = (patch: Partial<Omit<Warp, "registered">>) => networkStore.setWarp({ enabled: warp().enabled, via: warp().via, protocol: warp().protocol, ...patch });
   const account = () => warp().registered;
+  // On the business layer an account is registered through the tunnel (D172); until then the note says
+  // when it will be, or why it wasn't (D176).
+  const accountNote = () => {
+    const registered = account();
+    if (registered) return t.registered(registered.date, registered.device);
+    if (!warp().enabled || !business()) return t.notRegistered;
+    const failure = networkStore.failure("warp");
+    if (failure === "unsupported_method") return t.warpUnsupported;
+    if (failure) return t.registerFailed(errorText(failure));
+    return networkStore.online() ? t.registering : t.registerOnConnect;
+  };
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.warp} back={props.back} bottom={props.bottom}>
       <Group note={t.warpIntro}>
@@ -372,7 +390,7 @@ export function WarpPage(props: { back: () => void; bottom: number; choose: (req
       </Group>
       <Group>
         <Cell title={t.account} value={account() ? t.registeredValue : t.unregistered}
-          note={account() ? t.registered(account()!.date, account()!.device) : t.notRegistered} />
+          note={accountNote()} />
       </Group>
     </CollapsingPage>
   </View>;
@@ -395,6 +413,15 @@ export function GatePage(props: { back: () => void; bottom: number; choose: (req
     set({ countries: on ? gate().countries.filter(item => item !== country) : gateCountries.filter(item => item === country || gate().countries.includes(item)) });
   }
   const servers = () => gate().servers;
+  // With none listed yet: on the business layer they come through the tunnel (D172), or the note says
+  // why they didn't (D176).
+  const noServers = () => {
+    if (!gate().enabled || !business()) return t.noServers;
+    const failure = networkStore.failure("gate");
+    if (failure === "unsupported_method") return t.gateUnsupported;
+    if (failure) return t.gateFailed(errorText(failure));
+    return networkStore.refreshing() ? t.refreshing : t.gateOnConnect;
+  };
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.gate} back={props.back} bottom={props.bottom}>
       <Group>
@@ -429,7 +456,7 @@ export function GatePage(props: { back: () => void; bottom: number; choose: (req
         <Each of={servers()} key={server => server.name}>{(server, index) =>
           <Cell title={server().name} note={t.countryNames[server().country]} value={`${server().latency} ms`} divider={index() > 0} />
         }</Each>
-        <If when={!servers().length}><Cell title={t.noServers} /></If>
+        <If when={!servers().length}><Cell title={noServers()} /></If>
         <Cell testID="gate-refresh" title={networkStore.refreshing() ? t.refreshing : t.refresh} accent divider disabled={networkStore.refreshing()}
           onPress={() => void networkStore.refresh(gate().countries, gate().count)} />
       </Group>

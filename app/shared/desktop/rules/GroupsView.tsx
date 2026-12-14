@@ -1,11 +1,11 @@
 import { Scroll, signal, View } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
-import { Badge, Icon, Label, MenuButton, Row, Section, os } from "../../../ui/Desktop";
+import { Badge, Button, Icon, Label, MenuButton, Row, Section, os } from "../../../ui/Desktop";
 import { createReorder, createScroller, tableRow, TableRow, type Scroller } from "../../../ui/DesktopReorder";
 import { baseGroups, groupName, subscriptionGroups } from "../../fixtures/rules";
 import type { Group } from "../../state/plans";
 import { removeNetwork, resetIdentity } from "./dialogs";
-import { kernelTests, liveGroups } from "./live";
+import { kernelTests, liveGroups, networkAction, takeNetworkAction } from "./live";
 import { networkStore, type Network } from "../../state/networks";
 import type { RulesPage } from "./state";
 import { t } from "./strings";
@@ -111,7 +111,15 @@ export function networkLine(network: Network) {
 
 function Networks(props: { page: RulesPage }) {
   const page = props.page;
+  // A network waiting for the user: Tailscale's sign-in, or ZeroTier's node ID for the admin (D164).
+  const act = async (network: Network) => {
+    const result = await takeNetworkAction(network);
+    page.feedback.show(result);
+  };
+  const actionLabel = (network: Network) => networkAction(network) === "signIn" ? t.signInAction : t.copyNodeId;
+  const statusLabel = (network: Network) => network.status === "waiting" && network.kind === "tailscale" ? t.waitingSignIn : t.statuses[network.status];
   const items = (network: Network): MenuItem[] => [
+    ...(networkAction(network) ? [{ label: actionLabel(network), onSelect: () => void act(network) }, { type: "separator" as const }] : []),
     { label: t.edit, onSelect: () => page.network.set({ id: network.id }) },
     { label: network.enabled ? t.turnOff : t.turnOn, onSelect: () => networkStore.setEnabled(network.id, !network.enabled) },
     ...(network.kind === "tailscale" ? [{ label: `${t.resetIdentity}…`, onSelect: () => void resetIdentity(network) }] : []),
@@ -122,9 +130,13 @@ function Networks(props: { page: RulesPage }) {
   return <Section title={t.networks} note={t.networksNote} list>
     <Each of={networkStore.networks()} key={network => network.id}>{network =>
       <Row id={`network-${network().name}`} title={network().name} subtitle={networkLine(network())} icon="network" onPress={() => page.network.set({ id: network().id })}
-        describe={`${network().name}，${networkLine(network())}，${t.statuses[network().status]}`}
+        describe={`${network().name}，${networkLine(network())}，${statusLabel(network())}`}
         onContextMenu={() => void Menu.popup(items(network()))}>
-        <Badge label={t.statuses[network().status]} tone={tone(network().status)} />
+        <If when={networkAction(network())}>
+          <Button id={`network-${network().name}-action`} size="small" label={actionLabel(network())}
+            describe={networkAction(network()) === "signIn" ? t.signInOf(network().name) : undefined} onPress={() => void act(network())} />
+        </If>
+        <Badge label={statusLabel(network())} tone={tone(network().status)} />
       </Row>
     }</Each>
     <Row id="add-network" title={t.addNetwork} subtitle={t.networkKinds} icon="plus" tone="accent" onPress={() => page.network.set({ id: null })} />

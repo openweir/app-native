@@ -23,3 +23,9 @@ test("a partial profile edit reaches the business layer through the real binding
   expect(message.includes("missing")).toBe(false);
   expect(message).toContain("unavailable");
 });
+
+test("routing plan selection reaches the business layer through the real bindings", async () => {
+  const { Plans } = await import("openweir");
+  const message = await failure(() => Plans.usePlan("default", ["first", "second"]));
+  expect(message).toContain("unavailable");
+});

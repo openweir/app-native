@@ -19,6 +19,8 @@ store.workspace = true
 tokio = { workspace = true, features = ["rt", "fs", "io-util", "macros"] }
 
 [dev-dependencies]
+testkit.workspace = true
+tempfile = "3"
 nsh-core = { workspace = true, features = ["declarations"] }
 
 [features]

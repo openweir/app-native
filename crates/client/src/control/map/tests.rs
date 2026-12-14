@@ -88,6 +88,10 @@ fn mesh_settings_use_the_matching_network_arm() {
         .network
     };
     let tailscale = encode(MeshSettings::Tailscale(TailscaleSettings {
+        accept_routes: false,
+        exit_node: "exit".into(),
+        always_derp: true,
+        low_power: true,
         hostname: "device".into(),
         control_url: "control".into(),
         auth_key: "key".into(),
@@ -95,6 +99,10 @@ fn mesh_settings_use_the_matching_network_arm() {
     assert_eq!(
         tailscale,
         Some(Network::Tailscale(pb::TailscaleNetwork {
+            accept_routes: Some(false),
+            exit_node: "exit".into(),
+            always_derp: true,
+            low_power: true,
             hostname: "device".into(),
             control_url: "control".into(),
             auth_key: "key".into(),

@@ -179,6 +179,22 @@ impl AboutService {
             })
             .await
     }
+    /// Remove only files recognized by the report listing.
+    pub async fn clear_crash_reports(&self) -> Result<(), AppError> {
+        let directory = self.0.config.data_dir.join("crashes");
+        for report in self.crash_reports().await? {
+            if let Err(error) = fs::remove_file(directory.join(report.id))
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                return Err(AppError::new(
+                    "crash_reports_failed",
+                    "Cannot clear crash reports",
+                    false,
+                ));
+            }
+        }
+        Ok(())
+    }
     /// List nonempty local service reports without opening their contents.
     pub async fn crash_reports(&self) -> Result<Vec<CrashReport>, AppError> {
         let directory = self.0.config.data_dir.join("crashes");
@@ -227,6 +243,10 @@ async fn diagnostics_and_crash_summaries_exclude_private_contents() {
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].id, "go-123-4.log");
     assert!(!reports[0].summary.contains("secret"));
+    app.about.clear_crash_reports().await.unwrap();
+    assert!(app.about.crash_reports().await.unwrap().is_empty());
+    assert!(dir.0.join("crashes/go-123-5.log").exists());
+    assert!(dir.0.join("crashes/other.log").exists());
     let path = dir.0.join("diagnostics.json").display().to_string();
     app.about.export_diagnostics(path.clone()).await.unwrap();
     let data = fs::read_to_string(&path).unwrap();

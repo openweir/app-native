@@ -9,11 +9,26 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 
 	"github.com/openweir/subconv/rules"
 )
+
+func TestNativeRoutingHosts(t *testing.T) {
+	data, err := os.ReadFile("../../../product.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var product struct{ RoutingHosts []rules.Host }
+	if err := json.Unmarshal(data, &product); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(product.RoutingHosts, rules.DefaultHosts()) {
+		t.Fatalf("routingHosts differs from subconv: want %+v", rules.DefaultHosts())
+	}
+}
 
 const template = `proxy-groups:
   - {name: Proxy, type: select, proxies: [DIRECT], include-all: true}

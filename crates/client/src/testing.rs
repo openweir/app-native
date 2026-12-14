@@ -801,7 +801,50 @@ impl State {
 }
 
 #[async_trait::async_trait]
+impl ExitsBackend for FakeKernel {
+    async fn register_warp(
+        &self,
+        via: &str,
+        protocol: WarpProtocol,
+        account: Option<&WarpAccount>,
+    ) -> Result<WarpAccount> {
+        self.operation("register_warp")?.require_running()?;
+        Ok(WarpAccount {
+            device_id: account.map_or_else(|| "device".into(), |old| old.device_id.clone()),
+            token: "token".into(),
+            protocol,
+            private_key: "private".into(),
+            peer_public_key: "peer".into(),
+            endpoint: "example.org:443".into(),
+            address_v4: "192.0.2.1".into(),
+            address_v6: String::new(),
+            client_id: String::new(),
+            registered_at_unix_ms: 1234,
+        })
+    }
+    async fn list_vpn_gate(&self, via: &str) -> Result<Vec<VpnGateServer>> {
+        self.operation("list_vpn_gate")?.require_running()?;
+        Ok(["KR", "JP", "US"]
+            .into_iter()
+            .map(|country| VpnGateServer {
+                host_name: format!("vpn-{country}"),
+                country: country.into(),
+                ping_ms: 42,
+                openvpn: OpenVpnOptions {
+                    key: "vpn-key".into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            })
+            .collect())
+    }
+}
+
+#[async_trait::async_trait]
 impl KernelBackend for FakeKernel {
+    fn exits(&self) -> Option<&dyn ExitsBackend> {
+        Some(self)
+    }
     fn capabilities(&self) -> Capabilities {
         let state = lock(&self.state);
         Capabilities {

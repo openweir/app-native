@@ -26,7 +26,7 @@ for abi in arm64-v8a armeabi-v7a x86_64; do
     lib="../android/app/build/core/$abi/libopenweir.so"
     mkdir -p "$(dirname "$lib")"
     go build -modfile="$work/go.mod" -tags with_gvisor -buildmode=c-shared -trimpath \
-        -ldflags='-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$lib" ./android
+        -ldflags="-s -w -X github.com/openweir/app-native/core/internal/product.Version=${APP_VERSION:-dev} -extldflags=-Wl,-z,max-page-size=16384" -o "$lib" ./android
     segments=$("$bin/llvm-readelf" -lW "$lib" | awk '$1 == "LOAD" { print $NF }')
     test -n "$segments"
     for alignment in $segments; do

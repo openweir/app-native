@@ -473,6 +473,25 @@ fn threads_share_the_store() {
 }
 
 #[test]
+fn manual_identity_and_membership_survive_reopen() {
+    let fixture = Fixture::new();
+    let mut manual = local();
+    manual.id = id("manual");
+    manual.kind = ProfileKind::File { path: None };
+    manual.in_pool = false;
+    let saved = list(vec![manual, provider()], "c3");
+    let store = Profiles(&fixture.db);
+    for profile in &saved.profiles {
+        store.write_config(&profile.id, YAML, false).unwrap();
+    }
+    store.save(&saved).unwrap();
+    let fixture = fixture.reopen();
+    let rows = Profiles(&fixture.db).load().unwrap().profiles;
+    assert!(rows[0].is_manual() && !rows[0].in_pool);
+    assert_eq!(rows[1].provider_identity(), Some(("prov1", 7)));
+}
+
+#[test]
 fn provider_profiles_round_trip() {
     let fixture = Fixture::new();
     let store = Profiles(&fixture.db);
@@ -691,6 +710,7 @@ fn plans_round_trip() {
     let first = plan();
     let mut second = other_plan();
     second.groups = vec![first.groups[0].clone(), first.groups[2].clone()];
+    second.groups[0].conditions = serde_json::json!({"nodes":[{"source":"one","name":"Tokyo"}],"name":{"mode":"keyword","pattern":"JP"}});
     second.rules.push(PlanRule {
         id: "r-2".into(),
         ..first.rules[0].clone()

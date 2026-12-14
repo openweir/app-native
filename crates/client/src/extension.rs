@@ -454,7 +454,103 @@ fn idle<T: Default>(result: Result<T, TransportError>) -> Result<T, KernelError>
     }
 }
 #[async_trait::async_trait]
+impl RoutingBackend for ExtensionBackend {
+    async fn list_rules(&self) -> Result<Vec<Rule>, KernelError> {
+        idle(
+            self.call(Method::ListRules(Default::default()))
+                .await
+                .and_then(|response| match response {
+                    Reply::ListRules(list) => Ok(list.rules.into_iter().map(Into::into).collect()),
+                    _ => Err(TransportError::Failed(unexpected())),
+                }),
+        )
+    }
+    async fn list_geo_categories(&self) -> Result<GeoCategories, KernelError> {
+        Err(super::control::unsupported("listing geo categories"))
+    }
+    async fn preview_group(
+        &self,
+        _composition: &Composition,
+        _group_id: &str,
+    ) -> Result<GroupPreview, KernelError> {
+        Err(super::control::unsupported("previewing a group"))
+    }
+    async fn match_rule(
+        &self,
+        config: &TunnelConfig,
+        host: &str,
+        port: u16,
+        network: &str,
+    ) -> Result<RuleMatch, KernelError> {
+        let response = self
+            .call(Method::MatchRule(pb::MatchRuleRequest {
+                source: Some((&config.source).into()),
+                overrides: config.overrides.clone(),
+                host: host.into(),
+                port: port.into(),
+                network: network.into(),
+            }))
+            .await
+            .map_err(TransportError::kernel)?;
+        match response {
+            Reply::MatchRule(found) => Ok(found.into()),
+            _ => Err(unexpected()),
+        }
+    }
+    async fn convert_to_plan(
+        &self,
+        _yaml: &str,
+        _source_id: &str,
+        _locale: &str,
+        _info_filter: &str,
+    ) -> Result<PlanConversion, KernelError> {
+        Err(super::control::unsupported("converting to a plan"))
+    }
+    async fn export_plan(
+        &self,
+        _config: &TunnelConfig,
+        _format: ExportFormat,
+    ) -> Result<String, KernelError> {
+        Err(super::control::unsupported("exporting a plan"))
+    }
+}
+
+#[async_trait::async_trait]
+impl MeshBackend for ExtensionBackend {
+    async fn get_mesh_status(&self) -> Result<Vec<MeshStatus>, KernelError> {
+        idle(
+            self.call(Method::GetMeshStatus(Default::default()))
+                .await
+                .and_then(|response| match response {
+                    Reply::GetMeshStatus(list) => {
+                        Ok(list.networks.into_iter().map(Into::into).collect())
+                    }
+                    _ => Err(TransportError::Failed(unexpected())),
+                }),
+        )
+    }
+    async fn login_mesh(&self, name: &str) -> Result<String, KernelError> {
+        match self
+            .call(Method::LoginMesh(pb::LoginMeshRequest {
+                name: name.into(),
+            }))
+            .await
+            .map_err(TransportError::kernel)?
+        {
+            Reply::LoginMesh(login) => Ok(login.login_url),
+            _ => Err(unexpected()),
+        }
+    }
+}
+
+#[async_trait::async_trait]
 impl KernelBackend for ExtensionBackend {
+    fn routing(&self) -> Option<&dyn RoutingBackend> {
+        Some(self)
+    }
+    fn mesh(&self) -> Option<&dyn MeshBackend> {
+        Some(self)
+    }
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             takeover: Takeover::Tun,
@@ -575,6 +671,20 @@ impl KernelBackend for ExtensionBackend {
         let end = Instant::now() + STOP;
         let mut guard = self.native.lock(end).await?;
         self.native.stop(&mut guard, end).await
+    }
+    async fn extension_active(&self, activate: bool) -> Result<bool, KernelError> {
+        let end = Instant::now() + ACTIVATE;
+        let mut guard = self.native.lock(end).await?;
+        if activate {
+            let limit = remaining(end, ACTIVATE)?;
+            bounded(limit, self.native.controller.activate(limit)).await?;
+            guard.activated = true;
+        }
+        Ok(guard.activated
+            || !matches!(
+                bounded(remaining(end, ACTIVATE)?, self.native.controller.status()).await?,
+                TunnelStatus::Invalid | TunnelStatus::NotConfigured
+            ))
     }
     async fn deactivate_extension(&self, limit: Duration) -> Result<(), KernelError> {
         let end = Instant::now() + limit.min(ACTIVATE);
@@ -933,6 +1043,27 @@ mod tests {
             ..Default::default()
         })])
     }
+    #[tokio::test]
+    async fn extension_forwards_rules_and_mesh() {
+        let (backend, _) = setup([
+            Reply::ListRules(Default::default()),
+            Reply::MatchRule(Default::default()),
+            Reply::GetMeshStatus(Default::default()),
+            Reply::LoginMesh(Default::default()),
+        ]);
+        let routing = backend.routing().unwrap();
+        assert!(routing.list_rules().await.unwrap().is_empty());
+        assert!(
+            !routing
+                .match_rule(&config(), "example.org", 443, "tcp")
+                .await
+                .unwrap()
+                .matched
+        );
+        let mesh = backend.mesh().unwrap();
+        assert!(mesh.get_mesh_status().await.unwrap().is_empty());
+        assert!(mesh.login_mesh("test").await.unwrap().is_empty());
+    }
     fn config() -> TunnelConfig {
         TunnelConfig {
             source: ConfigSource::Yaml("proxies: []\n".into()),
@@ -964,6 +1095,13 @@ mod tests {
             ErrorCode::Timeout
         );
         assert_eq!(before.elapsed(), Duration::from_secs(15));
+    }
+    #[tokio::test]
+    async fn explicit_activation_does_not_start_a_tunnel() {
+        let (host, fake) = setup([]);
+        assert!(host.extension_active(true).await.unwrap());
+        assert!(host.extension_active(false).await.unwrap());
+        assert_eq!(fake.state().calls, ["activate"]);
     }
     #[tokio::test]
     async fn deactivation_forgets_the_old_tunnel_and_next_connect_activates_again() {

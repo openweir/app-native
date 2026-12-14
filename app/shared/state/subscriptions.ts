@@ -1,9 +1,10 @@
-import type { Node } from "../fixtures/home";
+import { regions, type Node } from "../fixtures/home";
+import { protocolOf, visibleFields, type Values } from "../protocols";
 import type * as Api from "../api/types";
 import { samples } from "../samples";
-import { Clipboard, computed, Picker, signal } from "nsh";
+import { Clipboard, computed, effect, Picker, signal } from "nsh";
 import { mkdir, unlink, writeFile } from "fs/promises";
-import { homedir } from "os";
+import process from "process";
 import { sources, type Source } from "../fixtures/subscriptions";
 import { business, call, watched } from "../live";
 
@@ -38,7 +39,7 @@ const broken = new Set(["no_nodes", "unusable", "expired", "traffic_used_up", "d
 export function sourceOf(row: Api.ProfileRow, updating: boolean): Source {
   const usage = row.usage ?? undefined;
   return {
-    id: row.id, name: row.name, kind: row.kind === "subscription" ? "link" : "file", filename: row.kind === "file" ? row.name : undefined,
+    id: row.id, name: row.name, kind: row.kind === "manual" ? "text" : row.kind === "link" ? "link" : "file", filename: row.kind === "file" ? row.name : undefined,
     nodes: row.proxyCount ?? 0, traffic: usage, active: row.active, autoUpdate: row.autoUpdate, inPool: row.inPool,
     usage: usage && (usage.upload || usage.download || usage.total)
       ? `${gigabytes(usage.upload + usage.download)} / ${usage.total ? `${gigabytes(usage.total)} GB` : "∞"}` : undefined,
@@ -50,6 +51,23 @@ export function sourceOf(row: Api.ProfileRow, updating: boolean): Source {
 
 /** The business layer's profile list (D144), watched once for every store that reads it. */
 export const profileView = watched(api => api.Profiles.view(), { rows: [], active: null } satisfies Api.ProfilesView);
+
+interface ManualSettings { name: string; protocol: string; server: string; port: string; values: Values }
+function documentOf(settings: ManualSettings) {
+  const protocol = protocolOf(settings.protocol);
+  const proxy: Record<string, unknown> = { name: settings.name.trim(), type: settings.protocol };
+  if (protocol.address !== false) { proxy.server = settings.server.trim(); proxy.port = Number(settings.port); }
+  for (const field of visibleFields(protocol, settings.values)) {
+    const value = settings.values[field.key];
+    if (field.local || value === undefined || value === "") continue;
+    const path = field.key.split(".");
+    const key = path.pop()!;
+    let target = proxy;
+    for (const part of path) target = (target[part] ??= {}) as Record<string, unknown>;
+    target[key] = field.kind === "number" ? Number(value) : field.kind === "list" ? String(value).split(",").map(item => item.trim()).filter(Boolean) : value;
+  }
+  return JSON.stringify(proxy);
+}
 
 export function createSubscriptions(initial = samples ? sources : []) {
   const sampleRows = signal(initial);
@@ -67,7 +85,25 @@ export function createSubscriptions(initial = samples ? sources : []) {
   }
   // Nodes added by hand (D53): one local subscription holds them, its count following them.
   const manualNodes = signal<Node[]>([]);
-  function addManualNode(node: Node, name: string) {
+  let revision = 0;
+  effect(() => {
+    const api = business();
+    if (!api) return;
+    const ticket = ++revision;
+    if (!profileView().rows.some(row => row.kind === "manual")) { manualNodes.set([]); return; }
+    void api.Profiles.manualNodes().then(text => {
+      if (ticket !== revision) return;
+      const items = JSON.parse(text) as { name: string; protocol: string; code: string }[];
+      manualNodes.set(items.map(({ name, protocol, code }) => ({ name, protocol, latency: null,
+        region: regions.find(region => region.code === code) ?? { name: code, code, index: -1, point: [], landIndex: null } })));
+    }).catch(reason => console.error(String(reason)));
+  });
+  function addManualNode(node: Node, name: string, settings?: ManualSettings) {
+    const api = business();
+    if (api) {
+      if (!settings) throw new Error("Manual node settings are required");
+      return call(() => api.Profiles.addManualNode(documentOf(settings)));
+    }
     manualNodes.update(list => [...list, node]);
     if (rows().some(item => item.id === "manual")) patch("manual", { nodes: manualNodes().length, updated: -1 });
     else rows.update(items => [...items, { id: "manual", name, kind: "text", nodes: 1, updated: -1, state: "ready" } as Source]);
@@ -83,7 +119,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
   async function importFromLink(url: string, name: string, autoUpdate = true, inPool = true, hours = 24) {
     validate(url);
     const api = business();
-    if (api) return call(() => api.Profiles.importUrl(url, name || null, autoUpdate, hours));
+    if (api) return call(() => api.Profiles.importUrl(url, name || null, autoUpdate, hours, inPool));
     await wait();
     if (/\/(403|2b81d0)/.test(url)) throw new Error("forbidden");
     const preview = previewLink(url);
@@ -107,11 +143,14 @@ export function createSubscriptions(initial = samples ? sources : []) {
   }
   /** The business layer reads a file from a path: the bytes go to the app's temporary folder first. */
   async function importThroughFile(api: NonNullable<ReturnType<typeof business>>, filename: string, bytes: Uint8Array) {
-    const folder = `${homedir()}/tmp/import`;
+    if (!process.dataDir) throw new Error("storage_failed");
+    const folder = `${process.dataDir}/tmp/import`;
     const path = `${folder}/${filename.replace(/[\\/]/g, "_")}`;
     await mkdir(folder, { recursive: true });
-    await writeFile(path, bytes);
-    try { return await call(() => api.Profiles.importFile(path)); }
+    try {
+      await writeFile(path, bytes);
+      return await call(() => api.Profiles.importFile(path));
+    }
     finally { await unlink(path).catch(() => undefined); }
   }
   /** Imports a configuration file's text (a file the desktop app was opened with, read by its caller). */
@@ -151,10 +190,26 @@ export function createSubscriptions(initial = samples ? sources : []) {
     if (await Clipboard.writeText(url) === "failed") throw new Error("clipboard");
   }
   return { listSubscriptions: () => rows(), manualNodes: () => manualNodes(), addManualNode, importFromLink, importFile, importFileText, importText, edit, update, copy,
+    editManualNode(name: string, settings: ManualSettings) {
+      const api = business();
+      if (api) return call(() => api.Profiles.editManualNode(name, documentOf(settings)));
+      manualNodes.update(list => list.map(node => node.name === name ? { ...node, name: settings.name, protocol: settings.protocol } : node));
+    },
+    removeManualNode(name: string) {
+      const api = business();
+      if (api) return call(() => api.Profiles.removeManualNode(name));
+      manualNodes.update(list => list.filter(node => node.name !== name));
+      if (manualNodes().length) patch("manual", { nodes: manualNodes().length });
+      else rows.update(items => items.filter(item => item.id !== "manual"));
+    },
     load: wait, inspectNodes, previewLink,
     configure: (id: string, changes: Pick<Source, "autoUpdate" | "inPool">) => {
       const api = business();
-      if (api) return void call(() => api.Profiles.setAutoUpdate(id, !!changes.autoUpdate)).catch(error => console.error(String(error)));
+      if (api) return void call(async () => {
+        const row = rows().find(item => item.id === id);
+        if (changes.inPool != null && row?.inPool !== changes.inPool) await api.Profiles.setInPool(id, changes.inPool);
+        if (changes.autoUpdate != null && row?.autoUpdate !== changes.autoUpdate) await api.Profiles.setAutoUpdate(id, changes.autoUpdate);
+      }).catch(error => console.error(String(error)));
       patch(id, changes);
     },
     remove: (id: string) => {

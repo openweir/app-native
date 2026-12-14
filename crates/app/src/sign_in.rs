@@ -138,6 +138,14 @@ impl SignInFlow {
         self.request(move |library, mut state| async move {
             *state = State::default();
             let probe = library.accounts.probe(&address).await?;
+            if let Some(code) = probe.options.unavailable() {
+                return Err(accounts::ProviderError {
+                    code,
+                    message: String::new(),
+                    retry_after: None,
+                }
+                .into());
+            }
             let public = Probe {
                 origin: probe.origin.as_str().into(),
                 name: probe.site.name.clone(),

@@ -123,7 +123,8 @@ pub enum LinkKind {
 /// Supported profile kind values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum ProfileKind {
-    Subscription,
+    Link,
+    Manual,
     File,
     Provider,
 }
@@ -284,8 +285,11 @@ pub struct ProfileRow {
     pub id: String,
     pub name: String,
     pub kind: ProfileKind,
+    pub provider_id: Option<String>,
+    pub remote_id: Option<f64>,
     pub active: bool,
     pub in_pool: bool,
+    pub has_rules: Option<bool>,
     pub auto_update: bool,
     pub hours: f64,
     pub updated_at: f64,
@@ -626,7 +630,15 @@ impl App {
 
     /// Open the application and its separate two-worker runtime.
     pub fn open(config: AppConfig) -> Result<Arc<App>, AppError> {
-        Ok(Self::from_shared(Arc::new(Shared::open(config)?)))
+        Self::open_with_provider(config, None)
+    }
+
+    /// Allow embedded test hosts to supply their provider transport.
+    pub fn open_with_provider(
+        config: AppConfig,
+        api: Option<Arc<dyn accounts::ProviderApi>>,
+    ) -> Result<Arc<App>, AppError> {
+        Ok(Self::from_shared(Arc::new(Shared::open(config, api)?)))
     }
 
     fn from_shared(shared: Arc<Shared>) -> Arc<Self> {

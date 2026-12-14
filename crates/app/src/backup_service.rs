@@ -71,9 +71,15 @@ fn a_build_bundles_the_client() {
     assert_eq!(client_id(None, Some("build")).as_deref(), Some("build"));
 }
 fn google(config: &AppConfig) -> Option<Provider> {
+    if config.platform == ClientPlatform::MacOs {
+        return None;
+    }
+    let desktop = matches!(config.platform, ClientPlatform::Windows | ClientPlatform::Linux);
     let id = client_id(
         std::env::var("OPENWEIR_GOOGLE_CLIENT_ID").ok(),
-        option_env!("OPENWEIR_GOOGLE_CLIENT_ID"),
+        option_env!("OPENWEIR_GOOGLE_CLIENT_ID")
+            .filter(|id| !id.trim().is_empty())
+            .or(desktop.then_some(product::GOOGLE_DESKTOP_CLIENT_ID)),
     )?;
     let redirect = config.oauth.clone().or_else(desktop_redirect)?;
     let mut drive = GoogleDriveProvider::new(

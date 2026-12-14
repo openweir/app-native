@@ -10,7 +10,8 @@ publish = false
 [dependencies]
 nsh-bindings = { path = "../.." }
 testkit = { path = "../../../testkit" }
-profiles = { path = "../../../profiles" }
+app = { path = "../../../app" }
+platform = { path = "../../../platform" }
 accounts = { path = "../../../accounts" }
 net = { path = "../../../net" }
 store = { path = "../../../store" }

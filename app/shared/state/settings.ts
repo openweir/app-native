@@ -38,7 +38,7 @@ async function pickToPath() {
 
 /** 设置, 备份 and 关于 on the business layer (D148), in the shape the pages take from the samples:
  * its preferences, its backup targets (iCloud) and files, its versions and licences. */
-export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => void) {
+export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => void, drive = false) {
   const view = signal<{ read: Api.Accessor<Api.SettingsView> } | null>(null);
   const targets = signal<{ read: Api.Accessor<Api.BackupView> } | null>(null);
   const overlay = signal<Partial<Preferences>>({});
@@ -46,12 +46,19 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
     api.Settings.settings().then(read => view.set({ read })),
     api.Backup.view().then(read => targets.set({ read })),
   ]);
-  const icloud = () => targets()?.read().targets.find(target => target.id === "icloud");
-  // The backups at the iCloud target, read when it is turned on and after each backup.
+  const cloud = () => targets()?.read().targets.find(target => target.provider === (drive ? "google_drive" : "icloud"));
+  const targetId = () => {
+    const target = cloud();
+    if (!target) throw new BusinessError("cloud_unavailable");
+    return target.id;
+  };
   const entries = signal<Api.BackupEntry[]>([]);
-  const listCloud = async () => { if (icloud()) entries.set(await api.Backup.list("icloud")); };
+  const listCloud = async () => {
+    const id = cloud()?.id;
+    entries.set(id ? await call(() => api.Backup.list(id)) : []);
+  };
   // The file chosen to restore from (`copied`: a copy made here, removed after the restore), and the cloud backup.
-  let file: { path: string; info: Api.FileInfo; copied: boolean } | null = null;
+  let file: { path: string; backup: Backup; copied: boolean } | null = null;
   const backupOf = (name: string, info: Api.FileInfo, settings: Preferences): Backup =>
     ({ name, records: Array.from({ length: info.profiles }, (_, index) => String(index)), settings, modified: info.createdAt * 1000 });
   const versions = api.About.versions();
@@ -61,7 +68,7 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
     return {
       local: { name: "OpenWeir", records: profileView().rows.map(row => row.name), settings, modified: Date.now() },
       cloud: entries().map(entry => backupOf(entry.id, entry.info, settings)),
-      signedIn: !!icloud(), running: true, reports: false, version: versions.app, applications: [], licences,
+      signedIn: !!cloud(), running: true, reports: false, version: versions.app, applications: [], licences,
     };
   };
   const documents = async (name: string) => {
@@ -88,15 +95,16 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       const picked = opened ? { path: opened, name: opened.split(/[\\/]/).pop() ?? opened } : await pickToPath();
       if (!picked) throw new BusinessError("cancelled");
       const info = await call(() => api.Backup.inspectFile(picked.path));
-      file = { path: picked.path, info, copied: !opened };
-      return backupOf(picked.name, info, snapshot().local.settings);
+      const backup = backupOf(picked.name, info, snapshot().local.settings);
+      file = { path: picked.path, backup, copied: !opened };
+      return backup;
     },
     async restoreBackup(backup: Backup, replace: boolean) {
       const mode = replace ? "replace" : "merge";
-      if (file && backup.modified === file.info.createdAt * 1000) {
+      if (file && backup === file.backup) {
         try { await call(() => api.Backup.restoreFile(file!.path, mode)); }
         finally { if (file?.copied) await unlink(file.path).catch(() => undefined); file = null; }
-      } else await call(() => api.Backup.restore("icloud", backup.name, mode));
+      } else await call(() => api.Backup.restore(targetId(), backup.name, mode));
       return snapshot();
     },
     async createBackup(destination: "cloud" | "file") {
@@ -107,12 +115,14 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       return snapshot().local;
     },
     async setCloudSession(active: boolean) {
-      await call(() => active ? api.Backup.enableICloud() : api.Backup.disableTarget("icloud"));
+      if (drive) await call(() => active ? api.Backup.signInGoogle() : api.Backup.signOutGoogle());
+      else await call(() => active ? api.Backup.enableICloud() : api.Backup.disableTarget(targetId()));
+      targets.set({ read: await api.Backup.view() });
       await listCloud();
       if (!active) entries.set([]);
     },
     async deleteCloudBackups() {
-      await call(() => api.Backup.deleteAll("icloud"));
+      await call(() => api.Backup.deleteAll(targetId()));
       entries.set([]);
     },
     async controlService(_action: "restart" | "enable" | "disable" | "uninstall") {},
@@ -139,7 +149,7 @@ export type SettingsAdapter = (base: SettingsSource, api: Api.OpenWeir, failed: 
 export function createSettings(platform: Platform, scenario: SettingsScenario = "ready", adapt?: SettingsAdapter) {
   const layer = business();
   const failed = (error: unknown) => feedback.show({ message: error instanceof BusinessError ? error.message : shared("failed"), error: true });
-  const live = layer ? businessSettings(layer, failed) : null;
+  const live = layer ? businessSettings(layer, failed, platform === "windows" || platform === "linux") : null;
   const api = layer && live ? adapt ? adapt(live, layer, failed) : live : settingsFixtures(platform, scenario);
   const snapshot = signal(api.snapshot());
   // The business layer's preferences and backups change on their own too: the page follows them,

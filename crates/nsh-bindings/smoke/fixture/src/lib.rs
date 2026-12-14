@@ -1,6 +1,6 @@
 use accounts::*;
 use nsh_core::prelude::*;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use store::secrets::{MemoryCredentials, Secret};
 use tokio::sync::{mpsc, oneshot};
 
@@ -115,10 +115,6 @@ pub struct Fixture;
 impl Fixture {
     /// Install the fake services and return a temporary configuration path.
     pub async fn setup() -> Result<String, String> {
-        static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-        let runtime = tokio::runtime::Runtime::new().map_err(|err| err.to_string())?;
-        let handle = runtime.handle().clone();
-        RUNTIME.set(runtime).map_err(|_| "already_installed")?;
         let (send, mut requests) = mpsc::unbounded_channel();
         let provider = Arc::new(FakeProvider(send));
         spawn(async move {
@@ -135,38 +131,23 @@ impl Fixture {
             "proxies: [{name: Tokyo, type: ss}]\nrules: ['MATCH,DIRECT']\n",
         )
         .map_err(|err| err.to_string())?;
-        let clock = Arc::new(testkit::FakeClock::new(1700000000.));
-        let db = Arc::new(
-            store::Database::open(dir.path(), clock.clone())
-                .map_err(|err| err.code().to_string())?,
-        );
-        let settings =
-            store::SettingsStore::new(db.clone()).map_err(|err| err.code().to_string())?;
-        let backend = Arc::new(testkit::FakeKernel::new());
-        let library = Arc::new(
-            profiles::Library::new(profiles::LibraryDeps {
-                db: db.clone(),
-                backend: backend.clone(),
-                settings: settings.clone(),
-                clock,
+        let application = app::App::open_with_provider(
+            app::AppConfig {
+                data_dir: dir.path().into(),
+                platform: app::ClientPlatform::Ios,
+                backend: Some(Arc::new(testkit::FakeKernel::new())),
                 credentials: Arc::new(MemoryCredentials::default()),
-                provider_api: provider.clone(),
-                plan_locale: Arc::new(|| "en"),
-                fetcher: Arc::new(profiles::subscription::UrlFetcher::new(
-                    net::HttpClient::new(),
-                    "smoke".into(),
-                )),
-            })
-            .map_err(|err| err.code().to_string())?,
-        );
-        nsh_bindings::install_services(nsh_bindings::Services {
-            runtime: handle,
-            library,
-            backend,
-            db,
-            settings,
-            provider,
-        })?;
+                login_item: platform::autostart::system().into(),
+                icloud: None,
+                oauth: None,
+                ui_languages: vec!["en".into()],
+                launched_at_login: false,
+                elevated_helper: None,
+            },
+            Some(provider),
+        )
+        .map_err(|error| error.code)?;
+        app::App::install_global(application);
         spawn(async move {
             let _dir = dir;
             std::future::pending::<()>().await

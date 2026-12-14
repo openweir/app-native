@@ -1,14 +1,17 @@
-import { host, platform, signal } from "nsh";
-import { keepInSettings, secretKeeper } from "../live";
+import { effect, host, platform, signal, untracked } from "nsh";
+import { business, codeOf, keepInSettings, secretKeeper, watched, whenLive } from "../live";
+import type { MeshNetwork, NetworksModule, TunnelState } from "../api/types";
 import { samples } from "../samples";
 
 // 组网 and 链式出口 (D28, D105), one store for all five platforms: networks that reach the user's own
 // devices (Tailscale, ZeroTier, EasyTier), used only as rules' targets, and exits that leave through a
 // proxy node first (WARP, VPN Gate). Phones show them under 设置's tunnel entries, the desktops in
 // 规则 › 策略组. Tailscale's own options (D68: low power, exit node, DERP, subnets) belong to each
-// tailnet, so the phone's former 隧道 › Tailscale page is a Tailscale network here. The host and kernel
-// that join the networks and dial the exits are still to come, so their states are simulated: a network
-// added with a key comes online, one that needs approval or a browser sign-in waits for it.
+// tailnet, so the phone's former 隧道 › Tailscale page is a Tailscale network here. With the samples
+// their states are simulated: a network added with a key comes online, one that needs approval or a
+// browser sign-in waits for it. On the business layer a network's state is the kernel's word (D164,
+// D159): what `Networks.status` reports while connected, on every platform, and off where nothing
+// reports (disconnected, or a phone backend without mesh status yet).
 
 export type NetworkKind = "tailscale" | "zerotier" | "easytier";
 /** Joined, waiting for the network's admin (or a browser sign-in), joining, or turned off. */
@@ -146,11 +149,22 @@ function restoredExit<T extends object>(off: T, value: unknown): T {
 /** What a platform's kernel says of a network it runs (D164), matched by name. */
 export interface NetworkReport { name: string; status: NetworkStatus; address?: string; devices?: number }
 
+/** A network's report from the kernel's mesh status (D164). */
+function meshOf(entry: MeshNetwork, kind: string): NetworkReport {
+  const status: NetworkStatus = entry.state === "online" ? "online" : entry.state === "needsLogin" || entry.state === "waiting" ? "waiting"
+    : entry.state === "failed" ? "off" : "connecting";
+  return { name: entry.name, status, address: kind === "zerotier" ? entry.nodeId || undefined : entry.addresses[0],
+    devices: kind === "tailscale" && entry.peerCount ? entry.peerCount : undefined };
+}
+
+const tunnel = watched(api => api.Tunnel.state(), null as TunnelState | null);
+
 export function createNetworks() {
   const networks = signal<Network[]>(samples ? sampleNetworks : []);
   const warp = signal<Warp>(samples ? { ...warpOff, enabled: true, registered: { date: "2026-12-03", device: "4f2c91" } } : warpOff);
   const gate = signal<VpnGate>({ ...gateOff, servers: samples ? pick(["JP", "KR"], 3) : [] });
   const refreshing = signal(false);
+  const restored = signal(false);
   let made = 0;
   let ids = 0;
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -181,6 +195,40 @@ export function createNetworks() {
         address: item.kind === "tailscale" ? `100.${64 + (seed % 60)}.${(seed * 37) % 250}.${(seed * 11) % 250 + 1}` : `10.144.0.${seed + 1}` };
     }), 1200);
   }
+  function report(list: NetworkReport[]) {
+    reported = list;
+    const next = networks().map(item => fromReport(item, list));
+    const same = next.every((item, at) => {
+      const old = networks()[at];
+      return old.status === item.status && old.address === item.address && old.devices === item.devices;
+    });
+    if (!same) networks.set(next);
+  }
+  // What the kernel says of the networks it runs (D164), read every 5 seconds while connected, on every
+  // platform; disconnected, none runs. A business layer that can't say (a phone backend without mesh
+  // status answers unsupported_method; the fixtures have no status) reports none, once: nothing is
+  // played as joining (D159).
+  let unreported = false;
+  let stopped = false;
+  whenLive(api => {
+    // A fixture may leave the mesh calls out.
+    const mesh = api.Networks as Partial<NetworksModule>;
+    const none = () => { unreported = true; report([]); };
+    if (!mesh.status) { none(); return; }
+    const tick = async () => {
+      if (tunnel()?.phase === "connected") {
+        try {
+          const list = await mesh.status!();
+          report(list.map(entry => meshOf(entry, networks().find(item => item.name === entry.name)?.kind ?? "")));
+        } catch (error) {
+          if (codeOf(error) === "unsupported_method") { none(); return; }
+          console.error(`mesh: ${codeOf(error)}`);
+        }
+      } else report([]);
+      if (!stopped) later(() => void tick(), 5000);
+    };
+    void tick();
+  });
   // Kept in the business layer's settings (D152): the networks' settings and sign-ins, and both
   // exits. Restored networks that were on join again, as they do when turned on. Each network's
   // key or secret goes to the platform's credential store (D155); one an older document still
@@ -194,12 +242,62 @@ export function createNetworks() {
       networks.set(kept.map(item => ({ ...item, status: item.enabled ? "connecting" : "off" })));
       warp.set(restoredExit(warpOff, stored.warp));
       gate.set(restoredExit(gateOff, stored.gate));
+      restored.set(true);
       for (const item of kept) if (item.enabled) join(item.id);
       void secrets.read(kept.map(item => secretOf(item.id))).then(values => {
         networks.update(list => list.map(item => ({ ...item, secret: values[secretOf(item.id)] ?? item.secret })));
         secrets.track(values);
       });
     });
+  let registration = 0;
+  let request = 0;
+  /** Why the business layer last couldn't register WARP or list VPN Gate's servers: its error code,
+   * until it next succeeds (D176). */
+  const failures = signal<{ warp: string | null; gate: string | null }>({ warp: null, gate: null });
+  const failed = (exit: "warp" | "gate", code: string | null) => failures.update(old => old[exit] === code ? old : { ...old, [exit]: code });
+  async function register(reset: boolean) {
+    const current = ++registration;
+    const api = business();
+    const { via, protocol, enabled } = warp();
+    if (!enabled) return;
+    if (!api) {
+      warp.update(old => ({ ...old, registered: { date: new Date().toISOString().slice(0, 10), device: "7c1e08" } }));
+      return;
+    }
+    try {
+      const { device, registeredAtMs } = await api.Networks.registerWarp(via, protocol, reset);
+      if (current === registration) warp.update(old => ({ ...old, registered: { date: new Date(registeredAtMs).toISOString().slice(0, 10), device } }));
+      if (current === registration) failed("warp", null);
+    } catch (error) {
+      if (current === registration) failed("warp", codeOf(error));
+      if (codeOf(error) !== "unsupported_method") console.error(`WARP: ${codeOf(error)}`);
+    }
+  }
+  async function refresh(countries: string[], count: number) {
+    if (!supports.gate()) return;
+    const current = ++request;
+    refreshing.set(true);
+    try {
+      const api = business();
+      if (!api) await new Promise(resolve => setTimeout(resolve, 800));
+      const servers = api ? await api.Networks.listVpnGate(gate().via, countries, count) : pick(countries, count);
+      if (current === request) { gate.update(old => ({ ...old, servers })); failed("gate", null); }
+    } catch (error) {
+      if (current === request) failed("gate", codeOf(error));
+      if (codeOf(error) !== "unsupported_method") console.error(`VPN Gate: ${codeOf(error)}`);
+    }
+    finally { if (current === request) refreshing.set(false); }
+  }
+  let connected = false;
+  effect(() => {
+    const online = restored() && tunnel()?.phase === "connected";
+    if (online === connected) return;
+    connected = online;
+    if (online) untracked(() => {
+      if (warp().enabled) void register(false);
+      if (gate().enabled) void refresh(gate().countries, gate().count);
+    });
+  });
   return {
     networks: () => networks(),
     find: (id: string) => networks().find(item => item.id === id),
@@ -227,7 +325,8 @@ export function createNetworks() {
     signIn(id: string) {
       if (host.available()) host.post("network-login", { id });
       patch(id, item => ({ ...item, status: "connecting" }));
-      if (reported) return;
+      // The next report says how the sign-in went; with none to come it stays as it was.
+      if (reported) { if (unreported) { const list = reported; patch(id, item => fromReport(item, list)); } return; }
       const seed = ++made;
       later(() => patch(id, item => item.status !== "connecting" ? item
         : { ...item, status: "online", devices: 1, address: `100.${64 + (seed % 60)}.${(seed * 37) % 250}.${(seed * 11) % 250 + 1}` }), 1200);
@@ -235,15 +334,7 @@ export function createNetworks() {
     /** What the kernel says of the networks it runs (D164): each one it reports takes its state,
      * address and devices; one it doesn't run (or one turned off) is off. From then on the store no
      * longer plays joining itself. */
-    report(list: NetworkReport[]) {
-      reported = list;
-      const next = networks().map(item => fromReport(item, list));
-      const same = next.every((item, at) => {
-        const old = networks()[at];
-        return old.status === item.status && old.address === item.address && old.devices === item.devices;
-      });
-      if (!same) networks.set(next);
-    },
+    report,
     /** Forgets this device's Tailscale identity (D68): its key goes and it is off; turned on again it joins as a new device. */
     resetIdentity(id: string) {
       patch(id, item => ({ ...item, secret: "", enabled: false, status: "off", address: undefined, devices: undefined }));
@@ -253,22 +344,25 @@ export function createNetworks() {
       ...(warp().enabled ? [exitTargets.warp] : []), ...(gate().enabled && supports.gate() ? [exitTargets.gate] : [])],
     warp: () => warp(),
     setWarp(next: Omit<Warp, "registered">) {
-      // Turning WARP on registers a free account the first time (the host's job; dated here).
-      warp.update(old => ({ ...next, registered: old.registered ?? (next.enabled ? { date: new Date().toISOString().slice(0, 10), device: "7c1e08" } : undefined) }));
+      const old = warp();
+      warp.set({ ...next, registered: old.protocol === next.protocol ? old.registered : undefined });
+      if (next.enabled && (!old.enabled || !warp().registered)) void register(false);
+      if (!next.enabled) registration++;
     },
+    resetWarp: () => register(true),
     gate: () => gate(),
     setGate(next: Omit<VpnGate, "servers">) {
-      gate.set({ ...next, servers: next.enabled ? pick(next.countries, next.count) : gate().servers });
+      gate.set({ ...next, servers: next.enabled && !business() ? pick(next.countries, next.count) : gate().servers });
+      if (next.enabled && business()) void refresh(next.countries, next.count);
+      else { request++; refreshing.set(false); }
     },
     refreshing: () => refreshing(),
-    /** Asks VPN Gate's list for servers again (the host's job; a moment here). */
-    async refresh(countries: string[], count: number) {
-      if (refreshing()) return;
-      refreshing.set(true);
-      await new Promise(resolve => setTimeout(resolve, 800));
-      gate.update(old => ({ ...old, servers: pick(countries, count) }));
-      refreshing.set(false);
-    },
+    refresh,
+    /** Why the business layer last couldn't register WARP or list VPN Gate's servers (its error code),
+     * null once it did or before it was asked (D176). */
+    failure: (exit: "warp" | "gate") => failures()[exit],
+    /** Whether the tunnel is connected: WARP registers and VPN Gate lists through it (D172). */
+    online: () => tunnel()?.phase === "connected",
     /** The first Tailscale network in the shape D68's tunnel settings carried it, for a host that still
      * reads it there (iOS, until it reads `network-settings`). */
     legacyTailscale() {
@@ -277,11 +371,13 @@ export function createNetworks() {
     },
     /** Erases everything (抹掉所有内容和设置, D74): the networks with their sign-ins, and both exits. */
     erase() {
+      registration++; request++; refreshing.set(false);
+      void business()?.Networks.forgetExits().catch(error => console.error(`exits: ${codeOf(error)}`));
       networks.set([]);
       warp.set(warpOff);
       gate.set(gateOff);
     },
-    dispose: () => { for (const timer of timers) clearTimeout(timer); timers.clear(); },
+    dispose: () => { stopped = true; for (const timer of timers) clearTimeout(timer); timers.clear(); },
   };
 }
 

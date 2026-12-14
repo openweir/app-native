@@ -1,23 +1,12 @@
-import { signal } from "nsh";
+import { openUrl, signal } from "nsh";
+import { checkForUpdate, downloadUpdate, installAndRestart, shellInfo, type AppUpdate } from "nsh/updater";
 import { os } from "../../../ui/Desktop";
 import type * as Api from "../../api/types";
 import { defaults, type Preferences } from "../../fixtures/settings";
-import { businessHome } from "../../home/business";
-import { BusinessError, keepInSettings } from "../../live";
+import { BusinessError, call, keepInSettings } from "../../live";
 import type { SettingsAdapter } from "../../state/settings";
 import type { DesktopBusiness } from "../business";
 
-// 设置 on the business layer, the desktops' part (D162). The phones' settings source (preferences,
-// backup files, versions and licences) with what a desktop adds or lacks:
-// - 服务: running while the business layer reaches its service (the dev socket, the Windows service, the
-//   Linux unit, the macOS system extension); the app doesn't start, stop or remove the system's
-//   service itself yet, so those refuse and say the platform doesn't support it.
-// - 更新: no update feed is configured for the desktops yet (NSH's updater needs the release
-//   manifest and its signing key): checking refuses and says so, nothing pretends to be current.
-// - 崩溃报告: the business layer's own list (it never uploads them); clearing them has no call yet.
-// - 云备份: iCloud is iOS's and Drive needs a desktop sign-in redirect: not offered.
-// - The tray icon, automatic update checks and their frequency, and the rule data refresh are the
-//   desktops' own: kept in the business layer's `desktopSettings` document (D162).
 
 const unsupported = () => new BusinessError("unsupported_method");
 
@@ -47,11 +36,13 @@ keepInSettings("desktopSettings", () => kept(), stored => kept.set(restored(stor
 export const desktopSettings: SettingsAdapter = (base, api) => {
   const reports = signal<Api.CrashReport[]>([]);
   const readReports = () => api.About.crashReports().then(list => reports.set(list), () => reports.set([]));
-  const running = () => businessHome().tunnel().phase !== "unavailable";
+  const desktop = (api as Partial<DesktopBusiness>).Desktop;
+  const running = signal(false);
+  let update: AppUpdate | null = null;
   const snapshot = () => {
     const shown = base.snapshot();
     return { ...shown, local: { ...shown.local, settings: { ...shown.local.settings, ...kept() } },
-      running: running(), reports: reports().length > 0, cloud: [], signedIn: false, version: versions()?.app ?? shown.version };
+      running: running(), reports: reports().length > 0, version: versions()?.app ?? shown.version };
   };
   // Read off the window's thread: the service answers within a few seconds.
   const readVersions = () => (api as Partial<DesktopBusiness>).Desktop?.versions().then(read => versions.set(read), () => undefined);
@@ -60,7 +51,7 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
     snapshot,
     async loadSettings() {
       await base.loadSettings();
-      await Promise.all([readReports(), readVersions()]);
+      await Promise.all([readReports(), readVersions(), desktop?.service?.("status").then(value => running.set(value), () => running.set(false))]);
       return snapshot();
     },
     saveSettings(patch) {
@@ -70,11 +61,29 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
       if (Object.keys(rest).length) base.saveSettings(rest);
       return snapshot();
     },
-    async setCloudSession() { throw unsupported(); },
-    async deleteCloudBackups() { throw unsupported(); },
-    async controlService() { throw unsupported(); },
-    async checkUpdate() { throw unsupported(); },
-    async installUpdate() { throw unsupported(); },
-    async clearReports() { throw unsupported(); },
+    async controlService(action) {
+      if (!desktop?.service) throw unsupported();
+      running.set(await call(() => desktop.service(action)));
+    },
+    async checkUpdate() {
+      update = null;
+      if (!shellInfo().version) throw unsupported();
+      update = await call(() => checkForUpdate());
+      return update !== null;
+    },
+    async installUpdate() {
+      if (!update) throw unsupported();
+      if (os !== "macos" || !update.canInstall) {
+        if (!(await openUrl(update.url)).opened) throw new BusinessError("browser_failed");
+        return;
+      }
+      await call(() => downloadUpdate());
+      await call(() => installAndRestart());
+    },
+    async clearReports() {
+      if (!desktop?.clearReports) throw unsupported();
+      try { await call(() => desktop.clearReports()); }
+      finally { await readReports(); }
+    },
   };
 };

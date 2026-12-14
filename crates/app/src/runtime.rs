@@ -36,12 +36,15 @@ pub(super) struct Shared {
 }
 
 impl Shared {
-    pub fn open(config: AppConfig) -> Result<Self, AppError> {
+    pub fn open(
+        config: AppConfig,
+        api: Option<Arc<dyn accounts::ProviderApi>>,
+    ) -> Result<Self, AppError> {
         let fetcher = Arc::new(profiles::subscription::UrlFetcher::new(
             net::HttpClient::new(),
             product::config_user_agent(config.platform),
         ));
-        Self::open_with(config, Arc::new(WallClock), fetcher, None)
+        Self::open_with(config, Arc::new(WallClock), fetcher, api)
     }
 
     pub(super) fn open_with(
@@ -52,7 +55,7 @@ impl Shared {
     ) -> Result<Self, AppError> {
         let backend = match config.backend.take() {
             Some(backend) => backend,
-            None => host::connect_default(config.platform)?,
+            None => host::connect_default(&mut config)?,
         };
         let db = Arc::new(Database::open(&config.data_dir, clock.clone())?);
         let settings = SettingsStore::new(db.clone())?;

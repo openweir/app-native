@@ -1,3 +1,5 @@
+import type { Plan } from "../state/plans";
+import { templateGroups, templateRules } from "../fixtures/template.generated";
 import { computed, signal } from "nsh";
 import type * as Api from "./types";
 
@@ -100,7 +102,7 @@ export function createFixture(): Api.OpenWeir {
   };
   const accounts = signal<Api.AccountsView>({ rows: [account] });
   const sample: Api.ProfileRow = {
-    id: "demo", name: "Demo", kind: "provider", active: true, inPool: false, autoUpdate: true,
+    id: "demo", name: "Demo", kind: "provider", providerId: account.id, remoteId: 1, active: true, inPool: true, autoUpdate: true,
     hours: 24, updatedAt: now(), usage, proxyCount: 2, status: "active", condition: "active", updateFailed: false,
   };
   const profiles = signal<Api.ProfilesView>({ rows: [sample], active: sample.id });
@@ -109,15 +111,55 @@ export function createFixture(): Api.OpenWeir {
     if (!items.some(item => item.id === active)) active = items[0]?.id ?? null;
     profiles.set({ active, rows: items.map(item => ({ ...item, active: item.id === active })) });
   }
-  function add(kind: Api.ProfileKind, name: string, autoUpdate = false, hours = 24) {
-    publish([...profiles().rows, { ...sample, id: String(nextId++), name, kind, autoUpdate, hours, usage: null, condition: null }]);
+  function add(kind: Api.ProfileKind, name: string, autoUpdate = false, hours = 24, inPool = true) {
+    publish([...profiles().rows, { ...sample, providerId: null, remoteId: null, id: String(nextId++), name, kind, autoUpdate, hours, inPool, usage: null, condition: null }]);
   }
   function change(id: string, patch: Partial<Api.ProfileRow>) {
     publish(profiles().rows.map(row => row.id === id ? { ...row, ...patch } : row));
   }
+  const template: Plan = { id: "default", name: "", builtin: true, groups: templateGroups, rules: templateRules };
+  let saved = [template];
+  let current = "subscription";
+  let made = 0;
+  const Plans: Api.Plans = {
+    async list() { return JSON.stringify({ plans: saved, current, template }); },
+    async get(id) { return JSON.stringify(saved.find(item => item.id === id)); },
+    async create(name, source) {
+      const id = `plan-${++made}`;
+      saved.push({ ...(saved.find(item => item.id === source) ?? template), id, name, builtin: false });
+      return id;
+    },
+    async update(id, document) { saved = saved.map(item => item.id === id ? JSON.parse(document) as Plan : item); },
+    async delete(id) { saved = saved.filter(item => item.id !== id || item.builtin); if (current === id) current = "default"; },
+    async usePlan(id, sources) { current = id; if (sources.length) publish(profiles().rows.map(row => ({ ...row, inPool: sources.includes(row.id) })), sources[0]); },
+    async restore() { saved[0] = template; },
+  };
+  let manual: { name: string; protocol: string }[] = [];
+  function changeManual(name?: string, document?: string) {
+    const rows = profiles().rows.filter(row => row.id !== "manual");
+    const next = manual.filter(node => node.name !== name);
+    if (document) {
+      const node = JSON.parse(document);
+      next.push({ name: node.name, protocol: node.type });
+    }
+    manual = next;
+    if (manual.length) rows.push({ ...sample, ...profiles().rows.find(row => row.id === "manual"), id: "manual", kind: "manual", name: "我的节点", providerId: null, remoteId: null, usage: null, hasRules: false, autoUpdate: false, hours: 0, proxyCount: manual.length });
+    publish(rows);
+  }
   const Profiles: Api.Profiles = {
+    async setInPool(id, inPool) { change(id, { inPool }); },
+    async setEnabled(id, on) {
+      const ids = profiles().rows.filter(row => row.id === id ? on : current === "subscription" ? row.active : row.inPool).map(row => row.id);
+      if (!ids.length) throw new Error("no_profile");
+      await Plans.usePlan(current === "subscription" && ids.length > 1 ? "default" : current, ids);
+    },
+    async manualNodes() { return JSON.stringify(manual); },
+    async addManualNode(document) { changeManual(undefined, document); },
+    async editManualNode(name, document) { changeManual(name, document); },
+    async removeManualNode(name) { changeManual(name); },
+    async checkTemplate() { return "up to date"; },
     async view() { return profiles; },
-    async importUrl(_url, name, auto, hours) { add("subscription", name || "Subscription", auto ?? true, hours ?? 24); },
+    async importUrl(_url, name, auto, hours, inPool) { add("link", name || "Subscription", auto ?? true, hours ?? 24, inPool ?? true); },
     async importFile(path) { add("file", path.split(/[\\/]/).pop() || "File"); },
     async importLinks(_text, name) { add("file", name); },
     async edit(id, { name, autoUpdate, hours }) {
@@ -191,7 +233,7 @@ export function createFixture(): Api.OpenWeir {
   };
   const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
   return {
-    Tunnel, Profiles, Accounts, Settings, Activity,
+    Tunnel, Profiles, Plans, Accounts, Settings, Activity,
     App: {
       setForeground() {}, setPage() {}, onEvent: events.subscribe,
       handleLink(raw) { return raw.startsWith("openweir://install") ? { kind: "install", handle: "demo" } : { kind: "ignored" }; },
@@ -218,8 +260,8 @@ export function createFixture(): Api.OpenWeir {
       async view() { return backup; }, async exportFile() {},
       async inspectFile(path) { return { ...info(), legacy: path.includes("legacy") }; },
       restoreFile: restored, restore: restored,
-      async enableICloud() { enable("icloud", "iCloud"); },
-      async signInGoogle() { enable("google-drive", "Google Drive"); },
+      async enableICloud() { enable("icloud", "icloud"); },
+      async signInGoogle() { enable("google-drive", "google_drive"); },
       async signOutGoogle() { await this.disableTarget("google-drive"); },
       async disableTarget(id) { backup.set({ ...backup(), targets: backup().targets.filter(target => target.id !== id) }); },
       async backupNow() {
@@ -230,6 +272,18 @@ export function createFixture(): Api.OpenWeir {
         backup.set({ ...backup(), targets: backup().targets.map(target => ({ ...target, lastBackupAt: now() })) });
       },
       async list(id) { return entries.get(id) ?? []; }, async deleteAll(id) { entries.delete(id); },
+    },
+    Routing: {
+      async rules() { return []; },
+      async test() { return { matched: false, index: -1, kind: "", payload: "", target: "", chain: [], resolvedIp: "" }; },
+    },
+    Networks: {
+      async status() { return []; }, async login() { return ""; },
+      async registerWarp() { return { device: "7c1e08", registeredAtMs: Date.now() }; },
+      async listVpnGate(_via, countries, count) {
+        return countries.slice(0, count).map(country => ({ name: `vpn-${country}`, country, latency: 42 }));
+      },
+      async forgetExits() {},
     },
     About: {
       versions: () => ({ app: "0.1.0", core: "fixture", service: "fixture" }),

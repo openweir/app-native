@@ -15,6 +15,8 @@ fn main() {
         ("PRODUCT_ID", "/productId"),
         ("BUNDLE_ID", "/bundleId"),
         ("REPOSITORY", "/repository"),
+        ("GOOGLE_DESKTOP_CLIENT_ID", "/googleDesktopClientId"),
+        ("UPDATE_FEED_URL", "/updateFeedUrl"),
         ("SERVICE_NAME", "/windows/serviceName"),
         ("UI_EXECUTABLE", "/windows/uiExecutable"),
         ("SERVICE_EXECUTABLE", "/windows/serviceExecutable"),
@@ -52,6 +54,17 @@ fn main() {
         )
         .unwrap();
     }
+    let hosts = data["routingHosts"].as_array().unwrap();
+    assert!((1..=6).contains(&hosts.len()));
+    output.push_str("/// Rules branch bases, operators and hops.\npub const ROUTING_HOSTS: &[(&str, &str, u8)] = &[\n");
+    for host in hosts {
+        let base = host["base"].as_str().unwrap();
+        assert!(base.starts_with("https://"));
+        let operator = host["operator"].as_str().unwrap();
+        let hops = host["hops"].as_u64().unwrap();
+        writeln!(output, "({base:?}, {operator:?}, {hops}),").unwrap();
+    }
+    output.push_str("];\n");
     let schemes: [String; 4] = serde_json::from_value(data["urlSchemes"].clone()).unwrap();
     writeln!(
         output,

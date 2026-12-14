@@ -36,6 +36,50 @@ pub fn is_administrator() -> bool {
 }
 
 pub struct TakeOverHelper;
+
+pub fn service(action: &str) -> std::result::Result<bool, KernelError> {
+    if !matches!(
+        action,
+        "status" | "enable" | "disable" | "restart" | "uninstall"
+    ) {
+        return Err(error(
+            ErrorCode::UnsupportedMethod,
+            "Unknown service action",
+        ));
+    }
+    #[cfg(target_os = "linux")]
+    return linux::service(action);
+    #[cfg(windows)]
+    return windows::service(action);
+    #[cfg(not(any(windows, target_os = "linux")))]
+    Err(error(ErrorCode::UnsupportedMethod, "No system service"))
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn systemctl(action: &str) -> Vec<String> {
+    let socket = format!("{}.socket", product::LINUX_UNIT);
+    let unit = format!("{}.service", product::LINUX_UNIT);
+    match action {
+        "enable" => vec!["enable".into(), "--now".into(), socket],
+        "disable" => vec!["stop".into(), unit, socket],
+        "restart" => vec!["restart".into(), unit, socket],
+        "uninstall" => vec!["disable".into(), "--now".into(), socket],
+        _ => vec!["is-active".into(), "--quiet".into(), socket, unit],
+    }
+}
+
+#[test]
+fn control_is_scoped_to_packaged_units() {
+    assert_eq!(
+        systemctl("disable"),
+        ["stop", "openweir.service", "openweir.socket"]
+    );
+    assert_eq!(
+        systemctl("uninstall"),
+        ["disable", "--now", "openweir.socket"]
+    );
+    assert!(service("other").is_err());
+}
 #[cfg(any(windows, test))]
 fn windows_service(exe: &std::path::Path) -> std::path::PathBuf {
     exe.with_file_name(product::SERVICE_EXECUTABLE)
@@ -127,6 +171,26 @@ mod linux {
         command
     }
     #[cfg(target_os = "linux")]
+    pub(super) fn service(action: &str) -> std::result::Result<bool, KernelError> {
+        let failed = |reason| error(ErrorCode::OperationFailed, reason);
+        if action != "status" {
+            let mut command = Command::new("/usr/bin/pkexec");
+            command.arg("/usr/bin/systemctl").args(systemctl(action));
+            let (status, stderr) =
+                execute(&mut command, Duration::from_secs(300)).map_err(failed)?;
+            outcome(status, &stderr, true).map_err(service_error)?;
+        }
+        let status = Command::new("/usr/bin/systemctl")
+            .args(systemctl("status"))
+            .status()
+            .map_err(failed)?;
+        match status.code() {
+            Some(0) => Ok(true),
+            Some(3 | 4) => Ok(false),
+            _ => Err(error(ErrorCode::OperationFailed, "Cannot query systemd")),
+        }
+    }
+    #[cfg(target_os = "linux")]
     pub(super) fn run() -> Result {
         let (status, stderr) = execute(&mut command(), Duration::from_secs(300))
             .map_err(|reason| error(ErrorCode::TakeOverFailed, reason))?;
@@ -159,6 +223,14 @@ mod linux {
             io::ErrorKind::TimedOut
         )
     }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn service_error(mut failure: KernelError) -> KernelError {
+    if failure.code == ErrorCode::TakeOverFailed {
+        failure = error(ErrorCode::OperationFailed, "Service control failed");
+    }
+    failure
 }
 
 #[cfg(windows)]
@@ -200,13 +272,57 @@ mod windows {
     pub(super) fn run() -> Result {
         let failed = |reason| error(ErrorCode::TakeOverFailed, reason);
         let service = windows_service(&std::env::current_exe().map_err(failed)?);
+        elevate(&service, "-take-over")
+    }
+    pub(super) fn service(action: &str) -> std::result::Result<bool, KernelError> {
+        use std::os::windows::ffi::OsStringExt;
+        let mut buffer = [0u16; 32768];
+        let length = unsafe {
+            windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
+                buffer.as_mut_ptr(),
+                buffer.len() as u32,
+            )
+        } as usize;
+        if length == 0 || length >= buffer.len() {
+            return Err(error(
+                ErrorCode::OperationFailed,
+                "Missing system directory",
+            ));
+        }
+        let system = std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..length]));
+        let shell = system.join(r"WindowsPowerShell\v1.0\powershell.exe");
+        let name = product::SERVICE_NAME;
+        let command = match action {
+            "enable" => "Start-Service $name",
+            "restart" => "Restart-Service $name",
+            "disable" => "Stop-Service $name",
+            "uninstall" => "Stop-Service $name; & $sc delete $name; exit $LASTEXITCODE",
+            _ => "",
+        };
+        if !command.is_empty() {
+            let args = format!(
+                r#"-NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $name='{name}'; $sc='{}'; {command}""#,
+                system.join("sc.exe").display()
+            );
+            elevate(&shell, &args).map_err(service_error)?;
+        }
+        let status = std::process::Command::new(shell).args(["-NoProfile", "-NonInteractive", "-Command", &format!("if ((Get-Service -Name '{name}' -ErrorAction SilentlyContinue).Status -eq 'Running') {{ exit 0 }}; exit 3")]).status().map_err(|reason| error(ErrorCode::OperationFailed, reason))?;
+        match status.code() {
+            Some(0) => Ok(true),
+            Some(3) => Ok(false),
+            _ => Err(error(ErrorCode::OperationFailed, "Cannot query service")),
+        }
+    }
+    fn elevate(service: &std::path::Path, arguments: &str) -> Result {
+        let failed = |reason| error(ErrorCode::TakeOverFailed, reason);
+        let parameters: Vec<_> = arguments.encode_utf16().chain([0]).collect();
         let path: Vec<_> = service.as_os_str().encode_wide().chain([0]).collect();
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_NOCLOSEPROCESS,
             lpVerb: w!("runas"),
             lpFile: path.as_ptr(),
-            lpParameters: w!("-take-over"),
+            lpParameters: parameters.as_ptr(),
             nShow: SW_HIDE,
             ..Default::default()
         };

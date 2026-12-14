@@ -212,6 +212,10 @@ impl SettingsService {
                 .unwrap_or(current.include_all_networks);
             shared._library.tunnel.apply_settings(&candidate).await?;
         }
+        let networks_changed = patch
+            .network_settings
+            .as_ref()
+            .is_some_and(|value| value != &current.network_settings);
         shared._settings.update(store::SettingsPatch {
             language: patch.language.map(LanguagePref::stored),
             appearance: patch.appearance.map(Appearance::stored),
@@ -233,6 +237,9 @@ impl SettingsService {
             desktop_settings: patch.desktop_settings,
             ..Default::default()
         })?;
+        if networks_changed {
+            shared._library.tunnel.refresh_networks().await?;
+        }
         Ok(())
     }
 

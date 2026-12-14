@@ -2954,6 +2954,10 @@ type TailscaleNetwork struct {
 	AuthKey       string                 `protobuf:"bytes,1,opt,name=auth_key,json=authKey,proto3" json:"auth_key,omitempty"`          // empty logs in through the browser (LoginMesh)
 	ControlUrl    string                 `protobuf:"bytes,2,opt,name=control_url,json=controlUrl,proto3" json:"control_url,omitempty"` // empty is Tailscale's own; a Headscale server otherwise
 	Hostname      string                 `protobuf:"bytes,3,opt,name=hostname,proto3" json:"hostname,omitempty"`                       // the device's name in the tailnet
+	AcceptRoutes  *bool                  `protobuf:"varint,4,opt,name=accept_routes,json=acceptRoutes,proto3,oneof" json:"accept_routes,omitempty"`
+	ExitNode      string                 `protobuf:"bytes,5,opt,name=exit_node,json=exitNode,proto3" json:"exit_node,omitempty"`
+	AlwaysDerp    bool                   `protobuf:"varint,6,opt,name=always_derp,json=alwaysDerp,proto3" json:"always_derp,omitempty"`
+	LowPower      bool                   `protobuf:"varint,7,opt,name=low_power,json=lowPower,proto3" json:"low_power,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3007,6 +3011,34 @@ func (x *TailscaleNetwork) GetHostname() string {
 		return x.Hostname
 	}
 	return ""
+}
+
+func (x *TailscaleNetwork) GetAcceptRoutes() bool {
+	if x != nil && x.AcceptRoutes != nil {
+		return *x.AcceptRoutes
+	}
+	return false
+}
+
+func (x *TailscaleNetwork) GetExitNode() string {
+	if x != nil {
+		return x.ExitNode
+	}
+	return ""
+}
+
+func (x *TailscaleNetwork) GetAlwaysDerp() bool {
+	if x != nil {
+		return x.AlwaysDerp
+	}
+	return false
+}
+
+func (x *TailscaleNetwork) GetLowPower() bool {
+	if x != nil {
+		return x.LowPower
+	}
+	return false
 }
 
 type ZeroTierNetwork struct {
@@ -7761,12 +7793,18 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	" \x01(\v2%.openweir.control.v1.TailscaleNetworkH\x00R\ttailscale\x12B\n" +
 	"\bzerotier\x18\v \x01(\v2$.openweir.control.v1.ZeroTierNetworkH\x00R\bzerotier\x12B\n" +
 	"\beasytier\x18\f \x01(\v2$.openweir.control.v1.EasyTierNetworkH\x00R\beasytierB\t\n" +
-	"\anetwork\"j\n" +
+	"\anetwork\"\x81\x02\n" +
 	"\x10TailscaleNetwork\x12\x19\n" +
 	"\bauth_key\x18\x01 \x01(\tR\aauthKey\x12\x1f\n" +
 	"\vcontrol_url\x18\x02 \x01(\tR\n" +
 	"controlUrl\x12\x1a\n" +
-	"\bhostname\x18\x03 \x01(\tR\bhostname\"Y\n" +
+	"\bhostname\x18\x03 \x01(\tR\bhostname\x12(\n" +
+	"\raccept_routes\x18\x04 \x01(\bH\x00R\facceptRoutes\x88\x01\x01\x12\x1b\n" +
+	"\texit_node\x18\x05 \x01(\tR\bexitNode\x12\x1f\n" +
+	"\valways_derp\x18\x06 \x01(\bR\n" +
+	"alwaysDerp\x12\x1b\n" +
+	"\tlow_power\x18\a \x01(\bR\blowPowerB\x10\n" +
+	"\x0e_accept_routes\"Y\n" +
 	"\x0fZeroTierNetwork\x12\x1d\n" +
 	"\n" +
 	"network_id\x18\x01 \x01(\tR\tnetworkId\x12'\n" +
@@ -8507,6 +8545,7 @@ func file_openweir_protocol_control_proto_init() {
 		(*MeshNetwork_Zerotier)(nil),
 		(*MeshNetwork_Easytier)(nil),
 	}
+	file_openweir_protocol_control_proto_msgTypes[17].OneofWrappers = []any{}
 	file_openweir_protocol_control_proto_msgTypes[31].OneofWrappers = []any{}
 	file_openweir_protocol_control_proto_msgTypes[33].OneofWrappers = []any{}
 	file_openweir_protocol_control_proto_msgTypes[61].OneofWrappers = []any{

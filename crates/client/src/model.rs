@@ -207,7 +207,7 @@ pub struct WarpAccount {
 }
 
 /// Transport-independent open vpn options.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct OpenVpnOptions {
     pub server: String,
     pub port: u32,
@@ -224,7 +224,7 @@ pub struct OpenVpnOptions {
 }
 
 /// Transport-independent vpn gate server.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct VpnGateServer {
     pub host_name: String,
     pub ip: String,
@@ -249,6 +249,10 @@ pub struct Egress {
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Serialize))]
 pub struct TailscaleSettings {
+    pub accept_routes: bool,
+    pub exit_node: String,
+    pub always_derp: bool,
+    pub low_power: bool,
     pub auth_key: String,
     pub control_url: String,
     pub hostname: String,

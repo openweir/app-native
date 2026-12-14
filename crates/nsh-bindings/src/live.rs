@@ -307,13 +307,17 @@ impl From<&app::ProfileRow> for ProfileRow {
         Self {
             id: row.id.clone(),
             name: row.name.clone(),
+            provider_id: row.provider_id.clone(),
+            remote_id: row.remote_id,
             kind: match row.kind {
-                app::ProfileKind::Subscription => ProfileKind::Subscription,
+                app::ProfileKind::Link => ProfileKind::Link,
+                app::ProfileKind::Manual => ProfileKind::Manual,
                 app::ProfileKind::File => ProfileKind::File,
                 app::ProfileKind::Provider => ProfileKind::Provider,
             },
             active: row.active,
             in_pool: row.in_pool,
+            has_rules: row.has_rules,
             auto_update: row.auto_update,
             hours: row.hours,
             updated_at: row.updated_at,

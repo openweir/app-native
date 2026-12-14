@@ -216,6 +216,16 @@ pub mod system {
         found
     }
 
+    /// Return the user-visible device name.
+    pub fn device_name() -> String {
+        todo!()
+    }
+    #[cfg(target_os = "macos")]
+    /// Read the system termination reason.
+    pub fn quit_reason() -> super::QuitReason {
+        todo!()
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -263,15 +273,5 @@ pub mod system {
             assert!(languages_from(|_| None).is_empty());
             assert_eq!(languages_from(|key| (key == "LANG").then(|| "de_DE@euro".into())), ["de-DE"]);
         }
-    }
-
-    /// Return the user-visible device name.
-    pub fn device_name() -> String {
-        todo!()
-    }
-    #[cfg(target_os = "macos")]
-    /// Read the system termination reason.
-    pub fn quit_reason() -> super::QuitReason {
-        todo!()
     }
 }

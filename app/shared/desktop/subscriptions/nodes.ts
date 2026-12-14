@@ -52,7 +52,7 @@ export function restoreNode(node: Node) {
 /** A node added by hand (D53), into the 手动添加的节点 subscription. */
 export function addNode(node: Node, value: NodeSettings, subscriptionName: string) {
   edits.update(map => new Map(map).set(node, value));
-  subscriptionStore.addManualNode(node, subscriptionName);
+  return subscriptionStore.addManualNode(node, subscriptionName, value);
 }
 
 /** How often each link subscription updates itself (D71 sets the default; a subscription may choose its own). */

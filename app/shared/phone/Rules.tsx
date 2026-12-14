@@ -6,9 +6,12 @@ import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, createDragO
 import {
   baseGroups, groupDefault, groupName, matchHost, ruleDetail, ruleName, subscriptionGroups, subscriptionRuleCount, subscriptionRules,
 } from "../fixtures/rules";
+import { business } from "../live";
+import { liveGroups, liveRules, ownRulesState, rulesComputed } from "../state/kernelRules";
 import type { Rule } from "../state/plans";
 import { planStore, SUBSCRIPTION } from "../state/plans";
 import { bilingual } from "../strings/feedback";
+import { utf8Size } from "../traffic";
 
 // The parts of 路由 that route (the iOS 规则 board): what routes the traffic is chosen at the top: the
 // subscription's own rules (read-only) or one of 我的方案's plans (D24, D28): the default plan, a
@@ -25,6 +28,8 @@ const t = bilingual({
     base: "基础", services: "服务", groupsNote: "每组默认用第一项；在首页的节点页里切换。",
     using: "使用订阅「Clash 配置」自带的规则 · 只读", groupCount: (count: number) => `策略组 · ${count} 个`,
     ruleCount: (count: number) => `规则 · ${count} 条`, more: (count: number) => `还有 ${count} 条`, members: (count: number) => `${count} 个成员`,
+    ownStopped: "连接后列出", ownStoppedNote: "订阅自带的规则以运行中的内核为准，断开时不列出。", ownUnlisted: "这台设备暂时列不出", ownUnlistedNote: "连接后仍按订阅自带的规则分流。", noGroups: "这份配置没有策略组",
+    noRules: "这份配置没有规则", computed: "按配置推算：这台设备的内核不报告规则。",
     add: "添加", newRule: "新建规则", newGroup: "新建策略组", newPlan: "新建方案…", duplicate: "复制方案…", rename: "重命名…",
     reset: "恢复默认", remove: "删除方案", edit: "编辑", up: "上移", down: "下移", top: "移到最前", removeRule: "删除",
     planName: "方案名称", save: "完成", namePlaceholder: "比如：工作、出差", newTitle: "新建方案", duplicateTitle: "复制方案", renameTitle: "重命名方案",
@@ -39,6 +44,8 @@ const t = bilingual({
     base: "Base", services: "Services", groupsNote: "Each group uses its first choice; switch it on the home screen's node page.",
     using: "Using the rules that come with “Clash 配置” · read only", groupCount: (count: number) => `Groups · ${count}`,
     ruleCount: (count: number) => `Rules · ${count}`, more: (count: number) => `${count} more`, members: (count: number) => `${count} members`,
+    ownStopped: "Listed Once Connected", ownStoppedNote: "A subscription's own rules are the running kernel's, so none are listed while disconnected.", ownUnlisted: "Can't Be Listed on This Device Yet", ownUnlistedNote: "Once connected, traffic still follows the subscription's own rules.", noGroups: "This configuration has no policy groups",
+    noRules: "This configuration has no rules", computed: "Worked out from the configuration: this device's kernel doesn't report its rules.",
     add: "Add", newRule: "New Rule", newGroup: "New Group", newPlan: "New Plan…", duplicate: "Duplicate Plan…", rename: "Rename…",
     reset: "Restore Default", remove: "Delete Plan", edit: "Edit", up: "Move Up", down: "Move Down", top: "Move to Top", removeRule: "Delete",
     planName: "Plan Name", save: "Done", namePlaceholder: "For example, Work or Travel", newTitle: "New Plan", duplicateTitle: "Duplicate Plan", renameTitle: "Rename Plan",
@@ -96,6 +103,25 @@ export function PlanRow(props: { choose: (request: Choice) => void; name: (mode:
   </>;
 }
 
+/** At most this many of the subscription's own rules are listed: a subscription can bring thousands. */
+const ownShown = 200;
+
+/** The subscription's own rules as rows (`line` as the configuration writes it, `target`), how many it
+ * has, how big they are, and, where they aren't listed, why: the samples', or on the business layer the running kernel's
+ * (D159; a phone's backend can't list them yet). */
+export function ownRules(): { rows: { line: string; target: string }[]; total: number | null; size: number; why: { title: string; note?: string } | null; computed?: boolean } {
+  if (!business()) return { rows: subscriptionRules.map(([line, target]) => ({ line, target })), total: subscriptionRuleCount,
+    size: utf8Size(JSON.stringify(subscriptionRules)), why: null };
+  const state = ownRulesState();
+  if (state === "stopped") return { rows: [], total: null, size: 0, why: { title: t.ownStopped, note: t.ownStoppedNote } };
+  if (state === "unlisted") return { rows: [], total: null, size: 0, why: { title: t.ownUnlisted, note: t.ownUnlistedNote } };
+  const all = liveRules().map(rule => ({ line: rule.value ? `${rule.kind},${rule.value}` : rule.kind, target: rule.target }));
+  if (!all.length) return { rows: [], total: 0, size: 0, why: { title: t.noRules } };
+  // Worked out from the configuration where the kernel doesn't report them (D173): the page says so.
+  return { rows: all.slice(0, ownShown), total: all.length, size: utf8Size(JSON.stringify(all.map(rule => [rule.line, rule.target]))), why: null,
+    computed: rulesComputed() };
+}
+
 /** The plan's rules, top to bottom, with one field that searches them or tests a website. */
 export function RulesSection(props: { openRule: (index: number) => void }) {
   const store = planStore;
@@ -111,16 +137,21 @@ export function RulesSection(props: { openRule: (index: number) => void }) {
   // Dragging (D39): the shared drag order; MATCH stays last, and a filtered list is not reordered.
   const draggable = () => !query().trim();
   const order = createDragOrder({ height: ruleHeight, count: () => rules().length - 1, move: (from, to) => store.moveRule(from, to) });
+  const own = () => ownRules();
+  const more = () => [own().total !== null && own().total! > own().rows.length ? t.more(own().total! - own().rows.length) : "",
+    own().computed ? t.computed : ""].filter(Boolean).join(" · ") || undefined;
   return <If when={!store.usingSubscription()} else={
-    <Group title={t.ruleCount(subscriptionRuleCount)} note={t.more(subscriptionRuleCount - subscriptionRules.length)}>
-      <Each of={[...subscriptionRules]}>{(rule, index) =>
-        <View class="flex-row items-center gap-3 px-4 min-h-11">
-          <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
-          <Text class="flex-1 text-foreground text-[15px] font-mono line-clamp-1">{rule()[0]}</Text>
-          <Text class="text-muted-foreground text-[15px]">{rule()[1]}</Text>
-        </View>
-      }</Each>
-    </Group>
+    <If when={!own().why} else={<Group title={t.rules} note={own().why?.note}><Cell title={own().why?.title ?? ""} /></Group>}>
+      <Group title={t.ruleCount(own().total ?? 0)} note={more()}>
+        <Each of={own().rows}>{(rule, index) =>
+          <View class="flex-row items-center gap-3 px-4 min-h-11">
+            <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
+            <Text class="flex-1 text-foreground text-[15px] font-mono line-clamp-1">{rule().line}</Text>
+            <Text class="text-muted-foreground text-[15px] line-clamp-1 max-w-[40%]">{rule().target}</Text>
+          </View>
+        }</Each>
+      </Group>
+    </If>
   }>
     <View class="mx-4 mb-5 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
       <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
@@ -152,12 +183,17 @@ export function GroupsSection(props: { openGroup: (name: string) => void }) {
     move: (from, to) => store.moveGroup(list()[from].name, list()[to].name) });
   const baseOrder = within(base);
   const serviceOrder = within(services);
+  // The subscription's own groups: on the business layer the kernel's, or before connecting the next
+  // connection's configuration (D156, D159).
+  const own = () => business() ? liveGroups() : subscriptionGroups;
   return <If when={!store.usingSubscription()} else={
-    <Group title={t.groupCount(subscriptionGroups.length)}>
-      <Each of={subscriptionGroups}>{(group, index) =>
-        <Cell title={group().name} value={`${group().kind} · ${t.members(group().members)}`} divider={index() > 0} />
-      }</Each>
-    </Group>
+    <If when={own().length > 0} else={<Group title={t.groupCount(0)}><Cell title={t.noGroups} /></Group>}>
+      <Group title={t.groupCount(own().length)}>
+        <Each of={own()}>{(group, index) =>
+          <Cell title={group().name} value={`${group().kind} · ${t.members(group().members)}`} divider={index() > 0} />
+        }</Each>
+      </Group>
+    </If>
   }>
     <Group title={t.base}>
       <Each of={base()}>{(group, index) => <GroupRow title={groupName(group().name)} value={groupDefault(group())} first={index() === 0}

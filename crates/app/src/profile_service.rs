@@ -291,13 +291,19 @@ impl ProfileRow {
         Self {
             id: profile.id.as_str().into(),
             name: profile.name.clone(),
+            provider_id: profile
+                .provider_identity()
+                .map(|(provider, _)| provider.into()),
+            remote_id: profile.provider_identity().map(|(_, remote)| remote as f64),
             kind: match profile.kind {
-                store::ProfileKind::Subscription { .. } => ProfileKind::Subscription,
+                store::ProfileKind::Subscription { .. } => ProfileKind::Link,
+                _ if profile.is_manual() => ProfileKind::Manual,
                 store::ProfileKind::File { .. } => ProfileKind::File,
                 store::ProfileKind::Provider { .. } => ProfileKind::Provider,
             },
             active: state.list.active.as_ref() == Some(&profile.id),
             in_pool: profile.in_pool,
+            has_rules: profile.has_rules,
             auto_update: profile.auto_update_hours > 0,
             hours: profile.auto_update_hours.unsigned_abs().into(),
             updated_at: profile.updated_at,

@@ -1,5 +1,6 @@
 mod installers;
 mod macos;
+mod version;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Parser, ValueEnum};
@@ -13,6 +14,8 @@ use std::{
 #[derive(Parser)]
 #[command(bin_name = "cargo xtask")]
 enum Task {
+    /// Stamp a stable release version into the local build tree.
+    SetVersion { version: String },
     /// Build a desktop package and its update manifest.
     Package(Package),
     /// Combine final update archives into a single feed.
@@ -112,6 +115,12 @@ fn manifest(
     mode: Mode,
     archives: &[PathBuf],
 ) -> Result<()> {
+    if mode != Mode::Release {
+        let path = entry.join("nsh.json");
+        let mut metadata: Value = serde_json::from_slice(&fs::read(&path)?)?;
+        metadata["updater"] = json!({"github": product::REPOSITORY});
+        fs::write(path, serde_json::to_vec(&metadata)?)?;
+    }
     let mut command = Command::new("nsh");
     command
         .args(["update-manifest", "--entry"])
@@ -193,8 +202,13 @@ impl Package {
 }
 
 fn main() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
     let task = Task::parse();
     let (target, mode) = match &task {
+        Task::SetVersion { version } => return version::stamp(root, version),
         Task::Package(args) => {
             args.validate()?;
             (args.target.as_str(), args.signing.sign)
@@ -206,13 +220,11 @@ fn main() -> Result<()> {
     };
     if mode == Mode::Release {
         required("NSH_UPDATE_PUBLIC_KEY")?;
-        required("NSH_UPDATE_SECRET")?;
+        ensure!(
+            Path::new(&required("NSH_UPDATE_SECRET")?).is_file(),
+            "NSH_UPDATE_SECRET must point to an existing .secret file"
+        );
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
     let mut output = root
         .join("target/desktop")
         .join(target)
@@ -238,7 +250,10 @@ fn main() -> Result<()> {
             let folder = work.join("app").join(desktop);
             if !folder.join("nsh.json").exists() {
                 fs::create_dir_all(&folder)?;
-                fs::copy(source.join(desktop).join("nsh.json"), folder.join("nsh.json"))?;
+                fs::copy(
+                    source.join(desktop).join("nsh.json"),
+                    folder.join("nsh.json"),
+                )?;
             }
         }
     }
@@ -254,9 +269,12 @@ fn main() -> Result<()> {
             }
         }
     }
-    metadata["updater"] = json!({"github": product::REPOSITORY});
-    if let Ok(key) = required("NSH_UPDATE_PUBLIC_KEY") {
-        metadata["updater"]["publicKey"] = json!(key);
+    ensure!(
+        product::UPDATE_FEED_URL.starts_with("https://"),
+        "updateFeedUrl must use HTTPS"
+    );
+    if mode == Mode::Release {
+        metadata["updater"] = json!({"url": product::UPDATE_FEED_URL, "publicKey": required("NSH_UPDATE_PUBLIC_KEY")?});
     }
     if target == "macos" {
         metadata.as_object_mut().unwrap().remove("icon");
@@ -270,6 +288,7 @@ fn main() -> Result<()> {
             return manifest(&entry, &output, version, mode, &archives);
         }
         Task::Package(args) => args,
+        Task::SetVersion { .. } => unreachable!(),
     };
     let target = &args.target;
     let ui = work.join("ui");

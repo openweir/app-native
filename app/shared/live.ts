@@ -34,8 +34,12 @@ export async function useBusinessLayer(api: Api.OpenWeir) {
  * store is made (module level), never in a render. */
 export function whenLive(attach: (api: Api.OpenWeir) => void) {
   const api = layer();
-  if (api) attach(api);
-  else waiting.push(attach);
+  const start = (host: Api.OpenWeir) => {
+    const result: unknown = attach(host);
+    if (result instanceof Promise) opening.push(result);
+  };
+  if (api) start(api);
+  else waiting.push(start);
 }
 
 /** The business layer's preferences (null until they have arrived, or without it), one watch for

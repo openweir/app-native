@@ -321,6 +321,14 @@ impl Tunnel {
         self.reload(None, Some(settings)).await
     }
 
+    /// Recompose a running plan after a network or exit change.
+    pub async fn refresh_networks(&self) -> Result<(), ProfileError> {
+        if self.core.state.borrow().routing.mode.as_deref() == Some("plan") {
+            self.reload(None, None).await?;
+        }
+        Ok(())
+    }
+
     async fn reload(
         &self,
         tun: Option<bool>,
@@ -396,17 +404,25 @@ impl Tunnel {
         network: &str,
     ) -> Result<client::RuleMatch, ProfileError> {
         let core = &self.core;
-        let state = core.state.borrow().clone();
-        let config = core.current_config(&state)?;
+        let config = self.preview_config()?;
         let backend = core.deps.backend.clone();
-        let routing = backend.routing().ok_or_else(Self::routing_unavailable)?;
+        let Some(routing) = backend.routing() else {
+            return Ok(configured_rules::test(
+                self.configured_rules(config).await,
+                host,
+                port,
+                network,
+            ));
+        };
         Ok(routing.match_rule(&config, host, port, network).await?)
     }
 
     /// The running core's rules, in order; none while it is stopped.
     pub async fn rules(&self) -> Result<Vec<client::Rule>, ProfileError> {
         let backend = self.core.deps.backend.clone();
-        let routing = backend.routing().ok_or_else(Self::routing_unavailable)?;
+        let Some(routing) = backend.routing() else {
+            return Ok(self.configured_rules(self.preview_config()?).await);
+        };
         match routing.list_rules().await {
             Err(error) if error.code == ErrorCode::NotRunning => Ok(vec![]),
             other => Ok(other?),

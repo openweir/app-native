@@ -377,6 +377,46 @@ fn methods(server: &StdMutex<Server>) -> Vec<Method> {
 fn ok() -> Reply {
     Reply::Empty(pb::Empty {})
 }
+
+#[tokio::test]
+async fn exits_round_trip_through_control() {
+    let account = pb::WarpAccount {
+        device_id: "device".into(),
+        token: "token".into(),
+        private_key: "private".into(),
+        protocol: pb::WarpProtocol::Wireguard as i32,
+        ..Default::default()
+    };
+    let server = pb::VpnGateServer {
+        host_name: "vpn1".into(),
+        country: "JP".into(),
+        openvpn: Some(pb::OpenVpnOptions {
+            key: "key".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let (backend, transport) = setup([
+        Reply::RegisterWarp(pb::RegisterWarpResponse {
+            account: Some(account.clone()),
+        }),
+        Reply::ListVpnGate(pb::ListVpnGateResponse {
+            servers: vec![server.clone()],
+        }),
+    ]);
+    let exits = backend.exits().unwrap();
+    let old = WarpAccount::from(account.clone());
+    let registered = exits
+        .register_warp("Proxy", WarpProtocol::Wireguard, Some(&old))
+        .await
+        .unwrap();
+    assert_eq!(pb::WarpAccount::from(&registered), account);
+    let list = exits.list_vpn_gate("Auto").await.unwrap();
+    assert_eq!(pb::VpnGateServer::from(&list[0]), server);
+    assert!(
+        matches!(methods(&transport).as_slice(), [Method::RegisterWarp(request), Method::ListVpnGate(list)] if request.via == "Proxy" && request.device_id == "device" && request.token == "token" && request.protocol == account.protocol && list.via == "Auto")
+    );
+}
 fn error(code: &str) -> Reply {
     Reply::Error(pb::Error {
         code: code.into(),
@@ -740,27 +780,55 @@ async fn service_host_reads_rules_matches_and_mesh_networks() {
     ]);
     let routing = host.routing().unwrap();
     let rules = routing.list_rules().await.unwrap();
-    assert_eq!((rules[0].payload.as_str(), rules[0].proxy.as_str()), ("example.com", "Media"));
+    assert_eq!(
+        (rules[0].payload.as_str(), rules[0].proxy.as_str()),
+        ("example.com", "Media")
+    );
     // Not claimed: no running core of this client, so no rules rather than an error.
     assert!(routing.list_rules().await.unwrap().is_empty());
-    let found = routing.match_rule(&config(), "www.example.com", 443, "tcp").await.unwrap();
+    let found = routing
+        .match_rule(&config(), "www.example.com", 443, "tcp")
+        .await
+        .unwrap();
     assert_eq!((found.matched, found.index), (true, 3));
     assert_eq!(found.chain, ["Proxy", "Tokyo"]);
     let mesh = host.mesh().unwrap();
     let networks = mesh.get_mesh_status().await.unwrap();
-    assert_eq!((networks[0].name.as_str(), networks[0].state), ("home", MeshState::NeedsLogin));
-    assert_eq!(mesh.login_mesh("home").await.unwrap(), "https://login.example/b");
     assert_eq!(
-        routing.export_plan(&config(), ExportFormat::Generated).await.unwrap_err().code,
+        (networks[0].name.as_str(), networks[0].state),
+        ("home", MeshState::NeedsLogin)
+    );
+    assert_eq!(
+        mesh.login_mesh("home").await.unwrap(),
+        "https://login.example/b"
+    );
+    assert_eq!(
+        routing
+            .export_plan(&config(), ExportFormat::Generated)
+            .await
+            .unwrap_err()
+            .code,
         ErrorCode::UnsupportedMethod
     );
     let calls = methods(&server);
-    let [Method::ListRules(_), Method::ListRules(_), Method::MatchRule(matched), Method::GetMeshStatus(_), Method::LoginMesh(login)] =
-        calls.as_slice()
+    let [
+        Method::ListRules(_),
+        Method::ListRules(_),
+        Method::MatchRule(matched),
+        Method::GetMeshStatus(_),
+        Method::LoginMesh(login),
+    ] = calls.as_slice()
     else {
         panic!("wrong routing sequence")
     };
-    assert_eq!((matched.host.as_str(), matched.port, matched.network.as_str()), ("www.example.com", 443, "tcp"));
+    assert_eq!(
+        (
+            matched.host.as_str(),
+            matched.port,
+            matched.network.as_str()
+        ),
+        ("www.example.com", 443, "tcp")
+    );
     assert_eq!(matched.overrides, config().overrides);
     assert_eq!(login.name, "home");
 }

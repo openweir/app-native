@@ -106,6 +106,10 @@ func networkOutbound(network *controlpb.MeshNetwork) (map[string]any, string, er
 			}
 			outbound["control-url"] = control
 		}
+		if settings.AcceptRoutes != nil {
+			outbound["accept-routes"] = settings.GetAcceptRoutes()
+		}
+		setNonEmpty(outbound, "exit-node", settings.GetExitNode())
 		setNonEmpty(outbound, "auth-key", settings.GetAuthKey())
 		setNonEmpty(outbound, "hostname", settings.GetHostname())
 		return outbound, adapterTypes["tailscale"], nil

@@ -121,6 +121,13 @@ export interface FileInfo {
   plans: number;
 }
 
+/** A selected volunteer server, without its OpenVPN credentials. */
+export interface GateServer {
+  name: string;
+  country: string;
+  latency: number;
+}
+
 /** Active choice and available members of a proxy group. */
 export interface Group {
   name: string;
@@ -147,6 +154,7 @@ export interface HomePanel {
 
 /** One rule of the running core, as mihomo reports it. */
 export interface KernelRule {
+  computed: boolean;
   kind: string;
   payload: string;
   target: string;
@@ -293,15 +301,18 @@ export interface ProfileEdit {
 }
 
 /** Supported profile kind values. */
-export type ProfileKind = "subscription" | "file" | "provider";
+export type ProfileKind = "link" | "manual" | "file" | "provider";
 
 /** Profile metadata without configuration or subscription URLs. */
 export interface ProfileRow {
   id: string;
   name: string;
   kind: ProfileKind;
+  providerId: string | null;
+  remoteId: number | null;
   active: boolean;
   inPool: boolean;
+  hasRules: boolean | null;
   autoUpdate: boolean;
   hours: number;
   updatedAt: number;
@@ -363,6 +374,8 @@ export type RestoreMode = "replace" | "merge";
 
 /** The rule a destination meets first, and the way it takes from the rule's target to its node. */
 export interface RuleTest {
+  computed: boolean;
+  needsKernel: boolean;
   matched: boolean;
   index: number;
   kind: string;
@@ -503,6 +516,12 @@ export interface Versions {
   service: string;
 }
 
+/** Public details of this device's WARP registration. */
+export interface WarpRegistration {
+  device: string;
+  registeredAtMs: number;
+}
+
 /** About native API. */
 export interface AboutModule {
   /** Read component versions. */
@@ -624,6 +643,10 @@ export interface DesktopModule {
   open(uiLanguages: (string)[]): Promise<void>;
   /** Read the installed components' versions from the service, without holding the engine. */
   versions(): Promise<Versions>;
+  /** Query or change the installed service or system extension. */
+  service(action: string): Promise<boolean>;
+  /** Clear the local reports listed by About. */
+  clearReports(): Promise<void>;
   /** Watch tray state. */
   tray(): Promise<Accessor<TrayModel>>;
   /** Report whether the host shows a tray icon the window can be reopened from: without one, closing the window quits. */
@@ -688,6 +711,12 @@ export declare const I18n: I18nModule;
 
 /** Networks native API. */
 export interface NetworksModule {
+  /** Register or reuse this device through a running group. */
+  registerWarp(via: string, protocol: string, reset: boolean): Promise<WarpRegistration>;
+  /** Refresh the selected VPN Gate servers through a running group. */
+  listVpnGate(via: string, countries: (string)[], count: number): Promise<(GateServer)[]>;
+  /** Erase local exit credentials and server configurations. */
+  forgetExits(): Promise<void>;
   /** Read the running configuration's mesh networks; none while it is stopped. */
   status(): Promise<(MeshNetwork)[]>;
   /** Get the sign-in page of a network that asks for one. */
@@ -706,12 +735,47 @@ export interface PlaceModule {
 /** Place native API. */
 export declare const Place: PlaceModule;
 
+/** Ordered routing plans. Documents cross the bridge as JSON to retain arbitrary member conditions. */
+export interface PlansModule {
+  /** Read plans and current selection. */
+  list(): Promise<string>;
+  /** Read a plan. */
+  get(id: string): Promise<string>;
+  /** Create from template or duplicate a source. */
+  create(name: string, source: string): Promise<string>;
+  /** Save plan edits. */
+  update(id: string, document: string): Promise<void>;
+  /** Delete a user plan. */
+  delete(id: string): Promise<void>;
+  /** Select a plan or subscription and its sources. */
+  usePlan(id: string, sources: (string)[]): Promise<void>;
+  /** Restore the bundled default. */
+  restore(): Promise<void>;
+}
+
+/** Ordered routing plans. Documents cross the bridge as JSON to retain arbitrary member conditions. */
+export declare const Plans: PlansModule;
+
 /** Profiles native API. */
 export interface ProfilesModule {
+  /** Change a source's membership in the shared pool. */
+  setInPool(id: string, on: boolean): Promise<void>;
+  /** Enable or disable a subscription alongside the others. */
+  setEnabled(id: string, on: boolean): Promise<void>;
+  /** Add one JSON proxy to My Nodes. */
+  addManualNode(document: string): Promise<void>;
+  /** Replace a manual proxy by its original name. */
+  editManualNode(name: string, document: string): Promise<void>;
+  /** Delete one manual proxy. */
+  removeManualNode(name: string): Promise<void>;
+  /** Read non-secret manual proxy summaries. */
+  manualNodes(): Promise<string>;
+  /** Check for a newer routing template and optionally apply it. */
+  checkTemplate(apply: boolean): Promise<string>;
   /** Watch the profile list. */
   view(): Promise<Accessor<ProfilesView>>;
   /** Import a subscription URL or a pending install handle. */
-  importUrl(url: string, name?: string | null, autoUpdate?: boolean | null, hours?: number | null): Promise<void>;
+  importUrl(url: string, name?: string | null, autoUpdate?: boolean | null, hours?: number | null, inPool?: boolean | null): Promise<void>;
   /** Import a local configuration. */
   importFile(path: string): Promise<void>;
   /** Import pasted node links. */

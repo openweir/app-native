@@ -11,14 +11,25 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   const state = await base.Tunnel.state();
   const panel = await base.Home.panel();
   const tray = signal(true);
+  let serviceRunning = true;
+  let reports = await base.About.crashReports();
   const running = () => state().phase === "connected";
   const route = () => panel().groups[0];
-  const mesh = (): MeshNetwork[] => running() ? [{ name: "家里", id: "home", kind: "Tailscale", state: "online", loginUrl: "",
-    addresses: ["100.101.102.103"], peerCount: 3, nodeId: "", networkName: "", error: "" }] : [];
+  // `meshLogin`: 家里 waits for its Tailscale sign-in, until Networks.login was asked once.
+  const signedIn = signal(params.meshLogin !== true);
+  const mesh = (): MeshNetwork[] => !running() ? [] : signedIn()
+    ? [{ name: "家里", id: "home", kind: "Tailscale", state: "online", loginUrl: "", addresses: ["100.101.102.103"], peerCount: 3, nodeId: "", networkName: "", error: "" }]
+    : [{ name: "家里", id: "home", kind: "Tailscale", state: "needsLogin", loginUrl: "https://login.example.org/a", addresses: [], peerCount: 0, nodeId: "", networkName: "", error: "" }];
   const api: DesktopBusiness = {
     ...base,
+    About: { ...base.About, async crashReports() { return reports; } },
     Desktop: {
       async open() {},
+      async service(action) {
+        if (action !== "status") serviceRunning = action === "enable" || action === "restart";
+        return serviceRunning;
+      },
+      async clearReports() { reports = []; },
       async versions() { return base.About.versions(); },
       async tray() { return base.Desktop!.tray(); },
       setTrayAvailable: available => tray.set(available),
@@ -39,8 +50,9 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
       },
     },
     Networks: {
+      ...base.Networks,
       async status() { return mesh(); },
-      async login(name) { return `https://login.example.org/${encodeURIComponent(name)}`; },
+      async login(name) { signedIn.set(true); return `https://login.example.org/${encodeURIComponent(name)}`; },
     },
   };
   // A network kept from an earlier run (D152): 家里, a Tailscale network the kernel runs.

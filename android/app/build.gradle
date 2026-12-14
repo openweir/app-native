@@ -39,9 +39,22 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     buildFeatures { buildConfig true }
+    signingConfigs {
+        if (System.getenv('ANDROID_KEYSTORE_PATH')) {
+            release {
+                storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         debug { buildConfigField 'boolean', 'NSH_DEV', providers.gradleProperty('nshDev').getOrElse('false').toBoolean().toString() }
-        release { buildConfigField 'boolean', 'NSH_DEV', 'false' }
+        release {
+            buildConfigField 'boolean', 'NSH_DEV', 'false'
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) signingConfig signingConfigs.release
+        }
     }
     sourceSets.main {
         java.srcDir new File(generated, 'proto')
@@ -92,7 +105,8 @@ tasks.register('phoneBundle', Exec) {
 }
 
 tasks.register('goCore', Exec) {
-    inputs.files fileTree('../../core'), file('../build-core.sh')
+    inputs.files fileTree('../../core'), file('../build-core.sh'), file('build.gradle')
+    environment 'APP_VERSION', android.defaultConfig.versionName
     outputs.dir layout.buildDirectory.dir('core')
     commandLine '../build-core.sh'
 }

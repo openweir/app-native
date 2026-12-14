@@ -7,7 +7,8 @@ import { profileView } from "./subscriptions";
 
 // On the business layer (D145) the accounts are its provider accounts, and signing in is its
 // sign-in flow: probe the site, then a password or an emailed code, a second factor when asked,
-// then commit (replacing an account already signed in to the same provider when it says so).
+// then commit (replacing an account already signed in to the same provider when it says so, once the
+// page has asked, D178).
 
 const GB = 1024 ** 3;
 const gigabytes = (value: number) => Number((value / GB).toFixed(2));
@@ -22,12 +23,12 @@ const statusOf: Record<Api.Condition, Entitlement["status"]> = {
 function accountOf(row: Api.AccountRow, names: Map<number, string>, profiles: Api.ProfileRow[]): AccountData {
   const provider: Provider = { name: row.name, host: hostOf(row.origin), mode: "standard" };
   return {
-    provider, email: row.account, current: row.active ?? null, online: 0, limit: 0,
+    providerId: row.id, provider, email: row.account, current: row.active ?? null, online: 0, limit: 0, reauth: row.state === "signInRequired",
     subscriptions: row.subscriptions.map(sub => ({
       id: sub.id, name: sub.name, localName: names.get(sub.id),
       used: gigabytes(sub.usage.upload + sub.usage.download), upload: gigabytes(sub.usage.upload), total: gigabytes(sub.usage.total),
       expires: day(sub.usage.expire), reset: "",
-      nodes: profiles.find(profile => profile.kind === "provider" && profile.name === sub.name)?.proxyCount ?? 0,
+      nodes: profiles.find(profile => profile.providerId === row.id && profile.remoteId === sub.id)?.proxyCount ?? 0,
       status: row.state === "signInRequired" ? "reauth" : statusOf[sub.condition],
     })),
   };
@@ -59,9 +60,17 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     }
     return flow;
   }
-  /** After a step: a second factor to ask for (null), or the account, committed. */
-  async function afterStep(step: Api.Step) {
+  /** After a step: a second factor to ask for (null), or the account, committed. Signing in as someone
+   * else than the account already signed in to this provider replaces it: a page that passes
+   * `replace` asks first, and a no ends the flow with "replaceDeclined" (D178). */
+  async function afterStep(step: Api.Step, replace?: (old: string) => Promise<boolean>) {
     if (step.kind === "twoFactor") return null;
+    if (step.kind === "replace" && replace && !await replace(step.account ?? "")) {
+      flow?.dispose();
+      flow = null;
+      probed = "";
+      throw new Error("replaceDeclined");
+    }
     const signed = await call(() => flow!.complete(step.kind === "replace"));
     flow?.dispose();
     flow = null;
@@ -130,11 +139,11 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     return result;
   }
 
-  async function signIn(provider: Provider, email: string, method: "password" | "emailCode", secret: string) {
+  async function signIn(provider: Provider, email: string, method: "password" | "emailCode", secret: string, replace?: (old: string) => Promise<boolean>) {
     checkEmail(email);
     if (business()) {
       const current = await flowFor(provider.host);
-      return afterStep(await call(() => method === "password" ? current.signInPassword(email, secret) : current.signInEmailCode(email, secret)));
+      return afterStep(await call(() => method === "password" ? current.signInPassword(email, secret) : current.signInEmailCode(email, secret)), replace);
     }
     await wait();
     if (method === "password" && secret !== "example") {
@@ -152,9 +161,9 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     return null;
   }
 
-  async function verifyFactor(value: string, recovery: boolean) {
+  async function verifyFactor(value: string, recovery: boolean, replace?: (old: string) => Promise<boolean>) {
     if (business() && flow) {
-      const account = await afterStep(await call(() => flow!.verifyTwoFactor(value)));
+      const account = await afterStep(await call(() => flow!.verifyTwoFactor(value)), replace);
       if (!account) throw new Error(recovery ? "badRecovery" : "badCode");
       return account;
     }

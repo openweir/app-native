@@ -1,12 +1,12 @@
 import { ContextMenu } from "nsh/base";
-import { fileLine, utf8Size } from "../traffic";
+import { fileLine } from "../traffic";
 import { cleanup, signal, Text, token, View } from "nsh";
 import { Glyph } from "../../ui/Controls";
 import { cardLayout, CardHead, Chip, SwipeRow, Cell, type Choice, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, ListRow, ModeSwitch } from "../../ui/Mobile";
-import { groupName, ruleDetail, ruleName, subscriptionRules } from "../fixtures/rules";
+import { groupName, ruleDetail, ruleName } from "../fixtures/rules";
 import { planStore, SUBSCRIPTION } from "../state/plans";
 import { zh } from "../zh";
-import { GroupsSection, routingText as t, RulesSection, type PlanNaming } from "./Rules";
+import { GroupsSection, ownRules, routingText as t, RulesSection, type PlanNaming } from "./Rules";
 
 // 规则, the second tab (D47, D49): the plans as cards, as 订阅 lists its subscriptions. 默认, the
 // subscription's own rules when it brings some, then the user's plans. A tap uses a plan (for the
@@ -18,8 +18,11 @@ export function RoutingTab(props: {
   const open = signal<string[]>([]);
   const toggle = (id: string) => open.update(list => list.includes(id) ? list.filter(item => item !== id) : [...list, id]);
   // Each card's line says when its rules last changed and how big they are (D63), as a subscription's
-  // card says its traffic; the subscription's own rules go by its name, tagged 订阅 (D64).
-  const ownSize = utf8Size(JSON.stringify(subscriptionRules));
+  // card says its traffic; the subscription's own rules go by its name, tagged 订阅 (D64). Where they
+  // aren't listed (the business layer while disconnected, or on a device that can't list them, D159)
+  // the line says read only.
+  const own = () => ownRules();
+  const ownStats = () => own().why ? t.readOnly : fileLine(Math.floor(Date.now() / 1000), own().size, t.file);
   /** The plan a long-press asked to delete, until the sheet is answered. */
   const removing = signal<{ id: string; title: string } | null>(null);
   function remove(id: string) {
@@ -30,8 +33,7 @@ export function RoutingTab(props: {
   const cards = () => [
     ...store.plans().map(plan => ({ id: plan.id, title: plan.builtin ? t.defaultPlan : plan.name,
       stats: fileLine(store.updatedOf(plan), store.sizeOf(plan), t.file) })),
-    ...(store.ownRules() ? [{ id: SUBSCRIPTION, title: store.subscriptionName(),
-      stats: fileLine(Math.floor(Date.now() / 1000), ownSize, t.file) }] : []),
+    ...(store.ownRules() ? [{ id: SUBSCRIPTION, title: store.subscriptionName(), stats: ownStats() }] : []),
   ];
   return <View class="flex-1 bg-background">
     <CollapsingPage title={zh.tabs[1]} bottom={props.bottom} refresh={() => store.checkTemplate()} actions={
@@ -61,10 +63,12 @@ export function RoutingTab(props: {
                     trailing={<Text class="text-muted-foreground text-[13px] line-clamp-1 max-w-[40%]">{groupName(rule().target)}</Text>} />
                 }</Each>
               }>
-                <Each of={[...subscriptionRules]}>{rule =>
-                  <ListRow title={rule()[0]} inset={cardLayout.text} right={cardLayout.right + 2} divider compact
-                    trailing={<Text class="text-muted-foreground text-[13px] line-clamp-1 max-w-[40%]">{rule()[1]}</Text>} />
-                }</Each>
+                <If when={!own().why} else={<ListRow title={own().why?.title ?? ""} detail={own().why?.note} inset={cardLayout.text} right={cardLayout.right + 2} divider compact />}>
+                  <Each of={own().rows}>{rule =>
+                    <ListRow title={rule().line} inset={cardLayout.text} right={cardLayout.right + 2} divider compact
+                      trailing={<Text class="text-muted-foreground text-[13px] line-clamp-1 max-w-[40%]">{rule().target}</Text>} />
+                  }</Each>
+                </If>
               </If>
             </If>
           </Group>

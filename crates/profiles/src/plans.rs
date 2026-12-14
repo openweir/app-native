@@ -7,6 +7,7 @@ fn new_id(prefix: &str) -> String {
     format!("{prefix}-{}", &Uuid::new_v4().simple().to_string()[..12])
 }
 
+#[cfg(test)]
 fn builtin(id: &str, group_type: &str) -> PlanGroup {
     PlanGroup {
         id: id.into(),
@@ -19,7 +20,7 @@ fn builtin(id: &str, group_type: &str) -> PlanGroup {
     }
 }
 
-fn copy_plan(mut plan: Plan, name: &str) -> Plan {
+pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
     plan.id = new_id("p");
     plan.name = name.into();
     for rule in &mut plan.rules {
@@ -28,41 +29,16 @@ fn copy_plan(mut plan: Plan, name: &str) -> Plan {
     plan
 }
 
-/// Create the read-only default plan.
+mod editor;
+pub(crate) use editor::{from_view, parse_template, view};
+/// Build a plan from the same resource that generates preview fixtures.
 pub fn default_plan(name: &str) -> Plan {
-    let rules = [
-        ("ads", "REJECT"),
-        ("private", "DIRECT"),
-        ("openai", "region:US"),
-        ("anthropic", "region:US"),
-        ("gemini", "region:US"),
-        ("cn", "DIRECT"),
-    ]
-    .into_iter()
-    .map(|(id, target)| PlanRule {
-        id: String::new(),
-        kind: "service".into(),
-        content: json!({"service": id}),
-        target: target.into(),
-        enabled: true,
-    })
-    .collect();
-    copy_plan(
-        Plan {
-            id: String::new(),
-            name: String::new(),
-            fallback: "proxy".into(),
-            groups: vec![builtin("proxy", "select"), builtin("auto", "url-test")],
-            rules,
-            egress: json!({}),
-        },
-        name,
-    )
+    editor::template(name)
 }
 
 fn group_entry(group: &PlanGroup) -> Value {
     let mut entry = json!({"id": group.id, "kind": group.kind, "type": group.group_type});
-    if group.kind == "custom" && !group.name.is_empty() {
+    if group.kind != "region" && !group.name.is_empty() {
         entry["name"] = json!(group.name);
     }
     if group.hidden {
@@ -193,6 +169,20 @@ pub fn plan_json(plan: &Plan, locale: &str) -> String {
     let mut document = json!({"version": 1, "locale": locale, "fallback": plan.fallback});
     document["groups"] = Value::Array(plan.groups.iter().map(group_entry).collect());
     document["rules"] = Value::Array(plan.rules.iter().filter_map(rule_entry).collect());
+    let mut providers = serde_json::Map::new();
+    for entry in document["rules"].as_array().unwrap() {
+        for item in entry["items"].as_array().unwrap() {
+            if item["type"] == "RULE-SET"
+                && let Some(name) = item["value"].as_str()
+                && let Some(provider) = editor::resource()["rule-providers"].get(name)
+            {
+                providers.insert(name.into(), provider.clone());
+            }
+        }
+    }
+    if !providers.is_empty() {
+        document["rule_providers"] = Value::Object(providers);
+    }
     let egress = project_egress(&plan.egress);
     if !egress.is_empty() {
         document["egress"] = Value::Object(egress);

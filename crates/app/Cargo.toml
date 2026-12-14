@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+async-trait.workspace = true
 product.workspace = true
 client.workspace = true
 store.workspace = true
@@ -30,7 +31,6 @@ apple-manager = ["control", "client/apple-manager"]
 foreign = ["client/foreign"]
 
 [dev-dependencies]
-async-trait.workspace = true
 serde.workspace = true
 static_assertions = "1"
 tokio = { workspace = true, features = ["test-util"] }

@@ -35,12 +35,15 @@ export const entitlements: Entitlement[] = [
 ];
 
 export interface AccountData {
+  providerId?: string;
   provider: Provider;
   email: string;
   subscriptions: Entitlement[];
   current: number | null;
   online: number;
   limit: number;
+  /** Its sign-in expired: the business layer asks for it again (D178). */
+  reauth?: boolean;
 }
 
 export const exampleAccount: AccountData = {

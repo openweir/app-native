@@ -49,6 +49,9 @@ const phoneZh = {
   two: "两步验证", recovery: "改用恢复码", authenticator: "改用验证器", factorNote: "验证码 30 秒更新一次；凭证只存在本机钥匙串，不会上传",
   choose: "选择要使用的订阅", chooseNote: (name: string, count: number) => `${name} 账户下有 ${count} 个订阅，之后可以在「账号」里切换`,
   unusable: "不可用的订阅没有单选圈，只显示状态",
+  signInAgain: "重新登录", signInAgainNote: "这个账户的登录已失效；重新登录后继续同步订阅和流量。",
+  replaceTitle: "换成这个账户？", replace: "替换",
+  replaceMessage: (old: string, now: string) => `这个服务商已登录 ${old}。继续后改用 ${now}，${old} 会在这台设备上退出登录，它的订阅一并移除。`,
 };
 
 const phoneEn: typeof phoneZh = {
@@ -69,6 +72,9 @@ const phoneEn: typeof phoneZh = {
   choose: "Choose a Subscription",
   chooseNote: (name, count) => `Your ${name} account has ${count === 1 ? "1 subscription" : `${count} subscriptions`}. You can switch later in Account.`,
   unusable: "Subscriptions that can’t be used have no selection circle and show only their status.",
+  signInAgain: "Sign In Again", signInAgainNote: "This account's sign-in has expired. Sign in again to keep its subscriptions and usage in sync.",
+  replaceTitle: "Switch to This Account?", replace: "Replace",
+  replaceMessage: (old, now) => `${old} is signed in to this provider. Continuing uses ${now} instead; ${old} is signed out on this device and its subscriptions are removed.`,
 };
 
 export const phoneAccountStrings = { zh: phoneZh, en: phoneEn };

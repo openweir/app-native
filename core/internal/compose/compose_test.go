@@ -470,3 +470,10 @@ func TestPastedVLESSLinksKeepCredentialsAndTransport(t *testing.T) {
 		t.Fatalf("node import = %v, %v", inspection, err)
 	}
 }
+
+func TestTemplateProvider(t *testing.T) {
+	result := composeOK(t, `{"version":1,"rule_providers":{"ads":{"type":"inline","behavior":"domain","payload":["ads.example"]}},"rules":[{"id":"ads","items":[{"type":"RULE-SET","value":"ads"}],"target":"REJECT"}],"fallback":"DIRECT"}`)
+	if result.Config["rule-providers"] == nil || !slices.Equal(result.Lines, []string{"RULE-SET,ads,REJECT", "MATCH,DIRECT"}) {
+		t.Fatalf("provider or rule missing: %v", result.Lines)
+	}
+}

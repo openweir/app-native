@@ -17,7 +17,7 @@ pub(super) fn interval(enabled: bool, hours: i32) -> Result<i32, ProfileError> {
 }
 
 impl Profiles {
-    fn profile(&self, name: String, kind: ProfileKind) -> Result<Profile, ProfileError> {
+    pub(super) fn profile(&self, name: String, kind: ProfileKind) -> Result<Profile, ProfileError> {
         Ok(Profile {
             id: ProfileId::new(Uuid::new_v4().simple().to_string())?,
             name,
@@ -37,6 +37,15 @@ impl Profiles {
 
     /// Validate and import a subscription.
     pub async fn import_url(&self, input: UrlImport) -> Result<ProfileList, ProfileError> {
+        self.import_url_in_pool(input, true).await
+    }
+
+    /// Set membership before checking or reloading the composition.
+    pub async fn import_url_in_pool(
+        &self,
+        input: UrlImport,
+        in_pool: bool,
+    ) -> Result<ProfileList, ProfileError> {
         let enabled = input.auto_update.unwrap_or(true);
         let mut hours = interval(enabled, input.hours.unwrap_or(12))?;
         let url = check_url(&input.url)?;
@@ -64,6 +73,7 @@ impl Profiles {
             },
         )?;
         profile.auto_update_hours = hours;
+        profile.in_pool = in_pool;
         profile.usage = download.usage;
         profile.website = download.website;
         profile.support = download.support;
@@ -111,12 +121,22 @@ impl Profiles {
 
     async fn add(
         &self,
-        mut profile: Profile,
+        profile: Profile,
         text: String,
         etag: Option<EntityTag>,
     ) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        self.add_locked(profile, text, etag).await
+    }
+
+    pub(super) async fn add_locked(
+        &self,
+        mut profile: Profile,
+        text: String,
+        etag: Option<EntityTag>,
+    ) -> Result<ProfileList, ProfileError> {
+        let core = &self.core;
         let mut state = core.state.borrow().clone();
         let id = profile.id.clone();
         let mut reload = None;
@@ -181,6 +201,19 @@ impl Profiles {
         let core = &self.core;
         let _guard = core.lock.lock().await;
         let mut state = core.state.borrow().clone();
+        if let Some(choice) =
+            store::State(&core.deps.db).get::<String>(&format!("plan-choice:{}", id.as_str()))?
+            && choice != "subscription"
+        {
+            let plans = Routing(&core.deps.db).plans()?;
+            let selected = if plans.iter().any(|plan| plan.id == choice) {
+                &choice
+            } else {
+                "default"
+            };
+            core.select_plan(selected, &[id.as_str().into()]).await?;
+            return Ok(core.state.borrow().list.clone());
+        }
         if state.list.active.as_ref() == Some(id)
             && state.routing.mode.as_deref() == Some("profile")
         {
@@ -243,10 +276,9 @@ impl Profiles {
             state.report = None;
             None
         };
-        let list = core.save(state)?;
         if let Some(mut config) = config {
             core.reload_if_running(&mut config).await?;
         }
-        Ok(list)
+        core.save(state)
     }
 }

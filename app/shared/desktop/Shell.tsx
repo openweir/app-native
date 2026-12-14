@@ -48,15 +48,22 @@ function trayIcon(phase: string, waiting: boolean) {
   return svg(`<path d="${markPath}" fill="${ink}" opacity="${faint && !dot ? 0.5 : 1}"/>${dot ? `<circle cx="84" cy="84" r="14" fill="${os === "macos" ? "black" : dot}"/>` : ""}`);
 }
 
-/** Quits the app. On the business layer it first stops the tunnel and lets the service go (D160): the
- * app quits once that is done, and stays when the business layer can't stop it (it says why itself). */
-async function quit() {
-  const layer = business();
-  if (!layer || await layer.App.quit("user").catch(() => "quit" as const) === "quit") Application.quit();
-}
-
 /** The menus, tray, shortcuts and links of the desktop app; call it once in the app's root. */
 export function useSystem(app: DesktopApp) {
+  let pending: Promise<"quit" | "cancelled"> | undefined;
+  const prepareQuit = () => pending ??= business()?.App.quit("user").catch(() => "quit" as const) ?? Promise.resolve("quit" as const);
+  async function quit() {
+    if (pending) return;
+    if (await prepareQuit() === "quit") Application.quit();
+    else {
+      pending = undefined;
+      Application.cancelQuitRequest();
+    }
+  }
+  cleanup(Application.on("quitRequest", quit));
+  Application.setQuitRequestOptions({ system: true });
+  cleanup(() => Application.setQuitRequestOptions({ system: false }));
+  cleanup(Application.on("quit", async () => { await prepareQuit(); }));
   const home = app.home;
   const window = currentWindow();
   const show = () => { window.show(); window.focus(); };

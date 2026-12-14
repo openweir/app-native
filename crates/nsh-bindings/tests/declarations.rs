@@ -9,3 +9,31 @@ fn declarations() {
     }
     assert_eq!(actual, std::fs::read_to_string(path).unwrap());
 }
+
+#[tokio::test]
+async fn profile_changes_require_an_open_library() {
+    use nsh_bindings::Profiles;
+    assert!(Profiles::set_enabled("test".into(), true).await.is_err());
+    assert!(Profiles::set_in_pool("test".into(), false).await.is_err());
+    assert!(Profiles::manual_nodes().await.is_err());
+    assert!(Profiles::add_manual_node("{}".into()).await.is_err());
+    assert!(
+        Profiles::edit_manual_node("old".into(), "{}".into())
+            .await
+            .is_err()
+    );
+    assert!(Profiles::remove_manual_node("old".into()).await.is_err());
+    assert!(Profiles::check_template(false).await.is_err());
+}
+
+#[tokio::test]
+async fn plans_require_an_open_library() {
+    use nsh_bindings::Plans;
+    assert!(Plans::list().await.is_err());
+    assert!(Plans::get("default".into()).await.is_err());
+    assert!(Plans::create("test".into(), String::new()).await.is_err());
+    assert!(Plans::update("test".into(), String::new()).await.is_err());
+    assert!(Plans::use_plan("default".into(), vec![]).await.is_err());
+    assert!(Plans::delete("test".into()).await.is_err());
+    assert!(Plans::restore().await.is_err());
+}

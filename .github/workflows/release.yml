@@ -1,0 +1,294 @@
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+env:
+  RUSTUP_TOOLCHAIN: '1.97.1'
+  CARGO_BUILD_JOBS: '4'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  MISE_DISABLE_TOOLS: android-sdk,rust,java
+  NODE_VERSION: '26.15.0'
+  SEMANTIC_RELEASE: >-
+    semantic-release@26.0.2
+    @semantic-release/exec@8.0.0
+    conventional-changelog-conventionalcommits@10.4.1
+  RELEASERC: |
+    {
+      "branches": ["main"],
+      "tagFormat": "v${version}",
+      "plugins": [
+        ["@semantic-release/commit-analyzer", {"preset": "conventionalcommits", "releaseRules": [
+          {"breaking": true, "release": "major"}, {"type": "revert", "release": false}, {"revert": true, "release": false}]}],
+        ["@semantic-release/release-notes-generator", {"preset": "conventionalcommits", "presetConfig": {"types": [
+          {"type": "feat", "section": "Features"}, {"type": "fix", "section": "Bug Fixes"},
+          {"type": "perf", "section": "Performance Improvements"}, {"type": "revert", "section": "Reverts"},
+          {"type": "build", "hidden": true}, {"type": "ci", "hidden": true}, {"type": "docs", "hidden": true},
+          {"type": "chore", "hidden": true}, {"type": "refactor", "hidden": true}, {"type": "test", "hidden": true},
+          {"type": "style", "hidden": true}]}}],
+        ["@semantic-release/exec", {"successCmd": "echo version=${nextRelease.version} >> \"$GITHUB_OUTPUT\""}],
+        ["@semantic-release/github", {"successComment": false, "failComment": false, "releasedLabels": false}]
+      ]
+    }
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Check repository signing settings before tagging
+        env:
+          SECRET_NSH_UPDATE_SECRET: ${{ secrets.NSH_UPDATE_SECRET != '' }}
+          SECRET_MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
+          SECRET_MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD != '' }}
+          SECRET_APP_PROFILE: ${{ secrets.APP_PROFILE != '' }}
+          SECRET_TUNNEL_PROFILE: ${{ secrets.TUNNEL_PROFILE != '' }}
+          SECRET_ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' }}
+          SECRET_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
+          SECRET_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
+          SECRET_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          SECRET_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+          SECRET_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          SECRET_LINUX_UPDATE_PRIVATE_KEY: ${{ secrets.LINUX_UPDATE_PRIVATE_KEY != '' }}
+          SECRET_ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE != '' }}
+          SECRET_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          SECRET_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          SECRET_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+          VARIABLE_NSH_UPDATE_PUBLIC_KEY: ${{ vars.NSH_UPDATE_PUBLIC_KEY != '' }}
+          VARIABLE_DEVELOPER_ID: ${{ vars.DEVELOPER_ID != '' }}
+          VARIABLE_APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID != '' }}
+          VARIABLE_WINDOWS_SIGNER: ${{ vars.WINDOWS_SIGNER != '' }}
+          VARIABLE_WINDOWS_SIGNER_EKU: ${{ vars.WINDOWS_SIGNER_EKU != '' }}
+          VARIABLE_AZURE_SIGNING_METADATA: ${{ vars.AZURE_SIGNING_METADATA != '' }}
+          VARIABLE_OPENWEIR_LINUX_UPDATE_KEY: ${{ vars.OPENWEIR_LINUX_UPDATE_KEY != '' }}
+        run: |
+          missing=0
+          for setting in ${!SECRET_@} ${!VARIABLE_@}; do
+            if [[ ${!setting} != true ]]; then
+              echo "::error::Add repository ${setting%%_*} ${setting#*_}"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install --no-save --no-package-lock --no-fund --no-audit --prefix "$RUNNER_TEMP/semantic-release" $SEMANTIC_RELEASE
+      - id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$RELEASERC" > .releaserc.json
+          "$RUNNER_TEMP/semantic-release/node_modules/.bin/semantic-release"
+
+  build:
+    needs: release
+    if: needs.release.outputs.version != ''
+    permissions:
+      contents: write
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-26, app: macos, arch: arm64}
+          - {runner: macos-26-intel, app: macos, arch: amd64}
+          - {runner: windows-2025, app: windows, arch: amd64, machine: x64}
+          - {runner: windows-11-arm, app: windows, arch: arm64, machine: arm64}
+          - {runner: ubuntu-24.04, app: linux, arch: amd64}
+          - {runner: ubuntu-24.04-arm, app: linux, arch: arm64}
+          - {runner: ubuntu-24.04, app: android, arch: universal}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      APP: ${{ matrix.app }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: v${{ env.VERSION }}
+          persist-credentials: false
+      - uses: jdx/mise-action@dba19683ed58901619b14f395a24841710cb4925 # v4.1.0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/debug
+          key: release-${{ matrix.app }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock', 'crates/**/Cargo.toml') }}
+      - run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo xtask set-version "$VERSION"
+          mkdir -m 700 "$RUNNER_TEMP/signing"
+      - if: matrix.app == 'windows'
+        shell: pwsh
+        run: |
+          vcpkg install sqlite3:${{ matrix.machine }}-windows-static-md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          dotnet tool install --global wix --version '5.*'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'Windows SDK x64 SignTool not found' }
+          $sdk.DirectoryName >> $env:GITHUB_PATH
+          nuget install Microsoft.Trusted.Signing.Client -Version 1.0.95 -ExcludeVersion -OutputDirectory $env:RUNNER_TEMP -NonInteractive
+      - if: matrix.app == 'linux'
+        run: mise install nfpm@2.49.2
+      - if: matrix.app != 'android'
+        env:
+          KEY: ${{ secrets.NSH_UPDATE_SECRET }}
+        run: printf '%s' "$KEY" > "$RUNNER_TEMP/signing/update.secret"
+      - if: matrix.app == 'macos'
+        name: Import Developer ID and store notarization credentials
+        env:
+          CERT: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          HOST: ${{ secrets.APP_PROFILE }}
+          TUNNEL: ${{ secrets.TUNNEL_PROFILE }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cd "$RUNNER_TEMP/signing"
+          printf '%s' "$CERT" | base64 -D > certificate.p12
+          printf '%s' "$HOST" | base64 -D > host.provisionprofile
+          printf '%s' "$TUNNEL" | base64 -D > tunnel.provisionprofile
+          printf '%s' "$KEY" > key.p8
+          chain="$PWD/release.keychain-db"
+          pass=$(openssl rand -hex 32)
+          security create-keychain -p "$pass" "$chain"
+          security set-keychain-settings -lut 7200 "$chain"
+          security unlock-keychain -p "$pass" "$chain"
+          security import certificate.p12 -k "$chain" -P "$PASSWORD" -T /usr/bin/codesign >/dev/null
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$chain" >/dev/null
+          security list-keychains -d user -s "$chain" "$HOME/Library/Keychains/login.keychain-db"
+          xcrun notarytool store-credentials release --keychain "$chain" --key key.p8 --key-id "$KEY_ID" --issuer "$ISSUER"
+      - if: matrix.app == 'macos'
+        env:
+          NSH_UPDATE_PUBLIC_KEY: ${{ vars.NSH_UPDATE_PUBLIC_KEY }}
+          DEVELOPER_ID: ${{ vars.DEVELOPER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          export NSH_UPDATE_SECRET="$RUNNER_TEMP/signing/update.secret"
+          export APP_PROFILE="$RUNNER_TEMP/signing/host.provisionprofile" TUNNEL_PROFILE="$RUNNER_TEMP/signing/tunnel.provisionprofile"
+          export NOTARY_KEYCHAIN="$RUNNER_TEMP/signing/release.keychain-db"
+          cargo xtask package --target macos --arch "$ARCH" --sign release --notarize release
+      - if: matrix.app == 'windows'
+        shell: pwsh
+        env:
+          NSH_UPDATE_PUBLIC_KEY: ${{ vars.NSH_UPDATE_PUBLIC_KEY }}
+          WINDOWS_SIGNER: ${{ vars.WINDOWS_SIGNER }}
+          WINDOWS_SIGNER_EKU: ${{ vars.WINDOWS_SIGNER_EKU }}
+          METADATA: ${{ vars.AZURE_SIGNING_METADATA }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        run: |
+          $env:NSH_UPDATE_SECRET = "$env:RUNNER_TEMP\signing\update.secret"
+          $env:AZURE_SIGNING_DLIB = "$env:RUNNER_TEMP\Microsoft.Trusted.Signing.Client\bin\x64\Azure.CodeSigning.Dlib.dll"
+          $env:AZURE_SIGNING_METADATA = "$env:RUNNER_TEMP\signing\metadata.json"
+          Set-Content $env:AZURE_SIGNING_METADATA $env:METADATA -Encoding utf8NoBOM
+          cargo xtask package --target windows --arch $env:ARCH --sign release
+      - if: matrix.app == 'linux'
+        env:
+          NSH_UPDATE_PUBLIC_KEY: ${{ vars.NSH_UPDATE_PUBLIC_KEY }}
+          OPENWEIR_LINUX_UPDATE_KEY: ${{ vars.OPENWEIR_LINUX_UPDATE_KEY }}
+          KEY: ${{ secrets.LINUX_UPDATE_PRIVATE_KEY }}
+        run: |
+          export NSH_UPDATE_SECRET="$RUNNER_TEMP/signing/update.secret"
+          export LINUX_UPDATE_PRIVATE_KEY="$RUNNER_TEMP/signing/linux.pem"
+          printf '%s' "$KEY" > "$LINUX_UPDATE_PRIVATE_KEY"
+          unset KEY
+          mise exec nfpm@2.49.2 -- cargo xtask package --target linux --arch "$ARCH" --sign release
+      - if: matrix.app == 'android'
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.1' 'ndk;28.2.13676358' platform-tools
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - if: matrix.app == 'android'
+        working-directory: android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/signing/release.jks"
+          printf '%s' "$KEYSTORE" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          unset KEYSTORE
+          ./gradlew --no-daemon :app:verifyReleaseLicenses :app:assembleRelease :app:bundleRelease
+          mv app/build/outputs/apk/release/app-release.apk "OpenWeir-$VERSION-android.apk"
+          mv app/build/outputs/bundle/release/app-release.aab "OpenWeir-$VERSION-android.aab"
+      - if: always()
+        run: |
+          chain="$RUNNER_TEMP/signing/release.keychain-db"
+          if [[ -f "$chain" ]]; then security delete-keychain "$chain"; fi
+          rm -rf "$RUNNER_TEMP/signing"
+      - name: Attach installers and final archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$APP" in
+            android) files=(android/OpenWeir-"$VERSION"-android.{apk,aab}) ;;
+            macos) files=(target/desktop/macos/release/*/*.tar.gz) ;;
+            windows) files=(target/desktop/windows/release/*/*.{msi,zip}) ;;
+            linux) files=(target/desktop/linux/release/*/*.{deb,rpm,tar.gz}) ;;
+          esac
+          gh release upload "v$VERSION" --clobber "${files[@]}"
+
+  feed:
+    needs: [release, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: v${{ env.VERSION }}
+          persist-credentials: false
+      - uses: jdx/mise-action@dba19683ed58901619b14f395a24841710cb4925 # v4.1.0
+      - run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo xtask set-version "$VERSION"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dist
+          for file in OpenWeir-"$VERSION"-{macos,linux}-{aarch64,x86_64}.tar.gz OpenWeir-"$VERSION"-windows-{aarch64,x86_64}.zip; do
+            gh release download "v$VERSION" --dir dist --pattern "$file"
+            test -s "dist/$file"
+          done
+      - env:
+          NSH_UPDATE_PUBLIC_KEY: ${{ vars.NSH_UPDATE_PUBLIC_KEY }}
+          KEY: ${{ secrets.NSH_UPDATE_SECRET }}
+        run: |
+          umask 077
+          export NSH_UPDATE_SECRET="$RUNNER_TEMP/update.secret"
+          printf '%s' "$KEY" > "$NSH_UPDATE_SECRET"
+          unset KEY
+          cargo xtask update-manifest --sign release --archives dist/*.tar.gz dist/*.zip
+          jq -e --arg version "$VERSION" '.version == $version and (.platforms | length == 6)' target/desktop/feed/release/latest.json
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/update.secret"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v$VERSION" --clobber target/desktop/feed/release/latest.json.sig
+          gh release upload "v$VERSION" --clobber target/desktop/feed/release/latest.json

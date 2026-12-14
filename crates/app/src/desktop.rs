@@ -16,6 +16,48 @@ fn menu(state: &TunnelState, zh: bool) -> TrayModel {
     TrayModel::new(state.phase == Phase::Connected, toggle, zh)
 }
 impl DesktopService {
+    /// Control the installed host, not the tunnel or a development socket.
+    pub async fn service(&self, action: String) -> Result<bool, AppError> {
+        let shared = &self.tunnel._shared;
+        let backend = shared.backend.clone();
+        let platform = shared.config.platform;
+        shared
+            .run(async move {
+                if platform == ClientPlatform::MacOs {
+                    return match action.as_str() {
+                        "status" | "enable" => {
+                            Ok(backend.extension_active(action == "enable").await?)
+                        }
+                        "disable" | "uninstall" => {
+                            backend
+                                .deactivate_extension(std::time::Duration::from_secs(60))
+                                .await?;
+                            Ok(false)
+                        }
+                        _ => Err(AppError::new(
+                            "unsupported_method",
+                            "Unsupported extension action",
+                            false,
+                        )),
+                    };
+                }
+                if !matches!(platform, ClientPlatform::Windows | ClientPlatform::Linux)
+                    || std::env::var_os("OPENWEIR_DEV_SOCKET")
+                        .is_some_and(|value| !value.is_empty())
+                {
+                    return Err(AppError::new(
+                        "unsupported_method",
+                        "No installed service",
+                        false,
+                    ));
+                }
+                tokio::task::spawn_blocking(move || platform::elevation::service(&action))
+                    .await
+                    .map_err(|_| AppError::new("internal_error", "Service worker failed", false))?
+                    .map_err(Into::into)
+            })
+            .await
+    }
     pub(super) fn new(tunnel: TunnelService, available: watch::Sender<bool>) -> Self {
         Self { tunnel, available }
     }

@@ -18,7 +18,7 @@ export type DelayTest = "http" | "tcp"
 export type PerAppMode = "off" | "include" | "exclude"
 export type LinkKind = "install" | "provider" | "ignored"
 export type EventKind = "link" | "showWindow" | "systemProxyUnavailable" | "restoreCompleted"
-export type ProfileKind = "subscription" | "file" | "provider"
+export type ProfileKind = "link" | "file" | "provider" | "manual"
 export type Condition = "active" | "expiring" | "trafficLow" | "expired" | "trafficUsedUp" | "notStarted" | "disabled" | "unusable"
 export type ProviderState = "signedIn" | "signInRequired" | "accountDisabled" | "credentialsUnavailable"
 export type StepKind = "twoFactor" | "confirm" | "replace"
@@ -143,8 +143,11 @@ export interface ProfileRow {
   id: string
   name: string
   kind: ProfileKind
+  providerId: string | null
+  remoteId: number | null
   active: boolean
   inPool: boolean
+  hasRules?: boolean | null
   autoUpdate: boolean
   hours: number
   updatedAt: number
@@ -465,11 +468,28 @@ export interface Home {
   localPlace(): Promise<Accessor<LocalPlace>>
 }
 
+export interface Plans {
+  list(): Promise<string>
+  get(id: string): Promise<string>
+  create(name: string, source: string): Promise<string>
+  update(id: string, document: string): Promise<void>
+  delete(id: string): Promise<void>
+  usePlan(id: string, sources: string[]): Promise<void>
+  restore(): Promise<void>
+}
+
 export interface Profiles {
+  setInPool(id: string, on: boolean): Promise<void>
+  setEnabled(id: string, on: boolean): Promise<void>
+  addManualNode(document: string): Promise<void>
+  editManualNode(name: string, document: string): Promise<void>
+  removeManualNode(name: string): Promise<void>
+  manualNodes(): Promise<string>
+  checkTemplate(apply: boolean): Promise<string>
   /** Watch the profile list. */
   view(): Promise<Accessor<ProfilesView>>
   /** Import a subscription URL or a pending install handle. */
-  importUrl(url: string, name?: string | null, autoUpdate?: boolean | null, hours?: number | null): Promise<void>
+  importUrl(url: string, name?: string | null, autoUpdate?: boolean | null, hours?: number | null, inPool?: boolean | null): Promise<void>
   /** Import a local configuration. */
   importFile(path: string): Promise<void>
   /** Import pasted node links. */
@@ -639,11 +659,36 @@ export interface Desktop {
   readonly launchedAtLogin: boolean
 }
 
+/** The kernel's routing (D163): its rules, and the rule a destination meets. */
+export interface RoutingModule {
+  rules(): Promise<{ computed?: boolean; kind: string; payload: string; target: string }[]>;
+  test(host: string, port: number, network: string): Promise<{ needsKernel?: boolean; matched: boolean; index: number; computed?: boolean; kind: string; payload: string; target: string; chain: string[]; resolvedIp: string }>;
+}
+
+/** A mesh network of the running configuration (D164). */
+export interface MeshNetwork {
+  name: string; id: string; kind: string; state: "starting" | "needsLogin" | "waiting" | "online" | "failed";
+  loginUrl: string; addresses: string[]; peerCount: number; nodeId: string; networkName: string; error: string;
+}
+export interface NetworksModule {
+  status(): Promise<MeshNetwork[]>;
+  login(name: string): Promise<string>;
+}
+
+export interface ExitOperations {
+  registerWarp(via: string, protocol: string, reset: boolean): Promise<{ device: string; registeredAtMs: number }>
+  listVpnGate(via: string, countries: string[], count: number): Promise<{ name: string; country: string; latency: number }[]>
+  forgetExits(): Promise<void>
+}
+
 export interface OpenWeir {
+  Networks: ExitOperations & NetworksModule
+  Routing: RoutingModule
   Tunnel: Tunnel
   App: App
   Home: Home
   Profiles: Profiles
+  Plans: Plans
   Accounts: Accounts
   Settings: Settings
   Activity: Activity
@@ -652,3 +697,4 @@ export interface OpenWeir {
   I18n: I18n
   Desktop?: Desktop
 }
+

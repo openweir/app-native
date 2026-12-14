@@ -8,34 +8,18 @@ fn document(plan: &Plan, locale: &str) -> Value {
 #[test]
 fn the_default_template() {
     let plan = default_plan("日常");
-    assert!(plan.id.starts_with("p-"));
-    assert_eq!(plan.name, "日常");
-    assert_eq!(plan.fallback, "proxy");
     let projected = document(&plan, "zh");
-    assert!(projected.get("egress").is_none());
+    assert_eq!(plan.id, "default");
+    assert_eq!(plan.fallback, "🐟 Others");
+    assert_eq!(projected["rule_providers"]["AdBlock"]["behavior"], "domain");
     assert_eq!(
-        projected["groups"],
-        json!([
-            {"id":"proxy","kind":"builtin","type":"select"},
-            {"id":"auto","kind":"builtin","type":"url-test"}
-        ])
+        plan.rules
+            .iter()
+            .map(|rule| &rule.id)
+            .collect::<HashSet<_>>()
+            .len(),
+        plan.rules.len()
     );
-    let mut ids = HashSet::new();
-    assert_eq!(plan.rules.len(), 6);
-    for (rule, (id, target)) in plan.rules.iter().zip([
-        ("ads", "REJECT"),
-        ("private", "DIRECT"),
-        ("openai", "region:US"),
-        ("anthropic", "region:US"),
-        ("gemini", "region:US"),
-        ("cn", "DIRECT"),
-    ]) {
-        assert!(ids.insert(&rule.id));
-        assert_eq!(rule.kind, "service");
-        assert!(rule.enabled);
-        assert_eq!(rule.content["service"], id);
-        assert_eq!(rule.target, target);
-    }
 }
 
 #[test]
@@ -44,7 +28,7 @@ fn a_copy_gets_ids_of_its_own() {
     let copy = copy_plan(plan.clone(), "日常 副本");
     assert_ne!(copy.id, plan.id);
     assert_eq!(copy.name, "日常 副本");
-    assert_eq!(copy.fallback, "proxy");
+    assert_eq!(copy.fallback, plan.fallback);
     assert_eq!(
         document(&copy, "zh")["groups"],
         document(&plan, "zh")["groups"]
@@ -70,6 +54,7 @@ fn rule(id: &str, kind: &str, content: Value, target: &str) -> PlanRule {
 fn plan_json_expands_every_kind_of_entry() {
     let mut plan = default_plan("日常");
     plan.fallback = "auto".into();
+    plan.groups = vec![builtin("proxy", "select"), builtin("auto", "url-test")];
     plan.groups[1] = PlanGroup {
         kind: "region".into(),
         hidden: true,

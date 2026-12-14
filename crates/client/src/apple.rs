@@ -209,13 +209,17 @@ impl ManagerLibrary {
     }
     /// Save an encoded snapshot.
     pub async fn icloud_save(&self, data: Vec<u8>) -> ResultOf<String> {
+        let info = format!(r#"{{"size":{}}}"#, data.len());
+        self.icloud_save_with_info(data, info).await
+    }
+    /// Save snapshot bytes and their preview together.
+    pub async fn icloud_save_with_info(&self, data: Vec<u8>, info: String) -> ResultOf<String> {
         self.run(move |api| {
             let mut uuid = [0; 16];
             unsafe { uuid_generate_random(uuid.as_mut_ptr()) };
             let id = format!("openweir-backup-{:032x}", u128::from_be_bytes(uuid));
             let record = name(&id)?;
-            let info = CString::new(format!(r#"{{"size":{}}}"#, data.len()))
-                .map_err(|_| invalid("invalid snapshot metadata"))?;
+            let info = CString::new(info).map_err(|_| invalid("invalid snapshot metadata"))?;
             api.check(ErrorCode::OperationFailed, |error| unsafe {
                 (api.icloud_save)(
                     record.as_ptr(),
@@ -232,6 +236,15 @@ impl ManagerLibrary {
     }
     /// List cloud file identifiers.
     pub async fn icloud_list(&self) -> ResultOf<Vec<String>> {
+        Ok(self
+            .icloud_records()
+            .await?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect())
+    }
+    /// Read names and previews without downloading assets.
+    pub async fn icloud_records(&self) -> ResultOf<Vec<(String, String)>> {
         self.run(|api| {
             let mut list = api.output();
             api.check(ErrorCode::OperationFailed, |error| unsafe {
@@ -263,7 +276,7 @@ impl ManagerLibrary {
     }
 }
 
-fn snapshot_ids(mut input: &str) -> Option<Vec<String>> {
+fn snapshot_ids(mut input: &str) -> Option<Vec<(String, String)>> {
     fn token(input: &mut &str, expected: char) -> Option<()> {
         *input = input.trim_start().strip_prefix(expected)?;
         Some(())
@@ -305,6 +318,7 @@ fn snapshot_ids(mut input: &str) -> Option<Vec<String>> {
         loop {
             token(&mut input, '{')?;
             let mut id = None;
+            let mut info = String::new();
             loop {
                 let key = string(&mut input)?;
                 token(&mut input, ':')?;
@@ -312,13 +326,15 @@ fn snapshot_ids(mut input: &str) -> Option<Vec<String>> {
                 if key == "name" {
                     name(&value).ok()?;
                     id = Some(value);
+                } else if key == "info" {
+                    info = value;
                 }
                 if token(&mut input, '}').is_some() {
                     break;
                 }
                 token(&mut input, ',')?;
             }
-            ids.push(id?);
+            ids.push((id?, info));
             if token(&mut input, ']').is_some() {
                 break;
             }

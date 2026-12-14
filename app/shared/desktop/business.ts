@@ -12,32 +12,20 @@ export interface DesktopModule extends Api.Desktop {
   open(uiLanguages: string[]): Promise<void>;
   /** The components' versions as the service reports them (never holds the window). */
   versions(): Promise<Api.Versions>;
+  service(action: "status" | "enable" | "disable" | "restart" | "uninstall"): Promise<boolean>;
+  clearReports(): Promise<void>;
   setTrayAvailable(available: boolean): void;
 }
 
-/** The kernel's routing (D163): its rules, and the rule a destination meets. */
-export interface RoutingModule {
-  rules(): Promise<{ kind: string; payload: string; target: string }[]>;
-  test(host: string, port: number, network: string): Promise<{ matched: boolean; index: number; kind: string; payload: string; target: string; chain: string[]; resolvedIp: string }>;
-}
-
-/** A mesh network of the running configuration (D164). */
-export interface MeshNetwork {
-  name: string; id: string; kind: string; state: "starting" | "needsLogin" | "waiting" | "online" | "failed";
-  loginUrl: string; addresses: string[]; peerCount: number; nodeId: string; networkName: string; error: string;
-}
-export interface NetworksModule {
-  status(): Promise<MeshNetwork[]>;
-  login(name: string): Promise<string>;
-}
+export type { RoutingModule, MeshNetwork, NetworksModule } from "../api/types";
 
 /** The business layer as the stores take it, with the desktop part. */
-export type DesktopBusiness = Api.OpenWeir & { Desktop: DesktopModule; Routing: RoutingModule; Networks: NetworksModule };
+export type DesktopBusiness = Api.OpenWeir & { Desktop: DesktopModule };
 
 /** Opens the business layer: rejects where the module can't open (a headless test has no data
  * directory; a host without the module). The app then keeps its sample-free fixtures. */
 export async function openDesktopBusinessLayer(): Promise<DesktopBusiness> {
   const native = await import("openweir");
   await native.Desktop.open([...localeSettings().languages]);
-  return { ...await openBusinessLayer(), Desktop: native.Desktop, Routing: native.Routing, Networks: native.Networks } as DesktopBusiness;
+  return { ...await openBusinessLayer(), Desktop: native.Desktop } as DesktopBusiness;
 }

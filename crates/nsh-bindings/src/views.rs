@@ -215,13 +215,19 @@ impl ProfileRow {
         Self {
             id: profile.id.as_str().into(),
             name: profile.name.clone(),
+            provider_id: profile
+                .provider_identity()
+                .map(|(provider, _)| provider.into()),
+            remote_id: profile.provider_identity().map(|(_, remote)| remote as f64),
             kind: match profile.kind {
-                store::ProfileKind::Subscription { .. } => ProfileKind::Subscription,
+                store::ProfileKind::Subscription { .. } => ProfileKind::Link,
+                _ if profile.is_manual() => ProfileKind::Manual,
                 store::ProfileKind::File { .. } => ProfileKind::File,
                 store::ProfileKind::Provider { .. } => ProfileKind::Provider,
             },
             active: list.active.as_ref() == Some(&profile.id),
             in_pool: profile.in_pool,
+            has_rules: profile.has_rules,
             auto_update: profile.auto_update_hours > 0,
             hours: f64::from(profile.auto_update_hours.unsigned_abs()),
             updated_at: profile.updated_at,
@@ -333,19 +339,6 @@ pub(super) fn secret_key(key: &str) -> Result<String, String> {
     Ok(format!("settings.{key}"))
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn secrets_keep_to_the_apps_own_keys() {
-        assert_eq!(super::secret_key("tunnel.front.password").unwrap(), "settings.tunnel.front.password");
-        assert_eq!(super::secret_key("network.network-3.secret").unwrap(), "settings.network.network-3.secret");
-        for key in ["session.token", "tunnel.", "network", "tunnel.a b", "network.x/y", ""] {
-            assert!(super::secret_key(key).is_err(), "{key}");
-        }
-        assert!(super::secret_key(&format!("tunnel.{}", "x".repeat(128))).is_err());
-    }
-}
-
 pub(super) async fn snapshot(path: String) -> Result<backup::Snapshot, app::AppError> {
     use tokio::io::AsyncReadExt;
     let file = tokio::fs::File::open(path)
@@ -357,4 +350,17 @@ pub(super) async fn snapshot(path: String) -> Result<backup::Snapshot, app::AppE
         .await
         .map_err(|_| backup::BackupError::InvalidFormat)?;
     Ok(backup::Snapshot::decode(&bytes)?)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn secrets_keep_to_the_apps_own_keys() {
+        assert_eq!(super::secret_key("tunnel.front.password").unwrap(), "settings.tunnel.front.password");
+        assert_eq!(super::secret_key("network.network-3.secret").unwrap(), "settings.network.network-3.secret");
+        for key in ["session.token", "tunnel.", "network", "tunnel.a b", "network.x/y", ""] {
+            assert!(super::secret_key(key).is_err(), "{key}");
+        }
+        assert!(super::secret_key(&format!("tunnel.{}", "x".repeat(128))).is_err());
+    }
 }

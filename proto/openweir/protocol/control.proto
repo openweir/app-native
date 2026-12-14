@@ -250,6 +250,10 @@ message TailscaleNetwork {
   string auth_key = 1;    // empty logs in through the browser (LoginMesh)
   string control_url = 2; // empty is Tailscale's own; a Headscale server otherwise
   string hostname = 3;    // the device's name in the tailnet
+  optional bool accept_routes = 4;
+  string exit_node = 5;
+  bool always_derp = 6;
+  bool low_power = 7;
 }
 message ZeroTierNetwork {
   string network_id = 1;      // 16 hex digits

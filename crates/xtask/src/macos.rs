@@ -53,7 +53,10 @@ fn compile(root: &Path, work: &Path, binary: &Path, sources: &[std::path::PathBu
             "-tags",
             "with_gvisor",
             "-buildmode=c-archive",
-            "-ldflags=-s -w",
+            &format!(
+                "-ldflags=-s -w -X github.com/openweir/app-native/core/internal/product.Version={}",
+                product::version()
+            ),
             "-o",
         ])
         .arg(&library)
@@ -241,7 +244,9 @@ impl Package {
         let mode = self.signing.sign;
         // The manager is code the app loads: signed (or left unsigned) like the app, before it.
         if mode == Mode::Unsigned {
-            run(Command::new("codesign").arg("--remove-signature").arg(&dylib))?;
+            run(Command::new("codesign")
+                .arg("--remove-signature")
+                .arg(&dylib))?;
         } else {
             let mut sign = Command::new("codesign");
             sign.args(["--force", "--sign"]);
@@ -277,6 +282,9 @@ impl Package {
                     .context("invalid entitlements")?;
                 dict.remove("com.apple.application-identifier");
                 dict.remove("com.apple.developer.team-identifier");
+                dict.remove("com.apple.developer.icloud-container-identifiers");
+                dict.remove("com.apple.developer.icloud-services");
+                dict.remove("com.apple.developer.icloud-container-environment");
             }
             if mode == Mode::Unsigned {
                 run(Command::new("codesign").arg("--remove-signature").arg(item))?;
@@ -303,12 +311,16 @@ impl Package {
                 .args(["-c", "-k", "--keepParent"])
                 .arg(&app)
                 .arg(&submit))?;
-            run(Command::new("xcrun")
+            let mut submit_command = Command::new("xcrun");
+            submit_command
                 .args(["notarytool", "submit"])
                 .arg(submit)
                 .arg("--keychain-profile")
-                .arg(self.notary_profile()?)
-                .arg("--wait"))?;
+                .arg(self.notary_profile()?);
+            if let Some(keychain) = env::var_os("NOTARY_KEYCHAIN") {
+                submit_command.arg("--keychain").arg(keychain);
+            }
+            run(submit_command.arg("--wait"))?;
             for action in ["staple", "validate"] {
                 run(Command::new("xcrun").args(["stapler", action]).arg(&app))?;
             }

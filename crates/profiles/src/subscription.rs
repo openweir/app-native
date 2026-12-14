@@ -24,6 +24,15 @@ fn error(code: ProfileCode, message: impl Into<String>) -> ProfileError {
 /// Injectable subscription transport.
 #[async_trait::async_trait]
 pub trait Fetcher: Send + Sync {
+    /// Fetch an exact product resource without following redirects.
+    async fn resource(
+        &self,
+        url: &Url,
+        _limit: usize,
+        _timeout: Duration,
+    ) -> Result<Vec<u8>, ProfileError> {
+        Ok(self.fetch(url).await?.body)
+    }
     /// Download bounded subscription data.
     async fn fetch(&self, url: &Url) -> Result<Download, ProfileError>;
     /// Perform a conditional request for this resource.
@@ -55,12 +64,12 @@ impl UrlFetcher {
         }
     }
 
-    async fn send(&self, request: Request) -> Result<Response, net::NetError> {
+    async fn send(&self, request: Request, policy: &Policy) -> Result<Response, net::NetError> {
         #[cfg(test)]
         if let Some(mock) = &self.mock {
-            return mock(request, &self.policy);
+            return mock(request, policy);
         }
-        self.client.send(request, &self.policy).await
+        self.client.send(request, policy).await
     }
 
     async fn download(&self, url: &Url, tag: Option<&EntityTag>) -> Result<Response, ProfileError> {
@@ -79,7 +88,7 @@ impl UrlFetcher {
                     .insert(header::IF_NONE_MATCH, value.clone());
             }
             let response = self
-                .send(request)
+                .send(request, &self.policy)
                 .await
                 .map_err(|failure| error(ProfileCode::DownloadFailed, failure.code()))?;
             match response.status {
@@ -116,6 +125,36 @@ impl UrlFetcher {
 }
 #[async_trait::async_trait]
 impl Fetcher for UrlFetcher {
+    async fn resource(
+        &self,
+        url: &Url,
+        limit: usize,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, ProfileError> {
+        let policy = Policy {
+            user_agent: self.policy.user_agent.clone(),
+            timeout,
+            max_body: limit,
+            redirects: Redirects::Never,
+            headers: Vec::new(),
+            scrub: Vec::new(),
+        };
+        let response = self
+            .send(Request::new(Method::GET, url.clone()), &policy)
+            .await
+            .map_err(|failure| error(ProfileCode::DownloadFailed, failure.code()))?;
+        if response.status != 200
+            || response.final_url != *url
+            || response.truncated
+            || response.body.len() > limit
+        {
+            return Err(error(
+                ProfileCode::DownloadFailed,
+                "invalid template response",
+            ));
+        }
+        Ok(response.body.to_vec())
+    }
     async fn fetch(&self, url: &Url) -> Result<Download, ProfileError> {
         Ok(read_download(&self.download(url, None).await?))
     }
@@ -195,9 +234,13 @@ pub fn read_download(response: &Response) -> Download {
 }
 
 fn resource_id(url: &Url) -> String {
+    sha256(url.as_str().as_bytes())
+}
+
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut digest = String::with_capacity(64);
-    for byte in Sha256::digest(url.as_str().as_bytes()) {
+    for byte in Sha256::digest(bytes) {
         write!(digest, "{byte:02x}").expect("writing to a String cannot fail");
     }
     digest

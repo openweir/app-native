@@ -223,19 +223,19 @@ export function PlanNameDialog(props: { page: RulesPage }) {
   };
   const shownProblem = () => form.tried() ? problem() || undefined : undefined;
   const close = () => page.naming.set(null);
-  function save() {
+  async function save() {
     form.tried.set(true);
     if (problem()) return;
     const name = form.draft().name.trim();
     if (mode() === "rename") store.rename(name);
-    else if (form.draft().from === "template") store.newPlan(name);
+    else if (form.draft().from === "template") await store.newPlan(name);
     else {
       // A copy of the plan chosen: the store copies the plan it shows.
       store.view(form.draft().from === store.current() ? null : form.draft().from);
-      store.duplicate(name);
+      await store.duplicate(name);
     }
     // A new plan is the one in use (the store's newPlan and duplicate choose it); show it.
-    if (mode() !== "rename") page.use(store.current());
+    if (mode() !== "rename") page.show(store.current());
     close();
   }
   return <FormDialog id="plan-dialog" title={mode() === "rename" ? t.renameTitle : mode() === "duplicate" ? t.duplicateTitle : t.newTitle} open={form.open()} onClose={close}

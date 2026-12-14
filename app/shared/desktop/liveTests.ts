@@ -67,6 +67,20 @@ export function liveTests(platform: Platform) {
     expect(label(app, "id:network-家里")).toContain("100.101.102.103");
   });
 
+  test("live: a 组网 network waiting for its sign-in offers it, and goes online once signed in (D164)", async () => {
+    const app = await launch(platform, { networks: true, meshLogin: true, connected: true });
+    await app.clock!.runFor(600);
+    await app.press("label:规则 >> nth=0");
+    await app.clock!.runFor(400);
+    await app.press("label:策略组");
+    await app.clock!.runFor(5600);
+    expect(label(app, "id:network-家里")).toContain("等待登录");
+    await app.press("id:network-家里-action");
+    await app.clock!.runFor(5600);
+    expect(label(app, "id:network-家里")).toContain("在线");
+    expect(app.count("id:network-家里-action")).toBe(0);
+  });
+
   test("live: 活动 lists the business layer's connections and log", async () => {
     const app = await launch(platform, { connected: true });
     await app.clock!.runFor(600);

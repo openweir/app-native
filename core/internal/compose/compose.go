@@ -205,6 +205,9 @@ func assemble(composition Composition, static bool) (*Result, error) {
 	}
 	config["proxy-groups"] = c.groupConfigs(result.Report, static)
 	config["rules"] = c.rules(result)
+	if len(c.plan.Providers) > 0 {
+		config["rule-providers"] = c.plan.Providers
+	}
 	// The mesh outbounds and the exits are outbounds of their own: no provider holds them,
 	// so no group's use and filter takes them in.
 	var proxies []any

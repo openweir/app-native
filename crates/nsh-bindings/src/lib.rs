@@ -178,7 +178,8 @@ pub enum EventKind {
 /// Supported profile kind values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy, PropEnum)]
 pub enum ProfileKind {
-    Subscription,
+    Link,
+    Manual,
     File,
     Provider,
 }
@@ -368,8 +369,11 @@ mirror! {
         id: String,
         name: String,
         kind: ProfileKind,
+        provider_id: Option<String>,
+        remote_id: Option<f64>,
         active: bool,
         in_pool: bool,
+        has_rules: Option<bool>,
         auto_update: bool,
         hours: f64,
         updated_at: f64,
@@ -881,6 +885,69 @@ impl Home {
 pub struct Profiles;
 #[module]
 impl Profiles {
+    /// Change a source's membership in the shared pool.
+    pub async fn set_in_pool(id: String, on: bool) -> Result<(), String> {
+        run(move |host| async move {
+            host.library
+                .profiles
+                .set_in_pool(&store::ProfileId::new(id)?, on)
+                .await?;
+            Ok(())
+        })
+        .await
+    }
+    /// Enable or disable a subscription alongside the others.
+    pub async fn set_enabled(id: String, on: bool) -> Result<(), String> {
+        run(move |host| async move {
+            Ok(host
+                .library
+                .profiles
+                .set_enabled(&store::ProfileId::new(id)?, on)
+                .await?)
+        })
+        .await
+    }
+    /// Add one JSON proxy to My Nodes.
+    pub async fn add_manual_node(document: String) -> Result<(), String> {
+        run(move |host| async move {
+            Ok(host
+                .library
+                .profiles
+                .change_manual_node(None, Some(&document))
+                .await?)
+        })
+        .await
+    }
+    /// Replace a manual proxy by its original name.
+    pub async fn edit_manual_node(name: String, document: String) -> Result<(), String> {
+        run(move |host| async move {
+            Ok(host
+                .library
+                .profiles
+                .change_manual_node(Some(&name), Some(&document))
+                .await?)
+        })
+        .await
+    }
+    /// Delete one manual proxy.
+    pub async fn remove_manual_node(name: String) -> Result<(), String> {
+        run(move |host| async move {
+            Ok(host
+                .library
+                .profiles
+                .change_manual_node(Some(&name), None)
+                .await?)
+        })
+        .await
+    }
+    /// Read non-secret manual proxy summaries.
+    pub async fn manual_nodes() -> Result<String, String> {
+        run(|host| async move { Ok(host.library.profiles.manual_nodes().await?) }).await
+    }
+    /// Check for a newer routing template and optionally apply it.
+    pub async fn check_template(apply: bool) -> Result<String, String> {
+        run(move |host| async move { Ok(host.library.profiles.check_template(apply).await?) }).await
+    }
     /// Watch the profile list.
     pub async fn view() -> Signal<ProfilesView> {
         match services() {
@@ -900,17 +967,21 @@ impl Profiles {
         name: Option<String>,
         auto_update: Option<bool>,
         hours: Option<f64>,
+        in_pool: Option<bool>,
     ) -> Result<(), String> {
         let hours = views::hours(hours)?;
         run(|host| async move {
             host.library
                 .profiles
-                .import_url(profiles::UrlImport {
-                    url,
-                    name,
-                    auto_update,
-                    hours,
-                })
+                .import_url_in_pool(
+                    profiles::UrlImport {
+                        url,
+                        name,
+                        auto_update,
+                        hours,
+                    },
+                    in_pool.unwrap_or(true),
+                )
                 .await?;
             Ok(())
         })
@@ -1106,22 +1177,24 @@ impl Accounts {
 /// SignInFlow native API.
 #[class]
 pub struct SignInFlow {
-    state: signin::State,
-    pending: Option<tokio::task::AbortHandle>,
+    service: Option<Arc<app::SignInFlow>>,
 }
 #[class]
 impl SignInFlow {
     /// Start an isolated flow, optionally prefilling an address.
     pub fn new(address: Option<String>) -> Self {
         Self {
-            state: signin::State::Initial(address),
-            pending: None,
+            service: live::app().map(|app| Arc::new(app.accounts.sign_in_flow(address))),
         }
     }
 
     /// Resolve site policy and reset earlier credentials.
     pub async fn probe(this: Instance<Self>, address: String) -> Result<Probe, String> {
-        signin::probe(this, address).await
+        signin::service(&this)?
+            .probe(address)
+            .await
+            .map(Into::into)
+            .map_err(live::code)
     }
 
     /// Submit credentials and return only the next prompt.
@@ -1130,12 +1203,19 @@ impl SignInFlow {
         identifier: String,
         pw: String,
     ) -> Result<Step, String> {
-        signin::authenticate(this, signin::Credential::Password(identifier, pw)).await
+        signin::service(&this)?
+            .sign_in_password(identifier, pw)
+            .await
+            .map(Into::into)
+            .map_err(live::code)
     }
 
     /// Request an email verification code.
     pub async fn send_email_code(this: Instance<Self>, email: String) -> Result<(), String> {
-        signin::send(this, email).await
+        signin::service(&this)?
+            .send_email_code(email)
+            .await
+            .map_err(live::code)
     }
 
     /// Submit the one-time code.
@@ -1144,32 +1224,29 @@ impl SignInFlow {
         email: String,
         code: String,
     ) -> Result<Step, String> {
-        signin::authenticate(this, signin::Credential::Email(email, code)).await
+        signin::service(&this)?
+            .sign_in_email_code(email, code)
+            .await
+            .map(Into::into)
+            .map_err(live::code)
     }
 
     /// Verify TOTP against the in-memory challenge.
     pub async fn verify_two_factor(this: Instance<Self>, code: String) -> Result<Step, String> {
-        signin::authenticate(this, signin::Credential::Totp(code)).await
+        signin::service(&this)?
+            .verify_two_factor(code)
+            .await
+            .map(Into::into)
+            .map_err(live::code)
     }
 
     /// Persist the session after replacement consent.
     pub async fn complete(this: Instance<Self>, replace: bool) -> Result<SignedIn, String> {
-        if this.is_disposed() {
-            return Err("cancelled".into());
-        }
-        this.with(|flow| match &flow.state {
-            signin::State::Confirm(probe, session)
-                if !replace
-                    && probe
-                        .provider
-                        .as_ref()
-                        .is_some_and(|record| record.user_id != session.user_id()) =>
-            {
-                Err("replacement_required".into())
-            }
-            signin::State::Confirm(..) => Err("unavailable".into()),
-            _ => Err("invalid_step".into()),
-        })
+        signin::service(&this)?
+            .complete(replace)
+            .await
+            .map(Into::into)
+            .map_err(live::code)
     }
 }
 
@@ -1222,6 +1299,9 @@ impl Settings {
                 credentials.delete(&key)?;
             } else {
                 credentials.write(&key, &value)?;
+            }
+            if key.starts_with("settings.network.") {
+                host.library.tunnel.refresh_networks().await?;
             }
             Ok(())
         })
@@ -1638,6 +1718,16 @@ impl Desktop {
         Ok(live::read_versions(app).await)
     }
 
+    /// Query or change the installed service or system extension.
+    pub async fn service(action: String) -> Result<bool, String> {
+        live::app().ok_or("unavailable")?.desktop.service(action).await.map_err(live::code)
+    }
+
+    /// Clear the local reports listed by About.
+    pub async fn clear_reports() -> Result<(), String> {
+        live::app().ok_or("unavailable")?.about.clear_crash_reports().await.map_err(live::code)
+    }
+
     /// Watch tray state.
     pub async fn tray() -> Signal<TrayModel> {
         let tray = |model: &app::TrayModel| TrayModel {
@@ -1682,7 +1772,7 @@ impl Desktop {
     }
 }
 mod routing;
-pub use routing::{KernelRule, MeshNetwork, MeshState, Networks, Routing, RuleTest};
+pub use routing::{KernelRule, MeshNetwork, MeshState, Networks, Plans, Routing, RuleTest};
 
 #[native_module("openweir")]
 fn native(registry: &mut Registry) {
@@ -1699,6 +1789,7 @@ fn native(registry: &mut Registry) {
     registry.module::<I18n>();
     registry.module::<Format>();
     registry.module::<Routing>();
+    registry.module::<Plans>();
     registry.module::<Networks>();
     registry.module::<place::Place>();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

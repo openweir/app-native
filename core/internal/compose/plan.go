@@ -57,8 +57,9 @@ var reservedNames = []string{"DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATI
 // Plan is the JSON the UI sends: groups, rule entries and the fallback. Fields the core
 // does not know are ignored, so the UI may keep its own (such as a service id) in them.
 type Plan struct {
-	Version int    `json:"version"`
-	Locale  string `json:"locale"`
+	Providers map[string]any `json:"rule_providers,omitempty"`
+	Version   int            `json:"version"`
+	Locale    string         `json:"locale"`
 	// TestURL is the delay test URL of every group that does not set its own.
 	TestURL  string      `json:"test_url,omitempty"`
 	Groups   []PlanGroup `json:"groups,omitempty"`
@@ -389,7 +390,11 @@ func (p *Plan) checkRules() error {
 			return fmt.Errorf("%s has no items", label)
 		}
 		for j := range entry.Items {
-			if err := entry.Items[j].check(); err != nil {
+			item := &entry.Items[j]
+			if item.Type == "RULE-SET" && p.Providers[item.Value] != nil && item.Value != "" && !strings.ContainsAny(item.Value, ",\r\n") {
+				continue
+			}
+			if err := item.check(); err != nil {
 				return fmt.Errorf("%s, item %d: %w", label, j+1, err)
 			}
 		}

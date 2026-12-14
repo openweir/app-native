@@ -472,6 +472,9 @@ impl KernelBackend for ControlBackend {
     fn routing(&self) -> Option<&dyn RoutingBackend> {
         Some(self)
     }
+    fn exits(&self) -> Option<&dyn ExitsBackend> {
+        Some(self)
+    }
     fn mesh(&self) -> Option<&dyn MeshBackend> {
         Some(self)
     }
@@ -480,7 +483,7 @@ impl KernelBackend for ControlBackend {
     }
 }
 
-fn unsupported(what: &str) -> KernelError {
+pub(crate) fn unsupported(what: &str) -> KernelError {
     KernelError {
         code: ErrorCode::UnsupportedMethod,
         message: format!("{what} is not offered by this client yet"),
@@ -553,6 +556,44 @@ impl RoutingBackend for ControlBackend {
     }
 }
 
+#[async_trait::async_trait]
+impl ExitsBackend for ControlBackend {
+    async fn register_warp(
+        &self,
+        via: &str,
+        protocol: WarpProtocol,
+        account: Option<&WarpAccount>,
+    ) -> Result<WarpAccount, KernelError> {
+        let request = pb::RegisterWarpRequest {
+            via: via.into(),
+            protocol: pb::WarpProtocol::from(protocol) as i32,
+            device_id: account.map(|old| old.device_id.clone()).unwrap_or_default(),
+            token: account.map(|old| old.token.clone()).unwrap_or_default(),
+        };
+        match self.read(Method::RegisterWarp(request)).await?.result {
+            Some(Reply::RegisterWarp(reply)) => {
+                reply.account.map(Into::into).ok_or_else(unexpected)
+            }
+            _ => Err(unexpected()),
+        }
+    }
+
+    async fn list_vpn_gate(&self, via: &str) -> Result<Vec<VpnGateServer>, KernelError> {
+        match self
+            .read(Method::ListVpnGate(pb::ListVpnGateRequest {
+                via: via.into(),
+            }))
+            .await?
+            .result
+        {
+            Some(Reply::ListVpnGate(reply)) => {
+                Ok(reply.servers.into_iter().map(Into::into).collect())
+            }
+            _ => Err(unexpected()),
+        }
+    }
+}
+
 /// The mesh networks of the running configuration and their sign-in (D163).
 #[async_trait::async_trait]
 impl MeshBackend for ControlBackend {
@@ -570,7 +611,9 @@ impl MeshBackend for ControlBackend {
     }
     async fn login_mesh(&self, name: &str) -> Result<String, KernelError> {
         match self
-            .read(Method::LoginMesh(pb::LoginMeshRequest { name: name.into() }))
+            .read(Method::LoginMesh(pb::LoginMeshRequest {
+                name: name.into(),
+            }))
             .await?
             .result
         {

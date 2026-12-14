@@ -1,6 +1,72 @@
 use super::*;
 use client::{ErrorCode, KernelError};
 
+#[cfg(all(feature = "apple-manager", target_os = "macos"))]
+struct ManagerCloud(Arc<client::ManagerLibrary>);
+
+#[cfg(all(feature = "apple-manager", target_os = "macos"))]
+#[async_trait::async_trait]
+impl ICloudLibrary for ManagerCloud {
+    async fn status(&self) -> Result<Option<String>, backup::BackupError> {
+        self.0
+            .icloud_status()
+            .await
+            .map_err(|_| backup::BackupError::Unavailable)
+    }
+    async fn save(&self, data: Vec<u8>) -> Result<String, backup::BackupError> {
+        let info = backup::Snapshot::decode(&data)?.info();
+        let metadata = serde_json::json!({"size": data.len(), "createdAt": info.created_at, "appVersion": info.app_version, "device": info.device, "profiles": info.counts.profiles, "plans": info.counts.plans});
+        self.0
+            .icloud_save_with_info(data, metadata.to_string())
+            .await
+            .map_err(|_| backup::BackupError::Unavailable)
+    }
+    async fn list(&self) -> Result<Vec<backup::BackupEntry>, backup::BackupError> {
+        let records = self
+            .0
+            .icloud_records()
+            .await
+            .map_err(|_| backup::BackupError::Unavailable)?;
+        let mut entries = Vec::new();
+        for (id, metadata) in records {
+            let value: serde_json::Value = serde_json::from_str(&metadata).unwrap_or_default();
+            let (size, info) = if let (Some(size), Some(created_at)) =
+                (value["size"].as_u64(), value["createdAt"].as_f64())
+            {
+                (
+                    size,
+                    backup::SnapshotInfo {
+                        created_at,
+                        device: value["device"].as_str().unwrap_or_default().into(),
+                        app_version: value["appVersion"].as_str().unwrap_or_default().into(),
+                        counts: backup::Counts {
+                            profiles: value["profiles"].as_u64().unwrap_or_default(),
+                            plans: value["plans"].as_u64().unwrap_or_default(),
+                        },
+                    },
+                )
+            } else {
+                let bytes = self.download(&id).await?;
+                (bytes.len() as u64, backup::Snapshot::decode(&bytes)?.info())
+            };
+            entries.push(backup::BackupEntry { id, size, info });
+        }
+        Ok(entries)
+    }
+    async fn download(&self, id: &str) -> Result<Vec<u8>, backup::BackupError> {
+        self.0
+            .icloud_download(id)
+            .await
+            .map_err(|_| backup::BackupError::Unavailable)
+    }
+    async fn delete(&self, id: &str) -> Result<(), backup::BackupError> {
+        self.0
+            .icloud_delete(id)
+            .await
+            .map_err(|_| backup::BackupError::Unavailable)
+    }
+}
+
 fn unavailable(message: impl Into<String>) -> KernelError {
     KernelError {
         code: ErrorCode::ServiceUnavailable,
@@ -10,8 +76,9 @@ fn unavailable(message: impl Into<String>) -> KernelError {
 }
 
 pub(super) fn connect_default(
-    platform: ClientPlatform,
+    config: &mut AppConfig,
 ) -> Result<Arc<dyn KernelBackend>, KernelError> {
+    let platform = config.platform;
     #[cfg(feature = "control")]
     if !matches!(platform, ClientPlatform::Ios | ClientPlatform::Android) {
         let executable = std::env::current_exe().ok();
@@ -20,7 +87,7 @@ pub(super) fn connect_default(
             std::env::var_os(desktop::DEV_SOCKET),
             executable.as_deref(),
         )
-        .connect();
+        .connect(&mut config.icloud);
     }
     Err(unavailable("This platform requires an injected backend"))
 }
@@ -83,7 +150,10 @@ mod desktop {
     }
 
     impl Host {
-        pub(super) fn connect(self) -> Result<Arc<dyn KernelBackend>, KernelError> {
+        pub(super) fn connect(
+            self,
+            _cloud: &mut Option<Arc<dyn ICloudLibrary>>,
+        ) -> Result<Arc<dyn KernelBackend>, KernelError> {
             let (transport, takeover): (Arc<dyn StreamTransport>, _) = match self {
                 #[cfg(windows)]
                 Self::Pipe => (
@@ -102,6 +172,7 @@ mod desktop {
                             _ => unavailable("Cannot load the bundled manager"),
                         },
                     )?);
+                    _cloud.get_or_insert_with(|| Arc::new(super::ManagerCloud(manager.clone())));
                     return Ok(Arc::new(client::ExtensionBackend::new(
                         manager.clone(),
                         manager,
@@ -173,7 +244,7 @@ mod desktop {
                 let host = choose(platform);
                 assert_eq!(host, Host::Development(socket.clone()));
                 assert_eq!(
-                    host.connect().unwrap().capabilities().takeover,
+                    host.connect(&mut None).unwrap().capabilities().takeover,
                     Takeover::None
                 );
             }
@@ -209,7 +280,7 @@ mod desktop {
                 assert_eq!(host, Host::Release);
                 #[cfg(any(target_os = "linux", target_os = "macos"))]
                 assert_eq!(
-                    host.connect().unwrap().capabilities().takeover,
+                    host.connect(&mut None).unwrap().capabilities().takeover,
                     Takeover::Settings
                 );
             }
@@ -220,7 +291,7 @@ mod desktop {
             let dir = TempDir::new();
             let executable = dir.file("openweir", "");
             let choose = || select(ClientPlatform::Linux, None, Some(&executable));
-            let backend = choose().connect().unwrap();
+            let backend = choose().connect(&mut None).unwrap();
             assert_eq!(backend.capabilities().takeover, Takeover::None);
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()

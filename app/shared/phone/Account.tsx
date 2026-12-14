@@ -100,7 +100,8 @@ export function PhoneAccount(props: { bottom: number; push: (route: AccountRoute
     <CollapsingPage title={w.title} bottom={props.bottom} actions={actions}>
       <Each of={accounts()}>{account =>
         <ProviderCard account={account()} open={open() === account().provider.host}
-          toggle={() => open.set(open() === account().provider.host ? null : account().provider.host)} />
+          toggle={() => open.set(open() === account().provider.host ? null : account().provider.host)}
+          signInAgain={() => { signInFlow.provider.set(account().provider); signInFlow.email.set(account().email); props.push("signin"); }} />
       }</Each>
     </CollapsingPage>
   </If>;
@@ -132,7 +133,7 @@ export function ProviderAccounts(props: { add: () => void }) {
 /** One card per provider account. Closed: who it is and the plan in use with its usage. Open: the
  * plan's reset, expiry and devices as three tiles, the other subscriptions to switch to, then the
  * provider's user centre (password, two-step and devices live there), refresh and sign out. */
-export function ProviderCard(props: { account: AccountData; open: boolean; toggle: () => void }) {
+export function ProviderCard(props: { account: AccountData; open: boolean; toggle: () => void; /** An expired sign-in's way back in (D178). */ signInAgain?: () => void }) {
   const account = () => props.account;
   const current = () => account().subscriptions.find(sub => sub.id === account().current) ?? null;
   const busy = signal(false);
@@ -175,6 +176,9 @@ export function ProviderCard(props: { account: AccountData; open: boolean; toggl
         </View>
       </If>
     </Button>
+    <If when={account().reauth && props.signInAgain}>
+      <View class="px-4 pb-3.5"><CardAction variant="tinted" label={t.signInAgain} onPress={() => props.signInAgain?.()} /></View>
+    </If>
 
     <If when={props.open}>
       <View class="px-4 pb-4 gap-4">
@@ -334,6 +338,18 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
   </If>;
 }
 
+/** Asks before a sign-in replaces the account already signed in to the provider (D178): the store's
+ * sign-in asks through `ask`, and `sheet` is the question on the page. */
+function createReplaceQuestion() {
+  const asking = signal<{ old: string; answer: (yes: boolean) => void } | null>(null);
+  const ask = (old: string) => new Promise<boolean>(resolve => asking.set({ old, answer: resolve }));
+  const answer = (yes: boolean) => { const open = asking(); asking.set(null); open?.answer(yes); };
+  const sheet = (now: () => string) => <ConfirmSheet open={!!asking()} icon={glyphs.person} destructive confirm={t.replace} cancel={w.cancel}
+    title={t.replaceTitle} message={asking() ? t.replaceMessage(asking()!.old, now()) : ""}
+    onClose={() => answer(false)} onConfirm={() => answer(true)} />;
+  return { ask, sheet };
+}
+
 export function SignIn(props: { back: () => void; push: (route: AccountRoute) => void; done: () => void; bottom: number }) {
   const provider = () => signInFlow.provider() ?? accountStore.listAccounts()[0]?.provider;
   const method = signal<"password" | "emailCode">("password");
@@ -343,6 +359,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
   const busy = signal(false);
   const error = signal("");
   const sentFor = signal(0);
+  const replacing = createReplaceQuestion();
   const emailError = () => error() === "badEmail" ? w.badEmail : "";
   async function send() {
     error.set("");
@@ -352,7 +369,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
     busy.set(true);
     error.set("");
     try {
-      const account = await accountStore.signIn(provider()!, email().trim(), method(), secret());
+      const account = await accountStore.signIn(provider()!, email().trim(), method(), secret(), replacing.ask);
       signInFlow.email.set(email().trim());
       if (!account) props.push("twofactor");
       else if (account.current === null && account.subscriptions.some(usable)) {
@@ -360,7 +377,8 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
         props.push("choose");
       } else props.done();
     } catch (failure) {
-      error.set(refusal(failure, (failure as Error).message));
+      // Declining to replace the signed-in account leaves the form as it was, to sign in as that one.
+      error.set((failure as Error).message === "replaceDeclined" ? "" : refusal(failure, (failure as Error).message));
     } finally {
       busy.set(false);
     }
@@ -413,6 +431,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
       <CardAction class="mt-5" variant="primary" label={busy() ? t.busy : t.submit} busy={busy()}
         disabled={!email().trim() || !secret() || busy()} onPress={() => void submit()} />
     </Scroll>
+    {replacing.sheet(() => email().trim())}
   </View>;
 }
 
@@ -422,16 +441,19 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
   const busy = signal(false);
   const error = signal("");
   const provider = () => signInFlow.provider()!;
+  const replacing = createReplaceQuestion();
   async function verify() {
     busy.set(true);
     error.set("");
     try {
-      const account = await accountStore.verifyFactor(value().trim(), recovery());
+      const account = await accountStore.verifyFactor(value().trim(), recovery(), replacing.ask);
       if (account.current === null && account.subscriptions.some(usable)) {
         signInFlow.account.set(account);
         props.push("choose");
       } else props.done();
     } catch (failure) {
+      // Declined to replace the signed-in account: the flow ended, back to the form.
+      if ((failure as Error).message === "replaceDeclined") { props.back(); return; }
       error.set(refusal(failure, recovery() ? w.badRecovery : w.badCode));
     } finally {
       busy.set(false);
@@ -471,6 +493,7 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
       <CardAction class="mt-5" variant="primary" label={w.verify} busy={busy()} disabled={busy() || (recovery() ? !value().trim() : value().length < 6)} onPress={() => void verify()} />
       <Text class="text-muted-foreground text-[13px] mt-3">{t.factorNote}</Text>
     </Scroll>
+    {replacing.sheet(() => signInFlow.email())}
   </View>;
 }
 
@@ -515,8 +538,16 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
 /** A provider's page, from its account card in 订阅 (D45), laid out as iOS's account page: who, large
  * and centred; the plans and their usage; the devices; the provider's site and a refresh; signing
  * out last, alone and red (asked first in a bottom sheet). */
-export function ProviderPage(props: { host: string; back: () => void; bottom: number }) {
+export function ProviderPage(props: { host: string; back: () => void; bottom: number; push?: (route: AccountRoute) => void }) {
   const account = () => accountStore.listAccounts().find(item => item.provider.host === props.host) ?? null;
+  // An expired sign-in is signed in again here, the provider and address filled in (D178).
+  function signInAgain() {
+    const current = account();
+    if (!current || !props.push) return;
+    signInFlow.provider.set(current.provider);
+    signInFlow.email.set(current.email);
+    props.push("signin");
+  }
   const busy = signal(false);
   const leaving = signal(false);
   async function refresh() {
@@ -532,6 +563,9 @@ export function ProviderPage(props: { host: string; back: () => void; bottom: nu
           <Text class="text-foreground text-[24px] font-bold mt-2">{account()!.provider.name}</Text>
           <Text class="text-muted-foreground text-[15px]">{busy() ? w.refreshing : account()!.email}</Text>
         </View>
+        <If when={account()!.reauth && props.push}>
+          <Group note={t.signInAgainNote}><Cell testID="sign-in-again" title={t.signInAgain} accent onPress={signInAgain} /></Group>
+        </If>
         <Group title={t.allCount(listed(account()!).length)}>
           <Each of={listed(account()!)}>{(sub, index) =>
             <Cell title={planName(sub())} divider={index() > 0}
