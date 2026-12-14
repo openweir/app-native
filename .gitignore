@@ -7,3 +7,6 @@
 app/*/.nsh/
 app/*/target/
 /target/
+
+# Local settings; .env.example lists them
+.env

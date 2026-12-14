@@ -4,7 +4,7 @@ import type { JSX } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
 import { Flag } from "../../ui/Flag";
-import { BarAction, CardHead, CardRow, Cell, type Choice, CollapsingPage, FieldCell, GlassButton, TextBlockCell, glyphs, Group, Latency, ListRow, ModeSwitch, Toggle } from "../../ui/Mobile";
+import { BarAction, CardHead, CardRow, Cell, type Choice, CollapsingPage, FieldCell, GlassButton, TextBlockCell, glyphs, Group, Latency, ListRow, ModeSwitch, Surface, Toggle } from "../../ui/Mobile";
 import { nodes, regions, type Node, type Region } from "../fixtures/home";
 import { fieldNames, initialValues, isRequired, protocolOf, protocols, unsupported, type Field, type Section, type Value, type Values, visibleFields } from "../protocols";
 import { common, say } from "../strings/feedback";
@@ -105,7 +105,7 @@ function routes(home: HomeState) {
       if (group === 1) return zh.lowest(nodes[0].name);
       if (group === 0 && home.automatic()) return `${zh.groups[1]} · ${nodes[0].name}`;
       const region = home.chosenRegion(group);
-      return region === null ? selectedIn(group).name : `${regions[region].name} · ${zh.regionFastest} · ${selectedIn(group).name}`;
+      return region === null ? selectedIn(group).name : `${regions[region].name} · ${selectedIn(group).name}`;
     },
     /** What GLOBAL goes through now. */
     globalStats() {
@@ -114,7 +114,7 @@ function routes(home: HomeState) {
       if (via === "group") return zh.groupCurrent(home.selections()[0].name);
       if (via === "direct") return "DIRECT";
       const region = home.chosenRegion();
-      return region === null ? home.node().name : `${regions[region].name} · ${zh.regionFastest} · ${home.node().name}`;
+      return region === null ? home.node().name : `${regions[region].name} · ${home.node().name}`;
     },
     choose(server: Node, group: number) {
       if (home.mode() === "global") home.select(server);
@@ -174,7 +174,7 @@ export function MobileNodes(props: {
       trailing={row.server !== undefined ? <Latency value={row.server?.latency ?? null} timeout={zh.timeout}
         measuring={row.server && pending(row.server) ? zh.measuring : undefined} /> : undefined} />;
 
-  return <View class="flex-1 bg-background">
+  return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={zh.nodes} back={props.back} bottom={props.bottom} actions={<MeasureButton available={available()} />}
       refresh={available() ? () => { if (!testing()) measureAll(); } : undefined}>
       <If when={available()} else={
@@ -232,7 +232,7 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
       leading={<Glyph path={way.path} size={22} weight={1.5} color={token("accent-foreground")} />}
       trailing={way.latency ? <Latency value={way.latency.latency} timeout={zh.timeout} measuring={pending(way.latency) ? zh.measuring : undefined} size={12} /> : undefined} />;
 
-  return <View class="flex-1 bg-background">
+  return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={global ? "GLOBAL" : zh.groups[props.group]} back={props.back} bottom={props.bottom}>
       <View class="mx-4 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
         <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
@@ -273,7 +273,7 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
         return <If when={rows().length > 0}>
           <Group class="mb-3">
             <CardRow flat title={region().name} leading={<Flag code={region().code} size={22} ring={token("flag-ring")} />}
-              detail={chosen() ? `${zh.count(rows().length)} · ${zh.regionFastest}` : zh.count(rows().length)}
+              detail={zh.count(rows().length)}
               chosen={chosen()} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => home.chooseRegion(region().index, group))}
               trailing={<Latency value={best(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
             <Each of={rows()}>{server => {

@@ -96,6 +96,8 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
   const matches = (server: Node) => (home.region() === -1 || home.region() === server.region.index)
     && `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(home.query().trim().toLowerCase());
   const empty = () => !nodes.some(matches);
+  // A tablet's panel marks the one in use as the phone's lists do (D36, D182): the 已选 tag, no highlight.
+  const tag = skin.mobile ? zh.inUse : undefined;
   function choose(server: Node, group: number) {
     home.select(server, group);
     props.close?.();
@@ -110,7 +112,8 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
   const available = () => home.mode() !== "direct";
   const auto = paths.zap;
   // On the desktops the panel floats over the map in the home's card (D170): no surface or edge of its own.
-  return <View class="flex-1" classList={{ "bg-background": !!skin.mobile }}>
+  // In a tablet's floating panel the panel's Liquid Glass is the background (D182).
+  return <View class="flex-1" classList={{ "bg-background": !!skin.mobile && !skin.glass }}>
     <If when={!skin.header}><ServerHeader home={home} app={props.app} /></If>
     <If when={hasProfile()} else={
       <View class="flex-1 justify-center"><Empty icon="link" title={zh.noProfileTitle} body={zh.noProfileBody}>
@@ -138,7 +141,7 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
         <Scroll class="flex-1 px-2">
           <If when={empty()}><Label tone="muted" class="p-3">{zh.empty}</Label></If>
           <If when={global() && !filtered()}>
-            <NodeRow skin={skin} name={zh.groups[1]} detail={zh.lowest(nodes[0].name)} glyph={auto} latency={nodes[0].latency} timeout={zh.timeout} stacked
+            <NodeRow skin={skin} chosenLabel={tag} name={zh.groups[1]} detail={zh.lowest(nodes[0].name)} glyph={auto} latency={nodes[0].latency} timeout={zh.timeout} stacked
               selected={home.globalVia() === "auto"} onPress={() => home.chooseGlobal("auto")} />
           </If>
           <Each of={smart() ? [0, 1, 2, 3] : [0]}>{group => {
@@ -147,7 +150,7 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
             const options = () => nodes.filter(server => matches(server) && (group() !== 3 || server.region.index === 4));
             return <If when={options().length > 0}>
               <If when={smart()}>
-                <NodeRow skin={skin} name={zh.groups[group()]} trailing={selected().name} flag={selected().region.code} latency={selected().latency} timeout={zh.timeout}
+                <NodeRow skin={skin} chosenLabel={tag} name={zh.groups[group()]} trailing={selected().name} flag={selected().region.code} latency={selected().latency} timeout={zh.timeout}
                   expanded={groupOpen()} onPress={() => filtered() ? toggle(group()) : openGroup.set(groupOpen() ? -1 : group())} />
               </If>
               <If when={!smart() || groupOpen()}>
@@ -170,13 +173,14 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
                   return <If when={rows().length > 0}>
                     {/* A region is a choice of its own, as on the phone (D40, D182): the row chooses it (its fastest node, kept
                         fastest), the chevron opens its nodes. */}
-                    <NodeRow skin={skin} name={region().name} inset={inset()} flag={region().code} detail={zh.count(rows().length)} latency={rows()[0]?.latency}
+                    <NodeRow skin={skin} chosenLabel={tag} name={region().name} inset={inset()} flag={region().code} latency={rows()[0]?.latency}
+                      detail={zh.count(rows().length)}
                       timeout={zh.timeout} expanded={open()} disabled={group() === 1} selected={home.chosenRegion(group()) === region().index}
                       onPress={() => { home.chooseRegion(region().index, group()); props.close?.(); }}
                       onToggle={() => filtered() ? toggle(key()) : expanded.set(open() ? -1 : region().index)}
                       toggleLabel={open() ? zh.hideNodes(region().name) : zh.showNodes(region().name)} />
                     <If when={open()}>
-                      <Each of={rows()}>{server => <NodeRow skin={skin} name={server().name} detail={server().protocol} inset={inset() + 20} stacked disabled={group() === 1}
+                      <Each of={rows()}>{server => <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={inset() + 20} stacked disabled={group() === 1}
                         selected={selected() === server() && home.chosenRegion(group()) === null && (!global() || home.globalVia() === "node")} timeout={zh.timeout} latency={server().latency}
                         onPress={() => choose(server(), group())} onContextMenu={at => nodeMenu(server(), at)} />}</Each>
                     </If>
@@ -188,12 +192,12 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
           <If when={!filtered()}>
             <View class="h-px bg-foreground/10 mx-2 my-1.5" />
             <If when={smart()} else={<>
-              <NodeRow skin={skin} name={zh.groups[0]} detail={zh.groupCurrent(home.selections()[0].name)} glyph={paths.layers} latency={home.selections()[0].latency} timeout={zh.timeout} stacked
+              <NodeRow skin={skin} chosenLabel={tag} name={zh.groups[0]} detail={zh.groupCurrent(home.selections()[0].name)} glyph={paths.layers} latency={home.selections()[0].latency} timeout={zh.timeout} stacked
                 selected={home.globalVia() === "group"} onPress={() => home.chooseGlobal("group")} />
-              <NodeRow skin={skin} name="DIRECT" detail={zh.modes.direct} glyph={paths.arrows} timeout={zh.timeout} stacked
+              <NodeRow skin={skin} chosenLabel={tag} name="DIRECT" detail={zh.modes.direct} glyph={paths.arrows} timeout={zh.timeout} stacked
                 selected={home.globalVia() === "direct"} onPress={() => home.chooseGlobal("direct")} />
             </>}>
-              <NodeRow skin={skin} name={zh.groups[4]} trailing="DIRECT" timeout={zh.timeout} onPress={() => {}} disabled />
+              <NodeRow skin={skin} chosenLabel={tag} name={zh.groups[4]} trailing="DIRECT" timeout={zh.timeout} onPress={() => {}} disabled />
             </If>
           </If>
         </Scroll>

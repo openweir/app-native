@@ -2,7 +2,7 @@ import { feel } from "../../ui/feel";
 import { Clipboard, host, platform, signal, Text, token, View } from "nsh";
 import { Glyph, Mark } from "../../ui/Controls";
 import { Feedback } from "../../ui/Feedback";
-import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Toggle, RadioMark } from "../../ui/Mobile";
+import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Toggle, RadioMark, PageFoot } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { createSettings } from "../state/settings";
 import { dnsStore } from "../state/dns";
@@ -435,9 +435,9 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
         <Cell title={t.replace} divider onPress={() => mode.set("replace")} selected={mode() === "replace"} mark={<RadioMark checked={mode() === "replace"} />} />
       </Group>
     </ConfirmSheet>
-    <View class="absolute left-0 right-0" style={{ bottom: props.bottom }}>
+    <PageFoot bottom={props.bottom}>
       <Feedback skin={props.skin} state={state.feedback} language="zh" />
-    </View>
+    </PageFoot>
   </View>;
 }
 
@@ -464,9 +464,9 @@ export function AboutPage(props: { state: SettingsState; skin: Skin; back: () =>
       </Group>
       <Text class="text-muted-foreground text-[13px] text-center mt-2">{more.copyright}</Text>
     </CollapsingPage>
-    <View class="absolute left-0 right-0" style={{ bottom: props.bottom }}>
+    <PageFoot bottom={props.bottom}>
       <Feedback skin={props.skin} state={state.feedback} language="zh" />
-    </View>
+    </PageFoot>
   </View>;
 }
 

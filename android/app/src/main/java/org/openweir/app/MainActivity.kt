@@ -6,7 +6,12 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -25,6 +30,21 @@ open class MainActivity : Activity() {
     private var firstStatus = true
     private var permissionPending = false
     private var tileStart = false
+    // Where the screen folds across the window (D186). NSH reports no fold on Android, and Jetpack WindowManager
+    // would bring a set of libraries to review, so the platform's hinge sensor (API 30) says how far the device is
+    // open, and the display's shape where: across the middle of its longer side, as on the Pixel Fold, the Galaxy Z
+    // Fold and Flip. The page hears `posture` whenever it changes and can call for it.
+    private val sensors by lazy { getSystemService(SensorManager::class.java) }
+    private val hinge by lazy { if (Build.VERSION.SDK_INT >= 30) sensors?.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) else null }
+    private var hingeAngle: Float? = null
+    private var posture: Map<String, Any> = emptyMap()
+    private val hingeListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            hingeAngle = event.values.firstOrNull()
+            reportPosture()
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -89,6 +109,7 @@ open class MainActivity : Activity() {
             }
         }
         nsh.handle("status") { data, _ -> posted(data as Map<*, *>) }
+        nsh.handle("posture") { _, reply -> reply.resolve(posture) }
         setContentView(nsh)
         if (BuildConfig.NSH_DEV) nsh.connectDevServer("ws://127.0.0.1:8790/ws")
         else nsh.loadAssetBundle("nsh")
@@ -183,6 +204,46 @@ open class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         reportPermission(VpnService.prepare(this) == null)
+        hinge?.let { sensors?.registerListener(hingeListener, it, SensorManager.SENSOR_DELAY_UI) }
+    }
+
+    override fun onPause() {
+        sensors?.unregisterListener(hingeListener)
+        super.onPause()
+    }
+
+    // The window resized, turned or moved into split screen without a restart (the manifest's configChanges):
+    // the page lays itself out again from its size; the fold's place in the window may have moved.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        reportPosture()
+    }
+
+    override fun onMultiWindowModeChanged(inMultiWindow: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(inMultiWindow, newConfig)
+        reportPosture()
+    }
+
+    /** The fold in this window in dp from its left or top edge, `half` while half open; empty with the device closed
+     * or flat on a screen with no hinge, or when the window (split screen, a desktop window) lies clear of it. */
+    private fun currentPosture(): Map<String, Any> {
+        val angle = hingeAngle ?: return emptyMap()
+        if (Build.VERSION.SDK_INT < 30 || angle < 30f) return emptyMap()
+        val display = windowManager.maximumWindowMetrics.bounds
+        val window = windowManager.currentWindowMetrics.bounds
+        val density = resources.displayMetrics.density
+        val down = display.width() >= display.height()
+        val at = ((if (down) display.centerX() - window.left else display.centerY() - window.top) / density).toDouble()
+        val span = (if (down) window.width() else window.height()) / density
+        if (at <= 0 || at >= span) return emptyMap()
+        return mapOf("axis" to if (down) "vertical" else "horizontal", "at" to at, "half" to (angle < 150f))
+    }
+
+    private fun reportPosture() {
+        val now = currentPosture()
+        if (now == posture) return
+        posture = now
+        if (::nsh.isInitialized && !isDestroyed) nsh.send("posture", now)
     }
 
     override fun onNewIntent(intent: Intent) {

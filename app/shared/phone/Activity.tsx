@@ -3,7 +3,7 @@ import { Button, Input } from "nsh/base";
 import { Area, Plot } from "nsh/base/plot";
 import { Glyph } from "../../ui/Controls";
 import { Feedback } from "../../ui/Feedback";
-import { Cell, Chip, InfoButton, type ChipTone, type Choice, CollapsingPage, GlassButton, glyphs, Group, ModeSwitch } from "../../ui/Mobile";
+import { Cell, Chip, InfoButton, type ChipTone, type Choice, CollapsingPage, GlassButton, glyphs, Group, ModeSwitch, PageFoot } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { levels, type Connection, type LogEntry } from "../fixtures/activity";
 import type { HomeState } from "../state";
@@ -128,9 +128,9 @@ export function PhoneActivity(props: {
        </If>
       </If>
     </CollapsingPage>
-    <View class="absolute left-0 right-0" style={{ bottom: props.bottom }}>
+    <PageFoot bottom={props.bottom}>
       <Feedback skin={props.skin} state={state.feedback} language={shown()} />
-    </View>
+    </PageFoot>
   </View>;
 }
 

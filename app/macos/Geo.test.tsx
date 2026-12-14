@@ -12,3 +12,10 @@ test("geo: a point without a place isn't drawn, and the map centres on the local
   expect(mapFocus(true, [], local)).toEqual(local);
   expect(mapFocus(false, exit, local)).toEqual(local);
 });
+
+// The land runs east from East Africa across the Pacific to the Americas: a place in the Americas is counted east of
+// 180°, beside the samples' 洛杉矶, not over the western Pacific.
+test("geo: a place west of the Atlantic sits on the Americas", () => {
+  expect(mapPoint(-118.24, 34.05).map(Math.round)).toEqual([686, 343]);
+  expect(mapPoint(-0.13, 51.5)[0]).toBeLessThan(0);
+});

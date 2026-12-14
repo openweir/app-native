@@ -1,6 +1,6 @@
 // The app's one line-icon family on the desktops: 24-unit paths drawn by `Glyph` / `Icon` with round
-// joins, in the shapes of Lucide (ISC). The tab icons stay in `Controls.icons`, which the phones share.
-import { icons as tabs } from "./Controls";
+// joins, in the shapes of Lucide (ISC). The tab icons are `tabIcons.ts`'s, which the phones share.
+import { icons as tabs } from "./tabIcons";
 
 export const paths = {
   chevronRight: "M9 6l6 6-6 6",

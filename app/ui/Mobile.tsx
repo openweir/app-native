@@ -1,10 +1,13 @@
-import { AnimatedValue, cleanup, context, createMotion, effect, nativeComponent, PanResponder, platform, reduceMotion, safeArea, Scroll, signal, Text, token, View, type ViewStyle } from "nsh";
-import { Button, Dialog, Input, Progress, Radio, RadioGroup, Switch, type MenuButtonItem } from "nsh/base";
+import { AnimatedValue, Canvas, cleanup, context, createMotion, effect, nativeComponent, PanResponder, Path2D, platform, reduceMotion, safeArea, Scroll, signal, Text, token, View, windowSize, type ViewStyle } from "nsh";
+import { Button, Dialog, Input, Progress, Radio, RadioGroup, Switch, Tab, Tabs, type MenuButtonItem } from "nsh/base";
 import type { JSX, ScrollRef, TouchProps } from "nsh/types";
 import { say } from "../shared/strings/feedback";
+import { Chip, type ChipTone } from "./Chip";
 import { Glyph } from "./Controls";
 import { feel } from "./feel";
-import { AssistChip, BackButton, floating, Gap, InBar, LargeTitle, MaterialAction, MaterialBar, MaterialButton, MaterialCell, MaterialDialog, MaterialField,
+import { firstRow, readableSpan } from "./span";
+export { besideFolds, contentEdges, contentSpan, firstRow, railWidth, readableSpan, readableWidth, verticalBar } from "./span";
+import { AssistChip, BackButton, floating, Gap, InBar, LargeTitle, MaterialAction, MaterialBar, MaterialButton, MaterialCell, MaterialDialog, MaterialField, PaneSelection,
   MaterialGroup, MaterialIcon, MaterialIconButton, MaterialMark, MaterialSwitch, MaterialTextBlock, MaterialTextButton, SegmentedButtons, symbols } from "./Material";
 
 // The few words the controls say themselves, [Chinese, English].
@@ -333,18 +336,7 @@ export function IconTile(props: { path: string; tint?: string; size?: number }) 
   </View>;
 }
 
-export type ChipTone = "ok" | "warn" | "bad" | "plain";
-
-/** A status chip: a coloured dot and a word, on a field. `small` sits beside a card's title (D57),
- * lighter than it: 16 pt tall, 10 pt muted text. */
-export function Chip(props: { label: string; tone?: ChipTone; small?: boolean }) {
-  const dot = () => ({ ok: "bg-success", warn: "bg-warning", bad: "bg-destructive", plain: "" })[props.tone ?? "plain"];
-  return <View class="rounded-full bg-field flex-row items-center gap-1" classList={{ "h-5 px-2": !props.small || android, "h-4 px-1.5": !!props.small && !android }}>
-    <If when={props.tone && props.tone !== "plain"}><View class={`size-1.5 rounded-full ${dot()}`} /></If>
-    <Text class="font-medium" classList={{ "text-foreground text-[12px]": !props.small, "text-muted-foreground": !!props.small }}
-      style={props.small ? { fontSize: android ? 11 : 10 } : undefined}>{props.label}</Text>
-  </View>;
-}
+export { Chip, type ChipTone };
 
 /** A thin usage bar. */
 export function UsageBar(props: { value: number; label: string; class?: string }) {
@@ -457,6 +449,86 @@ export function PillButton(props: { label: string; icon: string; onPress: () => 
     <Text class="text-foreground text-[15px] font-semibold">{props.label}</Text>
   </Button>;
 }
+
+/** How far a page keeps its header row and its rows from each edge of the page (D185, D182): the system's safe area
+ * (a notch or Dynamic Island, iPhone Duo's vertical bar on one side with the rail in it, the status bar) and the first row's margin, and,
+ * past the reading width, the room that centres them. Each edge is its
+ * own: a vertical bar sits on one side only. The page's background still runs to its edges. The shell provides it;
+ * a page that reads none gets the system's safe area, and on iOS the centring too. */
+export interface PageInsetsValue { top: () => number; left: () => number; right: () => number }
+export const PageInsets = context<PageInsetsValue>({
+  // The header row (at `top` + 4) is the first row on iOS (D182): under the safe area by 8, never above 24.
+  top: () => android ? safeArea().top : firstRow() - 4,
+  // Android lays its pages into panes of their own width (D186): the safe area alone there. The reading column,
+  // centred by the window, is for iOS, whose pages span the window.
+  left: () => android ? safeArea().left : readableSpan().start,
+  right: () => android ? safeArea().right : windowSize().width - readableSpan().end,
+});
+
+/** What stays at a page's foot over its rows (a notice), inside the page's insets (D185). */
+export function PageFoot(props: { bottom: number; children: JSX.Element }) {
+  const insets = PageInsets();
+  return <View class="absolute" style={{ bottom: props.bottom, left: insets.left(), right: insets.right() }}>{props.children}</View>;
+}
+
+/** One entry of the app's navigation (D182): its title and its icon as 24-unit paths, outlined, and filled while
+ * selected (`fill` filled and stroked, with the even-odd rule if set; `stroke` stroked). The shape of Android's rail
+ * items (D186), so one model feeds every bar. */
+export interface NavItem { title: string; outline: string; selected: { fill?: string; stroke?: string; evenodd?: boolean } }
+
+/** A navigation entry's icon, as the system's tab bar draws its symbols: outlined, filled while selected. */
+export function NavGlyph(props: { item: NavItem; selected: boolean; color: string; size?: number }) {
+  return <Canvas style={{ width: props.size ?? 24, height: props.size ?? 24 }} draw={(context, size) => {
+    context.scale(size.width / 24, size.height / 24);
+    context.strokeStyle = props.color;
+    context.fillStyle = props.color;
+    context.lineJoin = "round";
+    context.lineCap = "round";
+    context.lineWidth = 1.9;
+    if (!props.selected) {
+      context.stroke(new Path2D(props.item.outline));
+      return;
+    }
+    const { fill, stroke, evenodd } = props.item.selected;
+    context.lineWidth = 1.6;
+    if (fill) {
+      const shape = new Path2D(fill);
+      context.fill(shape, evenodd ? "evenodd" : "nonzero");
+      context.stroke(shape);
+    }
+    if (stroke) {
+      context.lineWidth = 2.2;
+      context.stroke(new Path2D(stroke));
+    }
+  }} />;
+}
+
+/** The app's own tab bar in Liquid Glass (D182), where the system's would not go where it belongs: along the bottom of
+ * a wide window (iPadOS puts its own along the top there) and down iPhone Duo's vertical bar, under the system's items (`vertical`). A tab list
+ * for screen readers and the keyboard (arrows, Home, End; Space and Return), each tab named, hover on a pointer; the
+ * selected tab sits on a pill that springs to it, at once with reduced motion. */
+export function GlassTabs(props: { items: NavItem[]; selected: number; onChange: (index: number) => void; label: string;
+  vertical?: boolean; testID?: string; style?: ViewStyle }) {
+  const vertical = !!props.vertical;
+  return <Tabs testID={props.testID} accessibilityLabel={props.label} orientation={vertical ? "vertical" : "horizontal"}
+    class={vertical ? "flex-col p-1 gap-0.5" : "flex-row p-1"} style={{ ...liquid(vertical ? 34 : 32), ...props.style }}
+    indicatorClass={vertical ? "inset-x-1 rounded-full bg-field" : "inset-y-1 rounded-full bg-field"}>
+    <Each of={props.items}>{(item, index) => {
+      const on = () => index() === props.selected;
+      const color = () => token(on() ? "accent-foreground" : "foreground");
+      return <Tab selected={on()} onPress={() => props.onChange(index())} accessibilityLabel={item().title}
+        class={`items-center justify-center gap-0.5 rounded-full hover:bg-foreground/5 active:opacity-75 focus-visible:ring-2 focus-visible:ring-ring
+          transition-opacity duration-150 motion-reduce:transition-none ${vertical ? "w-[60px] h-[60px]" : "flex-1 h-14"}`}>
+        <NavGlyph item={item()} selected={on()} color={color()} />
+        <Text class="text-[10px] leading-3 font-semibold" style={{ color: color() }}>{item().title}</Text>
+      </Tab>;
+    }}</Each>
+  </Tabs>;
+}
+
+/** Whether the page being built is the first one opened from a list beside it (Android's detail pane, D186): its bar
+ * keeps the title and drops the back arrow. */
+export const DetailRoot = context<() => boolean>(() => false);
 
 /** The scroll view of the page a part sits on, for a drag that scrolls it near its edges (D39). */
 export interface PageScrollApi {
@@ -649,11 +721,15 @@ export function CardHead(props: {
   title: string; stats: string; opened: boolean; toggle?: () => void; chosen: boolean; chosenLabel: string;
   choose?: () => void; open?: () => void; openLabel?: string; tags?: JSX.Element; trailing?: JSX.Element; leading?: JSX.Element;
 }) {
+  // In a list pane (D186), the card whose page is open beside it is highlighted, as a list's row is.
+  const pane = PaneSelection();
+  const showing = () => !!pane && !!props.open && pane.chosen() === props.title;
+  const openPage = () => { pane?.choose(props.title); props.open?.(); };
   // A card that can't be chosen opens its page; one with nothing but its chevron opens in place.
   return <Button accessibilityLabel={props.title} selected={props.chosen} disabled={!props.choose && !props.open && !props.toggle}
-    onPress={() => { if (props.choose) feel.select(); (props.choose ?? props.open ?? props.toggle)?.(); }}
+    onPress={() => { if (props.choose) { feel.select(); props.choose(); } else if (props.open) openPage(); else props.toggle?.(); }}
     class={`flex-row items-center ${android ? "min-h-16 py-1" : "py-1.5 active:bg-foreground/5"}`} android={ripple}
-    style={{ paddingLeft: cardLayout.front, paddingRight: cardLayout.right }}>
+    style={{ paddingLeft: cardLayout.front, paddingRight: cardLayout.right, backgroundColor: showing() ? token("chip-on") : undefined }}>
     <If when={props.leading} else={
       <If when={props.toggle} else={<View style={{ width: cardLayout.column }} />}>
         <Button accessibilityLabel={props.opened ? say(words.collapse) : say(words.expand)} expanded={props.opened} onPress={() => props.toggle?.()}
@@ -677,7 +753,7 @@ export function CardHead(props: {
     </View>
     <View class="flex-row items-center ml-2">
       {props.trailing}
-      <If when={props.open}><InfoButton label={`${props.title} ${props.openLabel ?? ""}`} onPress={() => props.open?.()} /></If>
+      <If when={props.open}><InfoButton label={`${props.title} ${props.openLabel ?? ""}`} onPress={openPage} /></If>
     </View>
   </Button>;
 }
@@ -715,7 +791,9 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
   const offsetY = signal(0);
   const extent = signal({ content: Infinity, size: 0 });
   const height = signal(0);
-  const top = () => safeArea().top;
+  const insets = PageInsets();
+  const besideList = DetailRoot();
+  const top = () => insets.top();
   // iOS's bar row is 54 pt; Android's top app bar 64 dp (D100).
   const header = () => android ? 64 : 54;
   const fade = (from: number, to: number, a: number, b: number) =>
@@ -726,7 +804,8 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
   // The edge is the bar's only while content is under it: at rest nothing is covered or blurred.
   const under = signal(false);
   const edge = () => view() && under() ? { scrollEdgeElement: { scrollView: view()!, edge: "top" as const } } : undefined;
-  return <View class="flex-1 bg-background">
+  // On a floating surface (Android's node panel over a tablet's map, D186) the page takes the surface's colour.
+  return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <PageScroll.Provider value={{
       offset: () => offsetY(),
       edges: () => ({ top: top() + header(), bottom: height() - props.bottom }),
@@ -739,7 +818,8 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
       },
     }}>
     <Scroll class="flex-1" ref={ref => view.set(ref)} scrollValue={scroll}
-      contentStyle={{ paddingTop: android ? top() + header() + (props.back ? 8 : 0) : top() + header() + 10, paddingBottom: props.bottom + 16 }}
+      contentStyle={{ paddingTop: android ? top() + header() + (props.back ? 8 : 0) : top() + header() + 10, paddingBottom: props.bottom + 16,
+        paddingLeft: insets.left(), paddingRight: insets.right() }}
       onLayout={({ bounds }) => height.set(bounds.size.height)}
       refreshing={refreshing()} onRefresh={props.refresh ? () => void pull() : undefined}
       onScroll={({ offset, contentSize, size }) => {
@@ -763,13 +843,16 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
     {/* Android's top app bar (D100): a pushed page's back arrow and title, or a tab page's small title
         fading in as its large one scrolls under the bar; the actions at the end. */}
     <If when={android}>
-      <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "box-none", height: top() + header() }}>
-        <MaterialBar title={props.title} back={props.back} actions={props.actions} top={top()} titleOpacity={props.back ? 1 : fade(36, 64, 0, 1)} />
+      <View class="absolute top-0" style={{ pointerEvents: "box-none", height: top() + header(), left: insets.left(), right: insets.right() }}>
+        <MaterialBar title={props.title} back={props.back} actions={props.actions} top={top()} titleOpacity={props.back ? 1 : fade(36, 64, 0, 1)}
+          arrow={!besideList()} />
       </View>
     </If>
     {/* The bar ends at its row, above the content, so its edge effect only reaches content scrolled under it. */}
     <If when={!android}>
     <View class="absolute left-0 right-0 top-0" style={{ pointerEvents: "box-none", height: top() + header() - 6 }} ios={edge()}>
+    {/* The row's buttons and titles keep to the page's insets; the edge effect spans the page. */}
+    <View class="absolute top-0 bottom-0" style={{ pointerEvents: "box-none", left: insets.left(), right: insets.right() }}>
       <If when={props.back} else={
         // A tab's own page, as iOS's large titles go: the title at the left of the bar's row, which
         // fades and rises as the content scrolls up while the small title fades in at the centre.
@@ -794,6 +877,7 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
       <If when={props.actions}>
         <View class="absolute right-4 flex-row gap-2" style={{ top: top() + 4 }}>{props.actions}</View>
       </If>
+    </View>
     </View>
     </If>
   </View>;

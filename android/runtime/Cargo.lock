@@ -3480,6 +3480,7 @@ dependencies = [
  "ipnet",
  "net",
  "percent-encoding",
+ "product",
  "protocol",
  "reqwest",
  "serde",

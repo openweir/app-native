@@ -4,7 +4,7 @@ import type { JSX } from "nsh/types";
 import { Button } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { Flag } from "../../ui/Flag";
-import { CardAction, type Choice, GlassButton, glyphs, liquid, ModeSwitch } from "../../ui/Mobile";
+import { CardAction, Cell, type Choice, GlassButton, glyphs, liquid, ModeSwitch } from "../../ui/Mobile";
 import { hasProfile, profiles } from "./profiles";
 import { shown } from "../strings/feedback";
 import { subscriptionStrings } from "../strings/subscriptions";
@@ -15,6 +15,7 @@ import type { HomeState, Mode } from "../state";
 import { zh } from "../zh";
 import { placed } from "../geo";
 import { project, StripMap, tile, wrap } from "./StripMap";
+import { contentEdges, firstRow } from "../../ui/span";
 
 // The phone home (iOS and Android home boards): edge to edge, the status glow and the map under
 // the system bars. The header, the status and the map hang from the top inset; the connection
@@ -33,6 +34,12 @@ export interface MobileHomeProps {
   addProvider: () => void; /** 添加订阅; without it, the 订阅 tab. */ addSubscription?: () => void;
   /** Open a list page to choose from. */
   choose: (request: Choice) => void;
+  /** A tablet's node panel floats over the map at the leading edge, this wide with the room around it (D186): the
+   * status, the card and the exit keep to the map it leaves, and the panel stands for the top-right button. */
+  lead?: number;
+  /** Where the screen folds across, half open (tabletop, D186): the status and the map's exit above it, the card
+   * and what routes the traffic below it, where a finger reaches. */
+  fold?: number | null;
 }
 
 const tones = { on: "success", connecting: "info", disconnecting: "info", off: "destructive", failed: "destructive" } as const;
@@ -41,6 +48,24 @@ const android = platform.os === "android";
 
 function Line(props: { children: JSX.Element | string; class: string }) {
   return <Text class={`${props.class} line-clamp-1`}>{props.children}</Text>;
+}
+
+
+/** The home's one button at the top right, level with the status (D26, D33, D42): what routes the traffic, opening the
+ * nodes. In global mode it names the node in use; in smart mode the globe leads to the policy groups. A phone's home
+ * has it, and so has a tablet's whenever its window leaves no room for the node panel (D182). */
+export function RoutingButton(props: { home: HomeState; onPress: () => void }) {
+  return <If when={props.home.mode() === "global" && props.home.node().name} else={
+    <GlassButton testID="nodes" label={zh.routing} round onPress={props.onPress}>
+      <Glyph path={glyphs.globe} size={22} weight={2} color={token("foreground")} />
+    </GlassButton>
+  }>
+    <GlassButton testID="nodes" label={`${zh.routing}, ${props.home.node().name}`} class="pl-2 pr-3 gap-2 max-w-[180px]" onPress={props.onPress}>
+      <Flag code={props.home.node().region.code} size={28} ring={token("flag-ring")} />
+      <Text class="text-foreground text-[15px] font-semibold line-clamp-1 shrink">{props.home.node().name}</Text>
+      <Glyph path={glyphs.forward} size={12} weight={2.6} color={token("muted-foreground")} />
+    </GlassButton>
+  </If>;
 }
 
 export function MobileHome(props: MobileHomeProps) {
@@ -85,7 +110,12 @@ export function MobileHome(props: MobileHomeProps) {
     settle();
   };
   const width = signal(390);
-  const top = () => safeArea().top;
+  // The map runs to every edge; the status and the card keep to the safe area, each side its own (a notch
+  // turned sideways, iPhone Duo's vertical bar on one side, with the rail in it), and the map centres in what they leave (D185). On iOS
+  // the status is the first row: 8 pt under the safe area, never above 24, clear of the display's corners (D182).
+  const top = () => android ? safeArea().top : firstRow();
+  const left = () => contentEdges().left;
+  const right = () => contentEdges().right;
   // Where the map's strip starts: under the status, which sits in the top row (D42).
   const mapTop = () => top() + 82;
   // The map centres the node in use (D81): its exit in the middle of what the status above and the
@@ -96,11 +126,21 @@ export function MobileHome(props: MobileHomeProps) {
   // Connected, the node's exit is the middle; otherwise the local IP's place, where traffic leaves now.
   // A node whose region has no place on the map (the kernel's 其他地区) leaves the local IP's place there.
   const anchor = () => (on() || busy()) && placed(home.node().region.point) ? home.node().region : localPoint();
+  // A tablet's or an unfolded screen's rail and floating node panel lead the map (D186); a fold half open keeps the
+  // map to the top half.
+  const lead = () => props.lead ?? 0;
+  const fold = () => props.fold ?? null;
   const focus = () => {
     const above = statusBottom() || mapTop() + 60;
-    const below = cardTop() || (height() ? height() - props.bottom - 180 : above + 400);
-    return { x: width() / 2, y: Math.round((above + below) / 2) };
+    const below = fold() ?? (cardTop() || (height() ? height() - props.bottom - 180 : above + 400));
+    const start = left() + lead();
+    return { x: start + (width() - start - right()) / 2, y: Math.round((above + below) / 2) };
   };
+  // On Android, a window under 480 tall (a phone on its side, half a split screen) lays the card's two controls in one
+  // row, leaving the height to the map (D186); short of 460 across, the button keeps its icon and says its label to
+  // screen readers only.
+  const cardWidth = () => Math.min(props.skin.card, width() - lead() - 24);
+  const row = () => android && height() > 0 && height() < 480 && cardWidth() >= 340;
   const phase = () => home.phase();
   const mode = () => home.mode();
   const on = () => phase() === "on";
@@ -189,7 +229,7 @@ export function MobileHome(props: MobileHomeProps) {
         const point = () => project(region(), anchor(), focus());
         const gap = () => lit().includes(region()) ? 18 : 11.5;
         // Near the right edge the label sits left of its dot, so it stays on screen.
-        const flip = () => point().x + gap() + size() > width() - 12;
+        const flip = () => point().x + gap() + size() > width() - right() - 12;
         return <Button accessibilityLabel={fixedNode(region()) ? fixedNode(region())!.name : zh.mapRegion(region().name, regionCount(region()))}
           onPress={() => props.nodes(region().index)} onLayout={({ bounds }) => size.set(bounds.size.width)}
           class="absolute h-[30px] flex-row items-center gap-1.5 pl-[9px] pr-3 active:opacity-75 transition-opacity duration-200 motion-reduce:transition-none"
@@ -209,28 +249,14 @@ export function MobileHome(props: MobileHomeProps) {
 
     {/* The status leads the top row, level with the one button on the right (D42: 分流 holds the
         subscription, the plan and the nodes); a long title shortens rather than run under it. */}
-    <View class="absolute left-5 right-4" style={{ top: top() }}
+    <View class="absolute" style={{ top: top(), left: 20 + left() + lead(), right: 16 + right() }}
       onLayout={({ bounds }) => statusBottom.set(bounds.origin.y + bounds.size.height)}>
       <View class="flex-row items-center gap-3 min-h-11">
         <View class="flex-1 flex-row items-center gap-2.5">
           <View class={busy() ? "animate-spin" : ""}><Glyph path={titleIcon()} size={32} weight={2.1} color={tone()} /></View>
           <Text class={`${android ? "text-[32px] font-medium" : "text-[34px] font-bold"} line-clamp-1 shrink`} style={{ color: tone() }} role="header" accessibilityLiveRegion="polite">{title()}</Text>
         </View>
-        <If when={hasProfile()}>
-        {/* What routes the traffic opens here (D33, D42): in global mode the button names the node in use;
-            in smart mode the globe leads to the policy groups. */}
-        <If when={props.home.mode() === "global" && props.home.node().name} else={
-          <GlassButton testID="nodes" label={zh.routing} round onPress={() => props.nodes()}>
-            <Glyph path={glyphs.globe} size={22} weight={2} color={token("foreground")} />
-          </GlassButton>
-        }>
-          <GlassButton testID="nodes" label={`${zh.routing}, ${props.home.node().name}`} class="pl-2 pr-3 gap-2 max-w-[180px]" onPress={() => props.nodes()}>
-            <Flag code={props.home.node().region.code} size={28} ring={token("flag-ring")} />
-            <Text class="text-foreground text-[15px] font-semibold line-clamp-1 shrink">{props.home.node().name}</Text>
-            <Glyph path={glyphs.forward} size={12} weight={2.6} color={token("muted-foreground")} />
-          </GlassButton>
-        </If>
-        </If>
+        <If when={hasProfile() && !props.lead}><RoutingButton home={props.home} onPress={() => props.nodes()} /></If>
       </View>
       <View class="mt-1.5 gap-0.5 pr-1">
         <Line class="text-foreground text-[15px] leading-5">{first()}</Line>
@@ -238,7 +264,12 @@ export function MobileHome(props: MobileHomeProps) {
       </View>
     </View>
 
-    <View class="absolute left-3 right-3" style={{ bottom: props.bottom }} onLayout={({ bounds }) => cardTop.set(bounds.origin.y)}>
+    {/* Half open across the fold, the bottom half is the controls' surface; the map keeps to the top half. */}
+    <If when={fold() !== null}><View class="absolute left-0 right-0 bottom-0 bg-background" style={{ top: fold()! }} /></If>
+    <View class="absolute items-center" style={{ left: 12 + left() + lead(), right: 12 + right(), ...(fold() !== null ? { top: fold()! + 24 } : { bottom: props.bottom }) }}
+      onLayout={({ bounds }) => cardTop.set(bounds.origin.y)}>
+      {/* As wide as the phone's card at most: a tablet, a phone turned sideways or an unfolded screen keeps it in the middle. */}
+      <View class="w-full gap-3" style={{ maxWidth: props.skin.card }}>
       {/* With no subscription yet, the card is the way in: sign in to a provider or import one. */}
       <If when={hasProfile()} else={
         <View class="p-[17px] gap-3.5" style={liquid(22)}>
@@ -250,13 +281,24 @@ export function MobileHome(props: MobileHomeProps) {
           <CardAction testID="import" variant="tinted" icon={glyphs.plus} label={zh.importSub} onPress={() => (props.addSubscription ?? props.subscriptions)()} />
         </View>
       }>
-        <ConnectionCard {...props} fallback={fallback()} />
+        <ConnectionCard {...props} fallback={fallback()} row={row()} iconOnly={row() && cardWidth() < 460} />
+        {/* Half open across the fold, what routes the traffic is under the card too, in reach (D186). */}
+        <If when={fold() !== null}>
+          <View class="rounded-[20px] overflow-hidden bg-list">
+            <Cell testID="routing" title={smart() || !home.node().name ? zh.routing : home.node().name}
+              note={smart() ? zh.smart : direct() ? zh.modes.direct : `${zh.modes.global} · ${home.node().protocol}`}
+              tile={smart() || !home.node().name ? <View class="size-7 items-center justify-center"><Glyph path={glyphs.globe} size={22} weight={2} color={token("muted-foreground")} /></View>
+                : <Flag code={home.node().region.code} size={28} ring={token("flag-ring")} />}
+              chevron onPress={() => props.nodes()} />
+          </View>
+        </If>
       </If>
+      </View>
     </View>
   </View>;
 }
 
-function ConnectionCard(props: MobileHomeProps & { fallback: Node | undefined }) {
+function ConnectionCard(props: MobileHomeProps & { fallback: Node | undefined; row?: boolean; iconOnly?: boolean }) {
   const home = props.home;
   const phase = () => home.phase();
   const on = () => phase() === "on";
@@ -276,13 +318,18 @@ function ConnectionCard(props: MobileHomeProps & { fallback: Node | undefined })
 
   // What routes the traffic (智能分流 and its groups, or the global node) is the globe's page, and the
   // status above already names the exits: the card holds only the mode and the switch (D33).
-  return <View class="p-[17px] gap-3.5" style={liquid(22)}>
+  // In a row (a short window), the switch takes what the button leaves; a failure's two ways out keep the column.
+  const across = () => !!props.row && !failed();
+  return <View class="p-[17px] gap-3.5" classList={{ "flex-row items-center": across() }} style={liquid(22)}>
     {/* The mode is a preference: it can be chosen before connecting and applies from the next connection. */}
-    <ModeSwitch label={zh.mode} options={zh.modes} value={home.mode()} disabled={false} choose={(mode: Mode) => home.mode.set(mode)} />
+    <View classList={{ "flex-1": across() }}>
+      <ModeSwitch label={zh.mode} options={zh.modes} value={home.mode()} disabled={false} choose={(mode: Mode) => home.mode.set(mode)} />
+    </View>
     <If when={failed()} else={
       <CardAction testID="connect" variant={on() ? "danger" : phase() === "off" ? "primary" : "tinted"}
-        icon={glyphs.power} busy={busy()} disabled={phase() === "disconnecting"} onPress={activate}
-        label={phase() === "connecting" ? `${zh.title.connecting} · ${zh.cancel}` : zh.action[phase()]} />
+        icon={glyphs.power} busy={busy()} disabled={phase() === "disconnecting"} onPress={activate} class={across() && props.iconOnly ? "w-14 px-0" : ""}
+        accessibilityLabel={phase() === "connecting" ? `${zh.title.connecting} · ${zh.cancel}` : zh.action[phase()]}
+        label={across() && props.iconOnly ? "" : phase() === "connecting" ? `${zh.title.connecting} · ${zh.cancel}` : zh.action[phase()]} />
     }>
       {/* With another node to use, it is offered beside 重试; with none (nothing listed yet), 重试 alone. */}
       <If when={props.fallback} else={

@@ -3,7 +3,7 @@ import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
 import { Flag } from "../../ui/Flag";
-import { CardRow, Cell, CollapsingPage, GlassButton, glyphs, Group, Latency } from "../../ui/Mobile";
+import { CardRow, Cell, CollapsingPage, GlassButton, glyphs, Group, Latency, Surface } from "../../ui/Mobile";
 import type { Node } from "../fixtures/home";
 import { errorText } from "../live";
 import type { HomeState } from "../state";
@@ -55,7 +55,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
   // A test the business layer ran over TCP instead of the method chosen in 测速 says so (D156).
   const methodNames: Record<string, string> = { url: "URL", connect: "Connect", icmp: "ICMP", tcp: "TCP" };
   const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(methodNames[latencyStore.value().method] ?? latencyStore.value().method) : "";
-  return <View class="flex-1 bg-background">
+  return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={zh.nodes} back={props.back} bottom={props.bottom} actions={<MeasureButton home={home} available={available()} />}
       refresh={available() ? () => void home.testDelays() : undefined}>
       <If when={home.mode() !== "direct"} else={
@@ -135,7 +135,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
     return list.map(name => ({ name, path: name === current.auto ? glyphs.bolt : name === "DIRECT" || name === "REJECT" ? glyphs.direct : glyphs.branch,
       node: home.groups().find(item => item.name === name)?.node ?? null }));
   };
-  return <View class="flex-1 bg-background">
+  return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={props.name} back={props.back} bottom={props.bottom}>
       <View class="mx-4 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
         <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />

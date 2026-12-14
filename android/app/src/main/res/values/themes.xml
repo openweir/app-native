@@ -2,5 +2,9 @@
 <resources>
     <!-- The activity's own widgets (text fields' hints, cursors, selection handles, system dialogs it opens)
          follow the day/night setting with the page; NSH draws the page itself. -->
-    <style name="OpenWeir" parent="@android:style/Theme.Material.Light.NoActionBar" />
+    <!-- The status bar sits over the page (edge to edge): in the light theme its content is dark, so the time and
+         the battery read on the light pages, the rail and the map. -->
+    <style name="OpenWeir" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>

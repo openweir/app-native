@@ -1,5 +1,5 @@
-import { context, reduceMotion, signal, Text, token, View, type ViewStyle } from "nsh";
-import { Button, Dialog, Input, Radio, RadioGroup, Switch } from "nsh/base";
+import { Canvas, context, Path2D, reduceMotion, signal, Text, token, View, type ViewStyle } from "nsh";
+import { Button, Dialog, Input, Radio, RadioGroup, Switch, Tab, Tabs } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { say } from "../shared/strings/feedback";
 import { Glyph } from "./Controls";
@@ -85,12 +85,14 @@ export function BackButton(props: { onPress: () => void }) {
 
 /** The top app bar's row (64 dp): a pushed page's back arrow and its title (title large, 22), or a tab
  * page's title, which fades in as the large title under it scrolls away; its actions at the end. */
-export function MaterialBar(props: { title: string; back?: () => void; actions?: JSX.Element; top: number; titleOpacity?: ViewStyle["opacity"] }) {
+export function MaterialBar(props: { title: string; back?: () => void; actions?: JSX.Element; top: number; titleOpacity?: ViewStyle["opacity"];
+  /** A pushed page beside the list it was opened from (D186): its title without the arrow, the list being its way back. */ arrow?: boolean }) {
+  const arrow = () => !!props.back && props.arrow !== false;
   return <View class="absolute left-1 right-1 h-16 flex-row items-center" style={{ top: props.top, pointerEvents: "box-none" }}>
     <InBar.Provider value={true}>
-      <If when={props.back}><BackButton onPress={() => props.back?.()} /></If>
+      <If when={arrow()}><BackButton onPress={() => props.back?.()} /></If>
       <Text class="flex-1 text-foreground text-[22px] leading-7 line-clamp-1" role={props.back ? "header" : undefined}
-        accessibilityElementsHidden={!props.back} style={{ marginLeft: props.back ? 4 : 12, opacity: props.titleOpacity ?? 1 }}>{props.title}</Text>
+        accessibilityElementsHidden={!props.back} style={{ marginLeft: arrow() ? 4 : 12, opacity: props.titleOpacity ?? 1 }}>{props.title}</Text>
       <If when={props.actions}><View class="flex-row items-center">{props.actions}</View></If>
     </InBar.Provider>
   </View>;
@@ -120,6 +122,10 @@ export function Gap() {
   return <If when={Surface() !== "glass"}><View class="absolute top-0 left-0 right-0 h-0.5 bg-background" /></If>;
 }
 
+/** A list pane beside the page it opened (D186): which of its rows that page came from, highlighted in the secondary
+ * container, and telling it a row was pressed. Rows read it by their title. */
+export const PaneSelection = context<{ chosen: () => string | null; choose: (title: string) => void } | null>(null);
+
 /** An M3 list item: a leading icon or selection control, the headline (body large) and its supporting
  * text (body medium), a trailing control. A value that says where a setting stands is supporting text
  * under the headline, as Android's settings write it, unless a note already sits there. No chevrons:
@@ -130,6 +136,9 @@ export function MaterialCell(props: {
   selected?: boolean; testID?: string; card?: boolean; mark?: JSX.Element;
 }) {
   const below = () => !!props.value && !props.note;
+  // In a list pane, the row whose page is open beside it (D186).
+  const pane = PaneSelection();
+  const chosen = () => !!pane && !!props.onPress && pane.chosen() === props.title;
   // A function, so each branch builds its own: one element moved between the branches loses its text
   // when the branch it left is disposed (an onPress that comes and goes switches the branch).
   const body = () => <>
@@ -148,8 +157,9 @@ export function MaterialCell(props: {
     <If when={props.external}><Glyph path={symbols.openInNew} size={20} weight={2} color={token("muted-foreground")} /></If>
   </>;
   return <If when={props.onPress} else={<View class="min-h-14 flex-row items-center gap-4 pl-4 pr-5" classList={{ "opacity-40": !!props.disabled }}>{body()}</View>}>
-    <Button testID={props.testID} onPress={() => props.onPress?.()} disabled={props.disabled} accessibilityLabel={props.label ?? props.title}
-      selected={props.selected} android={ripple} class="min-h-14 flex-row items-center gap-4 pl-4 pr-5 disabled:opacity-40">{body()}</Button>
+    <Button testID={props.testID} onPress={() => { pane?.choose(props.title); props.onPress?.(); }} disabled={props.disabled} accessibilityLabel={props.label ?? props.title}
+      selected={props.selected || chosen()} android={ripple} class="min-h-14 flex-row items-center gap-4 pl-4 pr-5 disabled:opacity-40"
+      style={chosen() ? { backgroundColor: token("chip-on") } : undefined}>{body()}</Button>
   </If>;
 }
 
@@ -235,7 +245,7 @@ export function MaterialAction(props: {
         <Glyph path={props.busy ? glyphs.spinner : props.icon!} size={22} weight={2} color={ink()} />
       </View>
     </If>
-    <Text class="text-[16px] font-medium line-clamp-1 shrink" style={{ color: ink() }}>{props.label}</Text>
+    <If when={props.label}><Text class="text-[16px] font-medium line-clamp-1 shrink" style={{ color: ink() }}>{props.label}</Text></If>
     <If when={props.trailing}><Text class="text-[16px] line-clamp-1" style={{ color: ink() }}>{props.trailing!}</Text></If>
   </Button>;
 }
@@ -332,4 +342,51 @@ export function AssistChip(props: { label: string; icon: string; onPress: () => 
     <Glyph path={props.icon} size={18} weight={2} color={token("accent-foreground")} />
     <Text class="text-foreground text-[14px] font-medium">{props.label}</Text>
   </Button>;
+}
+
+/** One destination of the navigation rail: its outlined glyph, and its selected glyph as the bottom bar's filled
+ * icon draws it (what fills, what stays a line, a hole cut out by the even-odd rule). */
+export interface RailItem { title: string; outline: string; selected: { fill?: string; stroke?: string; evenodd?: boolean } }
+
+function RailGlyph(props: { item: RailItem; on: boolean; color: string }) {
+  return <Canvas style={{ width: 24, height: 24 }} draw={(context, size) => {
+    context.scale(size.width / 24, size.height / 24);
+    context.strokeStyle = props.color;
+    context.fillStyle = props.color;
+    context.lineWidth = 2;
+    context.lineJoin = "round";
+    context.lineCap = "round";
+    if (!props.on) { context.stroke(new Path2D(props.item.outline)); return; }
+    const { fill, stroke, evenodd } = props.item.selected;
+    if (fill) {
+      const shape = new Path2D(fill);
+      context.fill(shape, evenodd ? "evenodd" : "nonzero");
+      context.stroke(shape);
+    }
+    if (stroke) context.stroke(new Path2D(stroke));
+  }} />;
+}
+
+/** M3 Expressive's collapsed navigation rail (D186): 96 dp at the window's leading edge, on the page's surface, its
+ * destinations from the top; each one's icon in a 56 × 32 active indicator over its label, as the bottom bar draws
+ * them (the selected one filled and in the primary colour over the indicator at 12%). Screen readers hear a vertical
+ * tab list; `left` is the safe area a phone turned sideways keeps under it. */
+export function NavigationRail(props: { items: RailItem[]; selected: number; onChange: (index: number) => void; label: string;
+  top: number; left?: number; testID?: string }) {
+  const tint = () => token("primary").slice(0, 7);
+  return <View class="h-full items-center bg-background" style={{ width: 96 + (props.left ?? 0), paddingLeft: props.left ?? 0, paddingTop: props.top + 20 }}>
+    <Tabs testID={props.testID} orientation="vertical" accessibilityLabel={props.label} class="items-center gap-3">
+      <Each of={props.items}>{(item, index) => {
+        const on = () => props.selected === index();
+        return <Tab selected={on()} accessibilityLabel={item().title} onPress={() => { if (!on()) feel.select(); props.onChange(index()); }}
+          android={{ ripple: { borderless: true, radius: 30 } }} class="w-20 items-center gap-1 py-1">
+          <View class="w-14 h-8 rounded-full items-center justify-center" style={{ backgroundColor: on() ? `${tint()}1F` : "transparent",
+            transitionProperty: "colors", transitionDuration: reduceMotion() ? 0 : motion.effect }}>
+            <RailGlyph item={item()} on={on()} color={on() ? tint() : token("muted-foreground")} />
+          </View>
+          <Text class="text-[12px] leading-4 font-medium line-clamp-1" style={{ color: on() ? tint() : token("muted-foreground") }}>{item().title}</Text>
+        </Tab>;
+      }}</Each>
+    </Tabs>
+  </View>;
 }

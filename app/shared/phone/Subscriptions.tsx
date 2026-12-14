@@ -4,6 +4,7 @@ import { Button, Input, ContextMenu } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { Flag, type FlagCode } from "../../ui/Flag";
 import { BarAction, CardHead, cardLayout, Cell, Chip, type Choice, CollapsingPage, ConfirmSheet, FieldCell, SwipeRow, GlassButton, glyphs, Group, IconTile, PillButton, InfoButton, Latency, ListRow, Toggle, UpdateButton, UsageBar } from "../../ui/Mobile";
+import { PaneSelection } from "../../ui/Material";
 import { nodes, type Node } from "../fixtures/home";
 import { nodeName } from "../home/MobileNodes";
 import { activationError, combine, isUsed, nodesOf, profiles, setCombine, useProfile } from "../home/profiles";
@@ -76,6 +77,10 @@ export function PhoneSubscriptions(props: {
   // One list of every subscription (D44): each provider account's plan in use, then the imported ones.
   // A row opens in place onto its nodes (its chevron leads); ⓘ opens an imported one's page.
   const open = signal<string[]>([]);
+  // Beside its detail pane (a tablet, D186), the card whose page a long-press menu opens is highlighted, as when its
+  // ⓘ opens it: the pane reads cards by their title.
+  const pane = PaneSelection();
+  const opening = (title: string, go: () => void) => { pane?.choose(title); go(); };
   const toggle = (key: string) => open.update(list => list.includes(key) ? list.filter(item => item !== key) : [...list, key]);
   const providerRows = () => profiles().filter(item => item.key.startsWith("provider:"));
   const count = () => providerRows().length + rows().length;
@@ -136,7 +141,7 @@ export function PhoneSubscriptions(props: {
       <ContextMenu title={props.item.title} items={[
         { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
         { id: "details", label: home.details, icon: "info.circle" },
-      ]} onSelect={({ id }) => id === "update" ? void update() : props.openProvider(props.item.host ?? "")}
+      ]} onSelect={({ id }) => id === "update" ? void update() : opening(props.item.title, () => props.openProvider(props.item.host ?? ""))}
         trigger={<Head keyName={key()} title={props.item.title} stats={stats()} inUse={inUse(key())} updating={refreshing()} update={() => void update()}
           info={() => props.openProvider(props.item.host ?? "")} />} />
       <If when={open().includes(key())}><Nodes key={key()} count={props.item.nodes ?? nodes.length} /></If>
@@ -162,8 +167,8 @@ export function PhoneSubscriptions(props: {
     function select(id: string) {
       if (id === "update") void store.update(row());
       else if (id === "copy") void Clipboard.writeText(row().url ?? "");
-      else if (id === "edit") editSource?.(row().id);
-      else if (id === "details") openSource(row().id);
+      else if (id === "edit") opening(name(row()), () => editSource?.(row().id));
+      else if (id === "details") opening(name(row()), () => openSource(row().id));
       else if (id === "remove") removing.set(row());
     }
     return <>
@@ -213,7 +218,7 @@ export function PhoneSubscriptions(props: {
             <ContextMenu title={account().email} items={[
               { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
               { id: "details", label: home.details, icon: "person.crop.circle" },
-            ]} onSelect={({ id }) => id === "update" ? void refresh(account().provider.host) : props.openProvider(account().provider.host)}
+            ]} onSelect={({ id }) => id === "update" ? void refresh(account().provider.host) : opening(account().email, () => props.openProvider(account().provider.host))}
               trigger={<CardHead title={account().email} stats={t.accountNote} opened={false} chosen={false} chosenLabel=""
                 leading={<ProviderLogo provider={account().provider} size={22} round />}
                 open={() => props.openProvider(account().provider.host)} openLabel={t.details}

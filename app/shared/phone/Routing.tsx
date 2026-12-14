@@ -3,6 +3,7 @@ import { fileLine } from "../traffic";
 import { cleanup, signal, Text, token, View } from "nsh";
 import { Glyph } from "../../ui/Controls";
 import { cardLayout, CardHead, Chip, SwipeRow, Cell, type Choice, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, ListRow, ModeSwitch } from "../../ui/Mobile";
+import { PaneSelection } from "../../ui/Material";
 import { groupName, ruleDetail, ruleName } from "../fixtures/rules";
 import { planStore, SUBSCRIPTION } from "../state/plans";
 import { zh } from "../zh";
@@ -16,6 +17,8 @@ export function RoutingTab(props: {
 }) {
   const store = planStore;
   const open = signal<string[]>([]);
+  // Beside its detail pane (a tablet, D186), a plan its long-press menu opens is highlighted, as when its ⓘ opens it.
+  const pane = PaneSelection();
   const toggle = (id: string) => open.update(list => list.includes(id) ? list.filter(item => item !== id) : [...list, id]);
   // Each card's line says when its rules last changed and how big they are (D63), as a subscription's
   // card says its traffic; the subscription's own rules go by its name, tagged 订阅 (D64). Where they
@@ -49,7 +52,7 @@ export function RoutingTab(props: {
               ...(store.current() === card().id ? [] : [{ id: "use", label: t.use, icon: "checkmark.circle" }]),
               { id: "edit", label: t.edit, icon: "pencil" },
               ...(card().id === "default" || card().id === SUBSCRIPTION ? [] : [{ id: "remove", label: t.remove, icon: "trash", destructive: true }]),
-            ]} onSelect={({ id }) => id === "use" ? store.use(card().id) : id === "edit" ? props.openPlan(card().id) : removing.set(card())}
+            ]} onSelect={({ id }) => id === "use" ? store.use(card().id) : id === "edit" ? (pane?.choose(card().title), props.openPlan(card().id)) : removing.set(card())}
               trigger={<SwipeRow remove={card().id === "default" || card().id === SUBSCRIPTION ? undefined : () => removing.set(card())}>
                 <CardHead title={card().title} stats={card().stats} chosen={store.current() === card().id} chosenLabel={t.inUse}
                   opened={open().includes(card().id)} toggle={() => toggle(card().id)} choose={() => store.use(card().id)}

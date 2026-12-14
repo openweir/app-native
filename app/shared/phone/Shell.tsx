@@ -1,12 +1,12 @@
-import { cleanup, effect, host, platform, safeArea, signal, UrlScheme, View, type JSX } from "nsh";
+import { AnimatedValue, cleanup, colorScheme, effect, host, platform, reduceMotion, safeArea, signal, untracked, UrlScheme, View, windowSize, type JSX, type ViewStyle } from "nsh";
 import { tunnelStore } from "../state/tunnel";
 import { diagnosticsStore } from "../state/diagnostics";
-import { chosenProfile, profiles, useProfile } from "../home/profiles";
+import { chosenProfile, hasProfile, profiles, useProfile } from "../home/profiles";
 import { readLink } from "../links";
-import { createNavStack, NavPage, NavStack } from "nsh/base";
+import { createNavStack, NavPage as SystemPage, NavStack } from "nsh/base";
 import { Icon, TabBar } from "nsh/mobile";
 import { icons } from "../../ui/Controls";
-import { ChoicePage, type Choice } from "../../ui/Mobile";
+import { ChoicePage, contentSpan, DetailRoot, GlassTabs, railWidth, verticalBar, type Choice, type NavItem } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { MobileHome } from "../home/MobileHome";
 import { MobileNodes, NodePage, NodeGroupPage } from "../home/MobileNodes";
@@ -30,6 +30,8 @@ import { createSettings } from "../state/settings";
 import type { DnsList } from "../state/dns";
 import { AddPage, AddTypePage, NodesImportPage, PhoneSubscriptions, SourceEditPage, SourcePage } from "./Subscriptions";
 import { PerAppPage } from "./PerApp";
+import { AdaptiveFrame, DetailPlaceholder, NodePanel, panelRoom } from "./Adaptive";
+import type { WindowLayout } from "./layout";
 
 // The phone app, the same on iOS and Android (D22, D23, D47): 首页 / 规则 / 订阅 / 设置 in the system's
 // tab bar; everything else is a page pushed over them (nodes, editors, forms, sign-in, choices,
@@ -63,11 +65,25 @@ const tabIcons = symbols.map((symbol, index) => platform.os === "ios" ? <Icon sy
 const selectedIcons = filled.map((markup, index) => platform.os === "ios" ? <Icon symbol={filledSymbols[index]} /> : <Icon svg={markup} />);
 // Read in a binding, so the titles follow a change of language.
 const items = () => tabs.map(index => ({ title: zh.tabs[index], icon: tabIcons[index], selectedIcon: selectedIcons[index] }));
+// The same tabs for the app's own bars (D182), as 24-unit paths drawn like the system's symbols: the shield, the
+// signpost, the link and the gear, outlined, and filled while selected (the gear's hub stays open).
+const signpost = "M12 3v3 M12 11v2 M12 18v3 M5 6h11l3 2.5L16 11H5z M19 13H8l-3 2.5L8 18h11z";
+const navShapes: Omit<NavItem, "title">[] = [
+  { outline: icons[0], selected: { fill: icons[0] } },
+  { outline: signpost, selected: { stroke: "M12 3v3 M12 11v2 M12 18v3", fill: "M5 5.5h11l3 2.75L16 11H5z M19 13H8l-3 2.75L8 18.5h11z" } },
+  { outline: icons[4], selected: { stroke: icons[4] } },
+  { outline: icons[5], selected: { fill: `${gear} M12 16.2a4.2 4.2 0 1 0 0-8.4a4.2 4.2 0 1 0 0 8.4`, evenodd: true } },
+];
+const navItems = (): NavItem[] => tabs.map((index, at) => ({ title: zh.tabs[index], ...navShapes[at] }));
 
 export function PhoneShell(props: {
   home: HomeState; skin: Skin;
-  /** A tablet's regular width (D62): the tabs along the top, the pages in a readable column. */ wide?: boolean;
-  /** The home a wide window shows instead of the phone's (a split view of its own). */ wideHome?: () => JSX.Element;
+  /** A regular width with room for a tablet's layout (D62, D185): the pages' rows in a readable column, the home its own. */ wide?: boolean;
+  /** The home a wide window shows instead of the phone's (its own map and node panel), told how far its card and
+   * panel stand from the bottom edge (over the tab bar). */
+  wideHome?: (bottom: () => number, stage: (span: { start: number; end: number } | null) => void, panelBottom: () => number) => JSX.Element;
+  /** Android on a larger window (D186): the navigation rail instead of the bottom bar, two panes, a fold, as
+   * phone/layout.ts works them out from the window. iOS passes none. */ adaptive?: () => WindowLayout;
 }) {
   const home = props.home;
   const nav = createNavStack(["root"]);
@@ -139,16 +155,44 @@ export function PhoneShell(props: {
       if (found) useProfile(found.key);
     }));
   }
-  // iOS's tab bar floats over the pages at the bottom; a wide window has it along the top instead.
-  const floating = () => platform.os === "ios" && !props.wide;
+  // Where the tabs go (D182): on iOS the system's tab bar floats at the bottom of a phone's window; a wide window has
+  // the app's own Liquid Glass bar at the bottom (iPadOS would put the system's along the top), and iPhone Duo, where the
+  // system has a vertical bar, the app's rail in that bar under the system's items, standing at its bottom as the
+  // system's own tab bar does there. Android's navigation bar sits below the pages (D100).
+  const column = () => verticalBar();
+  const bar = (): "system" | "glass" | "rail" => column() ? "rail" : platform.os === "ios" && props.wide ? "glass" : "system";
+  const floating = () => platform.os === "ios" && bar() === "system";
+  /** The app's bar from the bottom edge: over the home indicator where there is one. */
+  const barBottom = () => safeArea().bottom >= 30 ? 20 : 16;
+  // Android on a larger window (D186): its navigation rail in place of the bottom bar, the list beside its page, the
+  // home's floating node panel. None of it on iOS, which passes no `adaptive`.
+  const layout = () => props.adaptive?.() ?? null;
+  const androidRail = () => !!layout()?.rail;
+  const panes = () => !!layout()?.panes;
+  // The node panel has nothing to list without a subscription: the map takes the width then (D122).
+  const panel = () => panes() && hasProfile();
+  /** The group open in the home's node panel (its index, or its name on the business layer). */
+  const panelGroup = signal<number | string | null>(null);
+  /** The list pane's row whose page is open in the detail pane. */
+  const picked = signal<string | null>(null);
   // A test (or a debug launch) can open on a tab: the runner cannot press the system tab bar.
   if (typeof host.params.tab === "number") home.tab.set(host.params.tab as number);
-  // Room the pages leave at the bottom: over iOS's floating tab bar, or above Android's.
-  const bottom = () => floating() ? safeArea().bottom + 84 : props.wide ? safeArea().bottom + 16 : 16;
+  // Room the pages leave at the bottom: over iOS's floating tab bar or the app's, above Android's bar, or, beside
+  // Android's rail, over the system's navigation.
+  const bottom = () => bar() === "rail" ? safeArea().bottom + 16 : bar() === "glass" ? barBottom() + 64 + 16
+    : floating() ? safeArea().bottom + 84 : androidRail() ? safeArea().bottom + 16 : 16;
+  // Where the home's card stands: on the tab bar, or the safe area beside a rail (iPhone Duo's, Android's).
+  // Where the wide home's node panel ends (D182): it runs the window's height, down to the bottom bar's own bottom line
+  // (the bar centres under the card, beside it), or level with the card beside the Duo's rail.
+  const panelBottom = () => bar() === "glass" ? barBottom() : homeBottom();
+  const homeBottom = () => bar() === "rail" ? Math.max(safeArea().bottom, 16) : bar() === "glass" ? barBottom() + 64 + 12
+    : floating() ? safeArea().bottom + 66 : androidRail() ? safeArea().bottom + 16 : 16;
   const nodes = (region?: number) => {
     home.query.set("");
     home.region.set(region ?? -1);
-    nav.push("nodes");
+    // With the node panel in view, the groups are there already.
+    if (panel()) panelGroup.set(null);
+    else nav.push("nodes");
   };
   const select = ({ index }: { index: number }) => {
     nav.popToRoot();
@@ -156,15 +200,56 @@ export function PhoneShell(props: {
   };
   const push = (next: AccountRoute) => nav.push(next);
   const done = () => nav.popToRoot();
-  // A wide window keeps the phone's pages and routes in a 720 pt column under its tabs; its home is its own.
-  const tabBar = (id: string, at: string) => <TabBar testID={id} class={at} items={items()}
-    selectedIndex={Math.max(0, tabs.indexOf(home.tab()))} onChange={select} />;
-  return <View class="flex-1 bg-background">
-    <If when={props.wide}>
-      <View style={{ paddingTop: safeArea().top }}>{tabBar("pad-tabs", "h-12 w-full max-w-[720px] self-center my-3")}</View>
+  // In two panes the home's ways in (signing in, adding a subscription) open in 订阅's detail pane, beside its list.
+  const fromHome = (next: string) => { if (panes()) select({ index: tabs.indexOf(4) }); nav.push(next); };
+  // The node panel lists the groups once it shows: a node page pushed over the home before is not needed then.
+  effect(() => { if (panel() && ["nodes", "node-group"].includes(String(nav.routes()[nav.routes().length - 1]))) untracked(() => nav.popToRoot()); });
+  // The stack's pages: a page opened from the list in two panes sits beside it, the list its way back, so its bar
+  // drops the arrow (D186). It is the second page of the stack while the tab is not the home.
+  const NavPage = (page: Parameters<typeof SystemPage>[0]) => {
+    const depth = untracked(() => nav.routes().length);
+    // Android draws under the status bar: its content follows the app's appearance (the window's theme follows only
+    // the system's, and is not rebuilt when it changes).
+    return <SystemPage statusBar={platform.os === "android" ? { foreground: colorScheme() === "dark" ? "light" : "dark" } : undefined} {...page}>
+      <DetailRoot.Provider value={() => panes() && home.tab() !== 0 && depth === 2}>{page.children}</DetailRoot.Provider>
+    </SystemPage>;
+  };
+  // What the list opens: pushed over it on a phone; beside it in two panes, in place of what the detail pane showed.
+  const fromList = (next: string) => { if (panes() && home.tab() !== 0) nav.setRoutes(["root", next]); else nav.push(next); };
+  // 规则 / 订阅 / 设置's own page: the root of the stack, or the list beside it in two panes.
+  const tabPages = () => <If when={home.tab() !== 1} else={<RoutingTab bottom={bottom()} namePlan={mode => { naming.set(mode); fromList("plan-name"); }}
+    openPlan={id => { planId.set(id); fromList("plan"); }} />}>
+    <If when={home.tab() !== 4} else={<PhoneSubscriptions bottom={bottom()} addProvider={() => fromList("providers")}
+      openSource={id => { source.set(id); fromList("source"); }} openAdd={value => { prefill.set(value ?? ""); fromList("add"); }}
+      openNodes={value => { prefill.set(value ?? ""); fromList("nodes-import"); }} openAddType={() => fromList("add-type")}
+      openProvider={host => { provider.set(host); fromList("provider"); }} inspect={server => { node.set(server); fromList("node"); }}
+      editSource={id => { source.set(id); fromList("source-edit"); }} />}>
+      <PhoneSettings skin={props.skin} state={settingsState} bottom={bottom()} choose={request => { choice.set(request); fromList("choice"); }} open={fromList} />
     </If>
+  </If>;
+  // A wide window keeps the phone's pages and routes, their rows in a 720 pt column (D62); its home is its own.
+  const selected = () => Math.max(0, tabs.indexOf(home.tab()));
+  const tabBar = (id: string, at: string) => <TabBar testID={id} class={at} items={items()} selectedIndex={selected()} onChange={select} />;
+  const ownTabs = (id: string, vertical: boolean, style?: ViewStyle) => <GlassTabs testID={id} items={navItems()} selected={selected()}
+    onChange={index => select({ index })} label={zh.tabList} vertical={vertical} style={style} />;
+  // The bars keep to the content span: clear of a notch, on one side of a fold (D185).
+  const span = () => contentSpan();
+  // On the wide home the app's bottom bar centres under the card, in the part beside the node panel the home reports;
+  // on the other tabs, in the window. Switching tabs slides it between the two (at once with less motion); a window
+  // resized, or the home measuring itself, moves it at once (D182).
+  const homeStage = signal<{ start: number; end: number } | null>(null);
+  const barSpan = () => (props.wide && home.tab() === 0 && homeStage()) || span();
+  const barShift = new AnimatedValue(0);
+  let barTab = home.tab();
+  effect(() => {
+    const across = span(), bar = barSpan(), tab = home.tab();
+    const to = (bar.start + bar.end) / 2 - (across.start + across.end) / 2;
+    untracked(() => { void barShift.timing(to, { duration: tab !== barTab && !reduceMotion() ? 280 : 0 }); barTab = tab; });
+  });
+  return <View class="flex-1 bg-background">
     <If when={props.wide && home.tab() === 0 && props.wideHome} else={
-    <View class="flex-1 w-full" classList={{ "max-w-[720px] self-center": !!props.wide }}>
+    <AdaptiveFrame layout={layout()} tab={home.tab()} tabs={tabs} select={index => select({ index })} list={tabPages}
+      picked={() => nav.routes().length > 1 ? picked() : null} pick={title => picked.set(title)}>
     <NavStack class="flex-1" state={nav}>{route => {
       // On the business layer 分流 lists the running kernel's groups (D143).
       if (route === "nodes" && home.isLive()) return <NavPage headerVisible={false} title={zh.routing}>
@@ -231,24 +316,44 @@ export function PhoneShell(props: {
       if (route === "choose") return <NavPage headerVisible={false}><Choose bottom={bottom()} back={() => nav.pop()} done={done} /></NavPage>;
       return <NavPage headerVisible={false} headerBackTitle={zh.back}>
         <If when={home.tab() !== 0} else={
-          <MobileHome home={home} skin={props.skin} bottom={floating() ? safeArea().bottom + 66 : 16} nodes={nodes}
-            subscriptions={() => select({ index: tabs.indexOf(4) })} addProvider={() => nav.push("providers")} choose={choose}
-            addSubscription={() => nav.push("add-type")} />
-        }>
-          <If when={home.tab() !== 1} else={<RoutingTab bottom={bottom()} namePlan={namePlan} openPlan={id => { planId.set(id); nav.push("plan"); }} />}>
-            <If when={home.tab() !== 4} else={<PhoneSubscriptions bottom={bottom()} addProvider={() => nav.push("providers")}
-              openSource={id => { source.set(id); nav.push("source"); }} openAdd={openAdd} openNodes={openNodes} openAddType={() => nav.push("add-type")}
-              openProvider={host => { provider.set(host); nav.push("provider"); }} inspect={server => { node.set(server); nav.push("node"); }}
-              editSource={id => { source.set(id); nav.push("source-edit"); }} />}>
-              <PhoneSettings skin={props.skin} state={settingsState} bottom={bottom()} choose={choose} open={next => nav.push(next)} />
+          <View class="flex-1">
+            <MobileHome home={home} skin={props.skin} bottom={homeBottom()} nodes={nodes}
+              subscriptions={() => select({ index: tabs.indexOf(4) })} addProvider={() => fromHome("providers")} choose={choose}
+              addSubscription={() => fromHome("add-type")} lead={panel() ? panelRoom(layout()!).lead : undefined} fold={layout()?.tabletop ?? null} />
+            {/* Android in two panes: the groups float over the map's leading edge (D186), as the iPad's panel does (D185). */}
+            <If when={panel()}>
+              <NodePanel home={home} width={panelRoom(layout()!).width} top={safeArea().top + 8} bottom={safeArea().bottom + (layout()!.short ? 8 : 16)}
+                group={panelGroup} open={group => panelGroup.set(group)} choose={choose} subscriptions={() => select({ index: tabs.indexOf(4) })} />
             </If>
-          </If>
+          </View>
+        }>
+          {/* In two panes the tab's page is the list beside the stack; until something is opened, this says what to open. */}
+          <If when={!panes()} else={<DetailPlaceholder tab={home.tab()} />}>{tabPages()}</If>
         </If>
       </NavPage>;
     }}</NavStack>
-    </View>
-    }>{props.wideHome!()}</If>
-    {/* Android's navigation bar sits on surface container, below the page (D100). */}
-    <If when={!props.wide}>{tabBar("phone-tabs", floating() ? "absolute left-0 right-0 bottom-0" : platform.os === "android" ? "bg-muted" : "")}</If>
+    </AdaptiveFrame>
+    }>{props.wideHome!(homeBottom, span => homeStage.set(span), panelBottom)}</If>
+    <If when={bar() === "rail"} else={
+      <If when={bar() === "glass"} else={
+        // Android's navigation bar sits on surface container, below the page (D100); a larger window has the rail (D186).
+        <If when={floating()} else={<If when={!androidRail()}>{tabBar("phone-tabs", platform.os === "android" ? "bg-muted" : "")}</If>}>
+          <View class="absolute bottom-0" style={{ left: span().start, right: windowSize().width - span().end }}>{tabBar("phone-tabs", "w-full")}</View>
+        </If>
+      }>
+        <View class="absolute left-0 right-0 items-center" style={{ pointerEvents: "box-none", bottom: barBottom(),
+          paddingLeft: span().start, paddingRight: windowSize().width - span().end }}>
+          <View style={{ pointerEvents: "box-none", transform: [{ translateX: barShift }] }}>
+            {ownTabs("pad-tabs", false, { width: Math.min(440, barSpan().end - barSpan().start - 32) })}
+          </View>
+        </View>
+      </If>
+    }>
+      {/* iPhone Duo: the rail in the system's vertical bar, centred across it, level with the home's card. */}
+      <View class="absolute" style={{ pointerEvents: "box-none", bottom: Math.max(safeArea().bottom, 16),
+        ...(column()!.side === "right" ? { right: (column()!.inset - railWidth) / 2 } : { left: (column()!.inset - railWidth) / 2 }) }}>
+        {ownTabs("rail-tabs", true)}
+      </View>
+    </If>
   </View>;
 }

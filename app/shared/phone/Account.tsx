@@ -1,7 +1,7 @@
-import { effect, Image, platform, safeArea, Scroll, signal, Text, token, View } from "nsh";
+import { effect, Image, platform, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { BackButton, BarIcon, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, UsageBar, RadioMark } from "../../ui/Mobile";
+import { BackButton, BarIcon, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, PageInsets, UsageBar, RadioMark } from "../../ui/Mobile";
 import type { AccountData, Entitlement, Provider } from "../fixtures/account";
 import { accountStore, usable } from "../state/account";
 import { accountStrings, phoneAccountStrings } from "../strings/account";
@@ -74,10 +74,15 @@ export function ProviderLogo(props: { provider: Provider; size?: number; round?:
 const android = platform.os === "android";
 
 function Header(props: { title?: string; subtitle?: string; back?: () => void; settings?: () => void }) {
+  // Inside the page's insets (D185), the row on the first row as the other pages' (D182; iOS's at the insets' top + 4).
+  const insets = PageInsets();
+  const edges = () => ({ marginTop: insets.top() + (android ? 0 : 4), marginLeft: insets.left(), marginRight: insets.right() });
+  const besideList = DetailRoot();
   // Android: a small top app bar, the arrow and the title (title large) at its start (D100).
-  if (android) return <View class="h-16 flex-row items-center px-1" style={{ marginTop: safeArea().top }}>
+  if (android) return <View class="h-16 flex-row items-center px-1" style={edges()}>
     <InBar.Provider value={true}>
-      <If when={props.back} else={<View class="size-12" />}><BackButton onPress={() => props.back?.()} /></If>
+      {/* Beside the list it was opened from (a tablet's detail pane, D186), the list is its way back: no arrow. */}
+      <If when={props.back && !besideList()} else={<View class={besideList() ? "w-2" : "size-12"} />}><BackButton onPress={() => props.back?.()} /></If>
       <View class="flex-1 ml-1">
         <If when={props.title}><Text class="text-foreground text-[22px] leading-7 line-clamp-1" role="header">{props.title!}</Text></If>
         <If when={props.subtitle}><Text class="text-muted-foreground text-[12px] line-clamp-1">{props.subtitle!}</Text></If>
@@ -87,7 +92,7 @@ function Header(props: { title?: string; subtitle?: string; back?: () => void; s
       </If>
     </InBar.Provider>
   </View>;
-  return <View class="flex-row items-center justify-between px-4 h-11" style={{ marginTop: safeArea().top }}>
+  return <View class="flex-row items-center justify-between px-4 h-11" style={edges()}>
     <If when={props.back} else={<View class="size-11" />}>
       <GlassButton label={w.back} round onPress={() => props.back?.()}><Glyph path={glyphs.back} size={22} weight={2.2} color={token("foreground")} /></GlassButton>
     </If>
@@ -251,6 +256,7 @@ function SmallAction(props: { label: string; icon: string; onPress: () => void; 
 
 /** The provider directory: the root of the tab without an account, or 添加服务商 with one. */
 export function Directory(props: { root?: boolean; bottom: number; push: (route: AccountRoute) => void; back?: () => void; subscriptions?: () => void }) {
+  const insets = PageInsets();
   const list = signal<Provider[] | null>(null);
   const failed = signal(false);
   const query = signal("");
@@ -342,7 +348,7 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
   return <If when={props.root} else={
     <View class="flex-1 bg-background">
       <Header title={t.add} back={props.back} />
-      <Scroll class="flex-1" contentStyle={{ paddingBottom: props.bottom + 16 }}>{body}</Scroll>
+      <Scroll class="flex-1" contentStyle={{ paddingBottom: props.bottom + 16, paddingLeft: insets.left(), paddingRight: insets.right() }}>{body}</Scroll>
     </View>
   }>
     <CollapsingPage title={w.title} bottom={props.bottom}
@@ -365,6 +371,7 @@ function createReplaceQuestion() {
 }
 
 export function SignIn(props: { back: () => void; push: (route: AccountRoute) => void; done: () => void; bottom: number }) {
+  const insets = PageInsets();
   const provider = () => signInFlow.provider() ?? accountStore.listAccounts()[0]?.provider;
   const method = signal<"password" | "emailCode">("password");
   const email = signal(signInFlow.email());
@@ -401,7 +408,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
   const message = () => ({ badPassword: w.badPassword, badCode: w.badCode, sendFailed: w.sendFailed, badEmail: "" } as Record<string, string>)[error()] ?? error();
   return <View class="flex-1 bg-background">
     <Header back={props.back} />
-    <Scroll class="flex-1" contentClass="px-4" contentStyle={{ paddingBottom: props.bottom + 16 }}>
+    <Scroll class="flex-1" contentClass="px-4" contentStyle={{ paddingBottom: props.bottom + 16, paddingLeft: 16 + insets.left(), paddingRight: 16 + insets.right() }}>
       <View class="items-center gap-1.5 mt-4 mb-6">
         <ProviderLogo provider={provider()!} size={56} />
         <Text class="text-foreground text-[24px] font-bold mt-2">{t.signInTo(provider()!.name)}</Text>
@@ -450,6 +457,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
 }
 
 export function TwoFactor(props: { back: () => void; push: (route: AccountRoute) => void; done: () => void; bottom: number }) {
+  const insets = PageInsets();
   const recovery = signal(false);
   const value = signal("");
   const busy = signal(false);
@@ -478,7 +486,7 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
   });
   return <View class="flex-1 bg-background">
     <Header back={() => { accountStore.cancelChallenge(); props.back(); }} />
-    <Scroll class="flex-1" contentClass="px-5" contentStyle={{ paddingBottom: props.bottom + 16 }}>
+    <Scroll class="flex-1" contentClass="px-5" contentStyle={{ paddingBottom: props.bottom + 16, paddingLeft: 20 + insets.left(), paddingRight: 20 + insets.right() }}>
       <Text class="text-foreground text-[30px] font-bold mt-4">{t.two}</Text>
       <Text class="text-muted-foreground text-[13px] mt-1">{`${provider().name} · ${signInFlow.email()}`}</Text>
       <Text class="text-foreground text-[15px] mt-5 mb-3">{recovery() ? w.recover : w.hint}</Text>
@@ -512,6 +520,7 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
 }
 
 export function Choose(props: { back: () => void; done: () => void; bottom: number }) {
+  const insets = PageInsets();
   const account = () => signInFlow.account() ?? accountStore.listAccounts()[0];
   const chosen = signal<number | null>(account()?.subscriptions.find(usable)?.id ?? null);
   function use() {
@@ -520,7 +529,7 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
   }
   return <View class="flex-1 bg-background">
     <Header back={props.back} />
-    <Scroll class="flex-1" contentStyle={{ paddingBottom: props.bottom + 90 }}>
+    <Scroll class="flex-1" contentStyle={{ paddingBottom: props.bottom + 90, paddingLeft: insets.left(), paddingRight: insets.right() }}>
       <View class="px-5 mt-4 mb-5 gap-1">
         <Text class="text-foreground text-[30px] font-bold">{t.choose}</Text>
         <Text class="text-muted-foreground text-[13px]">{t.chooseNote(account()!.provider.name, listed(account()!).length)}</Text>
@@ -542,7 +551,7 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
         }</Each>
       </Group>
     </Scroll>
-    <View class="absolute left-4 right-4 flex-row gap-2.5" style={{ bottom: props.bottom }}>
+    <View class="absolute flex-row gap-2.5" style={{ bottom: props.bottom, left: 16 + insets.left(), right: 16 + insets.right() }}>
       <CardAction class="flex-1" variant="tinted" label={w.later} onPress={props.done} />
       <CardAction class="flex-1" variant="primary" label={w.use} disabled={chosen() === null} onPress={use} />
     </View>

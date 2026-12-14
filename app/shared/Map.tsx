@@ -19,7 +19,8 @@ export interface MapRoom { left: number; top: number; right: number; bottom: num
 export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; waiting?: boolean;
   /** How far the window's sidebar and title bar and the node panel reach over the map from its leading edge and top (D170). */
   inset?: number; top?: number;
-  /** What the home measured it leaves of the map; until it has, the middle is reckoned from `inset` and `top`. */ room?: MapRoom | null }) {
+  /** How far what floats over the map reaches from its trailing edge (a vertical system bar, D185). */ trailing?: number;
+  /** What the home measured it leaves of the map; until it has, the middle is reckoned from `inset`, `top` and `trailing`. */ room?: MapRoom | null }) {
   const skin = props.skin;
   const shapes = land.map(data => new Path2D(data));
   const horizontal = new AnimatedValue(0);
@@ -52,7 +53,7 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
       const inset = props.inset ?? 0;
       const top = props.top ?? 0;
       const room = props.room && props.room.right > props.room.left && props.room.bottom > props.room.top ? props.room : null;
-      const centerX = room ? (room.left + room.right) / 2 : inset + (size.width - inset) / 2;
+      const centerX = room ? (room.left + room.right) / 2 : inset + (size.width - inset - (props.trailing ?? 0)) / 2;
       const centerY = room ? (room.top + room.bottom) / 2 : top + Math.max(140, (120 + (size.height - top - 190)) / 2);
       context.save();
       context.translate(horizontal, vertical);
