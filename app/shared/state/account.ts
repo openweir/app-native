@@ -3,6 +3,7 @@ import { computed, openUrl, signal } from "nsh";
 import type * as Api from "../api/types";
 import { entitlements, exampleAccount, providers, type AccountData, type Entitlement, type Provider } from "../fixtures/account";
 import { business, call, watched } from "../live";
+import { knowLogos, logoOf, logosForAccounts } from "./logos";
 import { profileView } from "./subscriptions";
 
 // On the business layer (D145) the accounts are its provider accounts, and signing in is its
@@ -19,9 +20,12 @@ const statusOf: Record<Api.Condition, Entitlement["status"]> = {
   disabled: "disabled", unusable: "disabled",
 };
 
+/** A provider on the business layer: its logo follows as the business layer resolves it. */
+const providerOf = (name: string, host: string): Provider => ({ name, host, mode: "standard", get logo() { return logoOf(host); } });
+
 /** A provider account as the pages show it. The business layer counts no devices (limit 0: not shown). */
 function accountOf(row: Api.AccountRow, names: Map<number, string>, profiles: Api.ProfileRow[]): AccountData {
-  const provider: Provider = { name: row.name, host: hostOf(row.origin), mode: "standard" };
+  const provider = providerOf(row.name, hostOf(row.origin));
   return {
     providerId: row.id, provider, email: row.account, current: row.active ?? null, online: 0, limit: 0, reauth: row.state === "signInRequired",
     subscriptions: row.subscriptions.map(sub => ({
@@ -45,6 +49,8 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
   const localNames = signal(new Map<string, Map<number, string>>());
   const liveAccounts = computed(() => view().rows.map(row => accountOf(row, localNames().get(row.id) ?? new Map(), profileView().rows)));
   const accounts = Object.assign(() => business() ? liveAccounts() : sampleAccounts(), { update: sampleAccounts.update });
+  // The accounts' providers show their logos from the public directory.
+  logosForAccounts(() => view().rows.map(row => hostOf(row.origin)));
   const idOf = (host: string) => view().rows.find(row => hostOf(row.origin) === host)?.id ?? "";
   // The sign-in in progress: its flow and the site it probed.
   let flow: Api.SignInFlow | null = null;
@@ -85,7 +91,11 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
 
   async function listProviders() {
     const api = business();
-    if (api) return (await call(() => api.Accounts.directory())).map(item => ({ name: item.name, host: hostOf(item.origin), mode: "standard" as const }));
+    if (api) {
+      const list = await call(() => api.Accounts.directory());
+      knowLogos(list);
+      return list.map(item => providerOf(item.name, hostOf(item.origin)));
+    }
     await wait();
     if (failDirectory) {
       failDirectory = false;
@@ -103,7 +113,7 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
       flow = new api.Accounts.SignInFlow();
       const probe = await call(() => flow!.probe(address.trim().includes("://") ? address.trim() : `https://${host}`));
       probed = hostOf(probe.origin);
-      return { name: probe.name, host: probed, mode: "standard" as const };
+      return providerOf(probe.name, probed);
     }
     await wait();
     const host = address.trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/$/, "");

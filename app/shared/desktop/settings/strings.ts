@@ -1,4 +1,5 @@
 import { bilingual } from "../../strings/feedback";
+import { desktopName } from "../../../ui/look";
 
 // The desktop 设置's words (D23, D64, D68–D75, D82), Chinese as the boards write them with English beside.
 // Where the three desktops say a thing their own way (the menu bar, the notification area, GNOME's
@@ -26,7 +27,7 @@ const zh = {
   newer: "有新版本", install: "立即更新", auto: "自动检查更新", frequency: "检查频率", daily: "每天", weekly: "每周",
   kernel: "内核", licence: "许可证", licences: "开源许可", components: (count: number) => `${count} 个第三方组件`, view: "查看…",
   diagnostics: "诊断信息", privacy: "含内核日志，其中有访问过的网站", crashes: "崩溃报告", noCrash: "暂无可导出的崩溃报告",
-  hasCrash: "有崩溃报告可以导出", clear: "清除…", aboutApp: "关于 OpenWeir",
+  hasCrash: "有崩溃报告可以导出", clear: "清除…", aboutApp: `关于 ${desktopName}`,
   appLine: (version: string) => `OpenWeir ${version}`, appNote: (kernel: string) => `内核 ${kernel} · 许可证 GPL-3.0-only`,
 
   // 连接
@@ -154,7 +155,7 @@ const en: typeof zh = {
   newer: "Update available", install: "Update now", auto: "Check automatically", frequency: "Frequency", daily: "Daily", weekly: "Weekly",
   kernel: "Core", licence: "Licence", licences: "Open-source licences", components: (count: number) => `${count} third-party components`, view: "View…",
   diagnostics: "Diagnostics", privacy: "Includes the core's logs, which list the websites visited", crashes: "Crash reports", noCrash: "No crash reports to export",
-  hasCrash: "Crash reports are ready to export", clear: "Clear…", aboutApp: "About OpenWeir",
+  hasCrash: "Crash reports are ready to export", clear: "Clear…", aboutApp: `About ${desktopName}`,
   appLine: (version: string) => `OpenWeir ${version}`, appNote: (kernel: string) => `Core ${kernel} · Licence GPL-3.0-only`,
 
   takeover: "Traffic capture", whenConnected: "Used while connected", takeoverNote: "With both off, only the mixed port is open once connected",

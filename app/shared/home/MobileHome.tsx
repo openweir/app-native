@@ -13,6 +13,7 @@ import type { Node, Region } from "../fixtures/home";
 import { knownPoint, localPoint } from "../state/place";
 import type { HomeState, Mode } from "../state";
 import { zh } from "../zh";
+import { placed } from "../geo";
 import { project, StripMap, tile, wrap } from "./StripMap";
 
 // The phone home (iOS and Android home boards): edge to edge, the status glow and the map under
@@ -94,7 +95,7 @@ export function MobileHome(props: MobileHomeProps) {
   const cardTop = signal(0);
   // Connected, the node's exit is the middle; otherwise the local IP's place, where traffic leaves now.
   // A node whose region has no place on the map (the kernel's 其他地区) leaves the local IP's place there.
-  const anchor = () => (on() || busy()) && home.node().region.point.length ? home.node().region : localPoint();
+  const anchor = () => (on() || busy()) && placed(home.node().region.point) ? home.node().region : localPoint();
   const focus = () => {
     const above = statusBottom() || mapTop() + 60;
     const below = cardTop() || (height() ? height() - props.bottom - 180 : above + 400);
@@ -122,8 +123,8 @@ export function MobileHome(props: MobileHomeProps) {
   const named = (): Region[] => (lit().length ? lit() : [labelled()]).filter(region => region?.point.length);
   // A lit exit used as a region reads with its node count; one used through a fixed node names that
   // node (D40). The suggestion shown while off keeps the count.
-  const viaRegion = (region: Region) => mode() === "global" ? home.chosenRegion() === region.index
-    : [0, 1, 2, 3].some(group => home.chosenRegion(group) === region.index);
+  const viaRegion = (region: Region) => home.isLive() ? home.regionsChosen().includes(region)
+    : mode() === "global" ? home.chosenRegion() === region.index : [0, 1, 2, 3].some(group => home.chosenRegion(group) === region.index);
   const fixedNode = (region: Region) => !lit().includes(region) || viaRegion(region) ? null
     : (smart() ? home.groupNodes() : [home.node()]).find(server => server.region === region) ?? null;
   const regionCount = (region: Region) => home.nodes().filter(server => server.region === region).length;

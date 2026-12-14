@@ -3,7 +3,7 @@ import Foundation
 import Security
 import OpenWeirManagerHeader
 
-private let containerIdentifier = "iCloud." + appBundleIdentifier
+private let containerIdentifier = "iCloud.org.openweir.app"
 /// The record type of a snapshot, with the string field `info` and the asset field `snapshot`.
 /// The container's production schema has to define it (apple/README.md).
 private let recordType = "Snapshot"

@@ -1,4 +1,4 @@
-import { signal, token, View, windowSize } from "nsh";
+import { cleanup, signal, token, View, windowSize } from "nsh";
 import { Button, Empty, FormDialog, glass, Icon, Label, Segmented, os } from "../ui/Desktop";
 import { Status } from "../ui/Controls";
 import type { Skin } from "../ui/skin";
@@ -6,7 +6,7 @@ import type { DesktopApp } from "./desktop/app";
 import { home as words } from "./desktop/strings";
 import { nodes, traffic } from "./fixtures/home";
 import { hasProfile } from "./home/profiles";
-import { ExitMap } from "./Map";
+import { ExitMap, type MapRoom } from "./Map";
 import { Servers } from "./Servers";
 import type { HomeState, Mode } from "./state";
 import { zh } from "./zh";
@@ -35,13 +35,20 @@ const gapOf = (skin: Skin) => skin.glass ? 8 : 12;
 /** Whether the home is wide enough for the node panel beside the map (D122). */
 const wideFor = (skin: Skin, width: number) => width >= skin.panel + 420;
 
+/** What the home leaves of the map, in the window: beside the node panel, between the status and the card (D81,
+ * D170). The home measures it from its own layout whenever that moves (a resize, the panel coming or going, the
+ * card growing), so the exit centres in the map that shows. */
+const mapRoom = signal<MapRoom | null>(null);
+type Measurable = { measure(): Promise<{ bounds: { size: { width: number; height: number } }; pagePosition: { x: number; y: number } } | null> };
+
 /** The home's map over the whole window (D170): the window draws it first, under its sidebar and title bar (`lead`,
  * `top`) and the home's panels, so they come first to screen readers and the keyboard; the exit centres in what
  * they leave of it. */
 export function HomeMap(props: { app: DesktopApp; skin: Skin; lead: number; top?: number }) {
   const status = statusOf(props.app.home, props.app);
   const panel = () => wideFor(props.skin, windowSize().width - props.lead) && hasProfile() ? gapOf(props.skin) + props.skin.panel : 0;
-  return <ExitMap home={props.app.home} tone={status.tone()} skin={props.skin} waiting={status.waiting()} top={props.top} inset={props.lead + panel()} />;
+  return <ExitMap home={props.app.home} tone={status.tone()} skin={props.skin} waiting={status.waiting()} top={props.top} inset={props.lead + panel()}
+    room={mapRoom()} />;
 }
 
 export function Home(props: { home: HomeState; skin: Skin; change?: () => void; app?: DesktopApp }) {
@@ -58,6 +65,19 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
   const smart = () => home.mode() === "smart";
   const direct = () => home.bypass();
   const { authorizing, offline, waiting, tone } = statusOf(home, app);
+  // Where the map shows between the panel, the status and the card, for the exit to centre in (HomeMap).
+  let stage: Measurable | undefined, status: Measurable | undefined, below: Measurable | undefined;
+  let turn = 0;
+  cleanup(() => { turn++; });
+  async function measureRoom() {
+    const mine = ++turn;
+    const [area, top, bottom] = await Promise.all([stage?.measure(), status?.measure(), below?.measure()]);
+    if (mine !== turn || !area || !top || !bottom) return;
+    const room = { left: area.pagePosition.x, right: area.pagePosition.x + area.bounds.size.width,
+      top: top.pagePosition.y + top.bounds.size.height, bottom: bottom.pagePosition.y };
+    const now = mapRoom();
+    if (!now || now.left !== room.left || now.right !== room.right || now.top !== room.top || now.bottom !== room.bottom) mapRoom.set(room);
+  }
   const place = () => `${home.node().region.name} · ${home.node().name}`;
   // Another node to use when this one failed: the fastest that answered (the kernel's, on the business layer).
   const fallback = () => (home.isLive() ? [...home.nodes()].filter(server => server.latency !== null).sort((a, b) => a.latency! - b.latency!) : nodes)
@@ -120,7 +140,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     : "overflow-hidden bg-card border border-foreground/10 shadow-sm";
   const surface = skin.glass ? glass(18) : skin.fluent ? { borderRadius: 8, backdropFilter: "blur(22px)" } : { borderRadius: 12 };
   return <View class="flex-1 flex-row" classList={{ "bg-background": !floating }} style={through}
-    onLayout={({ bounds }) => width.set(bounds.size.width)}>
+    onLayout={({ bounds }) => { width.set(bounds.size.width); void measureRoom(); }}>
     {/* With no subscription the node panel has nothing to list: the map takes the width and the first-use
         card is the way in (D122). */}
     <If when={panel()}>
@@ -132,7 +152,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
       </View>
     </If>
     <If when={wide() || !picker()}>
-      <View class="flex-1 overflow-hidden" testID="home-stage" style={through}>
+      <View class="flex-1 overflow-hidden" testID="home-stage" style={through} ref={(view: Measurable) => { stage = view; }} onLayout={() => void measureRoom()}>
         <If when={!floating}><ExitMap home={home} tone={tone()} skin={skin} waiting={waiting()} /></If>
         <If when={offline() && os === "linux"}>
           <View class="flex-row items-center justify-center gap-4 bg-primary/30" style={{ minHeight: 42 }}>
@@ -140,7 +160,8 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
             <Button size="small" label={words.networkSettings} onPress={() => app?.settings.system("systemSettings")} />
           </View>
         </If>
-        <View class="gap-1" style={{ ...through, paddingHorizontal: skin.insetX, paddingTop: skin.insetY }}>
+        <View class="gap-1" style={{ ...through, paddingHorizontal: skin.insetX, paddingTop: skin.insetY }}
+          ref={(view: Measurable) => { status = view; }} onLayout={() => void measureRoom()}>
           <View class="flex-row items-center gap-2">
             <Status label={title()} tone={tone()} skin={skin} busy={busy() || waiting()} protected={on() && !direct() && !waiting()} failed={phase() === "failed"} />
             <If when={on() && home.mode() === "global" && !waiting()}><View class="rounded-full px-2 py-0.5 bg-info/15"><Label size="small" tone="info">{zh.modes.global}</Label></View></If>
@@ -149,7 +170,8 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
           <Label size="small" tone="muted">{second()}</Label>
         </View>
         <View class="flex-1" style={through} />
-        <View class="w-full items-center" style={{ ...through, paddingHorizontal: skin.insetX, paddingBottom: skin.insetY }}>
+        <View class="w-full items-center" style={{ ...through, paddingHorizontal: skin.insetX, paddingBottom: skin.insetY }}
+          ref={(view: Measurable) => { below = view; }} onLayout={() => void measureRoom()}>
           <If when={!hasProfile()} else={
             <View testID="connection-card" class="w-full gap-3 p-4 bg-card/90 border border-foreground/10 shadow-lg"
               style={{ maxWidth: skin.card, borderRadius: skin.radius, glassEffect: skin.glass ? "regular" : undefined, backdropFilter: skin.glass || skin.fluent ? "blur(22px)" : undefined }}>

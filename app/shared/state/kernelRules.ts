@@ -77,6 +77,7 @@ export function ownRulesState(): "listed" | "stopped" | "unlisted" {
 export function liveGroups() {
   return businessHome().groups().map(group => ({
     name: group.name, kind: group.kind,
-    members: group.regions.reduce((sum, row) => sum + row.nodes.length, 0) + group.others.length,
+    // A region group the group holds counts once, as the member it is (D40).
+    members: group.regions.reduce((sum, row) => sum + (row.own ? row.nodes.length : 0) + (row.via ? 1 : 0), 0) + group.others.length,
   }));
 }

@@ -2,6 +2,40 @@ use product::*;
 use std::collections::BTreeMap;
 
 #[test]
+fn only_macos_has_a_separate_desktop_identity() {
+    assert_eq!(MACOS_BUNDLE_ID, "org.openweir.mac");
+    assert_eq!(MACOS_DISPLAY_NAME, "OpenWeir for Mac");
+    assert_eq!(BUNDLE_ID, "org.openweir.app");
+    assert_eq!(DISPLAY_NAME, "OpenWeir");
+    for (manifest, id, name) in [
+        (
+            include_str!("../../../app/macos/nsh.json"),
+            MACOS_BUNDLE_ID,
+            MACOS_DISPLAY_NAME,
+        ),
+        (
+            include_str!("../../../app/windows/nsh.json"),
+            BUNDLE_ID,
+            DISPLAY_NAME,
+        ),
+        (
+            include_str!("../../../app/linux/nsh.json"),
+            BUNDLE_ID,
+            DISPLAY_NAME,
+        ),
+        (
+            include_str!("../../../app/android/nsh.json"),
+            BUNDLE_ID,
+            DISPLAY_NAME,
+        ),
+    ] {
+        let metadata: serde_json::Value = serde_json::from_str(manifest).unwrap();
+        assert_eq!(metadata["id"], id);
+        assert_eq!(metadata["name"], name);
+    }
+}
+
+#[test]
 fn the_go_identifiers_are_generated_from_product_json() {
     let go = include_str!("../../../core/internal/product/product_gen.go");
     let actual: BTreeMap<_, _> = go

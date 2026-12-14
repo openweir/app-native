@@ -67,6 +67,7 @@ preferences! {
     synced appearance: String = "system".into(), check |value: &str| matches!(value, "system" | "light" | "dark");
     local close_action: String = "tray".into(), check |value: &str| matches!(value, "tray" | "quit");
     local launch_at_login: bool = false;
+    local mode: String = "rule".into(), check |value: &str| matches!(value, "rule" | "global" | "direct");
     local tun: bool = true;
     local system_proxy: bool = true;
     local mixed_port: u16 = 9347, check |value: &u16| *value >= 1024;

@@ -1,4 +1,4 @@
-import { Text, token, View, type JSX } from "nsh";
+import { Image, signal, Text, token, View, type JSX } from "nsh";
 import { Button as Pressable, Progress } from "nsh/base";
 import type { ContextMenuEvent } from "nsh/types";
 import { Glyph } from "./Controls";
@@ -96,18 +96,32 @@ export function Spinner(props: { label: string; size?: number; tone?: "muted" | 
   </View>;
 }
 
-/** A provider's logo: its mark where it has one (bare on macOS, on the accent tile in Fluent and libadwaita),
- * else its initial on a neutral tile. */
-export function Avatar(props: { initial: string; icon?: IconName; size?: number }) {
+/** A provider's logo: its own image when the business layer has it (`image`, state/logos.ts), else its
+ * mark where it has one (bare on macOS, on the accent tile in Fluent and libadwaita), else its initial on a
+ * neutral tile. The mark or initial stays until the image has loaded, and comes back if it fails. */
+export function Avatar(props: { initial: string; icon?: IconName; image?: string; size?: number }) {
   const size = () => props.size ?? (os === "windows" ? 36 : os === "linux" ? 39 : 34);
-  return <If when={props.icon} else={
-    <View class="items-center justify-center bg-foreground/10" style={{ width: size(), height: size(), borderRadius: os === "macos" ? 8 : size() * 0.24 }}>
-      <Text class="text-foreground font-semibold" style={{ fontSize: Math.round(size() * 0.4) }}>{props.initial}</Text>
-    </View>
-  }>
-    <View class="items-center justify-center" classList={{ "bg-primary": os !== "macos" }}
-      style={{ width: size(), height: size(), borderRadius: size() * 0.24 }}>
-      <Icon name={props.icon!} size={Math.round(size() * (os === "macos" ? 0.9 : 0.55))} tone={os === "macos" ? "foreground" : "inverse"} />
-    </View>
-  </If>;
+  const radius = () => os === "macos" ? 8 : size() * 0.24;
+  const failed = signal<string | null>(null);
+  const loaded = signal<string | null>(null);
+  const image = () => props.image && failed() !== props.image ? props.image : undefined;
+  const shown = () => !!image() && loaded() === image();
+  return <View style={{ width: size(), height: size() }}>
+    <If when={!shown()}>
+      <If when={props.icon} else={
+        <View class="items-center justify-center bg-foreground/10" style={{ width: size(), height: size(), borderRadius: radius() }}>
+          <Text class="text-foreground font-semibold" style={{ fontSize: Math.round(size() * 0.4) }}>{props.initial}</Text>
+        </View>
+      }>
+        <View class="items-center justify-center" classList={{ "bg-primary": os !== "macos" }}
+          style={{ width: size(), height: size(), borderRadius: size() * 0.24 }}>
+          <Icon name={props.icon!} size={Math.round(size() * (os === "macos" ? 0.9 : 0.55))} tone={os === "macos" ? "foreground" : "inverse"} />
+        </View>
+      </If>
+    </If>
+    <If when={image()}>
+      <Image src={image()!} onLoad={() => loaded.set(props.image ?? null)} onError={() => failed.set(props.image ?? null)} class="absolute inset-0"
+        style={{ width: size(), height: size(), borderRadius: radius(), objectFit: "contain", opacity: shown() ? 1 : 0 }} />
+    </If>
+  </View>;
 }

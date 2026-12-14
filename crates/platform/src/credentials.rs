@@ -100,7 +100,11 @@ impl CredentialStore for SystemCredentials {
 #[cfg(target_vendor = "apple")]
 fn apple(key: &str, operation: Operation<'_>) -> Reply {
     use security_framework::passwords::*;
-    let service = product::DISPLAY_NAME;
+    let service = if cfg!(target_os = "macos") {
+        product::MACOS_BUNDLE_ID
+    } else {
+        product::DISPLAY_NAME
+    };
     let response = match operation {
         Operation::Read => get_generic_password(service, key).map(Some),
         Operation::Write(value) => {

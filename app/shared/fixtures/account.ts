@@ -2,6 +2,8 @@ export interface Provider {
   name: string;
   host: string;
   mode: "twoFactor" | "single" | "empty" | "web" | "standard";
+  /** Its logo as an image source, once the business layer has it (state/logos.ts); else its initial shows. */
+  readonly logo?: string;
 }
 
 export const providers: Provider[] = [

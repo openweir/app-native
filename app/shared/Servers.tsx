@@ -168,11 +168,16 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
                   const open = () => filtered() ? !collapsed().includes(key()) : expanded() === region().index;
                   const inset = () => smart() ? 18 : 0;
                   return <If when={rows().length > 0}>
+                    {/* A region is a choice of its own, as on the phone (D40, D182): the row chooses it (its fastest node, kept
+                        fastest), the chevron opens its nodes. */}
                     <NodeRow skin={skin} name={region().name} inset={inset()} flag={region().code} detail={zh.count(rows().length)} latency={rows()[0]?.latency}
-                      timeout={zh.timeout} expanded={open()} onPress={() => filtered() ? toggle(key()) : expanded.set(open() ? -1 : region().index)} />
+                      timeout={zh.timeout} expanded={open()} disabled={group() === 1} selected={home.chosenRegion(group()) === region().index}
+                      onPress={() => { home.chooseRegion(region().index, group()); props.close?.(); }}
+                      onToggle={() => filtered() ? toggle(key()) : expanded.set(open() ? -1 : region().index)}
+                      toggleLabel={open() ? zh.hideNodes(region().name) : zh.showNodes(region().name)} />
                     <If when={open()}>
                       <Each of={rows()}>{server => <NodeRow skin={skin} name={server().name} detail={server().protocol} inset={inset() + 20} stacked disabled={group() === 1}
-                        selected={selected() === server() && (!global() || home.globalVia() === "node" || home.globalVia() === "region")} timeout={zh.timeout} latency={server().latency}
+                        selected={selected() === server() && home.chosenRegion(group()) === null && (!global() || home.globalVia() === "node")} timeout={zh.timeout} latency={server().latency}
                         onPress={() => choose(server(), group())} onContextMenu={at => nodeMenu(server(), at)} />}</Each>
                     </If>
                   </If>;
@@ -193,7 +198,7 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
           </If>
         </Scroll>
         {/* The legend reads from the panel's leading edge, in line with the header and the rows. */}
-        <View class="flex-row justify-start gap-3 px-4 py-2.5 border-t border-foreground/10">
+        <View class="flex-row items-center justify-start gap-3 px-3.5 py-2.5 border-t border-foreground/10">
           <Label size="small" tone="muted">{zh.latency}</Label><Label size="small" tone="success">{"<100"}</Label>
           <Label size="small" tone="warning">100–300</Label><Label size="small" tone="destructive">{`>300 / ${zh.timeout}`}</Label>
         </View>

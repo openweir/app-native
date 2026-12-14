@@ -1,6 +1,6 @@
 {
-  "name": "OpenWeir",
-  "id": "org.openweir.app",
+  "name": "OpenWeir for Mac",
+  "id": "org.openweir.mac",
   "version": "0.1.0",
   "icon": "../icons/macos.png",
   "build": 1,

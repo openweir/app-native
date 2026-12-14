@@ -34,13 +34,14 @@ pub struct PolicyPanel {
 impl PolicyPanel {
     /// Attach to the same library used by tunnel startup.
     pub fn new(library: Arc<profiles::Library>) -> Self {
+        let mode = crate::saved_mode(&library.dependencies().settings.current());
         Self {
             library,
             current: Mutex::default(),
             probes: Mutex::default(),
             output: watch::Sender::new(HomePanel {
                 source: PanelSource::Configuration,
-                mode: Mode::Rule,
+                mode,
                 groups: vec![],
             }),
         }
@@ -76,6 +77,13 @@ impl PolicyPanel {
         }
         self.output
             .send_if_modified(|current| std::mem::replace(current, panel) != *current);
+    }
+
+    /// Refilter the cached groups without consulting the kernel.
+    pub(crate) async fn show_mode(&self, mode: Mode) {
+        let snapshot = self.current.lock().await;
+        let source = self.output.borrow().source;
+        self.publish(&snapshot, mode, source);
     }
 
     async fn load_kernel(&self, snapshot: &mut Snapshot) -> Result<(), AppError> {

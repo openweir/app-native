@@ -18,9 +18,32 @@ pub(super) static TUNNEL: std::sync::LazyLock<watch::Sender<TunnelState>> =
 
 /// Supply the host's existing handles once, before opening the first surface.
 pub fn install_services(services: Services) -> Result<(), String> {
+    let mode = app::saved_mode(&services.settings.current());
     SERVICES
         .set(services)
-        .map_err(|_| "already_installed".to_owned())
+        .map_err(|_| "already_installed".to_owned())?;
+    TUNNEL.send_modify(|state| state.mode = mode.into());
+    Ok(())
+}
+
+impl From<app::Mode> for Mode {
+    fn from(mode: app::Mode) -> Self {
+        match mode {
+            app::Mode::Rule => Self::Rule,
+            app::Mode::Global => Self::Global,
+            app::Mode::Direct => Self::Direct,
+        }
+    }
+}
+
+impl From<Mode> for app::Mode {
+    fn from(mode: Mode) -> Self {
+        match mode {
+            Mode::Rule => Self::Rule,
+            Mode::Global => Self::Global,
+            Mode::Direct => Self::Direct,
+        }
+    }
 }
 
 pub(super) fn services() -> Result<&'static Services, String> {
@@ -57,11 +80,7 @@ impl From<&app::TunnelState> for TunnelState {
                 app::Phase::NeedsApproval => Phase::NeedsApproval,
                 app::Phase::NeedsReboot => Phase::NeedsReboot,
             },
-            mode: match state.mode {
-                app::Mode::Rule => Mode::Rule,
-                app::Mode::Global => Mode::Global,
-                app::Mode::Direct => Mode::Direct,
-            },
+            mode: state.mode.into(),
             takeover: match state.takeover {
                 app::Takeover::Settings => Takeover::Settings,
                 app::Takeover::Tun => Takeover::Tun,
@@ -195,6 +214,8 @@ impl Services {
         use client::{RecoveryState, RunState};
         let caps = self.backend.capabilities();
         let mut state = TunnelState::unavailable();
+        let saved = app::saved_mode(&self.settings.current());
+        state.mode = saved.into();
         state.can_take_over = caps.can_take_over;
         state.core_available = self.backend.core_available();
         if self.backend.get_info().await?.ownership == client::Ownership::Other {
@@ -215,11 +236,6 @@ impl Services {
             (_, RunState::Stopped) => Phase::Idle,
             _ => Phase::Unavailable,
         };
-        state.mode = match status.mode {
-            client::Mode::Rule => Mode::Rule,
-            client::Mode::Direct => Mode::Direct,
-            client::Mode::Global => Mode::Global,
-        };
         state.takeover = match caps.takeover {
             client::Takeover::Settings => Takeover::Settings,
             client::Takeover::Tun => Takeover::Tun,
@@ -230,6 +246,11 @@ impl Services {
         state.system_proxy_enabled = status.system_proxy_enabled;
         if state.phase == Phase::Connected {
             let previous = TUNNEL.borrow().clone();
+            if previous.phase == Phase::Connected && previous.started_at_ms == state.started_at_ms {
+                state.mode = status.mode.into();
+            } else if status.mode != saved {
+                self.backend.set_mode(saved).await?;
+            }
             if previous.started_at_ms == state.started_at_ms {
                 state.history = previous.history;
                 state.traffic = previous.traffic;
@@ -261,13 +282,11 @@ impl Services {
                 _ => tunnel.start().await?,
             },
             Command::Mode(mode) => {
-                self.backend
-                    .set_mode(match mode {
-                        Mode::Rule => client::Mode::Rule,
-                        Mode::Direct => client::Mode::Direct,
-                        Mode::Global => client::Mode::Global,
-                    })
-                    .await?
+                let live = TUNNEL.borrow().phase == Phase::Connected;
+                let backend = live.then_some(self.backend.as_ref());
+                app::change_mode(&self.settings, backend, mode.into()).await?;
+                TUNNEL.send_modify(|state| state.mode = mode);
+                return Ok(());
             }
             Command::Tun(on) => {
                 tunnel.set_tun(on).await?;
@@ -297,15 +316,7 @@ pub(super) async fn tunnel(command: Command) -> Result<(), String> {
             Command::Start => tunnel.connect().await,
             Command::Stop => tunnel.disconnect().await,
             Command::Toggle => tunnel.toggle().await,
-            Command::Mode(mode) => {
-                tunnel
-                    .set_mode(match mode {
-                        Mode::Rule => app::Mode::Rule,
-                        Mode::Global => app::Mode::Global,
-                        Mode::Direct => app::Mode::Direct,
-                    })
-                    .await
-            }
+            Command::Mode(mode) => tunnel.set_mode(mode.into()).await,
             Command::Tun(on) => tunnel.set_tun(on).await,
             Command::Proxy(on) => tunnel.set_system_proxy(on).await,
             Command::Deactivate => tunnel.deactivate_extension().await,

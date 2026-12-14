@@ -22,6 +22,36 @@ const BLANK: History = History {
     down: [0; 40],
 };
 
+/// The routing preference, independent of the selected profile or plan.
+pub fn saved_mode(settings: &store::Settings) -> Mode {
+    match settings.mode.as_str() {
+        "global" => Mode::Global,
+        "direct" => Mode::Direct,
+        _ => Mode::Rule,
+    }
+}
+
+/// Save a preference only after any running kernel accepts it.
+pub async fn change_mode(
+    settings: &store::SettingsStore,
+    running: Option<&dyn KernelBackend>,
+    mode: Mode,
+) -> Result<(), AppError> {
+    if let Some(backend) = running {
+        backend.set_mode(mode).await?;
+    }
+    let value = match mode {
+        Mode::Rule => "rule",
+        Mode::Global => "global",
+        Mode::Direct => "direct",
+    };
+    settings.update(store::SettingsPatch {
+        mode: Some(value.into()),
+        ..Default::default()
+    })?;
+    Ok(())
+}
+
 fn phase(status: &HostStatus) -> Phase {
     match status.recovery_state {
         RecoveryState::Failed => Phase::RecoveryFailed,
@@ -133,8 +163,18 @@ impl Session {
         } else {
             settings.system_proxy
         };
-        let changed = state.mode != status.mode || state.started_at_ms != status.started_at_unix_ms;
-        state.mode = status.mode;
+        let started = state.started_at_ms != status.started_at_unix_ms;
+        let mode = if state.phase == Phase::Connected && was_connected && !started {
+            status.mode
+        } else {
+            let saved = saved_mode(&settings);
+            if state.phase == Phase::Connected && status.mode != saved {
+                self.backend.set_mode(saved).await?;
+            }
+            saved
+        };
+        let changed = state.mode != mode || started;
+        state.mode = mode;
         state.started_at_ms = status.started_at_unix_ms;
         let mut fetch = false;
         if !*self.visible.borrow() {
@@ -171,6 +211,7 @@ impl Session {
             };
             state.can_take_over = other && self.helper && self.backend.capabilities().can_take_over;
             state.core_available = false;
+            state.mode = saved_mode(&self.settings.current());
             state.started_at_ms = 0;
             state.last_error = Some(error.clone());
             state.traffic = EMPTY;
@@ -193,7 +234,7 @@ impl Session {
 
     async fn monitor(
         self: Arc<Self>,
-        mut enabled: bool,
+        mut previous: store::Settings,
         mut preferences: watch::Receiver<store::Settings>,
         mut library: watch::Receiver<profiles::LibraryState>,
     ) {
@@ -232,11 +273,13 @@ impl Session {
                     },
                     changed = preferences.changed() => {
                         if changed.is_err() { return; }
-                        let current = preferences.borrow_and_update().launch_at_login;
-                        if enabled && !current {
+                        let next = preferences.borrow_and_update().clone();
+                        previous.mode.clone_from(&next.mode);
+                        if previous == next { continue; }
+                        if previous.launch_at_login && !next.launch_at_login {
                             self.login.store(false, Ordering::Release);
                         }
-                        enabled = current;
+                        previous = next;
                         ticks = 0;
                     }
                 }
@@ -283,7 +326,7 @@ impl TunnelService {
             panel: PolicyPanel::new(shared._library.clone()),
             state: watch::Sender::new(TunnelState {
                 phase: Phase::Idle,
-                mode: Mode::Rule,
+                mode: saved_mode(&settings),
                 started_at_ms: 0,
                 tun_enabled: settings.tun,
                 system_proxy_enabled: settings.system_proxy,
@@ -305,7 +348,7 @@ impl TunnelService {
             wake: Notify::new(),
         });
         shared.handle.spawn(session.clone().monitor(
-            settings.launch_at_login,
+            settings,
             shared._settings.subscribe(),
             shared._library.state(),
         ));
@@ -419,6 +462,14 @@ impl TunnelService {
             last.clone()?;
         }
         let previous = session.state.borrow().clone();
+        if let Action::Mode(mode) = action {
+            let live = previous.phase == Phase::Connected;
+            let backend = live.then_some(session.backend.as_ref());
+            change_mode(&session.settings, backend, mode).await?;
+            session.state.send_modify(|state| state.mode = mode);
+            session.panel.show_mode(mode).await;
+            return Ok(());
+        }
         let on = matches!(previous.phase, Phase::Connected | Phase::Recovering);
         let action = match action {
             Action::Login
@@ -473,7 +524,6 @@ impl TunnelService {
             match action {
                 Action::Connect => tunnel.start().await?,
                 Action::Disconnect => tunnel.stop().await?,
-                Action::Mode(mode) => shared.backend.set_mode(mode).await?,
                 Action::Tun(on) => {
                     tunnel.set_tun(on).await?;
                     shared._settings.update(store::SettingsPatch {
@@ -513,7 +563,7 @@ impl TunnelService {
                     }
                     tunnel.deactivate_extension().await?;
                 }
-                Action::Toggle | Action::Login => unreachable!(),
+                Action::Toggle | Action::Login | Action::Mode(_) => unreachable!(),
             }
             Ok(())
         }

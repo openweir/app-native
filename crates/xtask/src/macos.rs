@@ -165,15 +165,18 @@ impl Package {
         metadata: &serde_json::Value,
         version: &str,
     ) -> Result<()> {
-        let app = work.join("ui/OpenWeir.app");
+        let app = work
+            .join("ui")
+            .join(format!("{}.app", product::MACOS_DISPLAY_NAME));
         let contents = app.join("Contents");
-        let bundle = metadata["id"].as_str().context("missing bundle id")?;
+        let bundle = product::MACOS_BUNDLE_ID;
+        let tunnel_id = format!("{bundle}.tunnel.systemextension");
         let build = metadata["build"]
             .as_u64()
             .context("missing build number")?
             .to_string();
         let extension = contents.join(format!(
-            "Library/SystemExtensions/{bundle}.tunnel.systemextension"
+            "Library/SystemExtensions/{tunnel_id}.systemextension"
         ));
         let binary = extension.join("Contents/MacOS/OpenWeirTunnel");
         let resources = extension.join("Contents/Resources");
@@ -199,8 +202,8 @@ impl Package {
                 ("DEVELOPMENT_LANGUAGE", "en"),
                 ("EXECUTABLE_NAME", "OpenWeirTunnel"),
                 ("PRODUCT_MODULE_NAME", "OpenWeirTunnel"),
-                ("PRODUCT_NAME", "OpenWeirTunnel"),
-                ("PRODUCT_BUNDLE_IDENTIFIER", &format!("{bundle}.tunnel")),
+                ("PRODUCT_NAME", product::MACOS_DISPLAY_NAME),
+                ("PRODUCT_BUNDLE_IDENTIFIER", &tunnel_id),
                 ("PRODUCT_BUNDLE_PACKAGE_TYPE", "SYSX"),
                 ("MARKETING_VERSION", version),
                 ("CURRENT_PROJECT_VERSION", &build),
@@ -223,6 +226,9 @@ impl Package {
             .as_dictionary_mut()
             .context("invalid host plist")?;
         dict.insert("LSMinimumSystemVersion".into(), "26.0".into());
+        for key in ["CFBundleName", "CFBundleDisplayName"] {
+            dict.insert(key.into(), product::MACOS_DISPLAY_NAME.into());
+        }
         dict.insert("CFBundleIconFile".into(), "AppIcon.icns".into());
         let usage = "NSSystemExtensionUsageDescription";
         dict.insert(
@@ -250,12 +256,7 @@ impl Package {
         } else {
             let mut sign = Command::new("codesign");
             sign.args(["--force", "--sign"]);
-            if mode == Mode::Release {
-                sign.arg(required("DEVELOPER_ID")?)
-                    .args(["--timestamp", "--options", "runtime"]);
-            } else {
-                sign.arg("-");
-            }
+            identity(&mut sign, mode)?;
             run(sign.arg(&dylib))?;
         }
         for (item, template, profile) in [
@@ -271,7 +272,10 @@ impl Package {
             ),
         ] {
             let mut entitlements = expand(&template)?;
-            if mode == Mode::Release {
+            if mode == Mode::Development {
+                development_entitlements(&mut entitlements)?;
+            }
+            if matches!(mode, Mode::Release | Mode::Development) {
                 fs::copy(
                     required(profile)?,
                     item.join("Contents/embedded.provisionprofile"),
@@ -281,6 +285,7 @@ impl Package {
                     .as_dictionary_mut()
                     .context("invalid entitlements")?;
                 dict.remove("com.apple.application-identifier");
+                dict.remove("keychain-access-groups");
                 dict.remove("com.apple.developer.team-identifier");
                 dict.remove("com.apple.developer.icloud-container-identifiers");
                 dict.remove("com.apple.developer.icloud-services");
@@ -294,12 +299,7 @@ impl Package {
             entitlements.to_file_xml(&path)?;
             let mut sign = Command::new("codesign");
             sign.args(["--force", "--sign"]);
-            if mode == Mode::Release {
-                sign.arg(required("DEVELOPER_ID")?)
-                    .args(["--timestamp", "--options", "runtime"]);
-            } else {
-                sign.arg("-");
-            }
+            identity(&mut sign, mode)?;
             run(sign.arg("--entitlements").arg(path).arg(item))?;
             run(Command::new("codesign")
                 .args(["--verify", "--strict", "--verbose"])
@@ -327,4 +327,49 @@ impl Package {
         }
         Ok(())
     }
+}
+
+/// The identity `codesign` signs with: Developer ID for releases, the Apple Development identity
+/// in `DEVELOPMENT_IDENTITY` for development builds, ad hoc otherwise.
+fn identity(sign: &mut Command, mode: Mode) -> Result<()> {
+    match mode {
+        Mode::Release => {
+            sign.arg(required("DEVELOPER_ID")?)
+                .args(["--timestamp", "--options", "runtime"]);
+        }
+        Mode::Development => {
+            sign.arg(required("DEVELOPMENT_IDENTITY")?)
+                .args(["--options", "runtime"]);
+        }
+        _ => {
+            sign.arg("-");
+        }
+    }
+    Ok(())
+}
+
+/// Development profiles grant the Network Extension types without the `-systemextension`
+/// suffix (only Developer ID profiles carry it), and CloudKit's development environment.
+fn development_entitlements(entitlements: &mut Value) -> Result<()> {
+    let dict = entitlements
+        .as_dictionary_mut()
+        .context("invalid entitlements")?;
+    if let Some(Value::Array(types)) =
+        dict.get_mut("com.apple.developer.networking.networkextension")
+    {
+        for kind in types.iter_mut() {
+            if let Value::String(text) = kind
+                && let Some(base) = text.strip_suffix("-systemextension")
+            {
+                *text = base.to_owned();
+            }
+        }
+    }
+    if dict.contains_key("com.apple.developer.icloud-container-environment") {
+        dict.insert(
+            "com.apple.developer.icloud-container-environment".into(),
+            Value::String("Development".into()),
+        );
+    }
+    Ok(())
 }

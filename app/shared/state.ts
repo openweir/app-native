@@ -144,6 +144,11 @@ export function createHome() {
     /** Why a change was just refused (business layer only), shown for a moment. */ notice: () => isLive() ? live.notice() : null,
     /** The running kernel's policy groups (business layer only). */ groups: (): LiveGroup[] => isLive() ? live.groups() : [],
     /** Chooses `proxy` in the kernel's group `group`. */ selectIn: live.selectIn,
+    /** Chooses a region in one of the kernel's groups: its region group, or its fastest node, kept fastest (D40). */
+    chooseRegionIn: live.chooseRegion,
+    /** Whether a kernel group uses a region as a region. */ regionChosenIn: live.regionChosen,
+    /** The regions the exits in use are used as (business layer only), for the map's labels (D40). */
+    regionsChosen: () => isLive() ? live.regionsChosen(mode() === "global" ? "GLOBAL" : undefined) : [],
     /** Measures the delays of one group's nodes, or every group's. */ testDelays: live.testDelays,
     /** Whether a delay test runs. */ testing: () => live.testing(),
     /** How the last delay test measured (business layer only; offline it falls back to TCP, D156). */

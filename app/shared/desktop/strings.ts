@@ -1,11 +1,11 @@
-import { look } from "../../ui/look";
+import { desktopName, look } from "../../ui/look";
 import { bilingual } from "../strings/feedback";
 
 // The desktop shell's words: its menus (macOS's menu bar, the tray), the sidebar's extras and the
 // first-use page. Each page keeps its own table beside it.
 export const shell = bilingual({
   zh: {
-    about: "关于 OpenWeir", settings: "设置…", hide: "隐藏 OpenWeir", quit: "退出 OpenWeir", edit: "编辑", view: "显示",
+    about: `关于 ${desktopName}`, settings: "设置…", hide: `隐藏 ${desktopName}`, quit: `退出 ${desktopName}`, edit: "编辑", view: "显示",
     connection: "连接", window: "窗口", help: "帮助", connect: "快速连接", disconnect: "断开", cancel: "取消连接", retry: "重试",
     testAll: "全部测速", showWindow: "显示主窗口", back: "返回", releaseNotes: "发布说明", shortcuts: "键盘快捷键",
     mainMenu: "主菜单", appearance: "外观", system: "跟随系统", light: "浅色", dark: "深色", toggleSidebar: "打开或关闭导航",
@@ -13,7 +13,7 @@ export const shell = bilingual({
     trayTitle: (status: string, detail: string) => `${status} · ${detail}`, switchWords: ["开", "关"] as [string, string],
   },
   en: {
-    about: "About OpenWeir", settings: "Settings…", hide: "Hide OpenWeir", quit: "Quit OpenWeir", edit: "Edit", view: "View",
+    about: `About ${desktopName}`, settings: "Settings…", hide: `Hide ${desktopName}`, quit: `Quit ${desktopName}`, edit: "Edit", view: "View",
     connection: "Connection", window: "Window", help: "Help", connect: "Quick Connect", disconnect: "Disconnect", cancel: "Cancel Connecting", retry: "Retry",
     testAll: "Test All", showWindow: "Show Main Window", back: "Back", releaseNotes: "Release Notes", shortcuts: "Keyboard Shortcuts",
     mainMenu: "Main Menu", appearance: "Appearance", system: "System", light: "Light", dark: "Dark", toggleSidebar: "Open or Close Navigation",

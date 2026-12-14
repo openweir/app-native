@@ -1,4 +1,14 @@
 #[test]
+fn error_text_accepts_null_and_omitted_retry_delays() {
+    for delay in [r#", "retryAfterS": null"#, ""] {
+        let json =
+            format!(r#"{{"code":"extension_busy","message":"Busy","retryable":true{delay}}}"#);
+        let error = nsh_core::element::from_json(&json.parse().unwrap()).unwrap();
+        assert_eq!(nsh_bindings::I18n::error_text(error), "Busy");
+    }
+}
+
+#[test]
 fn declarations() {
     let registry = nsh_bindings::registry();
     assert_eq!(registry.undocumented(), Vec::<String>::new());

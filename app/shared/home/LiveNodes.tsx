@@ -7,7 +7,7 @@ import { CardRow, Cell, CollapsingPage, GlassButton, glyphs, Group, Latency } fr
 import type { Node } from "../fixtures/home";
 import { errorText } from "../live";
 import type { HomeState } from "../state";
-import type { LiveGroup } from "./business";
+import type { LiveGroup, LiveRegion } from "./business";
 import { chosenProfile, hasProfile } from "./profiles";
 import { latencyStore } from "../state/latency";
 import { zh } from "../zh";
@@ -88,7 +88,8 @@ function Empty(props: { title: string; body: string }) {
 
 /** A group's page: search and the region chips, its other choices, then a card per region with its
  * nodes. A choice is tagged 已选 and the page returns (D51); a group the kernel picks for itself
- * (自动选择, 故障转移) only shows. */
+ * (自动选择, 故障转移) only shows. A region's own row chooses the region (D40): its region group, or its
+ * fastest node kept fastest. */
 export function LiveGroupPage(props: { home: HomeState; name: string; back: () => void; bottom: number }) {
   const home = props.home;
   const group = () => home.groups().find(item => item.name === props.name);
@@ -107,11 +108,24 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
       leaving = setTimeout(props.back, reduceMotion() ? 0 : 180);
     }, error => failed.set(errorText(error)));
   };
+  const chooseRegion = (row: LiveRegion) => {
+    const current = group();
+    if (!current?.selectable || home.regionChosenIn(current, row)) return;
+    feel.select();
+    failed.set("");
+    home.chooseRegionIn(current, row).then(() => {
+      clearTimeout(leaving);
+      leaving = setTimeout(props.back, reduceMotion() ? 0 : 180);
+    }, error => failed.set(errorText(error)));
+  };
+  const regionOn = (row: LiveRegion) => !!group() && home.regionChosenIn(group()!, row);
+  // A region group's nodes aren't this group's members: they only show what it picks from.
+  const using = (row: LiveRegion, name: string) => row.own && !regionOn(row) && group()?.now === name;
   const text = () => query().trim().toLowerCase();
   const filtered = () => region() !== "" || !!text();
   // Regions in order of their fastest node; those that time out go last.
   const rows = () => [...group()?.regions ?? []].sort((a, b) => (best(a.nodes) ?? Infinity) - (best(b.nodes) ?? Infinity));
-  const shown = (row: { region: { code: string; name: string }; nodes: Node[] }) => row.nodes
+  const shown = (row: LiveRegion) => row.nodes
     .filter(server => (region() === "" || region() === row.region.code) && `${row.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text()));
   /** A choice that isn't a node: the group's automatic member, a group it names, DIRECT or REJECT. */
   const ways = () => {
@@ -156,10 +170,12 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
         <Group class="mb-3">
           <CardRow flat title={row().region.name} leading={<Flag code={row().region.code} size={22} ring={token("flag-ring")} />}
             detail={zh.count(shown(row()).length)}
+            chosen={regionOn(row())} chosenLabel={zh.inUse} onPress={group()?.selectable ? () => chooseRegion(row()) : undefined}
             trailing={<Latency value={best(shown(row()))} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
           <Each of={shown(row())} key={server => server.name}>{server =>
             <CardRow flat indent title={server().name} detail={server().protocol} divider
-              chosen={group()?.now === server().name} chosenLabel={zh.inUse} disabled={!group()?.selectable} onPress={() => choose(server().name)}
+              chosen={using(row(), server().name)} chosenLabel={zh.inUse} disabled={!group()?.selectable}
+              onPress={row().own ? () => choose(server().name) : undefined}
               trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
           }</Each>
         </Group>

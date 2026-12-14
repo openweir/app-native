@@ -223,14 +223,13 @@ pub enum LatencyLevel {
     Poor,
 }
 
-mirror! {
-    /// Sanitized error with a stable identifier and optional retry delay.
-    AppError {
-        code: String,
-        message: String,
-        retryable: bool,
-        retry_after_s: Option<f64>,
-    }
+/// Sanitized error with a stable identifier and optional retry delay.
+#[derive(Clone, PartialEq, JsObject)]
+pub struct AppError {
+    pub code: String,
+    pub message: String,
+    pub retryable: bool,
+    pub retry_after_s: Option<f64>,
 }
 
 mirror! {

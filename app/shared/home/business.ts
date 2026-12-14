@@ -12,15 +12,27 @@ import { latencyStore } from "../state/latency";
 export type Phase = "off" | "connecting" | "on" | "disconnecting" | "failed";
 export type Mode = "smart" | "global" | "direct";
 
+/** A region a group can use: its nodes there, and the member group that stands for it, if any. */
+export interface LiveRegion {
+  region: Region; nodes: Node[];
+  /** The group's member that picks among this region's nodes on its own (a plan's region group, or a
+   * subscription's): choosing the region chooses it, and the kernel keeps it on the fastest (D40). */
+  via: string | null;
+  /** Whether the nodes are the group's own members, each a choice; a region group's are only shown. */
+  own: boolean;
+}
+
 /** A policy group of the running kernel: what it uses now (`node`, the node it resolves to through
  * nested groups), and what it can use, by region and otherwise (groups, DIRECT, REJECT). */
 export interface LiveGroup {
   name: string; kind: string; now: string; selectable: boolean;
   /** Its automatic member (URLTest, Fallback, LoadBalance), offered first. */ auto: string | null;
-  regions: { region: Region; nodes: Node[] }[];
+  regions: LiveRegion[];
   others: string[];
   node: Node | null;
 }
+/** Groups that pick their node themselves. */
+const automatic = new Set(["URLTest", "Fallback", "LoadBalance"]);
 
 /** The traffic the home and the iPad show, as text. */
 export interface TrafficView {
@@ -72,7 +84,8 @@ export function createBusinessHome() {
     const views = raw.map(group => {
       const regions = group.regions.map(row => {
         const region = regionOf(row.code);
-        return { region, nodes: row.nodes.map(item => ({ region, name: item.name, protocol: item.kind, latency: item.delayMs ?? null })) };
+        const nodes = row.nodes.map(item => ({ region, name: item.name, protocol: item.kind, latency: item.delayMs ?? null }));
+        return { region, nodes, via: null as string | null, own: true };
       });
       return { name: group.name, kind: group.kind, now: group.now, selectable: group.selectable, auto: group.autoMember ?? null,
         others: group.others, regions, node: null as Node | null };
@@ -86,6 +99,25 @@ export function createBusinessHome() {
         if (found) { view.node = found; break; }
         at = views.find(item => item.name === now);
       }
+    }
+    // A member that picks among the nodes of one region on its own stands for that region (D40): a plan's
+    // region groups (节点选择 holds them, not nodes) and a subscription's read and choose as regions.
+    const regionIn = (name: string) => {
+      const member = views.find(item => item.name === name);
+      return member && automatic.has(member.kind) && member.regions.length === 1 && member.others.length === 0 ? member.regions[0] : null;
+    };
+    const order = (region: Region) => { const at = info().findIndex(item => item.code === region.code); return at < 0 ? Infinity : at; };
+    for (const view of views) {
+      const standing = view.others.filter(name => name !== view.auto && regionIn(name));
+      for (const name of standing) {
+        const row = regionIn(name)!;
+        const mine = view.regions.find(item => item.region === row.region);
+        if (mine?.via) continue;
+        if (mine) mine.via = name;
+        else view.regions.push({ region: row.region, nodes: row.nodes, via: name, own: false });
+        view.others = view.others.filter(other => other !== name);
+      }
+      if (standing.length) view.regions.sort((a, b) => order(a.region) - order(b.region));
     }
     return views;
   });
@@ -186,9 +218,51 @@ export function createBusinessHome() {
     catch (error) { console.error(`delay test: ${codeOf(error)}`); }
     finally { testing.set(false); }
   }
-  async function selectIn(group: string, proxy: string) {
-    await business()?.Home.selectProxy(group, proxy);
+  // What each group is being switched to, so a choice isn't sent twice while the panel catches up.
+  const switching = new Map<string, string>();
+  async function select(group: string, proxy: string) {
+    switching.set(group, proxy);
+    try { await business()?.Home.selectProxy(group, proxy); }
+    finally { if (switching.get(group) === proxy) switching.delete(group); }
   }
+
+  // A region chosen where the kernel has no group for it (D40): the app chooses its fastest node, and
+  // again when another becomes the fastest, while it runs. Choosing anything else in the group ends it.
+  const picks = signal<Record<string, string>>({});
+  const release = (group: string) => {
+    if (picks()[group] !== undefined) picks.update(({ [group]: _, ...rest }) => rest);
+  };
+  const fastestIn = (row: LiveRegion) => row.nodes.reduce<Node | null>((found, item) =>
+    item.latency !== null && (found?.latency == null || item.latency < found.latency) ? item : found, null) ?? row.nodes[0] ?? null;
+  effect(() => {
+    for (const [name, code] of Object.entries(picks())) {
+      const group = groups().find(item => item.name === name);
+      const row = group?.regions.find(item => item.region.code === code);
+      const fastest = row && fastestIn(row);
+      if (group?.selectable && fastest && fastest.name !== group.now && switching.get(name) !== fastest.name) {
+        void select(name, fastest.name).catch(() => release(name));
+      }
+    }
+  });
+  /** Chooses `proxy` in the kernel's group `group`, ending a region chosen there. */
+  async function selectIn(group: string, proxy: string) {
+    release(group);
+    await select(group, proxy);
+  }
+  /** Chooses a region in a group (D40): its region group, or its fastest node, kept fastest. */
+  async function chooseRegion(group: LiveGroup, row: LiveRegion) {
+    if (row.via) return selectIn(group.name, row.via);
+    const fastest = fastestIn(row);
+    if (!fastest) return;
+    picks.update(previous => ({ ...previous, [group.name]: row.region.code }));
+    try { if (fastest.name !== group.now) await select(group.name, fastest.name); }
+    catch (error) { release(group.name); throw error; }
+  }
+  /** Whether a group uses a region as a region (its region group, or its fastest node kept). */
+  const regionChosen = (group: LiveGroup, row: LiveRegion) => row.via !== null ? group.now === row.via : picks()[group.name] === row.region.code;
+  /** The regions the groups in use use as regions, for the map's labels (D40). */
+  const regionsChosen = (only?: string) => groups().filter(group => only === undefined || group.name === only)
+    .flatMap(group => group.regions.filter(row => regionChosen(group, row)).map(row => row.region));
 
   // The connected time counts each second on its own: the tunnel's state changes only when its traffic
   // or phase does (and not at all while the app is in the background).
@@ -214,7 +288,8 @@ export function createBusinessHome() {
 
   /** Where the groups come from: the next connection's configuration, or the running kernel (D156). */
   const source = () => panel().source;
-  return { tunnel, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, lastTest, selectIn, traffic, source };
+  return { tunnel, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, lastTest, selectIn,
+    chooseRegion, regionChosen, regionsChosen, traffic, source };
 }
 
 export type BusinessHome = ReturnType<typeof createBusinessHome>;

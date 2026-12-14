@@ -5,11 +5,11 @@ import OpenWeirManagerHeader
 
 // The app's bundle id comes from product.json through the build; the extension is under it.
 let appBundleIdentifier = Bundle.main.bundleIdentifier ?? ""
-let tunnelBundleIdentifier = appBundleIdentifier + ".tunnel"
+let tunnelBundleIdentifier = appBundleIdentifier + ".tunnel.systemextension"
 let logger = Logger(subsystem: appBundleIdentifier, category: "manager")
 
 /// The configuration's name in System Settings > VPN.
-private let configurationName = "OpenWeir"
+private let configurationName = "OpenWeir for Mac"
 private let preferencesTimeout: TimeInterval = 20
 
 /// The app's VPN configuration for the extension (NETunnelProviderManager) and its connection.

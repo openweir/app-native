@@ -1,6 +1,8 @@
 import { Canvas, createMotion, effect, Path2D, Text, token, View } from "nsh";
 import { Button, Radio, RadioGroup } from "nsh/base";
 import { Line, Plot } from "nsh/base/plot";
+import { say } from "../shared/strings/feedback";
+import { Badge } from "./Desktop";
 import { feedback, type Skin } from "./skin";
 import { Flag } from "./Flag";
 
@@ -103,37 +105,64 @@ export function Segments<Value extends string>(props: {
 }
 
 /** A row of the desktop's node panel: a policy group, a region or a node, with its flag, what it uses or
- * how many nodes it has, and its latency in the color of its band. A node in use is checked. */
+ * how many nodes it has, and its latency in the color of its band. The choice in use is tagged 已选 after its
+ * name, as the phone tags it (the platform's badge; the phone's chip on an iPad), with no highlight or check. */
 export function NodeRow(props: {
   skin: Skin; name: string; detail?: string; latency?: number | null; timeout: string; selected?: boolean; flag?: string; glyph?: string;
   expanded?: boolean; inset?: number; disabled?: boolean; stacked?: boolean; trailing?: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void;
+  /** A row that is both a choice and a list (a region of a group, D182): its chevron is a button of its own that opens
+   * and closes it (`toggleLabel` says so), and the row chooses. */
+  onToggle?: () => void; toggleLabel?: string;
+  /** The tag of the choice in use; 已选 by default. */ chosenLabel?: string;
 }) {
+  const tag = () => props.chosenLabel ?? say(["已选", "Selected"]);
+  const badge = () => <If when={props.selected}>
+    <If when={props.skin.mobile} else={<Badge label={tag()} tone="ok" />}>
+      {/* The phone's small chip (Mobile's Chip, which the desktops can't import). */}
+      <View class="rounded-full bg-foreground/10 flex-row items-center gap-1 px-1.5" style={{ height: 16 }}>
+        <View class="rounded-full bg-success" style={{ width: 6, height: 6 }} />
+        <Text class="text-muted-foreground font-medium" style={{ fontSize: 10 }}>{tag()}</Text>
+      </View>
+    </If>
+  </If>;
   const delay = () => props.latency === null ? props.timeout : props.latency === undefined ? "" : `${props.latency} ms`;
   const tone = () => props.latency === null || (props.latency ?? 0) > 300 ? "text-destructive" : (props.latency ?? 0) >= 100 ? "text-warning" : "text-success";
-  return <Button accessibilityLabel={[props.name, props.detail, props.trailing, delay()].filter(Boolean).join("，")}
-    selected={props.selected} expanded={props.expanded} disabled={props.disabled} onPress={props.onPress} android={{ ripple: {} }}
+  const chevron = () => <Glyph size={12} path={props.expanded ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} color={token("muted-foreground")} weight={2} />;
+  const row = (inset: number, lead: boolean) => <Button accessibilityLabel={[props.name, props.detail, props.trailing, delay()].filter(Boolean).join("，")}
+    selected={props.selected} expanded={props.onToggle ? undefined : props.expanded} disabled={props.disabled} onPress={props.onPress} android={{ ripple: {} }}
     onContextMenu={event => props.onContextMenu?.(event.pagePosition)}
-    class={`flex-row items-center rounded-md gap-2 pr-2 ${feedback}`} classList={{ "bg-accent": !!props.selected }}
-    style={{ minHeight: props.stacked ? props.skin.row + 6 : props.skin.row, paddingLeft: 6 + (props.inset ?? 0) }}>
-    <View class="items-center" style={{ width: 14 }}>
-      <If when={props.expanded !== undefined} else={<If when={props.selected && props.stacked}><Glyph size={13} path="M20 6L9 17l-5-5" active weight={2.2} /></If>}>
-        <Glyph size={12} path={props.expanded ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} color={token("muted-foreground")} weight={2} />
-      </If>
-    </View>
+    class={`flex-row items-center rounded-md gap-2 pr-2 ${feedback}`} classList={{ "flex-1": !lead }}
+    style={{ minHeight: props.stacked ? props.skin.row + 6 : props.skin.row, paddingLeft: inset }}>
+    <If when={lead}>
+      <View class="items-center" style={{ width: 14 }}>
+        <If when={props.expanded !== undefined}>{chevron()}</If>
+      </View>
+    </If>
     <If when={props.flag}><Flag code={props.flag!} size={18} /></If>
     <If when={props.glyph}><View class="items-center justify-center rounded-md bg-primary" style={{ width: 20, height: 20 }}><Glyph size={13} path={props.glyph!} color={token("primary-foreground")} weight={2} /></View></If>
     <If when={props.stacked} else={<>
-      <Text class={props.selected ? "text-accent-foreground font-semibold" : "text-foreground font-medium"} style={{ fontSize: props.skin.header ? 14 : 13 }}>{props.name}</Text>
+      <Text class="text-foreground font-medium shrink line-clamp-1" style={{ fontSize: props.skin.header ? 14 : 13 }}>{props.name}</Text>
+      {badge()}
       <Text class="text-muted-foreground flex-1" style={{ fontSize: props.skin.header ? 13 : 11 }}>{props.detail ?? ""}</Text>
     </>}>
       <View class="flex-1 gap-0.5">
-        <Text class={props.selected ? "text-accent-foreground font-semibold" : "text-foreground"} style={{ fontSize: props.skin.header ? 14 : 13 }}>{props.name}</Text>
+        <View class="flex-row items-center gap-1.5">
+          <Text class="text-foreground shrink line-clamp-1" style={{ fontSize: props.skin.header ? 14 : 13 }}>{props.name}</Text>
+          {badge()}
+        </View>
         <Text class="text-muted-foreground" style={{ fontSize: props.skin.header ? 12 : 11 }}>{props.detail ?? ""}</Text>
       </View>
     </If>
     <If when={props.trailing}><Text class="text-muted-foreground" style={{ fontSize: props.skin.header ? 13 : 12 }}>{props.trailing}</Text></If>
     <Text class={`${tone()} font-medium`} style={{ fontSize: props.skin.header ? 13 : 12 }}>{delay()}</Text>
   </Button>;
+  return <If when={props.onToggle} else={row(6 + (props.inset ?? 0), true)}>
+    <View class="flex-row items-stretch gap-0.5" style={{ paddingLeft: props.inset ?? 0 }}>
+      <Button accessibilityLabel={props.toggleLabel ?? props.name} expanded={props.expanded} onPress={() => props.onToggle?.()} android={{ ripple: {} }}
+        class={`items-center justify-center rounded-md ${feedback}`} style={{ width: 26 }}>{chevron()}</Button>
+      {row(4, false)}
+    </View>
+  </If>;
 }
 
 export function Sparkline(props: { label: string; samples: { down: number; up: number }[] }) {

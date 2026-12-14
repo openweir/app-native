@@ -1,6 +1,7 @@
 import { Clipboard, View } from "nsh";
 import { Badge, Button, Icon, Label, os, Page, Row, Section } from "../../../ui/Desktop";
 import { AppIcon } from "../../../ui/DesktopForm";
+import { desktopName } from "../../../ui/look";
 import { common, say } from "../../strings/feedback";
 import { settings as shared } from "../../strings/settings";
 import type { DesktopApp } from "../app";
@@ -32,7 +33,7 @@ export function AboutPage(props: { app: DesktopApp }) {
   return <Page title={t.aboutApp} parents={crumbs(props.app)} id="settings-about">
     <View class="items-center gap-1.5 pt-2">
       <View class="mb-2"><AppIcon size={os === "linux" ? 96 : 88} /></View>
-      <Label size="heading" weight="bold">OpenWeir</Label>
+      <Label size="heading" weight="bold">{desktopName}</Label>
       {os === "linux"
         ? <Badge label={s.snapshot().version} tone="info" />
         : <Label tone="muted">{t.versionLine(version())}</Label>}

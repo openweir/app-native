@@ -3,7 +3,7 @@ import { knownPlace } from "./state/place";
 
 const chinese = {
   firstTitle: "添加一份订阅开始使用", firstBody: "登录服务商，或者用链接、文件、二维码导入订阅。", signIn: "登录服务商", importSub: "导入订阅", noProfileTitle: "还没有订阅", noProfileBody: "在「订阅」里登录服务商或导入订阅后，这里会列出它的节点。",
-  tabs: ["首页", "规则", "活动", "账号", "订阅", "设置"],
+  tabs: ["首页", "规则", "活动", "账号", "订阅", "设置"], showNodes: (name: string) => `展开${name}的节点`, hideNodes: (name: string) => `收起${name}的节点`,
   brand: "OpenWeir", profile: "专业版", provider: "Example Cloud",
   modes: { smart: "智能", global: "全局", direct: "直连" },
   mode: "代理模式", regions: ["香港", "日本", "新加坡", "台湾", "美国"],
@@ -47,7 +47,7 @@ const nodeCount = (count: number) => `${count} ${count === 1 ? "node" : "nodes"}
 
 const english: typeof chinese = {
   firstTitle: "Add a Subscription to Start", firstBody: "Sign in to your provider, or import a subscription from a link, a file or a QR code.", signIn: "Sign In to Provider", importSub: "Import Subscription", noProfileTitle: "No Subscription Yet", noProfileBody: "Sign in to a provider or import a subscription in Subscriptions, and its nodes appear here.",
-  tabs: ["Home", "Rules", "Activity", "Account", "Subscriptions", "Settings"],
+  tabs: ["Home", "Rules", "Activity", "Account", "Subscriptions", "Settings"], showNodes: (name: string) => `Show the nodes in ${name}`, hideNodes: (name: string) => `Hide the nodes in ${name}`,
   brand: "OpenWeir", profile: "Pro", provider: "Example Cloud",
   modes: { smart: "Smart", global: "Global", direct: "Direct" },
   mode: "Proxy Mode", regions: ["Hong Kong", "Japan", "Singapore", "Taiwan", "United States"],

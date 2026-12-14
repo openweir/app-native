@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>com.apple.application-identifier</key>
-	<string>$(DEVELOPMENT_TEAM).$(OPENWEIR_BUNDLE_ID).tunnel</string>
+	<string>$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>com.apple.developer.networking.networkextension</key>
 	<array>
 		<string>packet-tunnel-provider-systemextension</string>
@@ -14,7 +14,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.$(OPENWEIR_BUNDLE_ID)</string>
+		<string>$(DEVELOPMENT_TEAM).$(OPENWEIR_BUNDLE_ID)</string>
 	</array>
 	<key>com.apple.security.network.client</key>
 	<true/>

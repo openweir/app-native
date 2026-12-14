@@ -711,7 +711,7 @@ impl App {
 }
 
 mod tunnel;
-pub use tunnel::TunnelService;
+pub use tunnel::{TunnelService, change_mode, saved_mode};
 
 mod home;
 pub use home::{DelayOptions, DelayResult, HomeService, PolicyPanel};

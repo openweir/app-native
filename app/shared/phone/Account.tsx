@@ -1,4 +1,4 @@
-import { effect, platform, safeArea, Scroll, signal, Text, token, View } from "nsh";
+import { effect, Image, platform, safeArea, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { BackButton, BarIcon, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, UsageBar, RadioMark } from "../../ui/Mobile";
@@ -36,7 +36,19 @@ export type AccountRoute = "providers" | "signin" | "twofactor" | "choose" | "se
  * spanning the flags' width (the cloud's 76 of its 100 units), or its initial as tall. */
 export function ProviderLogo(props: { provider: Provider; size?: number; round?: boolean }) {
   const size = () => props.size ?? 44;
-  return <If when={!props.round} else={
+  // Its own image when the business layer has it (state/logos.ts): the initial or mark stays until it has
+  // loaded, and comes back if it fails.
+  const failed = signal<string | null>(null);
+  const loaded = signal<string | null>(null);
+  const image = () => props.provider.logo && failed() !== props.provider.logo ? props.provider.logo : undefined;
+  const shown = () => !!image() && loaded() === image();
+  return <View style={{ width: size(), height: size() }}>
+  <If when={image()}>
+    <Image src={image()!} onLoad={() => loaded.set(props.provider.logo ?? null)} onError={() => failed.set(props.provider.logo ?? null)} class="absolute inset-0"
+      style={{ width: size(), height: size(), borderRadius: props.round ? 0 : size() * 0.22, objectFit: "contain", opacity: shown() ? 1 : 0 }} />
+  </If>
+  <If when={!shown()}>
+  <If when={!props.round} else={
     <View class="items-center justify-center" style={{ width: size(), height: size() }}>
       <If when={props.provider.host === "cloud.example"} else={
         <Text class="text-foreground font-semibold" style={{ fontSize: size() * 0.9 }}>{props.provider.name.slice(0, 1)}</Text>
@@ -54,7 +66,9 @@ export function ProviderLogo(props: { provider: Provider; size?: number; round?:
       <Glyph path={glyphs.cloud} box={100} fill size={size()} color={token("foreground")} />
     </View>
   </If>
-  </If>;
+  </If>
+  </If>
+  </View>;
 }
 
 const android = platform.os === "android";

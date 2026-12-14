@@ -1,3 +1,4 @@
+import { placed } from "../geo";
 import { type AnimatedNode, type AnimatedValue, Canvas, Path2D, token } from "nsh";
 import type { Region } from "../fixtures/home";
 import { land } from "../fixtures/land";
@@ -81,7 +82,7 @@ export function StripMap(props: {
           }
         }
         for (const region of props.regions) {
-          if (lit.includes(region) || region.point.length < 2) continue;
+          if (lit.includes(region) || !placed(region.point)) continue;
           dot(region, 4, token("node-dot"), token("node-ring"));
         }
         // Not connected: where the traffic leaves from now, the local IP's place.
@@ -90,7 +91,7 @@ export function StripMap(props: {
           dot(props.here as Region, 5, props.tone, token("exit-ring"), 2);
         }
         for (const region of lit) {
-          if (region.point.length < 2) continue;
+          if (!placed(region.point)) continue;
           dot(region, 14, props.tone + "2E");
           dot(region, 5.5, props.tone, token("exit-ring"), 2);
         }

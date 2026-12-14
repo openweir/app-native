@@ -16,6 +16,7 @@ import type { DesktopBusiness } from "./business";
 import { RulesTab } from "./rules";
 import { SettingsTab } from "./settings";
 import { shell } from "./strings";
+import { desktopName } from "../../ui/look";
 import { openTrayFlyout } from "./TrayFlyout";
 import { SubscriptionsTab } from "./subscriptions";
 
@@ -82,7 +83,7 @@ export function useSystem(app: DesktopApp) {
 
   // macOS's menu bar: the app menu with Settings… and Quit, Edit, the connection, the pages, Window.
   if (os === "macos") effect(() => Menu.setApplicationMenu([
-    { label: "OpenWeir", submenu: [
+    { label: desktopName, submenu: [
       { label: shell.about, onSelect: () => { app.go(5, "about"); show(); } },
       { type: "separator" },
       { label: shell.settings, shortcut: "mod+,", onSelect: () => { app.go(5); show(); } },

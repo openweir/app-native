@@ -1,5 +1,5 @@
 // C interface of OpenWeirManager.dylib, the macOS NetworkExtension manager (apple/README.md).
-// The Python host loads it with ctypes from OpenWeir.app/Contents/Frameworks.
+// The host loads it from OpenWeir for Mac.app/Contents/Frameworks.
 //
 // Conventions:
 // - Every function except openweir_manager_free returns a OpenWeirManagerResult. When the result

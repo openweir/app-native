@@ -9,19 +9,18 @@ pub(super) fn policy(host: &'static Services) -> &'static app::PolicyPanel {
         let mut tunnel = TUNNEL.subscribe();
         host.runtime.spawn(async move {
             loop {
-                tokio::select! {
-                    changed = edits.changed() => if changed.is_err() { return; },
-                    changed = library.changed() => if changed.is_err() { return; },
-                    changed = tunnel.changed() => if changed.is_err() { return; },
+                let (changed, reload) = tokio::select! {
+                    changed = edits.changed() => (changed, true),
+                    changed = library.changed() => (changed, true),
+                    changed = tunnel.changed() => (changed, false),
+                };
+                if changed.is_err() {
+                    return;
                 }
                 let state = tunnel.borrow_and_update().clone();
-                let mode = match state.mode {
-                    Mode::Rule => app::Mode::Rule,
-                    Mode::Global => app::Mode::Global,
-                    Mode::Direct => app::Mode::Direct,
-                };
+                let live = state.phase == Phase::Connected;
                 let _ = policy(host)
-                    .refresh(mode, state.phase == Phase::Connected, true)
+                    .refresh(state.mode.into(), live, live || reload)
                     .await;
             }
         });
@@ -36,11 +35,7 @@ impl From<&app::HomePanel> for HomePanel {
                 app::PanelSource::Kernel => PanelSource::Kernel,
                 app::PanelSource::Configuration => PanelSource::Configuration,
             },
-            mode: match panel.mode {
-                app::Mode::Rule => Mode::Rule,
-                app::Mode::Global => Mode::Global,
-                app::Mode::Direct => Mode::Direct,
-            },
+            mode: panel.mode.into(),
             groups: panel
                 .groups
                 .iter()
@@ -303,6 +298,7 @@ impl TryFrom<SettingsPatch> for store::SettingsPatch {
             appearance: value.appearance.map(Appearance::stored),
             close_action: value.close_action.map(CloseAction::stored),
             launch_at_login: value.launch_at_login,
+            mode: None,
             tun: value.tun,
             system_proxy: value.system_proxy,
             mixed_port: value.mixed_port.map(|port| port as u16),

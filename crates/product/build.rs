@@ -14,6 +14,8 @@ fn main() {
         ("DISPLAY_NAME", "/displayName"),
         ("PRODUCT_ID", "/productId"),
         ("BUNDLE_ID", "/bundleId"),
+        ("MACOS_BUNDLE_ID", "/macos/bundleId"),
+        ("MACOS_DISPLAY_NAME", "/macos/displayName"),
         ("REPOSITORY", "/repository"),
         ("GOOGLE_DESKTOP_CLIENT_ID", "/googleDesktopClientId"),
         ("UPDATE_FEED_URL", "/updateFeedUrl"),

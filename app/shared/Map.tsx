@@ -1,6 +1,7 @@
 import { AnimatedValue, Canvas, cleanup, Path2D, reduceMotion, token } from "nsh";
 import type { Skin } from "../ui/skin";
-import { nodes, regions, type Region } from "./fixtures/home";
+import type { Region } from "./fixtures/home";
+import { mapFocus, placed } from "./geo";
 import { land } from "./fixtures/land";
 import { localPlace, localPoint } from "./state/place";
 import type { HomeState } from "./state";
@@ -8,10 +9,17 @@ import { zh } from "./zh";
 
 // The desktop home's map (D81, D122): connected, the exit in use sits in the middle of the map between
 // the status and the card, every exit Smart mode routes through lit and named (D20); not connected, the
-// local IP's place is the middle, marked with a dot. It can be dragged; it slides back 5 s after.
+// local IP's place is the middle, marked with a dot. It can be dragged; it slides back 5 s after. It draws
+// the home's regions (the business layer's, or the samples') that have a place, and centres on the exit
+// only when that has one: a region without a place would hand NaN to the platform's graphics.
+/** What shows of the map between the window's sidebar and title bar, the node panel, the status and the card, in
+ * the map's own points (it lies under the whole window): the exit centres in it (D81, D170). */
+export interface MapRoom { left: number; top: number; right: number; bottom: number }
+
 export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; waiting?: boolean;
   /** How far the window's sidebar and title bar and the node panel reach over the map from its leading edge and top (D170). */
-  inset?: number; top?: number }) {
+  inset?: number; top?: number;
+  /** What the home measured it leaves of the map; until it has, the middle is reckoned from `inset` and `top`. */ room?: MapRoom | null }) {
   const skin = props.skin;
   const shapes = land.map(data => new Path2D(data));
   const horizontal = new AnimatedValue(0);
@@ -27,22 +35,25 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
   }
   const home = props.home;
   const carrying = () => (home.phase() === "on" || home.phase() === "connecting") && !home.bypass() && !props.waiting;
-  const lit = (): Region[] => !carrying() || home.phase() !== "on" ? [] : home.mode() === "smart" ? home.exits() : [home.node().region];
+  const lit = (): Region[] => (!carrying() || home.phase() !== "on" ? [] : home.mode() === "smart" ? home.exits() : [home.node().region])
+    .filter(region => placed(region.point));
+  const count = (region: Region) => home.nodes().filter(server => server.region === region).length;
   const label = () => {
     if (!carrying()) return `${zh.map}，${localPlace().city[0]}`;
-    return lit().map(region => zh.mapRegion(region.name, nodes.filter(server => server.region === region).length)).join("；") || zh.map;
+    return lit().map(region => zh.mapRegion(region.name, count(region))).join("；") || zh.map;
   };
   return <Canvas class="absolute inset-0 bg-sea" accessibilityLabel={label()}
     pan={{ x: horizontal, y: vertical }} onPanStart={() => clearTimeout(timer)} onPanEnd={recenter}
     draw={(context, size) => {
       const zoom = skin.mapZoom * 1.4;
       const exits = lit();
-      const focus = carrying() ? home.node().region.point : localPoint().point;
-      // The middle of what the status above and the card below leave of the map.
+      const focus = mapFocus(carrying(), home.node().region.point, localPoint().point);
+      // The middle of what the panel beside, the status above and the card below leave of the map.
       const inset = props.inset ?? 0;
-      const centerX = inset + (size.width - inset) / 2;
       const top = props.top ?? 0;
-      const centerY = top + Math.max(140, (120 + (size.height - top - 190)) / 2);
+      const room = props.room && props.room.right > props.room.left && props.room.bottom > props.room.top ? props.room : null;
+      const centerX = room ? (room.left + room.right) / 2 : inset + (size.width - inset) / 2;
+      const centerY = room ? (room.top + room.bottom) / 2 : top + Math.max(140, (120 + (size.height - top - 190)) / 2);
       context.save();
       context.translate(horizontal, vertical);
       context.save();
@@ -63,7 +74,8 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
         context.fillStyle = color;
         context.fill();
       }
-      for (const region of regions) {
+      for (const region of home.regions()) {
+        if (!placed(region.point)) continue;
         if (exits.includes(region)) {
           dot(region.point, 14, props.tone + "30");
           dot(region.point, 6.5, token("primary-foreground"));
@@ -82,9 +94,10 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
         const x = centerX + (region.point[0] - focus[0]) * zoom;
         const y = centerY + (region.point[1] - focus[1]) * zoom;
         // An exit used as a region reads with its node count; one used through a fixed node names that node (D40).
-        const viaRegion = home.mode() === "global" ? home.chosenRegion() === region.index : [0, 1, 2, 3].some(group => home.chosenRegion(group) === region.index);
+        const viaRegion = home.isLive() ? home.regionsChosen().includes(region)
+          : home.mode() === "global" ? home.chosenRegion() === region.index : [0, 1, 2, 3].some(group => home.chosenRegion(group) === region.index);
         const fixed = (home.mode() === "smart" ? home.groupNodes() : [home.node()]).find(server => server.region === region);
-        const text = viaRegion || !fixed ? `${region.name} · ${zh.count(nodes.filter(server => server.region === region).length)}` : fixed.name;
+        const text = viaRegion || !fixed ? `${region.name} · ${zh.count(count(region))}` : fixed.name;
         const width = context.measureText(text).width + 16;
         const left = x + width + 18 > size.width ? x - width - 14 : x + 14;
         context.fillStyle = token("card").slice(0, 7) + "E6";

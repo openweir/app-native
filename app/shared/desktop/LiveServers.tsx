@@ -6,8 +6,9 @@ import { Button, Empty, Icon, Label } from "../../ui/Desktop";
 import { paths } from "../../ui/icons";
 import { feedback, type Skin } from "../../ui/skin";
 import type { Node } from "../fixtures/home";
-import type { LiveGroup } from "../home/business";
+import type { LiveGroup, LiveRegion } from "../home/business";
 import { hasProfile } from "../home/profiles";
+import { codeOf } from "../live";
 import { latencyStore } from "../state/latency";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
@@ -18,7 +19,9 @@ import type { DesktopApp } from "./app";
 // its automatic member, its nodes by region and its other choices (groups, DIRECT, REJECT). Choosing
 // goes to the kernel (groups it lets the user choose in only). Global mode lists GLOBAL alone.
 // Disconnected, the groups preview the next connection's configuration and 全部测速 dials the servers
-// over TCP, which the panel says (D156); a configuration without groups says that instead.
+// over TCP, which the panel says (D156); a configuration without groups says that instead. A region is a
+// choice of its own, as on the phone (D40): its region group, or its fastest node kept fastest; its chevron
+// opens its nodes.
 
 /** What a group uses, as its row says it: the node, or the group or route it goes through. */
 function uses(group: LiveGroup) {
@@ -49,7 +52,14 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
     void home.selectIn(group.name, name);
     props.close?.();
   }
-  return <View class="flex-1" classList={{ "bg-muted": !!skin.rail || !!skin.fluent, "bg-background": !skin.rail && !skin.fluent, "border-r border-foreground/10": !skin.mobile }}>
+  function chooseRegion(group: LiveGroup, row: LiveRegion) {
+    if (!group.selectable || home.regionChosenIn(group, row)) return;
+    home.chooseRegionIn(group, row).catch(error => console.error(`region choice: ${codeOf(error)}`));
+    props.close?.();
+  }
+  // On the desktops the panel floats over the map in the home's card (D170): macOS's Liquid Glass, as the sidebar
+  // beside it, Windows' Acrylic card, GNOME's card. It has no surface or edge of its own.
+  return <View class="flex-1" classList={{ "bg-background": !!skin.mobile }}>
     {props.header}
     <If when={hasProfile()} else={
       <View class="flex-1 justify-center"><Empty icon="link" title={zh.noProfileTitle} body={zh.noProfileBody}>
@@ -79,7 +89,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
           <Scroll class="flex-1 px-2">
             <Each of={groups()} key={group => group.name}>{group => {
               const expanded = () => filtered() || open() === group().name;
-              const rows = () => group().regions.map(row => ({ region: row.region, nodes: row.nodes.filter(matches) })).filter(row => row.nodes.length);
+              const rows = () => group().regions.map(row => ({ whole: row, region: row.region, nodes: row.nodes.filter(matches) })).filter(row => row.nodes.length);
               return <If when={!filtered() || rows().length > 0}>
                 <NodeRow skin={skin} name={group().name} trailing={uses(group())} flag={group().node?.region.code} latency={group().node ? group().node!.latency : undefined}
                   timeout={zh.timeout} expanded={expanded()} onPress={() => open.set(open() === group().name ? "" : group().name)} />
@@ -91,13 +101,20 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                   <Each of={rows()} key={row => row.region.code}>{row => {
                     const key = () => `${group().name}/${row().region.code}`;
                     const regionOpen = () => filtered() || openRegion() === key();
+                    const toggle = () => openRegion.set(regionOpen() ? null : key());
+                    const chosen = () => home.regionChosenIn(group(), row().whole);
+                    // A region group's nodes aren't this group's members: they only show what it picks from.
+                    const using = (name: string) => row().whole.own && !chosen() && group().now === name;
                     return <>
-                      <NodeRow skin={skin} name={row().region.name} inset={18} flag={row().region.code} detail={zh.count(row().nodes.length)} latency={best(row().nodes)}
-                        timeout={zh.timeout} expanded={regionOpen()} onPress={() => openRegion.set(regionOpen() ? null : key())} />
+                      <NodeRow skin={skin} name={row().region.name} inset={18} flag={row().region.code} latency={best(row().nodes)}
+                        detail={zh.count(row().nodes.length)}
+                        timeout={zh.timeout} expanded={regionOpen()} selected={chosen()}
+                        onPress={() => group().selectable ? chooseRegion(group(), row().whole) : toggle()}
+                        onToggle={group().selectable ? toggle : undefined} toggleLabel={regionOpen() ? zh.hideNodes(row().region.name) : zh.showNodes(row().region.name)} />
                       <If when={regionOpen()}>
                         <Each of={row().nodes} key={server => server.name}>{server =>
                           <NodeRow skin={skin} name={server().name} detail={server().protocol} inset={38} stacked timeout={zh.timeout} latency={server().latency}
-                            selected={group().now === server().name} disabled={!group().selectable} onPress={() => choose(group(), server().name)} />
+                            selected={using(server().name)} disabled={!group().selectable || !row().whole.own} onPress={() => choose(group(), server().name)} />
                         }</Each>
                       </If>
                     </>;
@@ -113,7 +130,8 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
             }}</Each>
             <If when={filtered() && !groups().some(group => group.regions.some(row => row.nodes.some(matches)))}><Label tone="muted" class="p-3">{zh.empty}</Label></If>
           </Scroll>
-          <View class="flex-row justify-center gap-3 py-2.5 border-t border-foreground/10">
+          {/* The legend reads from the panel's leading edge, in line with the header and the rows. */}
+          <View class="flex-row items-center justify-start gap-3 px-3.5 py-2.5 border-t border-foreground/10">
             <If when={home.testing()}><Glyph size={12} path={paths.gauge} /></If>
             <Label size="small" tone="muted">{zh.latency}</Label><Label size="small" tone="success">{"<100"}</Label>
             <Label size="small" tone="warning">100–300</Label><Label size="small" tone="destructive">{`>300 / ${zh.timeout}`}</Label>

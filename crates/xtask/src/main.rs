@@ -56,6 +56,9 @@ struct Signing {
 enum Mode {
     Unsigned,
     Adhoc,
+    /// macOS only: an Apple Development identity and development profiles, to run the system
+    /// extension on a registered Mac (no notarization).
+    Development,
     Release,
 }
 
@@ -142,8 +145,8 @@ impl Package {
     fn validate(&self) -> Result<()> {
         let mac = self.target == "macos";
         ensure!(
-            mac || self.signing.sign != Mode::Adhoc,
-            "adhoc is macOS only"
+            mac || !matches!(self.signing.sign, Mode::Adhoc | Mode::Development),
+            "adhoc and development are macOS only"
         );
         ensure!(
             !mac || self.arch == host_arch(),
@@ -181,6 +184,16 @@ impl Package {
             }
             if mac {
                 self.notary_profile()?;
+            }
+        }
+        if self.signing.sign == Mode::Development {
+            for key in [
+                "DEVELOPMENT_IDENTITY",
+                "APPLE_TEAM_ID",
+                "APP_PROFILE",
+                "TUNNEL_PROFILE",
+            ] {
+                required(key)?;
             }
         }
         Ok(())
@@ -261,6 +274,10 @@ fn main() -> Result<()> {
         serde_json::from_slice(&fs::read(source.join(platform).join("nsh.json"))?)?;
     // The app is staged in a temporary folder: its crates (the business layer's bindings, D160)
     // are named by absolute paths there.
+    if target == "feed" {
+        metadata["name"] = json!(product::DISPLAY_NAME);
+        metadata["id"] = json!(product::BUNDLE_ID);
+    }
     if let Some(dependencies) = metadata["dependencies"].as_object_mut() {
         for dependency in dependencies.values_mut() {
             if let Some(path) = dependency["path"].as_str() {
@@ -309,16 +326,22 @@ fn main() -> Result<()> {
         "x86_64"
     };
     let ext = if target == "windows" { "zip" } else { "tar.gz" };
-    let archive = output.join(format!("OpenWeir-{version}-{target}-{cpu}.{ext}"));
+    let name = if target == "macos" {
+        product::MACOS_DISPLAY_NAME
+    } else {
+        product::DISPLAY_NAME
+    };
+    let archive = output.join(format!("{name}-{version}-{target}-{cpu}.{ext}"));
     if target == "macos" {
         args.macos(root, work, &metadata, version)?;
-        publish_dir(&ui.join("OpenWeir.app"), &output.join("OpenWeir.app"))?;
+        let app = format!("{name}.app");
+        publish_dir(&ui.join(&app), &output.join(&app))?;
         run(Command::new("tar")
             .current_dir(&output)
             .env("COPYFILE_DISABLE", "1")
             .arg("-czf")
             .arg(&archive)
-            .arg("OpenWeir.app"))?;
+            .arg(app))?;
     } else {
         args.installer(root, &ui.join("OpenWeir"), &output, version, &archive)?;
         if args.prepare {

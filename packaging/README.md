@@ -31,6 +31,22 @@ cargo xtask package --target windows --arch amd64
 mise exec nfpm@2.49.2 -- cargo xtask package --target linux --arch amd64
 ```
 
+To run the packet tunnel on your own Mac before a Developer ID build exists, sign
+for development. The system extension activates only from `/Applications`, after
+you allow it in System Settings → General → Login Items & Extensions:
+
+```sh
+DEVELOPMENT_IDENTITY="<SHA-1 or name of your Apple Development identity>" \
+APPLE_TEAM_ID=<team> \
+APP_PROFILE=<macOS development profile for org.openweir.mac> \
+TUNNEL_PROFILE=<macOS development profile for org.openweir.mac.tunnel.systemextension> \
+cargo xtask package --target macos --sign development
+```
+
+Development profiles grant the Network Extension types without the
+`-systemextension` suffix and CloudKit's development environment; the packager
+writes the entitlements accordingly. Developer ID builds keep both as they are.
+
 Outputs are in `target/desktop/<target>/<mode>/<x64|arm64>/`. Dry runs build
 real unsigned packages (the default). `--arch` defaults to the host CPU.
 `--prepare` stops before WiX with `OpenWeir.wxs` and
@@ -115,19 +131,30 @@ XCFramework slice is linked into the Swift `apple/Tunnel` executable, not
 shipped as a second runtime. The xtask embeds the system extension under
 `Contents/Library/SystemExtensions`, signs it before the host with hardened
 runtime and timestamps, submits a ZIP with `notarytool --wait`, then staples
-and validates the app before archiving. Extract and copy `OpenWeir.app` into
+and validates the app before archiving. Extract and copy `OpenWeir for Mac.app` into
 `/Applications`. Unsigned and ad-hoc builds test packaging, not OS approval.
 
 - `DEVELOPER_ID`: Developer ID Application identity in the build keychain.
 - `APPLE_TEAM_ID`, `APP_PROFILE`, `TUNNEL_PROFILE`: team ID and absolute paths
-  to Developer ID profiles for `org.openweir.app` and `org.openweir.app.tunnel`.
-  Authorize the shared app group and packet tunnel system extension on both,
-  plus system extension installation on the host.
+  to Developer ID profiles for `org.openweir.mac` and `org.openweir.mac.tunnel.systemextension`, respectively.
+  Enable Network Extensions (`packet-tunnel-provider-systemextension`) on both.
+  The app and its extension share the App Group `TEAMID.org.openweir.mac` (the
+  extension's `NEMachServiceName` is `TEAMID.org.openweir.mac.tunnel`): a
+  team-prefixed group needs no registration, whereas a `group.` one must be in
+  the profile or macOS refuses to run the extension. On the host enable
+  System Extension installation, Keychain Sharing (`TEAMID.org.openweir.mac`)
+  and iCloud/CloudKit with the existing production container `iCloud.org.openweir.app`.
+  Replace the base64 `APP_PROFILE` and `TUNNEL_PROFILE` release secrets.
 - `NOTARY_PROFILE`: name of a keychain profile provisioned by CI with
   `xcrun notarytool store-credentials` using its secret environment inputs.
 
-Check the extracted release with `codesign --verify --deep --strict OpenWeir.app`
-and `xcrun stapler validate OpenWeir.app`. Updating the host does not replace
+OpenWeir for Mac stores data in `~/Library/Application Support/org.openweir.mac`
+without migration. The App Store's Designed for iPad version of OpenWeir can
+coexist on Apple silicon Macs. Both list each other's iCloud snapshots and register
+`openweir`, `clash`, `mihomo` and `clashmeta`; macOS chooses which app opens a link.
+
+Check the extracted release with `codesign --verify --deep --strict "OpenWeir for Mac.app"`
+and `xcrun stapler validate "OpenWeir for Mac.app"`. Updating the host does not replace
 an active provider in place. Disconnect before updating; the host must request
 activation again through `apple/Manager` after relaunch. Its delegate requests
 replacement; macOS controls approval and any required reboot.

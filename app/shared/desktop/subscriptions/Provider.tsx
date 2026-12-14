@@ -37,7 +37,7 @@ export function ProviderPage(props: { ui: SubscriptionsUi; host: string }) {
   return <Page title={account()?.provider.name ?? ""} parents={parents()} id="provider-page" width="wide" actions={actions()}>
     <If when={account()} else={<Label tone="muted">{w.empty}</Label>}>
       <View class="flex-row items-center gap-3">
-        <Avatar initial={account()!.provider.name.slice(0, 1)} icon={props.host === "cloud.example" ? "cloud" : undefined} size={os === "macos" ? 40 : 48} />
+        <Avatar initial={account()!.provider.name.slice(0, 1)} icon={props.host === "cloud.example" ? "cloud" : undefined} image={account()!.provider.logo} size={os === "macos" ? 40 : 48} />
         <View class="flex-1 min-w-0 gap-0.5">
           <Label size="heading" weight="bold" role="header">{account()!.provider.name}</Label>
           <Label tone="muted" selectable>{busy() ? s.refreshing : `${props.host} · ${account()!.email}`}</Label>

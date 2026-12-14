@@ -22,7 +22,7 @@ const pa = bilingual(phoneAccountStrings);
 type Step = "list" | "manual" | "credentials" | "two" | "choose" | "empty";
 
 const logo = (provider: Provider, size?: number) =>
-  <Avatar initial={provider.name.slice(0, 1)} icon={provider.host === "cloud.example" ? "cloud" : undefined} size={size} />;
+  <Avatar initial={provider.name.slice(0, 1)} icon={provider.host === "cloud.example" ? "cloud" : undefined} image={provider.logo} size={size} />;
 
 export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
   const ui = props.ui;

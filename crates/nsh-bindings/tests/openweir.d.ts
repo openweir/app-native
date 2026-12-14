@@ -26,7 +26,7 @@ export interface AppError {
   code: string;
   message: string;
   retryable: boolean;
-  retryAfterS: number | null;
+  retryAfterS?: number | null;
 }
 
 /** Supported appearance values. */

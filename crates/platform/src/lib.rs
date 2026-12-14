@@ -180,7 +180,7 @@ pub mod system {
         }
         let home = || PathBuf::from(env("HOME").or_else(|| env("USERPROFILE")).unwrap_or_default());
         if cfg!(target_os = "macos") {
-            home().join("Library/Application Support").join(product::BUNDLE_ID)
+            home().join("Library/Application Support").join(product::MACOS_BUNDLE_ID)
         } else if cfg!(windows) {
             env("LOCALAPPDATA")
                 .map(PathBuf::from)
@@ -244,7 +244,7 @@ pub mod system {
             );
             let default = resolve_data_dir(env(&[("HOME", "/home/a"), ("LOCALAPPDATA", "C:\\L")]));
             if cfg!(target_os = "macos") {
-                assert_eq!(default, PathBuf::from("/home/a/Library/Application Support/org.openweir.app"));
+                assert_eq!(default, PathBuf::from("/home/a/Library/Application Support/org.openweir.mac"));
             } else if cfg!(windows) {
                 assert_eq!(default, PathBuf::from("C:\\L").join("OpenWeir"));
             } else {

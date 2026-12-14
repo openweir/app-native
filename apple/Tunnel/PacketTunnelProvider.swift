@@ -92,7 +92,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   private static func coreHome() throws -> URL {
     try FileManager.default.url(
       for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-    ).appendingPathComponent("OpenWeir/core", isDirectory: true)
+    ).appendingPathComponent(tunnelIdentifier + "/core", isDirectory: true)
   }
 }
 
@@ -102,6 +102,6 @@ struct TunnelError: LocalizedError {
   init(_ description: String) { errorDescription = description }
 }
 
-// The extension's bundle id, <app bundle id>.tunnel, set from product.json by the build.
+// The extension's bundle id, <app bundle id>.tunnel.systemextension, set by the build.
 let tunnelIdentifier = Bundle.main.bundleIdentifier ?? ""
-let logger = Logger(subsystem: String(tunnelIdentifier.dropLast(".tunnel".count)), category: "tunnel")
+let logger = Logger(subsystem: String(tunnelIdentifier.dropLast(".tunnel.systemextension".count)), category: "tunnel")

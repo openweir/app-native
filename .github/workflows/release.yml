@@ -168,6 +168,14 @@ jobs:
           printf '%s' "$CERT" | base64 -D > certificate.p12
           printf '%s' "$HOST" | base64 -D > host.provisionprofile
           printf '%s' "$TUNNEL" | base64 -D > tunnel.provisionprofile
+          check_profile() {
+            local identifier
+            security cms -D -i "$1" -o "$1.plist"
+            identifier=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$1.plist")
+            [[ "$identifier" == *."$2" ]]
+          }
+          check_profile host.provisionprofile org.openweir.mac
+          check_profile tunnel.provisionprofile org.openweir.mac.tunnel.systemextension
           printf '%s' "$KEY" > key.p8
           chain="$PWD/release.keychain-db"
           pass=$(openssl rand -hex 32)
@@ -245,7 +253,14 @@ jobs:
         run: |
           case "$APP" in
             android) files=(android/OpenWeir-"$VERSION"-android.{apk,aab}) ;;
-            macos) files=(target/desktop/macos/release/*/*.tar.gz) ;;
+            macos)
+              files=()
+              for archive in target/desktop/macos/release/*/"OpenWeir for Mac-$VERSION-macos-"*.tar.gz; do
+                label=${archive##*/}
+                asset=${archive// /-}
+                mv "$archive" "$asset"
+                files+=("$asset#$label")
+              done ;;
             windows) files=(target/desktop/windows/release/*/*.{msi,zip}) ;;
             linux) files=(target/desktop/linux/release/*/*.{deb,rpm,tar.gz}) ;;
           esac
@@ -271,7 +286,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir dist
-          for file in OpenWeir-"$VERSION"-{macos,linux}-{aarch64,x86_64}.tar.gz OpenWeir-"$VERSION"-windows-{aarch64,x86_64}.zip; do
+          for file in OpenWeir-for-Mac-"$VERSION"-macos-{aarch64,x86_64}.tar.gz OpenWeir-"$VERSION"-linux-{aarch64,x86_64}.tar.gz OpenWeir-"$VERSION"-windows-{aarch64,x86_64}.zip; do
             gh release download "v$VERSION" --dir dist --pattern "$file"
             test -s "dist/$file"
           done

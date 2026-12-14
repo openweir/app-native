@@ -125,6 +125,9 @@ impl KernelBackend for Host {
         self.inner.reload(config).await
     }
     async fn set_mode(&self, mode: Mode) -> Result<(), KernelError> {
+        if self.refuse.load(Ordering::Acquire) {
+            return Err(error(ErrorCode::Timeout));
+        }
         self.inner.set_mode(mode).await
     }
     async fn inspect_source(
@@ -660,6 +663,42 @@ async fn only_an_administrator_may_take_over() {
     app.tunnel.take_over().await.unwrap_err();
     assert_eq!(host.count("take_over"), 0);
 }
+#[tokio::test]
+async fn mode_is_saved_offline_and_applied_before_publishing_connected() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.set_mode(Mode::Global).await.unwrap();
+    assert_eq!(snapshot(&app).mode, Mode::Global);
+    assert_eq!(app.home.panel().borrow().mode, Mode::Global);
+    app.tunnel.refresh().await.unwrap();
+    assert_eq!(snapshot(&app).mode, Mode::Global);
+    assert_eq!(app.shared._settings.current().mode, "global");
+    assert_eq!(host.count("set_mode"), 0);
+    app.tunnel.connect().await.unwrap();
+    assert_eq!(host.count("set_mode"), 1);
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Global);
+    assert_eq!(snapshot(&app).mode, Mode::Global);
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    assert_eq!(host.count("set_mode"), 2);
+    host.refuse.store(true, Ordering::Release);
+    app.tunnel.set_mode(Mode::Rule).await.unwrap_err();
+    assert_eq!(snapshot(&app).mode, Mode::Direct);
+    assert_eq!(app.shared._settings.current().mode, "direct");
+}
+
+#[tokio::test]
+async fn unavailable_tunnel_keeps_the_preference_across_reopen() {
+    let (dir, host, app) = fixture().await;
+    host.fail(Some(ErrorCode::ServiceUnavailable));
+    app.tunnel.refresh().await.unwrap_err();
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    assert_eq!(snapshot(&app).phase, Phase::Unavailable);
+    assert_eq!(snapshot(&app).mode, Mode::Direct);
+    drop(app);
+    let reopened = App::open(config(&dir, host.clone())).unwrap();
+    assert_eq!(snapshot(&reopened).mode, Mode::Direct);
+    assert_eq!(host.count("set_mode"), 0);
+}
+
 #[tokio::test]
 async fn overview_actions() {
     let (_dir, _, app) = fixture().await;

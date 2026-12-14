@@ -126,7 +126,7 @@ function AccountRow(props: { ui: SubscriptionsUi; account: AccountData }) {
   const busy = () => props.ui.refreshing().includes(host());
   return <ItemRow id={`account-${host()}`} lane title={props.account.email} lines={[{ text: busy() ? s.refreshing : s.account }]} chevron
     describe={pa.pair(props.account.provider.name, props.account.email)}
-    leading={<Avatar initial={props.account.provider.name.slice(0, 1)} icon={host() === "cloud.example" ? "cloud" : undefined} size={os === "macos" ? 20 : 28} />}
+    leading={<Avatar initial={props.account.provider.name.slice(0, 1)} icon={host() === "cloud.example" ? "cloud" : undefined} image={props.account.provider.logo} size={os === "macos" ? 20 : 28} />}
     onPress={() => props.ui.nav.push("provider", host())} onContextMenu={event => popup(props.ui.accountMenu(props.account), event)}
     trailing={<If when={busy()} else={<IconButton label={s.refresh(props.account.provider.name)} icon="refresh" onPress={() => void props.ui.refresh(host())} />}>
       <Spinner label={s.refreshing} box={os === "macos" ? 28 : os === "linux" ? 34 : 32} />

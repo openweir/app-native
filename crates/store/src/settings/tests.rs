@@ -62,13 +62,14 @@ fn persisted(store: &SettingsStore) -> Settings {
 #[test]
 fn every_setting_has_a_scope() {
     let scopes: BTreeMap<_, _> = Settings::SCOPES.iter().copied().collect();
-    assert_eq!(scopes.len(), 18);
+    assert_eq!(scopes.len(), 19);
     for key in ["language", "appearance", "delay_test"] {
         assert_eq!(scopes[key], "synced");
     }
     for key in [
         "close_action",
         "launch_at_login",
+        "mode",
         "tun",
         "system_proxy",
         "mixed_port",
@@ -97,6 +98,7 @@ fn defaults_without_rows() {
     assert_eq!(defaults.mixed_port, 9347);
     assert_eq!(defaults.tun_stack, "mips");
     assert_eq!(defaults.per_app_mode, "off");
+    assert_eq!(defaults.mode, "rule");
     assert!(defaults.per_app_packages.is_empty());
     assert!(rows(&store).is_empty());
 }
@@ -214,6 +216,7 @@ fn update_refuses_invalid_values() {
     reject!(delay_test, "icmp".into());
     reject!(warp_protocol, "unknown".into());
     reject!(per_app_mode, "all".into());
+    reject!(mode, "smart".into());
     reject!(per_app_packages, vec![" ".into()]);
     reject!(tunnel_settings, "[]".into());
     reject!(tunnel_settings, "{".into());
