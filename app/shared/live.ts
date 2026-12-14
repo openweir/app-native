@@ -21,11 +21,12 @@ export async function useBusinessLayer(api: Api.OpenWeir) {
   if (samples || layer()) return;
   // A host can link the module without starting the business layer (a test runner, a host built
   // before it starts it): its first call fails then, and nothing is handed over.
-  api.App.setForeground(lifecycle() === "active");
+  api.App.setForeground(lifecycle() !== "background");
   layer.set(api);
   for (const attach of waiting.splice(0)) attach(api);
-  // The business layer slows its polling while the app is away (and draws no traffic then).
-  effect(() => api.App.setForeground(lifecycle() === "active"));
+  // The business layer slows its polling while the app is away (and draws no traffic then). Away is
+  // the background: a desktop window behind another app ("inactive") is still in front of the user.
+  effect(() => api.App.setForeground(lifecycle() !== "background"));
   await Promise.allSettled(opening);
 }
 
@@ -45,7 +46,7 @@ export const preferences = watched(api => api.Settings.settings(), null as Api.S
  * time `current()` changes, read back when it arrives and when it changes outside (a restore). A
  * write's own echo is not read back, so a form being edited doesn't jump. Call it where a store is
  * made; without a business layer it does nothing. */
-export function keepInSettings(field: "tunnelSettings" | "networkSettings", current: () => unknown, restore: (stored: Record<string, unknown>) => void) {
+export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "desktopSettings", current: () => unknown, restore: (stored: Record<string, unknown>) => void) {
   // The text read or written last; null until the stored document has been read.
   let saved: string | null = null;
   let pending = 0;
@@ -67,6 +68,40 @@ export function keepInSettings(field: "tunnelSettings" | "networkSettings", curr
       .catch(error => console.error(`${field}: ${codeOf(error)}`))
       .finally(() => { pending--; });
   });
+}
+
+/** Keeps a store's secrets in the platform's credential store rather than in a settings document
+ * (D155). Once the store has read them back (`read`) and says what it holds (`track`), every change
+ * of `current()` writes what changed and forgets what is gone or emptied. Without a business layer
+ * nothing is read or written. */
+export function secretKeeper(current: () => Record<string, string>) {
+  let saved: Record<string, string> | null = null;
+  const tracked = signal(0);
+  effect(() => {
+    tracked();
+    const now = current();
+    const api = business();
+    if (!api || saved === null) return;
+    const write = (key: string, value: string) => void api.Settings.setSecret(key, value).catch(error => console.error(`secret ${key}: ${codeOf(error)}`));
+    for (const [key, value] of Object.entries(now)) if ((saved[key] ?? "") !== value) write(key, value);
+    for (const key of Object.keys(saved)) if (!(key in now) && saved[key]) write(key, "");
+    saved = { ...now };
+  });
+  return {
+    /** The secrets kept under `keys` (null: none kept). */
+    async read(keys: string[]): Promise<Record<string, string | null>> {
+      const api = business();
+      if (!api) return Object.fromEntries(keys.map(key => [key, null]));
+      const values = await Promise.all(keys.map(key => api.Settings.secret(key).catch(() => null)));
+      return Object.fromEntries(keys.map((key, index) => [key, values[index]]));
+    },
+    /** From now on changes are written; `kept` is what the credential store holds already, so a
+     * value the store has that it doesn't (one an older document carried) moves over. */
+    track(kept: Record<string, string | null>) {
+      saved = Object.fromEntries(Object.entries(kept).map(([key, value]) => [key, value ?? ""]));
+      tracked.update(count => count + 1);
+    },
+  };
 }
 
 /** One of the business layer's watched values as an accessor: `fallback` until it has arrived (or

@@ -233,9 +233,27 @@ fn main() -> Result<()> {
         for dir in [target, "shared", "ui", "icons"] {
             copy_tree(&source.join(dir), &work.join("app").join(dir))?;
         }
+        // The look (app/ui/look.ts) reads every desktop's theme from its nsh.json.
+        for desktop in ["macos", "windows", "linux"] {
+            let folder = work.join("app").join(desktop);
+            if !folder.join("nsh.json").exists() {
+                fs::create_dir_all(&folder)?;
+                fs::copy(source.join(desktop).join("nsh.json"), folder.join("nsh.json"))?;
+            }
+        }
     }
     let mut metadata: Value =
         serde_json::from_slice(&fs::read(source.join(platform).join("nsh.json"))?)?;
+    // The app is staged in a temporary folder: its crates (the business layer's bindings, D160)
+    // are named by absolute paths there.
+    if let Some(dependencies) = metadata["dependencies"].as_object_mut() {
+        for dependency in dependencies.values_mut() {
+            if let Some(path) = dependency["path"].as_str() {
+                let absolute = source.join(platform).join(path).canonicalize()?;
+                dependency["path"] = json!(absolute.to_string_lossy());
+            }
+        }
+    }
     metadata["updater"] = json!({"github": product::REPOSITORY});
     if let Ok(key) = required("NSH_UPDATE_PUBLIC_KEY") {
         metadata["updater"]["publicKey"] = json!(key);
@@ -256,6 +274,10 @@ fn main() -> Result<()> {
     let target = &args.target;
     let ui = work.join("ui");
     run(Command::new("nsh")
+        // The release runner's profile strips symbols, and Cargo strips its build-time code too:
+        // the stripped proc-macro dylibs this toolchain writes can have a misaligned LINKEDIT
+        // string pool that dyld refuses ("can't find crate"). Build-time code isn't shipped.
+        .env("CARGO_PROFILE_RUNNER_BUILD_OVERRIDE_STRIP", "false")
         .arg("package")
         .arg(&entry)
         .arg("--target")

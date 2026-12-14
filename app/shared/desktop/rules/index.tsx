@@ -12,6 +12,7 @@ import type { DesktopApp } from "../app";
 import { GateDialog, GroupDialog, NetworkDialog, PlanNameDialog, RuleDialog, WarpDialog } from "./dialogs";
 import { GroupsView } from "./GroupsView";
 import { isIPv4, isIPv6 } from "./match";
+import { kernelTests, liveRules } from "./live";
 import { RulesView } from "./RulesView";
 import { createRulesPage, type RulesPage } from "./state";
 import { t } from "./strings";
@@ -100,10 +101,10 @@ export function RulesTab(props: { app: DesktopApp }) {
 /** The plans as the list shows them: 默认, the subscription's own rules (when it brings some), the user's. */
 function plansOf(page: RulesPage) {
   const store = page.store;
-  const ownSize = utf8Size(JSON.stringify(subscriptionRules));
+  const ownSize = () => utf8Size(JSON.stringify(kernelTests() ? liveRules() : subscriptionRules));
   return [
     ...store.plans().filter(plan => plan.builtin).map(plan => ({ id: plan.id, title: t.defaultPlan, line: fileLine(store.updatedOf(plan), store.sizeOf(plan), t.file), own: false })),
-    ...(store.ownRules() ? [{ id: SUBSCRIPTION, title: store.subscriptionName(), line: fileLine(Math.floor(Date.now() / 1000), ownSize, t.file), own: true }] : []),
+    ...(store.ownRules() ? [{ id: SUBSCRIPTION, title: store.subscriptionName(), line: fileLine(Math.floor(Date.now() / 1000), ownSize(), t.file), own: true }] : []),
     ...store.plans().filter(plan => !plan.builtin).map(plan => ({ id: plan.id, title: plan.name, line: fileLine(store.updatedOf(plan), store.sizeOf(plan), t.file), own: false })),
   ];
 }

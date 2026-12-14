@@ -25,7 +25,7 @@ const tint = android ? "" : "active:bg-foreground/5 focus-visible:bg-foreground/
 const ripple = { ripple: {} };
 /** A row's separator: a hairline from where its text starts (iOS), or Android's 2 dp gap (D101). */
 export function RowDivider(props: { left: number }) {
-  return <If when={android} else={<View class="absolute top-0 right-0 h-[0.5px] bg-separator" style={{ left: props.left }} />}><Gap /></If>;
+  return <If when={android} else={<View class="absolute top-0 right-4 h-[0.5px] bg-separator" style={{ left: props.left }} />}><Gap /></If>;
 }
 /** A disclosure chevron: open or closed. iOS's thin tinted one, or Android's expand icon (24 dp, 2 dp line, on-surface-variant). */
 function Disclosure(props: { open: boolean }) {
@@ -387,7 +387,7 @@ export function Cell(props: {
   // A function, so each branch builds its own: one element moved between the branches loses its text
   // when the branch it left is disposed (an onPress that comes and goes switches the branch).
   const body = () => <>
-    <If when={props.divider}><View class="absolute top-0 right-0 h-[0.5px] bg-separator" style={{ left: props.inset ?? (props.tile ? 57 : 16) }} /></If>
+    <If when={props.divider}><View class="absolute top-0 right-4 h-[0.5px] bg-separator" style={{ left: props.inset ?? (props.tile ? 57 : 16) }} /></If>
     {props.tile}
     <View class="flex-1 gap-0.5 py-2.5">
       <Text classList={{ "text-destructive": !!props.destructive, "text-accent-foreground": !!props.accent,
@@ -808,7 +808,7 @@ export function FieldCell(props: {
   if (android) return MaterialField(props);
   const shown = signal(false);
   return <View class="min-h-11 flex-row items-center gap-3 px-4">
-    <If when={props.divider}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+    <If when={props.divider}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <Text class="text-foreground text-[17px]">{props.label}</Text>
     <Input class={`flex-1 h-11 text-foreground text-[17px] text-right ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
       value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
@@ -829,7 +829,7 @@ export function TextBlockCell(props: {
 }) {
   if (android) return MaterialTextBlock(props);
   return <View class="px-4 pt-2.5 pb-3 gap-1">
-    <If when={props.divider}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+    <If when={props.divider}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <Text class="text-foreground text-[17px]">{props.label}</Text>
     <Input multiline class="min-h-16 text-foreground text-[13px] font-mono" accessibilityLabel={props.label} value={props.value}
       placeholder={props.placeholder} autoCapitalize="none" autoCorrect={false} onChange={({ value }) => props.onChange(value)} />

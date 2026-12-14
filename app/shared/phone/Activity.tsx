@@ -111,7 +111,7 @@ export function PhoneActivity(props: {
             <Each of={state.filtered()} key={row => row.id}>{(row, index) =>
                 <Button accessibilityLabel={t.pair(row().host, row().rule)} onPress={() => openConnection({ row: row(), text: state.text, close: () => state.close(row()) })}
                   class="flex-row items-center gap-3 pl-4 pr-2 py-2.5 bg-list active:bg-foreground/5">
-                  <If when={index() > 0}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+                  <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
                   <View class="flex-1 gap-0.5">
                     <Text class="text-foreground text-[14px] font-medium font-mono line-clamp-1">{row().host}</Text>
                     <Text class="text-muted-foreground text-[12px] line-clamp-1">{`${row().rule} · ${row().route}`}</Text>
@@ -199,7 +199,7 @@ function Logs(props: { state: ReturnType<typeof createActivity>; choose: (reques
         <If when={state.logs().length > 0} else={<Cell title={t.noLogs} />}>
           <Each of={state.logs()} key={entry => entry.id}>{(entry, index) =>
             <View class="px-4 py-2.5 gap-1">
-              <If when={index() > 0}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+              <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
               <View class="flex-row items-center gap-2">
                 <Text class="text-muted-foreground text-[12px] font-mono">{entry().time}</Text>
                 <Chip label={state.text(entry().level)} tone={toneOf[entry().level]} />

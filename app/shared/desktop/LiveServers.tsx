@@ -1,0 +1,125 @@
+import { effect, Scroll, signal, Text, View } from "nsh";
+import { Button as Pressable, Input } from "nsh/base";
+import type { JSX } from "nsh/types";
+import { Glyph, NodeRow } from "../../ui/Controls";
+import { Button, Empty, Icon, Label } from "../../ui/Desktop";
+import { paths } from "../../ui/icons";
+import { feedback, type Skin } from "../../ui/skin";
+import type { Node } from "../fixtures/home";
+import type { LiveGroup } from "../home/business";
+import { hasProfile } from "../home/profiles";
+import { latencyStore } from "../state/latency";
+import type { HomeState } from "../state";
+import { zh } from "../zh";
+import type { DesktopApp } from "./app";
+
+// The desktop home's node panel on the business layer (D165): the running kernel's own policy groups,
+// drawn as the sample panel (Servers.tsx) draws its four — a row per group saying what it uses, opening
+// its automatic member, its nodes by region and its other choices (groups, DIRECT, REJECT). Choosing
+// goes to the kernel (groups it lets the user choose in only). Global mode lists GLOBAL alone.
+// Disconnected, the groups preview the next connection's configuration and 全部测速 dials the servers
+// over TCP, which the panel says (D156); a configuration without groups says that instead.
+
+/** What a group uses, as its row says it: the node, or the group or route it goes through. */
+function uses(group: LiveGroup) {
+  if (!group.node) return group.now;
+  return group.node.name === group.now ? group.now : `${group.now} · ${group.node.name}`;
+}
+const best = (members: Node[]) => {
+  const known = members.map(server => server.latency).filter((value): value is number => value !== null);
+  return known.length ? Math.min(...known) : null;
+};
+
+export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopApp; close?: () => void; header?: JSX.Element }) {
+  const home = props.home;
+  const skin = props.skin;
+  const groups = () => home.groups();
+  const open = signal<string | null>(null);
+  const openRegion = signal<string | null>(null);
+  // The group in use opens first.
+  effect(() => { if (open() === null && groups().length) open.set(groups().find(group => group.node)?.name ?? groups()[0].name); });
+  const filtered = () => home.region() !== -1 || !!home.query().trim();
+  const matches = (server: Node) => (home.region() === -1 || home.region() === server.region.index)
+    && `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(home.query().trim().toLowerCase());
+  // A test the business layer ran over TCP instead of the method chosen in 测速 says so (D156).
+  const methodNames: Record<string, string> = { url: "URL", connect: "Connect", icmp: "ICMP", tcp: "TCP" };
+  const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(methodNames[latencyStore.value().method] ?? latencyStore.value().method) : "";
+  function choose(group: LiveGroup, name: string) {
+    if (!group.selectable || group.now === name) return;
+    void home.selectIn(group.name, name);
+    props.close?.();
+  }
+  return <View class="flex-1" classList={{ "bg-muted": !!skin.rail || !!skin.fluent, "bg-background": !skin.rail && !skin.fluent, "border-r border-foreground/10": !skin.mobile }}>
+    {props.header}
+    <If when={hasProfile()} else={
+      <View class="flex-1 justify-center"><Empty icon="link" title={zh.noProfileTitle} body={zh.noProfileBody}>
+        <Button label={zh.subscriptionTitle} icon="link" onPress={() => props.app?.go(4)} />
+      </Empty></View>
+    }>
+      <If when={home.mode() !== "direct"} else={<View class="flex-1 justify-center px-6"><Label tone="muted" class="text-center">{zh.direct}</Label></View>}>
+        <If when={groups().length > 0} else={<View class="flex-1 justify-center"><Empty id="live-nodes-none" icon="layers" title={zh.noGroupsTitle} body={zh.noGroupsBody} /></View>}>
+          <View class="px-3 gap-2.5 py-2">
+            <View class="flex-row items-center gap-2 px-2.5 bg-foreground/5 border border-foreground/10"
+              style={{ height: skin.header ? 34 : skin.fluent ? 32 : 28, borderRadius: skin.header ? 6 : skin.fluent ? 4 : 999 }}>
+              <Icon name="search" size={13} tone="muted" />
+              <Input class="flex-1 text-foreground h-full" style={{ fontSize: skin.header ? 14 : 13 }} accessibilityLabel={zh.search}
+                placeholder={zh.search} value={home.query()} onChange={({ value }) => home.query.set(value)} />
+            </View>
+            <View class="flex-row flex-wrap gap-1.5">
+              <Each of={[{ name: zh.all, index: -1 }, ...home.regions().map(region => ({ name: region.name, index: region.index }))]}>{chip =>
+                <Pressable selected={home.region() === chip().index} onPress={() => home.region.set(chip().index)}
+                  accessibilityLabel={zh.filterBy(chip().name)} class={`px-2.5 justify-center ${home.region() === chip().index ? "bg-primary" : `bg-foreground/5 ${feedback}`}`}
+                  style={{ height: skin.header ? 30 : skin.fluent ? 28 : 24, borderRadius: skin.fluent ? 4 : 999 }}>
+                  <Text class={home.region() === chip().index ? "text-primary-foreground font-medium" : "text-foreground"} style={{ fontSize: skin.header ? 13 : 12 }}>{chip().name}</Text>
+                </Pressable>
+              }</Each>
+            </View>
+          </View>
+          <If when={fallback()}><Label size="small" tone="muted" class="px-4 pb-1.5">{fallback()}</Label></If>
+          <Scroll class="flex-1 px-2">
+            <Each of={groups()} key={group => group.name}>{group => {
+              const expanded = () => filtered() || open() === group().name;
+              const rows = () => group().regions.map(row => ({ region: row.region, nodes: row.nodes.filter(matches) })).filter(row => row.nodes.length);
+              return <If when={!filtered() || rows().length > 0}>
+                <NodeRow skin={skin} name={group().name} trailing={uses(group())} flag={group().node?.region.code} latency={group().node ? group().node!.latency : undefined}
+                  timeout={zh.timeout} expanded={expanded()} onPress={() => open.set(open() === group().name ? "" : group().name)} />
+                <If when={expanded()}>
+                  <If when={group().auto && !filtered()}>
+                    <NodeRow skin={skin} name={group().auto!} detail={zh.auto} glyph={paths.zap} inset={18} stacked timeout={zh.timeout}
+                      selected={group().now === group().auto} disabled={!group().selectable} onPress={() => choose(group(), group().auto!)} />
+                  </If>
+                  <Each of={rows()} key={row => row.region.code}>{row => {
+                    const key = () => `${group().name}/${row().region.code}`;
+                    const regionOpen = () => filtered() || openRegion() === key();
+                    return <>
+                      <NodeRow skin={skin} name={row().region.name} inset={18} flag={row().region.code} detail={zh.count(row().nodes.length)} latency={best(row().nodes)}
+                        timeout={zh.timeout} expanded={regionOpen()} onPress={() => openRegion.set(regionOpen() ? null : key())} />
+                      <If when={regionOpen()}>
+                        <Each of={row().nodes} key={server => server.name}>{server =>
+                          <NodeRow skin={skin} name={server().name} detail={server().protocol} inset={38} stacked timeout={zh.timeout} latency={server().latency}
+                            selected={group().now === server().name} disabled={!group().selectable} onPress={() => choose(group(), server().name)} />
+                        }</Each>
+                      </If>
+                    </>;
+                  }}</Each>
+                  <If when={!filtered()}>
+                    <Each of={group().others.filter(name => name !== group().auto)}>{name =>
+                      <NodeRow skin={skin} name={name()} detail={name() === "DIRECT" ? zh.modes.direct : undefined} glyph={name() === "DIRECT" ? paths.arrows : paths.layers}
+                        inset={18} stacked timeout={zh.timeout} selected={group().now === name()} disabled={!group().selectable} onPress={() => choose(group(), name())} />
+                    }</Each>
+                  </If>
+                </If>
+              </If>;
+            }}</Each>
+            <If when={filtered() && !groups().some(group => group.regions.some(row => row.nodes.some(matches)))}><Label tone="muted" class="p-3">{zh.empty}</Label></If>
+          </Scroll>
+          <View class="flex-row justify-center gap-3 py-2.5 border-t border-foreground/10">
+            <If when={home.testing()}><Glyph size={12} path={paths.gauge} /></If>
+            <Label size="small" tone="muted">{zh.latency}</Label><Label size="small" tone="success">{"<100"}</Label>
+            <Label size="small" tone="warning">100–300</Label><Label size="small" tone="destructive">{`>300 / ${zh.timeout}`}</Label>
+          </View>
+        </If>
+      </If>
+    </If>
+  </View>;
+}

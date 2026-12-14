@@ -42,7 +42,7 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
       local = { ...local, settings: { ...local.settings, ...patch }, modified: Date.now() };
       return snapshot();
     },
-    async selectBackup(legacy: boolean) {
+    async selectBackup(legacy: boolean, _opened?: string) {
       return legacy ? { ...file, name: "openweir-legacy.json", records: ["Legacy"], modified: 1 } : selectedFile;
     },
     async restoreBackup(backup: Backup, replace: boolean) {

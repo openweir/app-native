@@ -9,14 +9,24 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:label="OpenWeir" android:allowBackup="false"
+    <application android:label="OpenWeir" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false"
         android:theme="@style/OpenWeir"
         android:enableOnBackInvokedCallback="true">
-        <activity android:name=".MainActivity" android:exported="true"
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The app's links (nsh.json `schemes`): subscriptions and providers opened from a browser or another app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="openweir" />
+                <data android:scheme="clash" />
+                <data android:scheme="mihomo" />
+                <data android:scheme="clashmeta" />
             </intent-filter>
         </activity>
         <activity android:name=".TileConsentActivity" android:exported="false" />

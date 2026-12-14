@@ -326,7 +326,7 @@ func (d *Dispatcher) hostMethod(ctx context.Context, request *controlpb.Request)
 		validate := method.Validate
 		profile := admission.Profile{
 			Config:      []byte(validate.GetConfigYaml()),
-			Composition: composition(validate.GetComposition()),
+			Composition: compose.FromMessage(validate.GetComposition()),
 			Overrides:   overrides(validate.GetOverrides()),
 		}
 		return d.applied(d.engine.Validate(profile))
@@ -493,28 +493,6 @@ func (d *Dispatcher) applied(report *controlpb.CompositionReport, err error) *co
 	return &controlpb.Response{Result: &controlpb.Response_Composition{Composition: report}}
 }
 
-// composition is the request's node pool and plan, or nil when it carries config_yaml.
-func composition(request *controlpb.Composition) *compose.Composition {
-	if request == nil {
-		return nil
-	}
-	out := &compose.Composition{
-		InfoFilter: request.GetInfoFilter(),
-		Plan:       []byte(request.GetPlanJson()),
-		Warp:       request.GetEgress().GetWarp(),
-		VpnGate:    request.GetEgress().GetVpnGate(),
-		Mesh:       request.GetMesh(),
-	}
-	for _, source := range request.GetSources() {
-		out.Sources = append(out.Sources, compose.Source{
-			ID:   source.GetId(),
-			Name: source.GetName(),
-			YAML: []byte(source.GetYaml()),
-		})
-	}
-	return out
-}
-
 // overrides keeps the order the UI sends: the global override, then the profile's own.
 func overrides(sources []string) [][]byte {
 	out := make([][]byte, len(sources))
@@ -536,7 +514,7 @@ func (d *Dispatcher) profile(configYAML string, source *controlpb.Composition, o
 	}
 	return admission.Profile{
 		Config:      []byte(configYAML),
-		Composition: composition(source),
+		Composition: compose.FromMessage(source),
 		Overrides:   overrides(overrideYAML),
 		Options:     run,
 	}, nil
@@ -718,7 +696,7 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		if preview.GetComposition() == nil || preview.GetGroupId() == "" {
 			return failure(CodeInvalidRequest, "preview_group needs a composition and a group id")
 		}
-		members, err := d.engine.PreviewGroup(*composition(preview.GetComposition()), preview.GetGroupId())
+		members, err := d.engine.PreviewGroup(*compose.FromMessage(preview.GetComposition()), preview.GetGroupId())
 		if err != nil {
 			return engineFailure(err)
 		}
@@ -848,7 +826,7 @@ func (d *Dispatcher) draftProfile(configYAML string, source *controlpb.Compositi
 	}
 	return admission.Profile{
 		Config:      []byte(configYAML),
-		Composition: composition(source),
+		Composition: compose.FromMessage(source),
 		Overrides:   overrides(overrideYAML),
 		Options:     run,
 	}, nil

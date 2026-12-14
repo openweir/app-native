@@ -245,9 +245,17 @@ pub struct Group {
     pub others: Vec<String>,
 }
 
-/// Mode-specific groups; empty while disconnected.
+/// Origin of the displayed policy groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelSource {
+    Kernel,
+    Configuration,
+}
+
+/// Mode-specific groups and their origin.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HomePanel {
+    pub source: PanelSource,
     pub mode: Mode,
     pub groups: Vec<Group>,
 }
@@ -416,6 +424,8 @@ pub struct SettingsView {
     pub tunnel_settings: String,
     /// The networks and chained exits as the app keeps them: a JSON object (D152).
     pub network_settings: String,
+    /// The desktops' own preferences as the app keeps them: a JSON object (D162).
+    pub desktop_settings: String,
 }
 
 /// Unspecified preferences are unchanged.
@@ -438,6 +448,7 @@ pub struct SettingsPatch {
     pub notifications: Option<bool>,
     pub tunnel_settings: Option<String>,
     pub network_settings: Option<String>,
+    pub desktop_settings: Option<String>,
 }
 
 /// Effective login item registration.
@@ -691,7 +702,7 @@ mod tunnel;
 pub use tunnel::TunnelService;
 
 mod home;
-pub use home::HomeService;
+pub use home::{DelayOptions, DelayResult, HomeService, PolicyPanel};
 pub use net::place::Place;
 
 /// Shared profiles operations.

@@ -1,5 +1,5 @@
-import { signal, token, View } from "nsh";
-import { Button, Empty, FormDialog, Icon, Label, Segmented, os } from "../ui/Desktop";
+import { signal, token, View, windowSize } from "nsh";
+import { Button, Empty, FormDialog, glass, Icon, Label, Segmented, os } from "../ui/Desktop";
 import { Status } from "../ui/Controls";
 import type { Skin } from "../ui/skin";
 import type { DesktopApp } from "./desktop/app";
@@ -19,6 +19,31 @@ import { zh } from "./zh";
 
 type Tone = "success" | "destructive" | "info" | "muted-foreground";
 
+/** The connection's color (the status, the map's glow) and whether it waits for the system or the network. */
+function statusOf(home: HomeState, app?: DesktopApp) {
+  const phase = () => home.phase();
+  const busy = () => phase() === "connecting" || phase() === "disconnecting";
+  const authorizing = () => !!app?.authorizing();
+  const offline = () => !!app?.offline() && phase() !== "off";
+  const waiting = () => authorizing() || offline();
+  const toneName = (): Tone => waiting() ? "muted-foreground" : phase() === "on" ? home.bypass() ? "info" : "success" : busy() ? "info" : "destructive";
+  return { authorizing, offline, waiting, tone: () => token(toneName()).slice(0, 7) };
+}
+
+/** The room between the node panel and the window's edges (D170). */
+const gapOf = (skin: Skin) => skin.glass ? 8 : 12;
+/** Whether the home is wide enough for the node panel beside the map (D122). */
+const wideFor = (skin: Skin, width: number) => width >= skin.panel + 420;
+
+/** The home's map over the whole window (D170): the window draws it first, under its sidebar and title bar (`lead`,
+ * `top`) and the home's panels, so they come first to screen readers and the keyboard; the exit centres in what
+ * they leave of it. */
+export function HomeMap(props: { app: DesktopApp; skin: Skin; lead: number; top?: number }) {
+  const status = statusOf(props.app.home, props.app);
+  const panel = () => wideFor(props.skin, windowSize().width - props.lead) && hasProfile() ? gapOf(props.skin) + props.skin.panel : 0;
+  return <ExitMap home={props.app.home} tone={status.tone()} skin={props.skin} waiting={status.waiting()} top={props.top} inset={props.lead + panel()} />;
+}
+
 export function Home(props: { home: HomeState; skin: Skin; change?: () => void; app?: DesktopApp }) {
   const { home, skin } = props;
   const app = props.app;
@@ -26,19 +51,17 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
   const picker = signal(false);
   const guide = signal(false);
   const why = signal(false);
-  const wide = () => width() >= skin.panel + 420;
+  const wide = () => wideFor(skin, width());
   const phase = () => home.phase();
   const on = () => phase() === "on";
   const busy = () => phase() === "connecting" || phase() === "disconnecting";
   const smart = () => home.mode() === "smart";
   const direct = () => home.bypass();
-  const authorizing = () => !!app?.authorizing();
-  const offline = () => !!app?.offline() && phase() !== "off";
-  const waiting = () => authorizing() || offline();
-  const toneName = (): Tone => waiting() ? "muted-foreground" : on() ? direct() ? "info" : "success" : busy() ? "info" : "destructive";
-  const tone = () => token(toneName()).slice(0, 7);
+  const { authorizing, offline, waiting, tone } = statusOf(home, app);
   const place = () => `${home.node().region.name} · ${home.node().name}`;
-  const fallback = () => nodes.find(server => server.latency !== null && server !== home.node()) ?? nodes[0];
+  // Another node to use when this one failed: the fastest that answered (the kernel's, on the business layer).
+  const fallback = () => (home.isLive() ? [...home.nodes()].filter(server => server.latency !== null).sort((a, b) => a.latency! - b.latency!) : nodes)
+    .find(server => server.latency !== null && server !== home.node()) ?? (home.isLive() ? null : nodes[0]);
   function title() {
     if (authorizing()) return words.authorizing;
     if (offline()) return words.offlineTitle;
@@ -50,18 +73,22 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     if (authorizing()) return words.authBody;
     if (offline()) return words.offlineBody;
     const node = home.node();
+    // On the business layer the failure says itself: the refusal or the tunnel's error (D142).
+    if (phase() === "failed" && home.isLive()) return home.problem() ?? zh.title.failed;
     if (phase() === "failed") return smart() ? `${zh.groups[0]} → ${zh.unreachableIn(node.name)} · ${zh.noReply}` : `${zh.unreachable(node.name)} · ${zh.noReply}`;
     if (phase() === "off") return zh.notProxied;
     if (phase() === "disconnecting") return zh.disconnecting;
     if (phase() === "connecting") return smart() ? `${zh.connecting} · ${zh.smart} · ${zh.policies}` : `${zh.connectingTo(place())} · ${node.protocol}`;
     if (direct()) return words.directLine;
-    return smart() ? `${zh.byRules} · ${home.exits().map(region => region.name).join("、")}` : place();
+    const exits = home.exits().map(region => region.name).filter(Boolean).join("、");
+    return smart() ? exits ? `${zh.byRules} · ${exits}` : zh.byRules : place();
   }
   function second() {
     if (phase() === "off" || phase() === "failed" || authorizing()) return zh.local;
     if (busy()) return zh.pendingProxy;
-    if (offline()) return traffic.elapsed;
-    return `${zh.connected} ${traffic.elapsed}   ↓ ${traffic.down}   ↑ ${traffic.up}`;
+    const now = home.isLive() ? home.traffic() : traffic;
+    if (offline()) return now.elapsed;
+    return `${zh.connected} ${now.elapsed}   ↓ ${now.down}   ↑ ${now.up}`;
   }
   function connect() {
     if (app?.needsAuthorization() && phase() === "off") {
@@ -82,23 +109,38 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     home.activate();
   }
   const label = () => phase() === "connecting" ? `${zh.title.connecting} · ${zh.cancel}` : phase() === "failed" ? zh.action.failed : zh.action[phase()];
-  return <View class="flex-1 flex-row bg-background" onLayout={({ bounds }) => width.set(bounds.size.width)}>
-    <If when={wide() || picker()}>
-      <View class="shrink-0" style={{ width: wide() ? skin.panel : "100%" }}>
+  const panel = () => (wide() && hasProfile()) || picker();
+  // D170: on the desktops the window draws the map under everything (HomeMap); the node panel floats over it, in
+  // each desktop's own material — macOS 26's Liquid Glass (as Maps' sidebar floats), Windows 11's Acrylic card,
+  // libadwaita's card — and the rest of the home lets presses through to the map (it can be dragged).
+  const floating = !skin.mobile;
+  const through = floating ? { pointerEvents: "box-none" as const } : {};
+  const gap = gapOf(skin);
+  const card = skin.glass ? "overflow-hidden" : skin.fluent ? "overflow-hidden bg-card/90 border border-foreground/10 shadow-lg"
+    : "overflow-hidden bg-card border border-foreground/10 shadow-sm";
+  const surface = skin.glass ? glass(18) : skin.fluent ? { borderRadius: 8, backdropFilter: "blur(22px)" } : { borderRadius: 12 };
+  return <View class="flex-1 flex-row" classList={{ "bg-background": !floating }} style={through}
+    onLayout={({ bounds }) => width.set(bounds.size.width)}>
+    {/* With no subscription the node panel has nothing to list: the map takes the width and the first-use
+        card is the way in (D122). */}
+    <If when={panel()}>
+      <View class={`shrink-0 ${floating ? card : ""}`}
+        style={floating ? { ...surface, width: wide() ? skin.panel : undefined, flex: wide() ? undefined : 1, marginVertical: gap, marginLeft: gap, marginRight: wide() ? 0 : gap }
+          : { width: wide() ? skin.panel : "100%" }}>
         <If when={!wide()}><View class="p-2"><Button variant="ghost" icon="chevronLeft" label={zh.back} onPress={() => picker.set(false)} /></View></If>
         <Servers home={home} skin={skin} app={app} compact={!wide()} close={() => picker.set(false)} />
       </View>
     </If>
     <If when={wide() || !picker()}>
-      <View class="flex-1 overflow-hidden" testID="home-stage">
-        <ExitMap home={home} tone={tone()} skin={skin} waiting={waiting()} />
+      <View class="flex-1 overflow-hidden" testID="home-stage" style={through}>
+        <If when={!floating}><ExitMap home={home} tone={tone()} skin={skin} waiting={waiting()} /></If>
         <If when={offline() && os === "linux"}>
           <View class="flex-row items-center justify-center gap-4 bg-primary/30" style={{ minHeight: 42 }}>
             <Label weight="medium">{words.offlineBanner}</Label>
             <Button size="small" label={words.networkSettings} onPress={() => app?.settings.system("systemSettings")} />
           </View>
         </If>
-        <View class="gap-1" style={{ paddingHorizontal: skin.insetX, paddingTop: skin.insetY }}>
+        <View class="gap-1" style={{ ...through, paddingHorizontal: skin.insetX, paddingTop: skin.insetY }}>
           <View class="flex-row items-center gap-2">
             <Status label={title()} tone={tone()} skin={skin} busy={busy() || waiting()} protected={on() && !direct() && !waiting()} failed={phase() === "failed"} />
             <If when={on() && home.mode() === "global" && !waiting()}><View class="rounded-full px-2 py-0.5 bg-info/15"><Label size="small" tone="info">{zh.modes.global}</Label></View></If>
@@ -106,8 +148,8 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
           <Label weight="bold">{first()}</Label>
           <Label size="small" tone="muted">{second()}</Label>
         </View>
-        <View class="flex-1" />
-        <View class="w-full items-center" style={{ paddingHorizontal: skin.insetX, paddingBottom: skin.insetY }}>
+        <View class="flex-1" style={through} />
+        <View class="w-full items-center" style={{ ...through, paddingHorizontal: skin.insetX, paddingBottom: skin.insetY }}>
           <If when={!hasProfile()} else={
             <View testID="connection-card" class="w-full gap-3 p-4 bg-card/90 border border-foreground/10 shadow-lg"
               style={{ maxWidth: skin.card, borderRadius: skin.radius, glassEffect: skin.glass ? "regular" : undefined, backdropFilter: skin.glass || skin.fluent ? "blur(22px)" : undefined }}>
@@ -115,14 +157,14 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
                 <View class="flex-row items-center gap-2">
                   <View class="flex-1 gap-0.5">
                     <Label weight="bold">{smart() ? zh.smart : direct() ? zh.modes.direct : home.node().name}</Label>
-                    <Label size="small" tone="muted">{smart() ? zh.policies : direct() ? zh.notThroughProxy : `${zh.modes.global} · ${home.node().protocol}`}</Label>
+                    <Label size="small" tone="muted">{smart() ? home.isLive() ? zh.groupCount(home.groups().length) : zh.policies : direct() ? zh.notThroughProxy : `${zh.modes.global} · ${home.node().protocol}`}</Label>
                   </View>
                   <Button label={zh.change} variant="ghost" onPress={props.change ?? (() => picker.set(true))} />
                 </View>
               </If>
-              <If when={phase() === "failed" && !waiting()}>
-                <Strip tone="warn" title={words.measured(fallback().name, fallback().latency ?? 0)}
-                  action={words.useInstead(fallback().name)} onAction={() => home.select(fallback())} />
+              <If when={phase() === "failed" && !waiting() && fallback()}>
+                <Strip tone="warn" title={words.measured(fallback()!.name, fallback()!.latency ?? 0)}
+                  action={words.useInstead(fallback()!.name)} onAction={() => home.select(fallback()!)} />
               </If>
               <If when={authorizing()}>
                 <Strip tone="warn" title={words.authorizing} body={words.authHint}

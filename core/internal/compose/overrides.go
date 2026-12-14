@@ -1,10 +1,10 @@
-package admission
+package compose
 
 import (
 	"fmt"
 	"slices"
 
-	"github.com/metacubex/mihomo/common/yaml"
+	"go.yaml.in/yaml/v3"
 )
 
 // listInsert is an override key that adds to a list instead of replacing it.
@@ -22,11 +22,11 @@ var listInserts = []listInsert{
 	{"append-proxy-groups", "proxy-groups", false},
 }
 
-// applyOverrides merges each override into the configuration in order. Mappings merge
+// ApplyOverrides merges each override into the configuration in order. Mappings merge
 // key by key; scalars and lists replace what was there; the prepend-* and append-* keys
 // put their lists before or after rules, proxies and proxy-groups. They run before the
 // platform patches and the security items, so they cannot undo either.
-func applyOverrides(doc map[string]any, overrides [][]byte) error {
+func ApplyOverrides(doc map[string]any, overrides [][]byte) error {
 	for i, override := range overrides {
 		if err := applyOverride(doc, override); err != nil {
 			return fmt.Errorf("override %d of %d: %w", i+1, len(overrides), err)

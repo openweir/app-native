@@ -6,6 +6,7 @@ import { Button, Empty, Icon, IconButton, Label, os } from "../ui/Desktop";
 import { paths } from "../ui/icons";
 import { feedback, type Skin } from "../ui/skin";
 import type { DesktopApp } from "./desktop/app";
+import { LiveServers } from "./desktop/LiveServers";
 import { home as words } from "./desktop/strings";
 import { nodes, regions, type Node } from "./fixtures/home";
 import { chosenProfile, combine, hasProfile, isUsed, profiles, usedProfiles, useProfile } from "./home/profiles";
@@ -24,17 +25,24 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
   const tested = signal(false);
   let timer: ReturnType<typeof setTimeout>;
   cleanup(() => clearTimeout(timer));
+  // On the business layer the kernel measures (D165); the samples pretend for a moment.
+  const live = () => props.home.isLive();
   function measure() {
+    if (live()) { void props.home.testDelays(); return; }
     clearTimeout(timer);
     if (testing()) { testing.set(false); return; }
     testing.set(true);
     timer = setTimeout(() => { testing.set(false); tested.set(true); }, 700);
   }
+  const busy = () => live() ? props.home.testing() : testing();
   const name = () => !hasProfile() ? zh.noProfileTitle : combine() && usedProfiles().length > 1 ? zh.subscriptionsCount(usedProfiles().length) : chosenProfile()?.title ?? zh.profile;
   const detail = () => {
     if (!hasProfile()) return "";
-    const count = zh.count(nodes.length);
+    const count = zh.count(live() ? props.home.nodes().length : nodes.length);
     if (props.home.mode() === "direct") return count;
+    // Disconnected, the groups preview the next connection's configuration (D156).
+    if (live()) return [props.home.previewing() ? zh.notConnected : "",
+      props.home.testing() ? zh.measuring : `${zh.groupCount(props.home.groups().length)} · ${count}`].filter(Boolean).join(" · ");
     const lead = props.home.mode() === "smart" ? `${zh.policies} · ` : "GLOBAL · ";
     return `${lead}${count} · ${testing() ? zh.measuring : tested() ? zh.tested : zh.previous}`;
   };
@@ -57,8 +65,8 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
       </View>
     </Pressable>
     <If when={hasProfile() && props.home.mode() !== "direct"}>
-      <If when={os === "windows"} else={<IconButton label={testing() ? zh.testing : zh.test} icon={testing() ? "x" : "gauge"} onPress={measure} id="test-all" />}>
-        <Button label={testing() ? zh.testing : zh.test} onPress={measure} id="test-all" />
+      <If when={os === "windows"} else={<IconButton label={busy() ? zh.testing : zh.test} icon={busy() ? "x" : "gauge"} onPress={measure} id="test-all" disabled={live() && !props.home.groups().length} />}>
+        <Button label={busy() ? zh.testing : zh.test} onPress={measure} id="test-all" disabled={live() && !props.home.groups().length} />
       </If>
     </If>
   </View>
@@ -66,6 +74,9 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
 }
 
 export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; compact?: boolean; close?: () => void }) {
+  // On the business layer the panel lists the running kernel's groups (D165).
+  if (props.home.isLive()) return <LiveServers home={props.home} skin={props.skin} app={props.app} close={props.close}
+    header={!props.skin.header ? <ServerHeader home={props.home} app={props.app} /> : undefined} />;
   const home = props.home;
   const skin = props.skin;
   const openGroup = signal(0);
@@ -98,7 +109,8 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
   }
   const available = () => home.mode() !== "direct";
   const auto = paths.zap;
-  return <View class="flex-1" classList={{ "bg-muted": !!skin.rail || !!skin.fluent, "bg-background": !skin.rail && !skin.fluent, "border-r border-foreground/10": !skin.mobile }}>
+  // On the desktops the panel floats over the map in the home's card (D170): no surface or edge of its own.
+  return <View class="flex-1" classList={{ "bg-background": !!skin.mobile }}>
     <If when={!skin.header}><ServerHeader home={home} app={props.app} /></If>
     <If when={hasProfile()} else={
       <View class="flex-1 justify-center"><Empty icon="link" title={zh.noProfileTitle} body={zh.noProfileBody}>
@@ -180,7 +192,8 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
             </If>
           </If>
         </Scroll>
-        <View class="flex-row justify-center gap-3 py-2.5 border-t border-foreground/10">
+        {/* The legend reads from the panel's leading edge, in line with the header and the rows. */}
+        <View class="flex-row justify-start gap-3 px-4 py-2.5 border-t border-foreground/10">
           <Label size="small" tone="muted">{zh.latency}</Label><Label size="small" tone="success">{"<100"}</Label>
           <Label size="small" tone="warning">100–300</Label><Label size="small" tone="destructive">{`>300 / ${zh.timeout}`}</Label>
         </View>

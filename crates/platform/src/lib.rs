@@ -162,14 +162,107 @@ pub mod tray;
 /// Platform environment.
 pub mod system {
     use std::path::PathBuf;
-    /// Resolve the platform application data directory.
+
+    /// Environment override of the data directory (development runs and review builds keep
+    /// their data apart from an installed app's).
+    pub const DATA_DIR: &str = "OPENWEIR_DATA_DIR";
+
+    /// Resolve the platform application data directory: `OPENWEIR_DATA_DIR` when set, else
+    /// macOS's Application Support folder under the bundle id, Windows' local application data
+    /// under the product name, and the XDG data home under the product id on Linux.
     pub fn data_dir() -> PathBuf {
-        todo!()
+        resolve_data_dir(|key| std::env::var_os(key).filter(|value| !value.is_empty()))
     }
 
-    /// Return system languages in priority order.
+    pub(crate) fn resolve_data_dir(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
+        if let Some(path) = env(DATA_DIR) {
+            return path.into();
+        }
+        let home = || PathBuf::from(env("HOME").or_else(|| env("USERPROFILE")).unwrap_or_default());
+        if cfg!(target_os = "macos") {
+            home().join("Library/Application Support").join(product::BUNDLE_ID)
+        } else if cfg!(windows) {
+            env("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home().join("AppData").join("Local"))
+                .join(product::DISPLAY_NAME)
+        } else {
+            env("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .unwrap_or_else(|| home().join(".local/share"))
+                .join(product::PRODUCT_ID)
+        }
+    }
+
+    /// Return system languages in priority order, as POSIX locale variables name them
+    /// (`LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`), as BCP 47 tags. Hosts that know the
+    /// user's languages better (the UI toolkit) pass their own list instead.
     pub fn ui_languages() -> Vec<String> {
-        todo!()
+        languages_from(|key| std::env::var(key).ok())
+    }
+
+    pub(crate) fn languages_from(env: impl Fn(&str) -> Option<String>) -> Vec<String> {
+        let mut found = Vec::new();
+        let list = env("LANGUAGE").unwrap_or_default();
+        let single = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().filter_map(&env);
+        for raw in list.split(':').map(str::to_owned).chain(single) {
+            let tag = raw.split(['.', '@']).next().unwrap_or_default().replace('_', "-");
+            if tag.is_empty() || tag == "C" || tag == "POSIX" || found.contains(&tag) {
+                continue;
+            }
+            found.push(tag);
+        }
+        found
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::collections::HashMap;
+
+        #[test]
+        fn the_data_directory_follows_the_override_then_the_platform() {
+            let env = |pairs: &[(&str, &str)]| {
+                let map: HashMap<String, String> =
+                    pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
+                move |key: &str| map.get(key).map(Into::into)
+            };
+            assert_eq!(
+                resolve_data_dir(env(&[(DATA_DIR, "/tmp/weir"), ("HOME", "/home/a")])),
+                PathBuf::from("/tmp/weir")
+            );
+            let default = resolve_data_dir(env(&[("HOME", "/home/a"), ("LOCALAPPDATA", "C:\\L")]));
+            if cfg!(target_os = "macos") {
+                assert_eq!(default, PathBuf::from("/home/a/Library/Application Support/org.openweir.app"));
+            } else if cfg!(windows) {
+                assert_eq!(default, PathBuf::from("C:\\L").join("OpenWeir"));
+            } else {
+                assert_eq!(default, PathBuf::from("/home/a/.local/share/openweir"));
+                assert_eq!(
+                    resolve_data_dir(env(&[("HOME", "/home/a"), ("XDG_DATA_HOME", "/d")])),
+                    PathBuf::from("/d/openweir")
+                );
+                // A relative XDG_DATA_HOME is invalid by the specification: the default stands.
+                assert_eq!(
+                    resolve_data_dir(env(&[("HOME", "/home/a"), ("XDG_DATA_HOME", "d")])),
+                    PathBuf::from("/home/a/.local/share/openweir")
+                );
+            }
+        }
+
+        #[test]
+        fn languages_come_from_the_locale_variables_in_order() {
+            let env = |key: &str| match key {
+                "LANGUAGE" => Some("zh_CN:en_US".into()),
+                "LANG" => Some("en_US.UTF-8".into()),
+                "LC_ALL" => Some("C".into()),
+                _ => None,
+            };
+            assert_eq!(languages_from(env), ["zh-CN", "en-US"]);
+            assert!(languages_from(|_| None).is_empty());
+            assert_eq!(languages_from(|key| (key == "LANG").then(|| "de_DE@euro".into())), ["de-DE"]);
+        }
     }
 
     /// Return the user-visible device name.

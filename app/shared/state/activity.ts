@@ -17,7 +17,7 @@ const levelOf: Record<Api.LogLevel, LogEntry["level"]> = { debug: "debug", info:
 
 /** Connections and logs from the business layer (D147), in the shape the pages take from the samples:
  * rates in KB/s, sizes in KB, the traffic history in MB/s, the newest log line first. */
-function businessActivity(api: Api.OpenWeir) {
+export function businessActivity(api: Api.OpenWeir) {
   const numbers = new Map<string, number>();
   const ids = new Map<number, string>();
   const number = (id: string) => {
@@ -27,7 +27,8 @@ function businessActivity(api: Api.OpenWeir) {
   };
   const connection = (row: Api.ConnectionRow): Connection => ({
     id: number(row.id), host: row.host, protocol: row.network.toLowerCase() === "udp" ? "UDP" : "TCP", process: row.process, rule: row.rule,
-    route: [...row.chains].reverse().join(" → "), source: row.source, target: row.destination,
+    // The business layer gives the chain from the rule's policy group to the node already (D147).
+    route: row.chains.join(" → "), source: row.source, target: row.destination,
     rate: Math.round(row.down / 1000), volume: Math.round(row.download / 1000), up: Math.round(row.upload / 1000),
     duration: Math.max(0, Math.floor((Date.now() - row.startedAtMs) / 1000)), started: time(row.startedAtMs),
   });

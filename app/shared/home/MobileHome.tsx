@@ -150,6 +150,16 @@ export function MobileHome(props: MobileHomeProps) {
       : `${zh.unreachable(node.name)} · ${zh.noReply}`;
     if (phase() === "off") return zh.local;
     if (phase() === "disconnecting") return zh.disconnecting;
+    // On the business layer (D157) only what is known: no sample counts or exit IP, no count of
+    // exits while their regions are unknown, no node until the kernel names one.
+    if (home.isLive()) {
+      const named = !!node.name;
+      if (phase() === "connecting") return smart() || !named ? `${zh.connecting} · ${smart() ? zh.smart : zh.modes.global}`
+        : `${zh.connectingTo(place(node))} · ${node.protocol}`;
+      if (direct()) return zh.local;
+      if (smart()) return home.exits().length ? `${zh.byRules} · ${zh.exits(home.exits().length)}` : zh.byRules;
+      return named ? place(node) : zh.modes.global;
+    }
     if (phase() === "connecting") return smart()
       ? `${zh.connecting} · ${zh.smart} · ${zh.policies}`
       : `${zh.connectingTo(place(node))} · ${node.protocol}`;

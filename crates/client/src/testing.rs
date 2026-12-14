@@ -65,27 +65,6 @@ fn region(name: &str) -> &'static str {
     "ZZ"
 }
 
-fn adapter(kind: &str) -> &str {
-    match kind {
-        "ss" => "Shadowsocks",
-        "vless" => "Vless",
-        "vmess" => "Vmess",
-        "trojan" => "Trojan",
-        "hysteria2" | "hy2" => "Hysteria2",
-        "http" => "Http",
-        "socks5" => "Socks5",
-        "direct" => "Direct",
-        "tailscale" => "Tailscale",
-        "zerotier" => "ZeroTier",
-        "easytier" => "EasyTier",
-        "select" => "Selector",
-        "url-test" => "URLTest",
-        "fallback" => "Fallback",
-        "load-balance" => "LoadBalance",
-        other => other,
-    }
-}
-
 fn fragment(name: &str) -> String {
     let mut bytes = name.as_bytes().iter();
     let mut output = Vec::new();

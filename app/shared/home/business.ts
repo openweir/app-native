@@ -4,10 +4,10 @@ import type { Node, Region } from "../fixtures/home";
 import { mapPoint } from "../geo";
 import { business, codeOf, errorText, size, watched } from "../live";
 import { say, shown } from "../strings/feedback";
+import { latencyStore } from "../state/latency";
 
 // The home on the business layer (D141): the tunnel's state (phase, mode, traffic, its last error)
-// and the running kernel's policy groups with their nodes and delays, in the home's own terms. The
-// kernel lists its groups only while it runs: disconnected, there is nothing to choose from yet.
+// and the policy groups from the next configuration or the running kernel (D156).
 
 export type Phase = "off" | "connecting" | "on" | "disconnecting" | "failed";
 export type Mode = "smart" | "global" | "direct";
@@ -48,7 +48,7 @@ const clock = (ms: number) => {
 
 export function createBusinessHome() {
   const tunnel = watched(api => api.Tunnel.state(), idle);
-  const panel = watched(api => api.Home.panel(), { mode: "rule", groups: [] } satisfies Api.HomePanel);
+  const panel = watched(api => api.Home.panel(), { source: "configuration", mode: "rule", groups: [] } satisfies Api.HomePanel);
   // The regions' names follow the language: read again when it changes.
   const info = computed(() => { shown(); return business()?.Home.regions() ?? []; });
 
@@ -172,11 +172,17 @@ export function createBusinessHome() {
   const notice = computed(() => refusal() === null ? null : errorText(refusal()));
 
   const testing = signal(false);
+  /** How the last delay test measured: offline it dials the servers over TCP (D156). */
+  const lastTest = signal<Api.DelayResult | null>(null);
   async function testDelays(group?: string) {
     const api = business();
     if (!api || testing()) return;
     testing.set(true);
-    try { await api.Home.testDelays(group ?? null); }
+    try {
+      const result = await api.Home.testDelays(group ?? null, latencyStore.value());
+      lastTest.set(result);
+      return result;
+    }
     catch (error) { console.error(`delay test: ${codeOf(error)}`); }
     finally { testing.set(false); }
   }
@@ -184,7 +190,16 @@ export function createBusinessHome() {
     await business()?.Home.selectProxy(group, proxy);
   }
 
+  // The connected time counts each second on its own: the tunnel's state changes only when its traffic
+  // or phase does (and not at all while the app is in the background).
+  const second = signal(0);
+  effect(() => {
+    if (tunnel().phase !== "connected") return;
+    const timer = setInterval(() => second.set(Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
   const traffic = computed<TrafficView>(() => {
+    second();
     const state = tunnel();
     const rate = (value: number) => business()?.I18n.format.rate(value) ?? `${size(value)}/s`;
     const megabytes = (value: number) => value / 1048576;
@@ -197,7 +212,9 @@ export function createBusinessHome() {
     };
   });
 
-  return { tunnel, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, selectIn, traffic };
+  /** Where the groups come from: the next connection's configuration, or the running kernel (D156). */
+  const source = () => panel().source;
+  return { tunnel, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, lastTest, selectIn, traffic, source };
 }
 
 export type BusinessHome = ReturnType<typeof createBusinessHome>;

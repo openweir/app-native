@@ -120,7 +120,7 @@ export function TableRow(props: {
     style={{ height: props.height ?? tableRow, translate: [0, props.offset ?? 0], paddingRight: os === "macos" ? 8 : 10, paddingLeft: props.grip || props.fixed ? 0 : 14 }}
     onContextMenu={props.onContextMenu}>
     <If when={!props.lifted}>
-      <View class="absolute top-0 right-0 h-px bg-foreground/10" style={{ left: os === "macos" ? 12 : 0 }} />
+      <View class="absolute top-0 h-px bg-foreground/10" style={{ left: os === "macos" ? 12 : 0, right: os === "macos" ? 12 : 0 }} />
     </If>
     <If when={props.grip || props.fixed}>
       <View class="items-center justify-center self-stretch" style={{ width: os === "macos" ? 28 : 32 }}>

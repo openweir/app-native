@@ -1,6 +1,233 @@
 use super::*;
 use crate::tunnel::tests::fixture;
+use crate::{
+    tests::TempDir,
+    tunnel::tests::{Host, config},
+};
 use client::{DelayTest, Proxy};
+
+async fn offline(app: &App) -> HomePanel {
+    let mut panel = app.home.panel();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        panel
+            .wait_for(|value| {
+                value.source == PanelSource::Configuration && !value.groups.is_empty()
+            })
+            .await
+            .unwrap()
+            .clone()
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn stopped_composition_matches_the_started_plan() {
+    let dir = TempDir::new();
+    let host = Arc::new(Host::default());
+    let app = App::open(config(&dir, host.clone())).unwrap();
+    let path = dir.file(
+        "pool.yaml",
+        "proxies: [{name: Tokyo, type: ss}, {name: Hong Kong, type: vmess}]\n",
+    );
+    app.shared
+        ._library
+        .profiles
+        .import_file(&path)
+        .await
+        .unwrap();
+    let mut preview = offline(&app).await;
+    assert_eq!(host.count("start"), 0);
+    assert_eq!(host.count("list_groups"), 0);
+    assert!(preview.groups[0].selectable);
+    assert_eq!(preview.groups[1].kind, "URLTest");
+    assert_eq!(preview.groups[1].regions.len(), 2);
+    assert!(preview.groups[0].others.iter().any(|name| name == "DIRECT"));
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    preview.source = PanelSource::Kernel;
+    assert_eq!(preview, *app.home.panel().borrow());
+    app.tunnel.disconnect().await.unwrap();
+    let routing = store::Routing(&app.shared._library.dependencies().db);
+    let mut plan = routing.plans().unwrap().remove(0);
+    plan.groups
+        .iter_mut()
+        .find(|group| group.id == "auto")
+        .unwrap()
+        .group_type = "fallback".into();
+    routing.put_plan(&plan).unwrap();
+    let mut panel = app.home.panel();
+    let updated = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        panel.wait_for(|value| {
+            value.source == PanelSource::Configuration
+                && value
+                    .groups
+                    .get(1)
+                    .is_some_and(|group| group.kind == "Fallback")
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(!updated.groups[1].selectable);
+}
+
+#[tokio::test]
+async fn choices_survive_reopening_and_replay_only_manual_groups() {
+    let (dir, host, app) = fixture().await;
+    assert_eq!(offline(&app).await.groups[0].now, "Tokyo");
+    app.home
+        .select_proxy("Pick".into(), "Hong Kong".into())
+        .await
+        .unwrap();
+    app.home
+        .select_proxy("Auto".into(), "Tokyo".into())
+        .await
+        .unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "Hong Kong");
+    assert_eq!(host.count("select_proxy"), 0);
+    drop(app);
+    let app = App::open(config(&dir, host.clone())).unwrap();
+    assert_eq!(offline(&app).await.groups[0].now, "Hong Kong");
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    assert_eq!(host.count("select_proxy"), 1);
+    assert_eq!(host.list_groups().await.unwrap()[0].now, "Hong Kong");
+    app.home
+        .select_proxy("Pick".into(), "Auto".into())
+        .await
+        .unwrap();
+    app.tunnel.disconnect().await.unwrap();
+    assert_eq!(offline(&app).await.groups[0].now, "Auto");
+    app.tunnel.connect().await.unwrap();
+    assert_eq!(host.list_groups().await.unwrap()[0].now, "Auto");
+}
+
+#[tokio::test]
+async fn offline_choices_are_scoped_to_the_profile_and_overrides_refresh_the_watch() {
+    let (dir, _, app) = fixture().await;
+    let library = &app.shared._library;
+    let first = library.state().borrow().list.active.clone().unwrap();
+    offline(&app).await;
+    app.home
+        .select_proxy("Pick".into(), "Hong Kong".into())
+        .await
+        .unwrap();
+    let path = dir.file(
+        "other.yaml",
+        "proxies: [{name: Tokyo, type: ss}, {name: Hong Kong, type: ss}]
+proxy-groups: [{name: Pick, type: select, proxies: [Tokyo, Hong Kong]}]
+rules: ['MATCH,Pick']\n",
+    );
+    let list = library.profiles.import_file(&path).await.unwrap();
+    let second = &list
+        .profiles
+        .iter()
+        .find(|item| item.id != first)
+        .unwrap()
+        .id;
+    let mut panel = app.home.panel();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        library.profiles.activate(second).await.unwrap();
+        panel
+            .wait_for(|view| view.resolved_name("Pick") == Some("Tokyo"))
+            .await
+            .unwrap();
+        library.profiles.activate(&first).await.unwrap();
+        panel
+            .wait_for(|view| view.resolved_name("Pick") == Some("Hong Kong"))
+            .await
+            .unwrap();
+        store::Profiles(&library.dependencies().db)
+            .write_override(
+                Some(&first),
+                "proxy-groups: [{name: New, type: fallback, proxies: [DIRECT, REJECT]}]",
+            )
+            .unwrap();
+        let view = panel
+            .wait_for(|view| view.groups.first().is_some_and(|item| item.name == "New"))
+            .await
+            .unwrap();
+        assert!(!view.groups[0].selectable);
+        assert_eq!(view.groups[0].others, ["DIRECT", "REJECT"]);
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn an_unread_profile_can_be_previewed_without_a_core() {
+    let dir = TempDir::new();
+    let host = Arc::new(Host::default());
+    host.inner.set_core_available(false);
+    let app = App::open(config(&dir, host.clone())).unwrap();
+    let path = dir.file(
+        "unread.yaml",
+        "proxies: [{name: Tokyo, type: ss}]
+proxy-groups: [{name: Pick, type: select, proxies: [Tokyo, DIRECT]}]
+rules: ['MATCH,Pick']\n",
+    );
+    app.shared
+        ._library
+        .profiles
+        .import_file(&path)
+        .await
+        .unwrap();
+    assert_eq!(
+        offline(&app).await.groups[0].regions[0].nodes[0].kind,
+        "Shadowsocks"
+    );
+    app.home
+        .select_proxy("Pick".into(), "DIRECT".into())
+        .await
+        .unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "DIRECT");
+    assert_eq!(host.count("select_proxy"), 0);
+}
+
+#[tokio::test]
+async fn disconnected_tcp_distinguishes_a_listener_from_a_closed_port() {
+    let dir = TempDir::new();
+    let host = Arc::new(Host::default());
+    let app = App::open(config(&dir, host.clone())).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let open = listener.local_addr().unwrap().port();
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let path = dir.file(
+        "ports.yaml",
+        &format!(
+            "proxies:
+  - {{name: Tokyo A, type: ss, server: 127.0.0.1, port: {open}}}
+  - {{name: Tokyo B, type: ss, server: 127.0.0.1, port: {closed}}}
+proxy-groups: [{{name: Pick, type: select, proxies: [Tokyo A, Tokyo B]}}]
+rules: ['MATCH,Pick']\n"
+        ),
+    );
+    app.shared
+        ._library
+        .profiles
+        .import_file(&path)
+        .await
+        .unwrap();
+    offline(&app).await;
+    let result = app.home.test_delays(None).await.unwrap();
+    assert_eq!(result.method, "tcp");
+    assert!(result.fallback);
+    let view = offline(&app).await;
+    let nodes = &view.groups[0].regions[0].nodes;
+    assert!(nodes[0].delay_ms.unwrap() > 0);
+    assert_eq!(nodes[1].delay_ms, Some(0));
+    assert_eq!(host.count("health_check"), 0);
+    app.tunnel.set_mode(Mode::Global).await.unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].name, "GLOBAL");
+    app.tunnel.set_mode(Mode::Rule).await.unwrap();
+    assert_eq!(view, *app.home.panel().borrow());
+}
 
 #[tokio::test]
 async fn local_place_rejects_an_active_tunnel() {

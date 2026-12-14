@@ -1,4 +1,7 @@
 use super::*;
+mod configuration;
+mod policy;
+pub use policy::{DelayOptions, DelayResult, PolicyPanel};
 mod local;
 #[cfg(test)]
 mod tests;
@@ -14,7 +17,11 @@ pub(super) fn delay_test(settings: &store::Settings) -> client::DelayTest {
     }
 }
 
-fn group_view(group: &ProxyGroup, test: client::DelayTest) -> Group {
+fn group_view(
+    group: &ProxyGroup,
+    test: client::DelayTest,
+    regions: &HashMap<String, String>,
+) -> Group {
     let mut by_region: HashMap<&str, Vec<Node>> = HashMap::new();
     let mut others = Vec::new();
     let mut auto_member = None;
@@ -27,7 +34,11 @@ fn group_view(group: &ProxyGroup, test: client::DelayTest) -> Group {
                 others.push(proxy.name.clone())
             }
             _ => by_region
-                .entry(region_of(&proxy.name))
+                .entry(
+                    regions
+                        .get(&proxy.name)
+                        .map_or_else(|| region_of(&proxy.name), String::as_str),
+                )
                 .or_default()
                 .push(Node {
                     name: proxy.name.clone(),
@@ -57,7 +68,18 @@ fn group_view(group: &ProxyGroup, test: client::DelayTest) -> Group {
     }
 }
 
-pub(super) fn panel(mode: Mode, groups: &[ProxyGroup], test: client::DelayTest) -> HomePanel {
+#[cfg(test)]
+fn panel(mode: Mode, groups: &[ProxyGroup], test: client::DelayTest) -> HomePanel {
+    project(mode, groups, test, PanelSource::Kernel, &HashMap::new())
+}
+
+fn project(
+    mode: Mode,
+    groups: &[ProxyGroup],
+    test: client::DelayTest,
+    source: PanelSource,
+    regions: &HashMap<String, String>,
+) -> HomePanel {
     let groups = groups
         .iter()
         .filter(|group| match mode {
@@ -65,9 +87,13 @@ pub(super) fn panel(mode: Mode, groups: &[ProxyGroup], test: client::DelayTest) 
             Mode::Global => group.name == "GLOBAL",
             Mode::Direct => false,
         })
-        .map(|group| group_view(group, test))
+        .map(|group| group_view(group, test, regions))
         .collect();
-    HomePanel { mode, groups }
+    HomePanel {
+        mode,
+        groups,
+        source,
+    }
 }
 
 impl HomePanel {
@@ -163,47 +189,26 @@ impl HomeService {
     pub async fn select_proxy(&self, group: String, proxy: String) -> Result<(), AppError> {
         let shared = &self.tunnel._shared;
         let session = self.tunnel.session.clone();
-        let backend = shared.backend.clone();
         shared
-            .run(async move {
-                if !session.panel.borrow().groups.iter().any(|item| {
-                    item.name == group
-                        && item.selectable
-                        && item.now != proxy
-                        && item.contains(&proxy)
-                }) {
-                    return Ok(());
-                }
-                backend.select_proxy(&group, &proxy).await?;
-                session.refresh().await
-            })
+            .run(async move { session.panel.select(&group, &proxy).await })
             .await
     }
 
     /// Measure delays for one group or all groups.
-    pub async fn test_delays(&self, group: Option<String>) -> Result<(), AppError> {
+    pub async fn test_delays(&self, group: Option<String>) -> Result<DelayResult, AppError> {
+        self.measure(group, None).await
+    }
+
+    /// Measure with the caller's latency preferences.
+    pub async fn measure(
+        &self,
+        group: Option<String>,
+        options: Option<DelayOptions>,
+    ) -> Result<DelayResult, AppError> {
         let shared = &self.tunnel._shared;
         let session = self.tunnel.session.clone();
-        let backend = shared.backend.clone();
-        let test = delay_test(&shared._settings.current());
         shared
-            .run(async move {
-                let names: Vec<_> = session
-                    .panel
-                    .borrow()
-                    .groups
-                    .iter()
-                    .filter(|item| group.as_ref().is_none_or(|name| name == &item.name))
-                    .map(|item| item.name.clone())
-                    .collect();
-                if names.is_empty() {
-                    return Ok(());
-                }
-                for name in names {
-                    backend.health_check(&name, test).await?;
-                }
-                session.refresh().await
-            })
+            .run(async move { session.panel.measure(group, options).await })
             .await
     }
 

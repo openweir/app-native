@@ -7,7 +7,6 @@ import (
 	"strconv"
 
 	"github.com/dlclark/regexp2"
-	C "github.com/metacubex/mihomo/constant"
 	"github.com/openweir/subconv/rules"
 
 	"github.com/openweir/app-native/core/internal/controlpb"
@@ -106,15 +105,15 @@ func (s *subscription) count(key string) int {
 }
 
 // adapterTypes names proxy types as mihomo's adapters report them (Proxy.type).
-var adapterTypes = map[string]C.AdapterType{
-	"ss": C.Shadowsocks, "ssr": C.ShadowsocksR, "socks5": C.Socks5, "http": C.Http,
-	"vmess": C.Vmess, "vless": C.Vless, "snell": C.Snell, "trojan": C.Trojan,
-	"hysteria": C.Hysteria, "hysteria2": C.Hysteria2, "wireguard": C.WireGuard, "tuic": C.Tuic,
-	"shadowquic": C.ShadowQuic, "gost-relay": C.GostRelay, "direct": C.Direct, "dns": C.Dns,
-	"reject": C.Reject, "rematch": C.Rematch, "ssh": C.Ssh, "mieru": C.Mieru, "anytls": C.AnyTLS,
-	"sudoku": C.Sudoku, "masque": C.Masque, "trusttunnel": C.TrustTunnel, "openvpn": C.OpenVPN,
-	"tailscale": C.Tailscale, "zerotier": C.ZeroTier, "easytier": C.EasyTier,
-	"naive": C.Naive, "nowhere": C.Nowhere, // the fork's (D38)
+var adapterTypes = map[string]string{
+	"ss": "Shadowsocks", "ssr": "ShadowsocksR", "socks5": "Socks5", "http": "Http",
+	"vmess": "Vmess", "vless": "Vless", "snell": "Snell", "trojan": "Trojan",
+	"hysteria": "Hysteria", "hysteria2": "Hysteria2", "wireguard": "WireGuard", "tuic": "Tuic",
+	"shadowquic": "ShadowQuic", "gost-relay": "GostRelay", "direct": "Direct", "dns": "Dns",
+	"reject": "Reject", "rematch": "Rematch", "ssh": "Ssh", "mieru": "Mieru", "anytls": "AnyTLS",
+	"sudoku": "Sudoku", "masque": "Masque", "trusttunnel": "TrustTunnel", "openvpn": "OpenVPN",
+	"tailscale": "Tailscale", "zerotier": "ZeroTier", "easytier": "EasyTier",
+	"naive": "Naive", "nowhere": "Nowhere", // the fork's (D38)
 }
 
 // meshTypes are the outbounds that reach the user's own devices and networks rather
@@ -129,7 +128,7 @@ func isMesh(mapping map[string]any) bool {
 func adapterType(mapping map[string]any) string {
 	kind, _ := mapping["type"].(string)
 	if adapter, ok := adapterTypes[kind]; ok {
-		return adapter.String()
+		return adapter
 	}
 	return kind
 }

@@ -9,7 +9,9 @@ import { zh } from "./zh";
 // The desktop home's map (D81, D122): connected, the exit in use sits in the middle of the map between
 // the status and the card, every exit Smart mode routes through lit and named (D20); not connected, the
 // local IP's place is the middle, marked with a dot. It can be dragged; it slides back 5 s after.
-export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; waiting?: boolean }) {
+export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; waiting?: boolean;
+  /** How far the window's sidebar and title bar and the node panel reach over the map from its leading edge and top (D170). */
+  inset?: number; top?: number }) {
   const skin = props.skin;
   const shapes = land.map(data => new Path2D(data));
   const horizontal = new AnimatedValue(0);
@@ -37,8 +39,10 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
       const exits = lit();
       const focus = carrying() ? home.node().region.point : localPoint().point;
       // The middle of what the status above and the card below leave of the map.
-      const centerX = size.width / 2;
-      const centerY = Math.max(140, (120 + (size.height - 190)) / 2);
+      const inset = props.inset ?? 0;
+      const centerX = inset + (size.width - inset) / 2;
+      const top = props.top ?? 0;
+      const centerY = top + Math.max(140, (120 + (size.height - top - 190)) / 2);
       context.save();
       context.translate(horizontal, vertical);
       context.save();

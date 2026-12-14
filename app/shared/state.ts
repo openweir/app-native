@@ -146,6 +146,10 @@ export function createHome() {
     /** Chooses `proxy` in the kernel's group `group`. */ selectIn: live.selectIn,
     /** Measures the delays of one group's nodes, or every group's. */ testDelays: live.testDelays,
     /** Whether a delay test runs. */ testing: () => live.testing(),
+    /** How the last delay test measured (business layer only; offline it falls back to TCP, D156). */
+    lastTest: () => isLive() ? live.lastTest() : null,
+    /** Whether the groups preview the next connection's configuration rather than the running kernel's (D156). */
+    previewing: () => isLive() && live.source() === "configuration",
   };
 }
 

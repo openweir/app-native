@@ -10,10 +10,11 @@ def runtime = tasks.register('embedRuntime') {
     doLast {
         def archive = new File(generated, 'embed.zip')
         def url = 'https://github.com/longbridge/nsh/releases/download/v0.9.0/nsh-embed-android.zip'
-        new URL(url).withInputStream { input -> archive.withOutputStream { it << input } }
+        if (!archive.exists()) new URL(url).withInputStream { input -> archive.withOutputStream { it << input } }
         def digest = java.security.MessageDigest.getInstance('SHA-256')
         archive.eachByte(65536) { bytes, size -> digest.update(bytes, 0, size) }
         if (digest.digest().encodeHex().toString() != 'aee36e3f63a01d04aee601e3437a744e6c2cc01aa27a85eaaf7c224f50f1e818') {
+            delete archive
             throw new GradleException('NSH archive checksum mismatch')
         }
         copy { from zipTree(archive); into generated }
@@ -31,7 +32,7 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
-        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -49,9 +50,28 @@ android {
     }
 }
 
+['debug': 'nsh-dev.aar', 'release': 'nsh.aar'].each { variant, aar ->
+    def classes = tasks.register("${variant}Embedding", Zip) {
+        dependsOn runtime
+        from(zipTree(new File(embed, aar))) { exclude 'jni/**' }
+        destinationDirectory = new File(generated, 'embedding')
+        archiveFileName = aar
+    }
+    dependencies.add("${variant}Implementation", files(classes.flatMap { it.archiveFile }))
+    def nativeBuild = tasks.register("${variant}Runtime", Exec) {
+        inputs.files fileTree('../runtime') { exclude 'target/**' }, file('../build-runtime.sh'),
+            fileTree('../../crates'), fileTree('../../proto'), fileTree('../../resources'),
+            file('../../Cargo.toml'), file('../../product.json'), file('../../core/go.mod')
+        outputs.dir layout.buildDirectory.dir("runtime/$variant")
+        commandLine 'bash', '../build-runtime.sh', variant
+    }
+    android.sourceSets[variant].jniLibs.srcDir layout.buildDirectory.dir("runtime/$variant")
+    tasks.matching { it.name == "merge${variant.capitalize()}JniLibFolders" }.configureEach {
+        dependsOn nativeBuild
+    }
+}
+
 dependencies {
-    debugImplementation files(new File(embed, 'nsh-dev.aar')).builtBy(runtime)
-    releaseImplementation files(new File(embed, 'nsh.aar')).builtBy(runtime)
     implementation 'com.google.protobuf:protobuf-javalite:4.33.4'
 }
 
@@ -80,7 +100,7 @@ tasks.register('goCore', Exec) {
 preBuild.dependsOn runtime, 'controlProto', 'phoneBundle', 'goCore'
 
 tasks.register('verifyReleaseLicenses') {
-    dependsOn runtime
+    dependsOn 'releaseEmbedding'
     doLast {
         def reviewed = ['com.google.protobuf:protobuf-javalite:4.33.4',
                         'org.jetbrains.kotlin:kotlin-stdlib:2.1.21',
@@ -88,7 +108,7 @@ tasks.register('verifyReleaseLicenses') {
         def graph = configurations.releaseRuntimeClasspath
         def artifacts = graph.resolvedConfiguration.resolvedArtifacts
         def unreviewed = artifacts.collect { it.moduleVersion.id.toString() } - reviewed
-        def local = graph.files - artifacts.collect { it.file } - [new File(embed, 'nsh.aar')]
+        def local = graph.files - artifacts.collect { it.file } - [new File(generated, 'embedding/nsh.aar')]
         if (unreviewed || local) {
             throw new GradleException("Review release licenses before shipping: $unreviewed $local")
         }

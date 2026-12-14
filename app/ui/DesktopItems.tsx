@@ -36,7 +36,7 @@ export function ItemRow(props: {
     paddingVertical: props.nested ? (os === "macos" ? 5 : 6) : os === "macos" ? 8 : 10,
     minHeight: props.nested ? scale.row : tall() ? scale.tall : scale.row, gap: os === "windows" ? 14 : 12 });
   const body = () => <>
-    <View class="absolute top-0 right-0 h-px bg-foreground/10" style={{ left: os === "macos" ? scale.inset : 0 }} />
+    <View class="absolute top-0 h-px bg-foreground/10" style={{ left: os === "macos" ? scale.inset : 0, right: os === "macos" ? scale.inset : 0 }} />
     <If when={props.lane} else={props.leading}>
       <View class="items-center justify-center shrink-0" style={{ width: lane }}>{props.leading}</View>
     </If>

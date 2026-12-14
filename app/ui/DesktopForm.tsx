@@ -20,7 +20,7 @@ export function Expander(props: { title: string; subtitle?: string; icon?: IconN
   const card = os === "windows";
   const header = <View class="flex-row items-center" style={{ paddingLeft: metrics.inset, paddingRight: os === "macos" ? 10 : metrics.inset,
     paddingVertical: os === "macos" ? 7 : 8, minHeight: props.subtitle || card ? metrics.tall : metrics.row, gap: card ? 16 : 12 }}>
-    <If when={!card}><View class="absolute top-0 right-0 h-px bg-foreground/10" style={{ left: os === "macos" ? metrics.inset : 0 }} /></If>
+    <If when={!card}><View class="absolute top-0 h-px bg-foreground/10" style={{ left: os === "macos" ? metrics.inset : 0, right: os === "macos" ? metrics.inset : 0 }} /></If>
     <If when={props.icon && os !== "macos"}>
       <View class="items-center" style={{ width: card ? 20 : 16 }}><Icon name={props.icon!} size={card ? 18 : 16} /></View>
     </If>
@@ -41,7 +41,7 @@ export function Expander(props: { title: string; subtitle?: string; icon?: IconN
       ? <View class="border-t border-foreground/10" style={{ marginHorizontal: -1, marginBottom: -1 }}>{props.children}</View>
       // libadwaita's nested rows: a darker band whose rows line up with the title, the divider above it full width.
       : <View class="bg-foreground/5" style={{ paddingLeft: props.icon && os !== "macos" ? 28 : 0 }}>
-        <View class="absolute top-0 left-0 right-0 h-px bg-foreground/10" />
+        <View class="absolute top-0 h-px bg-foreground/10" style={{ left: os === "macos" ? metrics.inset : 0, right: os === "macos" ? metrics.inset : 0 }} />
         {props.children}
       </View>}>
       {header}

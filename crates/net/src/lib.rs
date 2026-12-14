@@ -7,6 +7,15 @@ pub use reqwest::{
 };
 use std::time::Duration;
 use url::Url;
+
+/// Time DNS and a direct TCP handshake, reserving zero for a failed probe.
+pub async fn tcp_delay(server: &str, port: u16, timeout: Duration) -> u32 {
+    let start = tokio::time::Instant::now();
+    match tokio::time::timeout(timeout, tokio::net::TcpStream::connect((server, port))).await {
+        Ok(Ok(_)) => start.elapsed().as_millis().clamp(1, u32::MAX as u128) as u32,
+        _ => 0,
+    }
+}
 #[cfg(any(test, feature = "testing"))]
 type PendingReply =
     std::pin::Pin<Box<dyn Future<Output = Result<reqwest::Response, NetError>> + Send>>;

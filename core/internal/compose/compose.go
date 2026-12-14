@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/dlclark/regexp2"
-	"github.com/metacubex/mihomo/common/yaml"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
@@ -33,6 +33,28 @@ type Composition struct {
 	VpnGate []*controlpb.VpnGateServer
 	// Mesh are the networks the user added in the app (docs/mesh.md §10.3).
 	Mesh []*controlpb.MeshNetwork
+}
+
+// FromMessage is the request's node pool and plan, or nil when it carries config_yaml.
+func FromMessage(request *controlpb.Composition) *Composition {
+	if request == nil {
+		return nil
+	}
+	out := &Composition{
+		InfoFilter: request.GetInfoFilter(),
+		Plan:       []byte(request.GetPlanJson()),
+		Warp:       request.GetEgress().GetWarp(),
+		VpnGate:    request.GetEgress().GetVpnGate(),
+		Mesh:       request.GetMesh(),
+	}
+	for _, source := range request.GetSources() {
+		out.Sources = append(out.Sources, Source{
+			ID:   source.GetId(),
+			Name: source.GetName(),
+			YAML: []byte(source.GetYaml()),
+		})
+	}
+	return out
 }
 
 // Result is a composed configuration with its report. Lines[i] is the rule
@@ -149,6 +171,15 @@ func newComposer(composition Composition) (*composer, error) {
 // Compose assembles the configuration: the base section, one inline provider per
 // source, the groups and the rules.
 func Compose(composition Composition) (*Result, error) {
+	return assemble(composition, false)
+}
+
+func ComposeIOS(composition Composition) (*Result, error) {
+	composition.VpnGate = nil
+	return assemble(composition, true)
+}
+
+func assemble(composition Composition, static bool) (*Result, error) {
 	c, err := newComposer(composition)
 	if err != nil {
 		return nil, err
@@ -158,12 +189,30 @@ func Compose(composition Composition) (*Result, error) {
 		return nil, fmt.Errorf("base section: %w", err)
 	}
 	result := &Result{Config: config, Report: &controlpb.CompositionReport{}}
-	config["proxy-providers"] = c.providers()
-	config["proxy-groups"] = c.groupConfigs(result.Report)
+	if static {
+		c.mesh = slices.DeleteFunc(c.mesh, func(network *node) bool {
+			if network.kind == adapterTypes["tailscale"] {
+				return false
+			}
+			delete(c.meshByID, network.id)
+			result.Report.Warnings = append(result.Report.Warnings, &controlpb.CompositionWarning{
+				Target: network.id, Reason: network.kind + ": not supported on this platform",
+			})
+			return true
+		})
+	} else {
+		config["proxy-providers"] = c.providers()
+	}
+	config["proxy-groups"] = c.groupConfigs(result.Report, static)
 	config["rules"] = c.rules(result)
 	// The mesh outbounds and the exits are outbounds of their own: no provider holds them,
 	// so no group's use and filter takes them in.
 	var proxies []any
+	if static {
+		for _, member := range c.pool {
+			proxies = append(proxies, member.mapping)
+		}
+	}
 	for _, n := range c.mesh {
 		outbound := &controlpb.MeshOutbound{Id: n.id, Name: n.name, Type: n.kind}
 		if n.source >= 0 {
@@ -453,14 +502,20 @@ func exactFilter(nodes []*node) string {
 	return "^(?:" + strings.Join(names, "|") + ")$"
 }
 
-func (c *composer) groupConfigs(report *controlpb.CompositionReport) []any {
+func (c *composer) groupConfigs(report *controlpb.CompositionReport, static bool) []any {
 	configs := make([]any, 0, len(c.groups))
 	for _, g := range c.groups {
 		config := map[string]any{"name": g.name, "type": g.plan.Type}
 		if len(g.others) != 0 {
 			config["proxies"] = slices.Clone(g.others)
 		}
-		if len(g.nodes) != 0 {
+		if static && len(g.nodes) != 0 {
+			members := slices.Clone(g.others)
+			for _, member := range g.nodes {
+				members = append(members, member.name)
+			}
+			config["proxies"] = members
+		} else if len(g.nodes) != 0 {
 			var use []any
 			for index, source := range c.sources {
 				if slices.ContainsFunc(g.nodes, func(n *node) bool { return n.source == index }) {

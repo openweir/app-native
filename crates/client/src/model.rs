@@ -82,9 +82,25 @@ pub enum MeshState {
 
 /// Protocol chosen for an exit.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
+#[cfg_attr(
+    feature = "composition-json",
+    derive(serde::Deserialize, serde::Serialize)
+)]
 pub enum WarpProtocol {
+    #[cfg_attr(
+        feature = "composition-json",
+        serde(rename = "WARP_PROTOCOL_MASQUE_H2")
+    )]
     MasqueH2,
+    #[cfg_attr(
+        feature = "composition-json",
+        serde(rename = "WARP_PROTOCOL_MASQUE_H3")
+    )]
     MasqueH3,
+    #[cfg_attr(
+        feature = "composition-json",
+        serde(rename = "WARP_PROTOCOL_WIREGUARD")
+    )]
     Wireguard,
 }
 
@@ -164,6 +180,7 @@ pub enum MeshSettings {
 }
 /// Transport-independent composition source.
 #[derive(Clone)]
+#[cfg_attr(feature = "composition-json", derive(serde::Serialize))]
 pub struct CompositionSource {
     pub id: String,
     pub name: String,
@@ -172,6 +189,10 @@ pub struct CompositionSource {
 
 /// Transport-independent warp account.
 #[derive(Clone)]
+#[cfg_attr(
+    feature = "composition-json",
+    derive(serde::Deserialize, serde::Serialize)
+)]
 pub struct WarpAccount {
     pub device_id: String,
     pub token: String,
@@ -226,6 +247,7 @@ pub struct Egress {
 
 /// Transport-independent tailscale settings.
 #[derive(Clone)]
+#[cfg_attr(feature = "composition-json", derive(serde::Serialize))]
 pub struct TailscaleSettings {
     pub auth_key: String,
     pub control_url: String,
@@ -270,6 +292,7 @@ pub struct Composition {
 
 /// Transport-independent composition warning.
 #[derive(Clone)]
+#[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct CompositionWarning {
     pub entry_id: String,
     pub reason: String,
@@ -278,6 +301,7 @@ pub struct CompositionWarning {
 
 /// Transport-independent composed group.
 #[derive(Clone)]
+#[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct ComposedGroup {
     pub id: String,
     pub name: String,
@@ -288,7 +312,9 @@ pub struct ComposedGroup {
 
 /// Transport-independent rule.
 #[derive(Clone)]
+#[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct Rule {
+    #[cfg_attr(feature = "composition-json", serde(rename = "type"))]
     pub kind: String,
     pub payload: String,
     pub proxy: String,
@@ -297,25 +323,30 @@ pub struct Rule {
 
 /// Transport-independent pool node.
 #[derive(Clone)]
+#[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct PoolNode {
     pub name: String,
     pub original_name: String,
     pub source_id: String,
+    #[cfg_attr(feature = "composition-json", serde(rename = "type"))]
     pub kind: String,
     pub region: String,
 }
 
 /// Transport-independent mesh outbound.
 #[derive(Clone)]
+#[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct MeshOutbound {
     pub id: String,
     pub name: String,
+    #[cfg_attr(feature = "composition-json", serde(rename = "type"))]
     pub kind: String,
     pub source_id: String,
 }
 
 /// Effective groups, rules, nodes and warnings after composition.
 #[derive(Clone)]
+#[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct CompositionReport {
     pub warnings: Vec<CompositionWarning>,
     pub groups: Vec<ComposedGroup>,
@@ -425,6 +456,28 @@ pub struct HostStatus {
     pub system_proxy_enabled: bool,
     pub recovery_state: RecoveryState,
     pub recovery_error: String,
+}
+
+/// Map configuration protocol and policy types to kernel adapter names.
+pub fn adapter(kind: &str) -> &str {
+    match kind {
+        "ss" => "Shadowsocks",
+        "vless" => "Vless",
+        "vmess" => "Vmess",
+        "trojan" => "Trojan",
+        "hysteria2" | "hy2" => "Hysteria2",
+        "http" => "Http",
+        "socks5" => "Socks5",
+        "direct" => "Direct",
+        "tailscale" => "Tailscale",
+        "zerotier" => "ZeroTier",
+        "easytier" => "EasyTier",
+        "select" => "Selector",
+        "url-test" => "URLTest",
+        "fallback" => "Fallback",
+        "load-balance" => "LoadBalance",
+        other => other,
+    }
 }
 
 /// Delay is absent until measured; zero indicates failure.

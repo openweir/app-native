@@ -80,6 +80,7 @@ preferences! {
     local notifications: bool = true;
     local tunnel_settings: String = "{}".into(), check document;
     local network_settings: String = "{}".into(), check document;
+    local desktop_settings: String = "{}".into(), check document;
 }
 
 /// A document the app keeps in a setting as it is (the tunnel's options, the networks and exits,

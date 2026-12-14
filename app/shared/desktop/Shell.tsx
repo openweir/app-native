@@ -6,11 +6,13 @@ import type { Skin } from "../../ui/skin";
 import { Home } from "../Home";
 import { listenForDesktopLaunches } from "../desktopLaunch";
 import { readLink } from "../links";
+import { business } from "../live";
 import { chooseLanguage } from "../strings/feedback";
 import { zh } from "../zh";
 import { ActivityTab } from "./activity";
 import { Gallery } from "./Gallery";
 import { entries, type DesktopApp, type Entry } from "./app";
+import type { DesktopBusiness } from "./business";
 import { RulesTab } from "./rules";
 import { SettingsTab } from "./settings";
 import { shell } from "./strings";
@@ -25,7 +27,8 @@ import { SubscriptionsTab } from "./subscriptions";
 export function Content(props: { app: DesktopApp; skin: Skin }) {
   const tab = () => props.app.home.tab();
   if (host.params.gallery) return <Gallery />;
-  return <View class="flex-1 min-w-0">
+  // It takes no presses of its own: on the home those between the panels reach the window's map (D170).
+  return <View class="flex-1 min-w-0" style={{ pointerEvents: "box-none" }}>
     <If when={tab() === 0}><Home home={props.app.home} skin={props.skin} app={props.app} /></If>
     <If when={tab() === 1}><RulesTab app={props.app} /></If>
     <If when={tab() === 2}><ActivityTab app={props.app} /></If>
@@ -43,6 +46,13 @@ function trayIcon(phase: string, waiting: boolean) {
   const faint = phase !== "on" || waiting;
   const dot = waiting ? "#8E8E93" : phase === "failed" ? "#E7000B" : phase === "connecting" || phase === "disconnecting" ? "#00A6F4" : "";
   return svg(`<path d="${markPath}" fill="${ink}" opacity="${faint && !dot ? 0.5 : 1}"/>${dot ? `<circle cx="84" cy="84" r="14" fill="${os === "macos" ? "black" : dot}"/>` : ""}`);
+}
+
+/** Quits the app. On the business layer it first stops the tunnel and lets the service go (D160): the
+ * app quits once that is done, and stays when the business layer can't stop it (it says why itself). */
+async function quit() {
+  const layer = business();
+  if (!layer || await layer.App.quit("user").catch(() => "quit" as const) === "quit") Application.quit();
 }
 
 /** The menus, tray, shortcuts and links of the desktop app; call it once in the app's root. */
@@ -72,7 +82,7 @@ export function useSystem(app: DesktopApp) {
       { type: "separator" },
       { role: "hide" }, { role: "hideOthers" }, { role: "showAll" },
       { type: "separator" },
-      { role: "quit", label: shell.quit },
+      { label: shell.quit, shortcut: "mod+q", onSelect: () => void quit() },
     ] },
     { label: shell.edit, submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
     { label: shell.connection, submenu: [
@@ -105,12 +115,18 @@ export function useSystem(app: DesktopApp) {
       ...modes(),
       { type: "separator" },
       { label: shell.showWindow, onSelect: show },
-      { label: shell.quit, shortcut: os === "macos" ? "mod+q" : undefined, onSelect: () => Application.quit() },
+      { label: shell.quit, shortcut: os === "macos" ? "mod+q" : undefined, onSelect: () => void quit() },
     ],
     // macOS's menu bar extra opens its menu; Windows opens its flyout above the icon; GNOME's panels the window.
     onClick: os === "macos" ? undefined : os === "windows" ? ({ bounds }) => openTrayFlyout(app, bounds, show) : show,
   }));
   cleanup(() => Tray.set(null));
+  // The business layer reads the log every half second while 活动 shows, and the accounts while 订阅
+  // does (every ten seconds, or less, otherwise): tell it which page is in front (D161).
+  const pageOf = { 0: "home", 1: "home", 2: "activity", 4: "profiles", 5: "settings" } as const;
+  effect(() => business()?.App.setPage(pageOf[home.tab() as Entry] ?? "home"));
+  // Without a tray icon the window is the only way back: the business layer then quits on close (D160).
+  effect(() => (business() as DesktopBusiness | null)?.Desktop?.setTrayAvailable(app.settings.prefs().tray));
 
   // Closing the window keeps the app (and the tunnel) running in the tray when 设置 says so.
   const background = () => app.settings.prefs().background;

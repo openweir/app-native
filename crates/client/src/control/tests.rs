@@ -701,3 +701,66 @@ async fn service_host_subscribes_to_logs_again_for_another_level() {
     assert_eq!(debug.level(), pb::LogLevel::Debug);
     assert_eq!(old.subscription_id, 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn service_host_reads_rules_matches_and_mesh_networks() {
+    let (host, server) = setup([
+        Reply::ListRules(pb::ListRulesResponse {
+            rules: vec![pb::Rule {
+                r#type: "DomainSuffix".into(),
+                payload: "example.com".into(),
+                proxy: "Media".into(),
+                ..Default::default()
+            }],
+        }),
+        error("not_claimed"),
+        Reply::MatchRule(pb::MatchRuleResponse {
+            matched: true,
+            index: 3,
+            rule: Some(pb::Rule {
+                r#type: "Match".into(),
+                proxy: "Proxy".into(),
+                ..Default::default()
+            }),
+            chain: vec!["Tokyo".into(), "Proxy".into()],
+            resolved_ip: String::new(),
+        }),
+        Reply::GetMeshStatus(pb::GetMeshStatusResponse {
+            networks: vec![pb::MeshStatus {
+                name: "home".into(),
+                r#type: "Tailscale".into(),
+                state: pb::MeshState::NeedsLogin.into(),
+                login_url: "https://login.example/a".into(),
+                ..Default::default()
+            }],
+        }),
+        Reply::LoginMesh(pb::LoginMeshResponse {
+            login_url: "https://login.example/b".into(),
+        }),
+    ]);
+    let routing = host.routing().unwrap();
+    let rules = routing.list_rules().await.unwrap();
+    assert_eq!((rules[0].payload.as_str(), rules[0].proxy.as_str()), ("example.com", "Media"));
+    // Not claimed: no running core of this client, so no rules rather than an error.
+    assert!(routing.list_rules().await.unwrap().is_empty());
+    let found = routing.match_rule(&config(), "www.example.com", 443, "tcp").await.unwrap();
+    assert_eq!((found.matched, found.index), (true, 3));
+    assert_eq!(found.chain, ["Proxy", "Tokyo"]);
+    let mesh = host.mesh().unwrap();
+    let networks = mesh.get_mesh_status().await.unwrap();
+    assert_eq!((networks[0].name.as_str(), networks[0].state), ("home", MeshState::NeedsLogin));
+    assert_eq!(mesh.login_mesh("home").await.unwrap(), "https://login.example/b");
+    assert_eq!(
+        routing.export_plan(&config(), ExportFormat::Generated).await.unwrap_err().code,
+        ErrorCode::UnsupportedMethod
+    );
+    let calls = methods(&server);
+    let [Method::ListRules(_), Method::ListRules(_), Method::MatchRule(matched), Method::GetMeshStatus(_), Method::LoginMesh(login)] =
+        calls.as_slice()
+    else {
+        panic!("wrong routing sequence")
+    };
+    assert_eq!((matched.host.as_str(), matched.port, matched.network.as_str()), ("www.example.com", 443, "tcp"));
+    assert_eq!(matched.overrides, config().overrides);
+    assert_eq!(login.name, "home");
+}

@@ -1,3 +1,5 @@
+import { business } from "../../live";
+import { liveKernel } from "./live";
 import { signal, type Signal } from "nsh";
 import { os, type Crumb } from "../../../ui/Desktop";
 import type { IconName } from "../../../ui/icons";
@@ -29,8 +31,9 @@ export function crumbs(app: DesktopApp, ...between: { label: string; depth: numb
   return [{ label: t.title, onPress: () => nav.popTo(1) }, ...between.map(crumb => ({ label: crumb.label, onPress: () => nav.popTo(crumb.depth) }))];
 }
 
-/** The core the host embeds (D2); the host reports its version once it runs (sample until then). */
-export const kernel = "openweir-v1.0.1";
+/** The kernel's version: the business layer's (its service reports it, D162; "—" until it has), the
+ * sample's otherwise. */
+export const kernel = () => business() ? liveKernel() ?? "—" : "openweir-v1.0.1";
 
 /** A row's icon where the look draws one: Fluent's SettingsCards always, libadwaita's rows where the board has them. */
 export const card = (name: IconName) => os === "windows" ? name : undefined;

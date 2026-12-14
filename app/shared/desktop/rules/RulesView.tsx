@@ -8,6 +8,7 @@ import { SearchField } from "../../../ui/DesktopSearch";
 import { ruleName, subscriptionRuleCount, subscriptionRules } from "../../fixtures/rules";
 import type { Rule } from "../../state/plans";
 import { targetName } from "./dialogs";
+import { createKernelTest, kernelTests, liveRules } from "./live";
 import { readProbe, testRules } from "./match";
 import type { RulesPage } from "./state";
 import { t } from "./strings";
@@ -23,8 +24,9 @@ const kindIcons: Record<string, IconName> = { "RULE-SET": "layers", DOMAIN: "glo
 const kindName = (rule: Rule) => rule.kind === "MATCH" ? t.fixed : t.kinds[rule.kind] ?? rule.kind;
 /** A rule as the kernel writes it, for the mono line under its name. */
 export const ruleLine = (rule: Rule) => rule.kind === "MATCH" ? "MATCH" : `${rule.kind} ${rule.value}${rule.noResolve ? " · no-resolve" : ""}`;
-/** The subscription's own rules, read into rules the tester can try. */
-const ownRules = (): Rule[] => subscriptionRules.map(([line, target]) => {
+/** The subscription's own rules, read into rules the tester can try: the running kernel's on the business
+ * layer (D163), the sample subscription's otherwise. */
+const ownRules = (): Rule[] => kernelTests() ? liveRules() : subscriptionRules.map(([line, target]) => {
   const [kind, value = "", option] = line.split(",");
   return { kind, value, target, noResolve: option === "no-resolve" || undefined };
 });
@@ -38,7 +40,15 @@ export function RulesView(props: { page: RulesPage }) {
   const scroller = createScroller();
   const rules = () => page.own() ? ownRules() : store.plan().rules;
   const probe = () => readProbe(probeText());
-  const hit = () => probe() ? testRules(probe()!, rules()) : null;
+  // The subscription's own rules on the business layer: the kernel says which one a destination meets.
+  const kernel = createKernelTest(() => page.own() && kernelTests() ? probe() : null);
+  const hit = () => {
+    if (!probe()) return null;
+    if (!page.own() || !kernelTests()) return testRules(probe()!, rules());
+    // The kernel's index is into the running configuration's rules: none to point at while it is stopped.
+    const index = kernel()?.index;
+    return index !== undefined && index < rules().length ? index : null;
+  };
   const filtered = () => !!query().trim() || target() !== "*";
   const shown = () => {
     const words = query().trim().toLowerCase();
@@ -90,7 +100,7 @@ export function RulesView(props: { page: RulesPage }) {
           <Empty id="rules-empty" icon="search" title={t.noMatch} body={t.noMatchBody}><Button label={t.clearFilters} onPress={clearFilters} /></Empty>
         }>
           <If when={!page.own()} else={
-            <Section title={t.rules} actions={<Label size="small" tone="muted">{t.ownRules(subscriptionRules.length, subscriptionRuleCount)}</Label>} list>
+            <Section title={t.rules} actions={<Label size="small" tone="muted">{kernelTests() ? t.ownRules(ownRules().length, ownRules().length) : t.ownRules(subscriptionRules.length, subscriptionRuleCount)}</Label>} list>
               <Each of={shown()}>{item =>
                 <TableRow label={`${ruleLine(item().rule)}，${targetName(item().rule.target)}`} height={os === "linux" ? 44 : 38} hit={hit() === item().index}>
                   <Label mono class="flex-1" lines={1}>{item().rule.kind === "MATCH" ? "MATCH" : [item().rule.kind, item().rule.value, item().rule.noResolve ? "no-resolve" : ""].filter(Boolean).join(",")}</Label>

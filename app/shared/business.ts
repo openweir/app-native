@@ -17,7 +17,8 @@ function extend<Base extends object, Extra extends object>(base: Base, extra: Ex
 export async function openBusinessLayer(): Promise<OpenWeir> {
   const native = await import("openweir");
   return {
-    Tunnel: native.Tunnel, App: native.App, Home: native.Home, Profiles: native.Profiles, Settings: native.Settings,
+    Tunnel: native.Tunnel, App: native.App, Profiles: native.Profiles, Settings: native.Settings,
+    Home: extend(native.Home, { localPlace: () => native.Place.local() }),
     Activity: native.Activity, Backup: native.Backup, About: native.About,
     Accounts: extend(native.Accounts, { SignInFlow: native.SignInFlow }),
     I18n: extend(native.I18n, { format: native.Format }),

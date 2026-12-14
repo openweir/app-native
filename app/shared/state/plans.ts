@@ -1,5 +1,6 @@
 import { utf8Size } from "../traffic";
 import { signal } from "nsh";
+import { business } from "../live";
 import { templateGroups, templateRules, templateVersion } from "../fixtures/template.generated";
 import type { TemplateGroup, TemplateRule } from "../fixtures/template.generated";
 
@@ -35,7 +36,9 @@ export function createPlans() {
   const choices = signal<Record<string, string>>({});
   const current = () => {
     const subscription = subscriptionOf();
-    const id = choices()[subscription?.key ?? ""] ?? "default";
+    // On the business layer the kernel routes a subscription by its own rules until a plan is chosen
+    // for it (D163); the samples start on 默认.
+    const id = choices()[subscription?.key ?? ""] ?? (business() && subscription?.rules ? SUBSCRIPTION : "default");
     if (id === SUBSCRIPTION) return subscription?.rules ? id : "default";
     return plans().some(item => item.id === id) ? id : "default";
   };

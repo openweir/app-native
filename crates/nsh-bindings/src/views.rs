@@ -1,5 +1,79 @@
 use super::*;
 
+pub(super) fn policy(host: &'static Services) -> &'static app::PolicyPanel {
+    static POLICY: std::sync::OnceLock<app::PolicyPanel> = std::sync::OnceLock::new();
+    POLICY.get_or_init(|| {
+        let mut library = host.library.state();
+        library.mark_changed();
+        let mut edits = host.library.dependencies().db.policy_changes();
+        let mut tunnel = TUNNEL.subscribe();
+        host.runtime.spawn(async move {
+            loop {
+                tokio::select! {
+                    changed = edits.changed() => if changed.is_err() { return; },
+                    changed = library.changed() => if changed.is_err() { return; },
+                    changed = tunnel.changed() => if changed.is_err() { return; },
+                }
+                let state = tunnel.borrow_and_update().clone();
+                let mode = match state.mode {
+                    Mode::Rule => app::Mode::Rule,
+                    Mode::Global => app::Mode::Global,
+                    Mode::Direct => app::Mode::Direct,
+                };
+                let _ = policy(host)
+                    .refresh(mode, state.phase == Phase::Connected, true)
+                    .await;
+            }
+        });
+        app::PolicyPanel::new(host.library.clone())
+    })
+}
+
+impl From<&app::HomePanel> for HomePanel {
+    fn from(panel: &app::HomePanel) -> Self {
+        Self {
+            source: match panel.source {
+                app::PanelSource::Kernel => PanelSource::Kernel,
+                app::PanelSource::Configuration => PanelSource::Configuration,
+            },
+            mode: match panel.mode {
+                app::Mode::Rule => Mode::Rule,
+                app::Mode::Global => Mode::Global,
+                app::Mode::Direct => Mode::Direct,
+            },
+            groups: panel
+                .groups
+                .iter()
+                .map(|group| Group {
+                    name: group.name.clone(),
+                    kind: group.kind.clone(),
+                    now: group.now.clone(),
+                    selectable: group.selectable,
+                    auto_member: group.auto_member.clone(),
+                    others: group.others.clone(),
+                    regions: group
+                        .regions
+                        .iter()
+                        .map(|region| Region {
+                            code: region.code.clone(),
+                            nodes: region
+                                .nodes
+                                .iter()
+                                .map(|node| Node {
+                                    name: node.name.clone(),
+                                    kind: node.kind.clone(),
+                                    delay_ms: node.delay_ms.map(f64::from),
+                                    selected: node.selected,
+                                })
+                                .collect(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
 pub(super) fn provider_url(id: &str, security: bool) -> String {
     let Some(origin) = services().ok().and_then(|host| {
         host.library
@@ -204,6 +278,7 @@ impl SettingsView {
             notifications: value.notifications,
             tunnel_settings: value.tunnel_settings.clone(),
             network_settings: value.network_settings.clone(),
+            desktop_settings: value.desktop_settings.clone(),
         }
     }
 }
@@ -235,7 +310,39 @@ impl TryFrom<SettingsPatch> for store::SettingsPatch {
             notifications: value.notifications,
             tunnel_settings: value.tunnel_settings,
             network_settings: value.network_settings,
+            desktop_settings: value.desktop_settings,
         })
+    }
+}
+
+/// The credential-store key of one of the app's own secrets (D155): `tunnel.` or `network.` and a
+/// short name, kept apart from the business layer's own credentials under `settings.`.
+pub(super) fn secret_key(key: &str) -> Result<String, String> {
+    let name = key
+        .strip_prefix("tunnel.")
+        .or_else(|| key.strip_prefix("network."))
+        .ok_or("invalid_key")?;
+    if name.is_empty()
+        || key.len() > 128
+        || !name
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '.' | '-' | '_'))
+    {
+        return Err("invalid_key".into());
+    }
+    Ok(format!("settings.{key}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn secrets_keep_to_the_apps_own_keys() {
+        assert_eq!(super::secret_key("tunnel.front.password").unwrap(), "settings.tunnel.front.password");
+        assert_eq!(super::secret_key("network.network-3.secret").unwrap(), "settings.network.network-3.secret");
+        for key in ["session.token", "tunnel.", "network", "tunnel.a b", "network.x/y", ""] {
+            assert!(super::secret_key(key).is_err(), "{key}");
+        }
+        assert!(super::secret_key(&format!("tunnel.{}", "x".repeat(128))).is_err());
     }
 }
 

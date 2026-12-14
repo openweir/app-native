@@ -36,7 +36,7 @@ export function AboutPage(props: { app: DesktopApp }) {
       {os === "linux"
         ? <Badge label={s.snapshot().version} tone="info" />
         : <Label tone="muted">{t.versionLine(version())}</Label>}
-      <Label size="small" tone="muted">{t.kernelLine(kernel)}</Label>
+      <Label size="small" tone="muted">{t.kernelLine(kernel())}</Label>
       <View class="flex-row gap-2 mt-3">
         <Button id="settings-about-check" label={t.check} icon="refresh" busy={s.busy()} onPress={() => void checkUpdate(props.app)} />
         <Button id="settings-about-notes" label={t.notes} onPress={() => nav.push("notes")} />

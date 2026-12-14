@@ -469,7 +469,113 @@ impl KernelBackend for ControlBackend {
         self.close().await;
         self.claim().await
     }
+    fn routing(&self) -> Option<&dyn RoutingBackend> {
+        Some(self)
+    }
+    fn mesh(&self) -> Option<&dyn MeshBackend> {
+        Some(self)
+    }
     async fn close(&self) {
         self.connection.close().await;
+    }
+}
+
+fn unsupported(what: &str) -> KernelError {
+    KernelError {
+        code: ErrorCode::UnsupportedMethod,
+        message: format!("{what} is not offered by this client yet"),
+        retryable: false,
+    }
+}
+
+/// The routing calls the app makes today: the running core's rules and the rule a destination
+/// meets (the desktop's rule tester, D163). Both only read; neither needs the core claimed.
+#[async_trait::async_trait]
+impl RoutingBackend for ControlBackend {
+    async fn list_rules(&self) -> Result<Vec<Rule>, KernelError> {
+        idle(
+            self.read(Method::ListRules(Default::default()))
+                .await
+                .and_then(|response| match response.result {
+                    Some(Reply::ListRules(list)) => {
+                        Ok(list.rules.into_iter().map(Into::into).collect())
+                    }
+                    _ => Err(unexpected()),
+                }),
+        )
+    }
+    async fn list_geo_categories(&self) -> Result<GeoCategories, KernelError> {
+        Err(unsupported("listing geo categories"))
+    }
+    async fn preview_group(
+        &self,
+        _composition: &Composition,
+        _group_id: &str,
+    ) -> Result<GroupPreview, KernelError> {
+        Err(unsupported("previewing a group"))
+    }
+    async fn match_rule(
+        &self,
+        config: &TunnelConfig,
+        host: &str,
+        port: u16,
+        network: &str,
+    ) -> Result<RuleMatch, KernelError> {
+        let response = self
+            .read(Method::MatchRule(pb::MatchRuleRequest {
+                source: Some((&config.source).into()),
+                overrides: config.overrides.clone(),
+                host: host.into(),
+                port: port.into(),
+                network: network.into(),
+            }))
+            .await?;
+        match response.result {
+            Some(Reply::MatchRule(found)) => Ok(found.into()),
+            _ => Err(unexpected()),
+        }
+    }
+    async fn convert_to_plan(
+        &self,
+        _yaml: &str,
+        _source_id: &str,
+        _locale: &str,
+        _info_filter: &str,
+    ) -> Result<PlanConversion, KernelError> {
+        Err(unsupported("converting to a plan"))
+    }
+    async fn export_plan(
+        &self,
+        _config: &TunnelConfig,
+        _format: ExportFormat,
+    ) -> Result<String, KernelError> {
+        Err(unsupported("exporting a plan"))
+    }
+}
+
+/// The mesh networks of the running configuration and their sign-in (D163).
+#[async_trait::async_trait]
+impl MeshBackend for ControlBackend {
+    async fn get_mesh_status(&self) -> Result<Vec<MeshStatus>, KernelError> {
+        idle(
+            self.read(Method::GetMeshStatus(Default::default()))
+                .await
+                .and_then(|response| match response.result {
+                    Some(Reply::GetMeshStatus(list)) => {
+                        Ok(list.networks.into_iter().map(Into::into).collect())
+                    }
+                    _ => Err(unexpected()),
+                }),
+        )
+    }
+    async fn login_mesh(&self, name: &str) -> Result<String, KernelError> {
+        match self
+            .read(Method::LoginMesh(pb::LoginMeshRequest { name: name.into() }))
+            .await?
+            .result
+        {
+            Some(Reply::LoginMesh(login)) => Ok(login.login_url),
+            _ => Err(unexpected()),
+        }
     }
 }

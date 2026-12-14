@@ -4,8 +4,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.net.VpnService
 import android.os.*
-import openweir.control.v1.Control.*
+import android.system.Os
+import android.system.OsConstants.*
+import android.system.StructTimeval
+import openweir.control.v1.Control.Request
+import java.io.*
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 internal const val CONTROL = "org.openweir.app.CONTROL"
@@ -15,85 +22,142 @@ internal const val VERSION = 1
 private val ids = AtomicLong()
 internal fun command(): Request.Builder = Request.newBuilder().setProtocolVersion(VERSION).setId(ids.incrementAndGet())
 
-internal class ControlChannel(
-    private val context: Context,
-    private val status: (Boolean, Mode, String) -> Unit,
-    private val failure: (String) -> Unit
-) : ServiceConnection {
+internal fun DataInputStream.frame(limit: Int): ByteArray {
+    val size = readInt()
+    require(size in 0..limit)
+    return ByteArray(size).also { readFully(it) }
+}
+
+internal fun DataOutputStream.frame(bytes: ByteArray) {
+    writeInt(bytes.size)
+    write(bytes)
+}
+
+internal fun <Result> ParcelFileDescriptor.transfer(deadline: Long, block: (DataInputStream, DataOutputStream) -> Result) = use {
+    val remaining = deadline - SystemClock.elapsedRealtime()
+    if (remaining <= 0) throw java.net.SocketTimeoutException()
+    val timeout = StructTimeval.fromMillis(remaining)
+    Os.setsockoptTimeval(fileDescriptor, SOL_SOCKET, SO_RCVTIMEO, timeout)
+    Os.setsockoptTimeval(fileDescriptor, SOL_SOCKET, SO_SNDTIMEO, timeout)
+    val input = DataInputStream(FileInputStream(fileDescriptor))
+    val output = DataOutputStream(FileOutputStream(fileDescriptor))
+    block(input, output)
+}
+
+internal class ControlChannel(private val context: Context) : ServiceConnection {
     private val main = Handler(Looper.getMainLooper())
     private var service: Messenger? = null
     private val pending = ArrayDeque<Message>()
-    private var latest = 0L
     private var bound = false
-    private val poll = Runnable { query() }
-    private val replies = Messenger(Handler(Looper.getMainLooper()) { message ->
-        val response = Response.parseFrom(message.data.getByteArray(CONTROL))
-        if (bound && response.id == latest) {
-            when {
-                response.protocolVersion != VERSION -> failure("Incompatible VPN protocol")
-                response.hasError() -> {
-                    failure(response.error.message)
-                    main.postDelayed(poll, 1500)
-                }
-                response.hasGetStatus() -> {
-                    val info = response.getStatus
-                    status(info.state == RunState.RUN_STATE_RUNNING, info.mode, message.data.getString("subscription", ""))
-                    main.postDelayed(poll, 1500)
-                }
-                else -> query()
+
+    private fun send(message: Message) {
+        val remote = service
+        if (remote != null) {
+            try { remote.send(message) } catch (_: RemoteException) {
+                service = null
+            } finally { message.data.getParcelable<ParcelFileDescriptor>(CONTROL)?.close() }
+        } else {
+            if (!bound) {
+                val intent = Intent(context, TunnelService::class.java).setAction(CONTROL)
+                bound = context.bindService(intent, this, Context.BIND_AUTO_CREATE)
             }
+            if (bound) pending.addLast(message) else message.data.getParcelable<ParcelFileDescriptor>(CONTROL)?.close()
         }
-        true
-    })
-
-    fun bind() {
-        if (bound) return
-        val intent = Intent(context, TunnelService::class.java).setAction(CONTROL)
-        bound = context.bindService(intent, this, Context.BIND_AUTO_CREATE)
-        if (!bound) failure("Cannot bind VPN service")
-    }
-
-    fun close() {
-        main.removeCallbacks(poll)
-        if (bound) context.unbindService(this)
-        service = null
-        bound = false
-        pending.clear()
     }
 
     override fun onServiceConnected(name: ComponentName, binder: IBinder) {
         service = Messenger(binder)
+        while (pending.isNotEmpty()) send(pending.removeFirst())
+    }
+
+    override fun onServiceDisconnected(name: ComponentName) { service = null }
+    override fun onBindingDied(name: ComponentName) {
+        context.unbindService(this)
+        bound = false
+        service = null
         val queued = pending.toList()
         pending.clear()
         queued.forEach(::send)
-        if (queued.none { it.replyTo != null }) query()
     }
 
-    override fun onServiceDisconnected(name: ComponentName) {
-        service = null
-        main.removeCallbacks(poll)
-        failure("VPN service disconnected")
+    fun settings(options: Bundle) = send(Message.obtain().apply { what = SETTINGS; data = options })
+    fun report(status: Bundle) = send(Message.obtain().apply { what = STATUS; data = status })
+
+    fun exchange(operation: String, bytes: ByteArray, deadline: Long): ByteArray? {
+        val (local, remote) = ParcelFileDescriptor.createSocketPair()
+        val message = Message.obtain().apply {
+            what = 1
+            data = Bundle().apply {
+                putParcelable(CONTROL, remote)
+                putString("operation", operation)
+                putLong("deadline", deadline)
+            }
+        }
+        main.post { if (SystemClock.elapsedRealtime() < deadline) send(message) else remote.close() }
+        return try {
+            local.transfer(deadline) { input, output ->
+                output.frame(bytes)
+                input.frame(8 shl 20).takeIf { it.isNotEmpty() }
+            }
+        } finally {
+            main.post { if (pending.remove(message)) remote.close() }
+        }
+    }
+}
+
+internal object Business {
+    init { System.loadLibrary("nsh") }
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var context: Context
+    lateinit var channel: ControlChannel
+        private set
+    private lateinit var vault: Vault
+    var activity: MainActivity? = null
+    private var permission: CompletableFuture<Boolean>? = null
+    private external fun start(directory: String, languages: String)
+    external fun setForeground(visible: Boolean)
+    external fun setConnected(connect: Boolean)
+
+    fun open(owner: Context) {
+        if (!::context.isInitialized) {
+            context = owner.applicationContext
+            channel = ControlChannel(context)
+            vault = Vault(context)
+        }
+        start(context.filesDir.path, android.os.LocaleList.getDefault().toLanguageTags())
     }
 
-    private fun send(message: Message) {
-        val remote = service
-        if (remote == null) pending.addLast(message) else try {
-            remote.send(message)
-        } catch (_: RemoteException) { onServiceDisconnected(ComponentName(context, TunnelService::class.java)) }
+    fun credential(operation: String, key: String, value: String) = vault.access(operation, key, value)
+
+    fun permissionResult(granted: Boolean) {
+        permission?.complete(granted)
+        permission = null
     }
 
-    fun settings(values: Bundle) = send(Message.obtain().apply { what = SETTINGS; data = values })
-    fun report(values: Bundle) = send(Message.obtain().apply { what = STATUS; data = values })
-
-    private fun request(builder: Request.Builder, extras: Bundle = Bundle()) {
-        main.removeCallbacks(poll)
-        latest = builder.id
-        extras.putByteArray(CONTROL, builder.build().toByteArray())
-        send(Message.obtain().apply { data = extras; replyTo = replies })
+    fun exchange(operation: String, bytes: ByteArray, timeout: Int): ByteArray? {
+        val deadline = SystemClock.elapsedRealtime() + timeout
+        return try {
+            if (operation == "prepare" && VpnService.prepare(context) != null) {
+                val result = CompletableFuture<Boolean>()
+                main.post {
+                    val owner = activity
+                    if (owner == null || permission != null || SystemClock.elapsedRealtime() >= deadline) result.complete(false)
+                    else {
+                        permission = result
+                        try { owner.requestPermission() } catch (_: RuntimeException) { permissionResult(false) }
+                    }
+                }
+                try {
+                    if (!result.get(timeout.toLong(), TimeUnit.MILLISECONDS)) return byteArrayOf(0)
+                } finally {
+                    main.post { if (permission === result) permission = null }
+                }
+            }
+            channel.exchange(operation, bytes, deadline)
+        } catch (_: java.util.concurrent.TimeoutException) {
+            byteArrayOf()
+        } catch (_: IOException) {
+            if (SystemClock.elapsedRealtime() >= deadline) byteArrayOf() else null
+        }
     }
-
-    fun query() = request(command().setGetStatus(GetStatusRequest.getDefaultInstance()))
-    fun stop() = request(command().setStop(StopRequest.getDefaultInstance()))
-    fun start(extras: Bundle = Bundle()) = request(command().setStart(StartRequest.getDefaultInstance()), extras)
-    fun mode(mode: Mode) = request(command().setSetMode(SetModeRequest.newBuilder().setMode(mode)))
 }

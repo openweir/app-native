@@ -25,7 +25,7 @@ export async function startRestore(app: DesktopApp, source: "file" | "cloud", pa
   const state = restoringOf(app);
   state.source.set(source);
   state.file.set(path ? path.split(/[\\/]/).pop() ?? path : null);
-  await app.settings.select(source === "file" ? "fromFile" : "cloud");
+  await app.settings.select(source === "file" ? "fromFile" : "cloud", path);
 }
 
 /** The merge-or-replace choice (macOS's sheet, Fluent's ContentDialog, an AdwDialog): what the backup holds,

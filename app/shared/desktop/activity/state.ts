@@ -3,7 +3,8 @@ import { os } from "../../../ui/Desktop";
 import { createFeedback } from "../../../ui/Feedback";
 import { activityFixtures, levels, type Connection, type LogEntry } from "../../fixtures/activity";
 import { samples } from "../../samples";
-import { maskLog } from "../../state/activity";
+import { business } from "../../live";
+import { businessActivity, maskLog } from "../../state/activity";
 import { diagnosticsStore, type LogLevel } from "../../state/diagnostics";
 import { words } from "./strings";
 
@@ -32,7 +33,10 @@ export function hostOf(row: Connection) {
 
 /** The review scenario (launch parameter `activity`, with `samples`): `error` (the first read fails), `empty`,
  * `loading` (no answer) or `long` (hundreds of connections, thousands of lines). */
-function source() {
+function source(): ReturnType<typeof activityFixtures> {
+  // On the business layer (D161): its connections and its log, as the phone reads them (D147).
+  const layer = business();
+  if (layer) return businessActivity(layer);
   const asked = samples ? host.params.activity : undefined;
   if (asked === "error" || asked === "empty") return activityFixtures(os, asked);
   const api = activityFixtures(os, samples ? "ready" : "empty");

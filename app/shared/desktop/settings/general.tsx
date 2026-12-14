@@ -61,13 +61,13 @@ export function General(props: { app: DesktopApp }) {
     <Section title={t.about} id="settings-about-group">
       {os === "macos" ? <>
         {/* The network extension's state, as the board's first row says it. */}
-        <Row title={s.snapshot().running ? t.running : t.stopped} subtitle={t.serviceLine(kernel)} leading={<StatusDot tone={s.snapshot().running ? "ok" : "idle"} />} />
+        <Row title={s.snapshot().running ? t.running : t.stopped} subtitle={t.serviceLine(kernel())} leading={<StatusDot tone={s.snapshot().running ? "ok" : "idle"} />} />
         <Row title={t.version} subtitle={s.snapshot().version}>
           <Button size="small" label={t.notes} onPress={() => nav.push("notes")} />
           <Button size="small" id="settings-check" label={t.check} busy={s.busy()} onPress={() => void checkUpdate(props.app)} />
         </Row>
       </> : <Expander id="settings-updates-expander" title={t.appLine(s.snapshot().version)} icon="info"
-        subtitle={`${s.available() ? `${t.newer} · ` : ""}${t.appNote(kernel)}`}
+        subtitle={`${s.available() ? `${t.newer} · ` : ""}${t.appNote(kernel())}`}
         trailing={<Button id="settings-check" label={t.check} icon="refresh" busy={s.busy()} onPress={() => void checkUpdate(props.app)} />}>
         <SwitchRow title={t.auto} checked={prefs().auto} onChange={auto => s.save({ auto })} />
         <If when={prefs().auto}>
@@ -87,7 +87,7 @@ export function General(props: { app: DesktopApp }) {
           <SelectRow title={t.frequency} options={[{ value: "daily", label: t.daily }, { value: "weekly", label: t.weekly }]} value={prefs().frequency}
             onChange={frequency => s.save({ frequency })} />
         </If>
-        <Row title={t.kernel} value={kernel} />
+        <Row title={t.kernel} value={kernel()} />
         <Row title={t.licence} value="GPL-3.0-only" />
       </> : null}
       <ActionRow title={t.licences} subtitle={t.components(components())} icon={glyph("file")} label={t.view} onPress={() => nav.push("licences")} />

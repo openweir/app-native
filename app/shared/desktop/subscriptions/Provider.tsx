@@ -1,5 +1,5 @@
 import { View } from "nsh";
-import { ActionRow, Badge, Button, Icon, IconButton, Label, MenuButton, metrics, narrow, os, Page, Row, Section } from "../../../ui/Desktop";
+import { ActionRow, Badge, Button, Icon, IconButton, Label, MenuButton, metrics, narrow, os, Page, Row, Section, ToolbarGroup } from "../../../ui/Desktop";
 import { Avatar, ItemRow, Meter, Spinner } from "../../../ui/DesktopItems";
 import type { AccountData, Entitlement } from "../../fixtures/account";
 import { accountStore, usable } from "../../state/account";
@@ -27,13 +27,13 @@ export function ProviderPage(props: { ui: SubscriptionsUi; host: string }) {
   const account = () => accountStore.listAccounts().find(item => item.provider.host === props.host) ?? null;
   const busy = () => ui.refreshing().includes(props.host);
   const parents = () => [{ label: s.title, onPress: () => ui.nav.popTo(1) }];
-  const actions = () => <If when={account()}>
+  const actions = () => <If when={account()}><ToolbarGroup>
     <If when={busy()} else={<IconButton id="provider-refresh" label={w.refresh} icon="refresh" onPress={() => void ui.refresh(props.host)} />}>
       <Spinner label={s.refreshing} box={os === "macos" ? 28 : os === "linux" ? 34 : 32} />
     </If>
     <Button id="provider-profile" label={pa.profile} icon="external" onPress={() => void ui.openProfile(account()!)} />
     <MenuButton id="provider-more" label={s.more(account()!.provider.name)} icon="more" iconOnly items={() => ui.accountMenu(account()!).slice(1)} />
-  </If>;
+  </ToolbarGroup></If>;
   return <Page title={account()?.provider.name ?? ""} parents={parents()} id="provider-page" width="wide" actions={actions()}>
     <If when={account()} else={<Label tone="muted">{w.empty}</Label>}>
       <View class="flex-row items-center gap-3">

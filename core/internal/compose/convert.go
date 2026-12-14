@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/dlclark/regexp2"
-	RC "github.com/metacubex/mihomo/rules/common"
 	"github.com/openweir/subconv/rules"
 
 	"github.com/openweir/app-native/core/internal/controlpb"
@@ -456,6 +455,34 @@ func validPattern(match *NameMatch) bool {
 	return match == nil || match.compile() == nil
 }
 
+func parseRule(line string) (kind, payload, target string, params []string) {
+	fields := strings.Split(line, ",")
+	for index := range fields {
+		fields[index] = strings.Trim(fields[index], " ")
+	}
+	kind = strings.ToUpper(fields[0])
+	args := fields[1:]
+	if len(args) == 0 {
+		return
+	}
+	switch {
+	case kind == "MATCH":
+		target = args[0]
+	case kind == "SUB-RULE" || slices.Contains(commaTypes, kind):
+		last := len(args) - 1
+		payload, target = strings.Join(args[:last], ","), args[last]
+	default:
+		payload = args[0]
+		if len(args) >= 2 {
+			target = args[1]
+		}
+		if len(args) > 2 {
+			params = args[2:]
+		}
+	}
+	return
+}
+
 // rules converts the rule lines in order.
 func (c *converter) rules(lines []string) {
 	matched := false
@@ -465,7 +492,7 @@ func (c *converter) rules(lines []string) {
 			c.skip(line, SkipAfterMatch)
 			continue
 		}
-		kind, payload, target, params := RC.ParseRulePayload(line, true)
+		kind, payload, target, params := parseRule(line)
 		if kind == "MATCH" {
 			if id, ok := c.target(target); ok {
 				c.plan.Fallback = id

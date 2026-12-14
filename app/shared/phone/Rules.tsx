@@ -115,7 +115,7 @@ export function RulesSection(props: { openRule: (index: number) => void }) {
     <Group title={t.ruleCount(subscriptionRuleCount)} note={t.more(subscriptionRuleCount - subscriptionRules.length)}>
       <Each of={[...subscriptionRules]}>{(rule, index) =>
         <View class="flex-row items-center gap-3 px-4 min-h-11">
-          <If when={index() > 0}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+          <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
           <Text class="flex-1 text-foreground text-[15px] font-mono line-clamp-1">{rule()[0]}</Text>
           <Text class="text-muted-foreground text-[15px]">{rule()[1]}</Text>
         </View>
@@ -181,7 +181,7 @@ function RuleRow(props: {
   lifted?: boolean; offset?: number; /** Swiping left deletes it (D67). */ remove?: () => void;
 }) {
   return <DragSlot height={ruleHeight} offset={props.offset ?? 0} lifted={!!props.lifted}>
-    <If when={!props.first && !props.lifted}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+    <If when={!props.first && !props.lifted}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <SwipeRow remove={props.remove} class="flex-1" row>
     <DragHandle handlers={props.drag} label={t.grip} />
     <Button accessibilityLabel={`${ruleName(props.rule)}，${groupName(props.rule.target)}`} onPress={props.onPress}
@@ -202,7 +202,7 @@ const groupHeight = 44;
 function GroupRow(props: { title: string; value: string; first: boolean; onPress: () => void; drag?: TouchProps; lifted: boolean; offset: number;
   /** Swiping left deletes it, when no rule routes to it (D67). */ remove?: () => void }) {
   return <DragSlot height={groupHeight} offset={props.offset} lifted={props.lifted}>
-    <If when={!props.first && !props.lifted}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+    <If when={!props.first && !props.lifted}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <SwipeRow remove={props.remove} class="flex-1" row>
     <DragHandle handlers={props.drag} label={t.grip} />
     <Button accessibilityLabel={`${props.title}，${props.value}`} onPress={props.onPress}

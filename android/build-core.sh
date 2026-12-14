@@ -17,9 +17,10 @@ sed '/^func (l \*Listener) buildAndroidRules(tunOptions \*tun.Options) error {$/
 ' "$source_dir/$listener" > "$work/mihomo/$listener"
 grep -q 'if tunOptions.FileDescriptor != 0' "$work/mihomo/$listener"
 go mod edit -modfile="$work/go.mod" -replace="$module=$work/mihomo"
-for abi in arm64-v8a x86_64; do
+for abi in arm64-v8a armeabi-v7a x86_64; do
     case "$abi" in
         arm64-v8a) export GOARCH=arm64 CC="$bin/aarch64-linux-android26-clang" ;;
+        armeabi-v7a) export GOARCH=arm GOARM=7 CC="$bin/armv7a-linux-androideabi26-clang" ;;
         x86_64) export GOARCH=amd64 CC="$bin/x86_64-linux-android26-clang" ;;
     esac
     lib="../android/app/build/core/$abi/libopenweir.so"

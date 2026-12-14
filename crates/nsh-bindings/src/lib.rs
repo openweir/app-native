@@ -4,6 +4,8 @@
     reason = "Unavailable service methods retain their declared JS parameter names"
 )]
 mod bridge;
+mod live;
+mod place;
 mod signin;
 mod views;
 use bridge::{Command, TUNNEL, bridge, run, services, tunnel};
@@ -314,9 +316,27 @@ mirror! {
     }
 }
 
+/// Origin of the displayed policy groups.
+#[derive(Debug, Clone, PartialEq, Eq, Copy, PropEnum)]
+pub enum PanelSource {
+    Kernel,
+    Configuration,
+}
+
 mirror! {
-    /// Mode-specific groups; empty while disconnected.
+    /// Latency method, timeout in seconds and simultaneous probes.
+    DelayOptions { method: String, timeout: f64, concurrency: f64 }
+}
+
+mirror! {
+    /// Measurement method used and whether it replaced the requested method.
+    DelayResult { method: String, fallback: bool }
+}
+
+mirror! {
+    /// Mode-specific groups and their origin.
     HomePanel {
+        source: PanelSource,
         mode: Mode,
         groups: Vec<Group>,
     }
@@ -370,14 +390,13 @@ mirror! {
     }
 }
 
-mirror! {
-    /// Omitted fields retain their previous values.
-    ProfileEdit {
-        name: Option<String>,
-        url: Option<String>,
-        auto_update: Option<bool>,
-        hours: Option<f64>,
-    }
+/// Omitted fields retain their previous values (written out for the same reason as `SettingsPatch`).
+#[derive(Clone, PartialEq, JsObject)]
+pub struct ProfileEdit {
+    pub name: Option<String>,
+    pub url: Option<String>,
+    pub auto_update: Option<bool>,
+    pub hours: Option<f64>,
 }
 
 mirror! {
@@ -495,30 +514,32 @@ mirror! {
         notifications: bool,
         tunnel_settings: String,
         network_settings: String,
+        desktop_settings: String,
     }
 }
 
-mirror! {
-    /// Unspecified preferences are unchanged.
-    SettingsPatch {
-        language: Option<LanguagePref>,
-        appearance: Option<Appearance>,
-        close_action: Option<CloseAction>,
-        launch_at_login: Option<bool>,
-        tun: Option<bool>,
-        system_proxy: Option<bool>,
-        mixed_port: Option<f64>,
-        allow_lan: Option<bool>,
-        tun_stack: Option<TunStack>,
-        include_all_networks: Option<bool>,
-        warp_protocol: Option<String>,
-        delay_test: Option<DelayTest>,
-        per_app_mode: Option<PerAppMode>,
-        per_app_packages: Option<Vec<String>>,
-        notifications: Option<bool>,
-        tunnel_settings: Option<String>,
-        network_settings: Option<String>,
-    }
+/// Unspecified preferences are unchanged. Written out rather than through `mirror!`: the derive
+/// sees `Option` only in a type it can read, and an absent key must mean "unchanged".
+#[derive(Clone, PartialEq, JsObject)]
+pub struct SettingsPatch {
+    pub language: Option<LanguagePref>,
+    pub appearance: Option<Appearance>,
+    pub close_action: Option<CloseAction>,
+    pub launch_at_login: Option<bool>,
+    pub tun: Option<bool>,
+    pub system_proxy: Option<bool>,
+    pub mixed_port: Option<f64>,
+    pub allow_lan: Option<bool>,
+    pub tun_stack: Option<TunStack>,
+    pub include_all_networks: Option<bool>,
+    pub warp_protocol: Option<String>,
+    pub delay_test: Option<DelayTest>,
+    pub per_app_mode: Option<PerAppMode>,
+    pub per_app_packages: Option<Vec<String>>,
+    pub notifications: Option<bool>,
+    pub tunnel_settings: Option<String>,
+    pub network_settings: Option<String>,
+    pub desktop_settings: Option<String>,
 }
 
 mirror! {
@@ -678,6 +699,9 @@ pub struct Tunnel;
 impl Tunnel {
     /// Watch the latest tunnel and traffic snapshot.
     pub async fn state() -> Signal<TunnelState> {
+        // Every entry reads the tunnel first: the subscriptions' pump starts here (or at
+        // `Desktop.open`), in a task, where it can start theirs.
+        live::pump();
         if let Some(app) = app::App::try_global() {
             return bridge(app.tunnel.state(), |state| state.into());
         }
@@ -761,17 +785,7 @@ impl App {
 
     /// Subscribe to application notifications until stopped.
     pub fn on_event(cb: Callback<Event>) -> Stop {
-        let mut events = app::App::global().events();
-        let task = spawn(async move {
-            loop {
-                match events.recv().await {
-                    Ok(event) => cb.post(event.into()),
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => break,
-                }
-            }
-        });
-        Stop::new(move || task.cancel())
+        live::forward_events(cb)
     }
 
     /// Validate an incoming link and return a safe action.
@@ -806,7 +820,16 @@ pub struct Home;
 impl Home {
     /// Watch current proxy groups.
     pub async fn panel() -> Signal<HomePanel> {
+        if let Some(app) = live::app() {
+            return live::watch(app.home.panel(), |value| HomePanel::from(value));
+        }
+        if let Ok(host) = services() {
+            let panel = views::policy(host);
+            let _ = tunnel(Command::Refresh).await;
+            return bridge(panel.subscribe(), |panel| panel.into());
+        }
         signal(HomePanel {
+            source: PanelSource::Configuration,
             mode: Mode::Rule,
             groups: vec![],
         })
@@ -814,26 +837,42 @@ impl Home {
 
     /// Select a member of a manual group.
     pub async fn select_proxy(group: String, proxy: String) -> Result<(), String> {
-        run(|host| async move {
-            host.backend.select_proxy(&group, &proxy).await?;
-            Ok(())
-        })
-        .await
+        if let Some(app) = live::app() {
+            return app.home.select_proxy(group, proxy).await.map_err(live::code);
+        }
+        run(|host| async move { views::policy(host).select(&group, &proxy).await }).await
     }
 
     /// Measure delays for one group or all groups.
-    pub async fn test_delays(group: Option<String>) -> Result<(), String> {
-        Err("unavailable".into())
+    pub async fn test_delays(
+        group: Option<String>,
+        options: Option<DelayOptions>,
+    ) -> Result<DelayResult, String> {
+        let options = options.map(|options| app::DelayOptions {
+            method: options.method,
+            timeout: whole(options.timeout),
+            concurrency: whole(options.concurrency) as usize,
+        });
+        let result = if let Some(app) = live::app() {
+            app.home.measure(group, options).await.map_err(live::code)?
+        } else {
+            run(|host| async move { views::policy(host).measure(group, options).await }).await?
+        };
+        Ok(DelayResult {
+            method: result.method,
+            fallback: result.fallback,
+        })
     }
 
     /// List localized map regions.
     pub fn regions() -> Vec<RegionInfo> {
-        vec![]
+        live::app().map_or_else(Vec::new, |app| app.home.regions().into_iter().map(Into::into).collect())
     }
 
     /// Resolve a cached flag path if available.
     pub async fn flag_path(code: String) -> Result<Option<String>, String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.home.flag_path(code).await.map_err(live::code)
     }
 }
 
@@ -1009,37 +1048,48 @@ impl Accounts {
 
     /// Load public providers.
     pub async fn directory() -> Result<Vec<ListedProvider>, String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        let list = app.accounts.directory().await.map_err(live::code)?;
+        Ok(list.into_iter().map(Into::into).collect())
     }
 
     /// Get a validated local logo path.
     pub async fn logo(url: String) -> Result<Option<String>, String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.accounts.logo(url).await.map_err(live::code)
     }
 
     /// Refresh one account.
     pub async fn sync(id: String) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.accounts.sync(id).await.map_err(live::code)
     }
 
     /// Refresh stale accounts.
     pub async fn sync_all(max_age_s: Option<f64>) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.accounts.sync_all(max_age_s).await.map_err(live::code)
     }
 
     /// Preview sign-out consequences.
     pub async fn sign_out_removal(id: String) -> Result<ProviderRemoval, String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        Ok(app.accounts.sign_out_removal(id).await.map_err(live::code)?.into())
     }
 
     /// Forget an account and its managed profiles.
     pub async fn sign_out(id: String) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.accounts.sign_out(id).await.map_err(live::code)
     }
 
     /// Select the specified remote subscription.
     pub async fn r#use(id: String, remote_id: f64) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        if remote_id.fract() != 0.0 || !remote_id.is_finite() {
+            return Err("invalid_input".into());
+        }
+        app.accounts.r#use(id, remote_id as i64).await.map_err(live::code)
     }
 
     /// Return the account security destination.
@@ -1138,6 +1188,12 @@ impl Settings {
 
     /// Persist changed fields only.
     pub async fn update(patch: SettingsPatch) -> Result<(), String> {
+        // On a desktop with the application open, a change applies to the running tunnel, the
+        // login item and the system proxy before it is kept (D160); otherwise it is only kept.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Some(app) = live::app() {
+            return app.settings.update(live::settings_patch(patch)?).await.map_err(live::code);
+        }
         let patch = store::SettingsPatch::try_from(patch)?;
         run(|host| async move {
             host.settings.update(patch)?;
@@ -1146,8 +1202,37 @@ impl Settings {
         .await
     }
 
+    /// Read one of the app's own secrets (a password or key a settings document leaves out, D155)
+    /// from the platform's credential store: `tunnel.*` and `network.*` keys only; null when none is kept.
+    pub async fn secret(key: String) -> Result<Option<String>, String> {
+        let key = views::secret_key(&key)?;
+        run(|host| async move {
+            let credentials = host.library.dependencies().credentials.clone();
+            Ok(credentials.read(&key)?.map(|secret| secret.expose().to_owned()))
+        })
+        .await
+    }
+
+    /// Keep one of the app's own secrets in the platform's credential store, or forget it (empty).
+    pub async fn set_secret(key: String, value: String) -> Result<(), String> {
+        let key = views::secret_key(&key)?;
+        run(|host| async move {
+            let credentials = host.library.dependencies().credentials.clone();
+            if value.is_empty() {
+                credentials.delete(&key)?;
+            } else {
+                credentials.write(&key, &value)?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
     /// Watch effective launch registration.
     pub async fn login_item() -> Signal<LoginItemStatus> {
+        if let Some(app) = live::app() {
+            return live::watch(app.settings.login_item(), |value| LoginItemStatus::from(value));
+        }
         signal(LoginItemStatus {
             enabled: false,
             needs_approval: false,
@@ -1156,7 +1241,8 @@ impl Settings {
 
     /// Request launch registration or removal.
     pub async fn set_launch_at_login(on: bool) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.settings.set_launch_at_login(on).await.map_err(live::code)
     }
 
     /// Watch capture availability.
@@ -1178,11 +1264,17 @@ pub struct Activity;
 impl Activity {
     /// Poll only while at least one listener is active.
     pub fn on_connections(cb: Callback<Vec<ConnectionRow>>) -> Stop {
-        Stop::new(|| {})
+        match live::app() {
+            Some(app) => live::forward(app.activity.connections(), cb, |rows| rows.iter().map(Into::into).collect()),
+            None => Stop::new(|| {}),
+        }
     }
 
     /// Close the named connection.
     pub async fn close_connection(id: String) -> Result<(), String> {
+        if let Some(app) = live::app() {
+            return app.activity.close_connection(id).await.map_err(live::code);
+        }
         run(|host| async move {
             host.backend.close_connection(&id).await?;
             Ok(())
@@ -1192,6 +1284,9 @@ impl Activity {
 
     /// Close every connection.
     pub async fn close_all() -> Result<(), String> {
+        if let Some(app) = live::app() {
+            return app.activity.close_all().await.map_err(live::code);
+        }
         run(|host| async move {
             host.backend.close_all_connections().await?;
             Ok(())
@@ -1201,6 +1296,10 @@ impl Activity {
 
     /// Read matching lines after the cursor.
     pub fn logs(since_seq: f64, level: LogLevel, query: String) -> LogPage {
+        if let Some(app) = live::app() {
+            let since = if since_seq.is_finite() && since_seq > 0.0 { since_seq as u64 } else { 0 };
+            return app.activity.logs(since, live::log_level(level), query).into();
+        }
         LogPage {
             rows: vec![],
             next_seq: since_seq,
@@ -1210,23 +1309,38 @@ impl Activity {
 
     /// Subscribe to cursor changes without stopping collection.
     pub fn on_logs(cb: Callback<LogsCursor>) -> Stop {
-        Stop::new(|| {})
+        match live::app() {
+            Some(app) => live::forward(app.activity.logs_cursor(), cb, |cursor| LogsCursor::from(cursor)),
+            None => Stop::new(|| {}),
+        }
     }
 
     /// Change the minimum collected level.
     pub async fn set_log_level(level: LogLevel) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.activity.set_log_level(live::log_level(level)).await.map_err(live::code)
     }
 
     /// Pause presentation, not collection.
-    pub fn pause_logs(paused: bool) {}
+    pub fn pause_logs(paused: bool) {
+        if let Some(app) = live::app() {
+            app.activity.pause_logs(paused);
+        }
+    }
 
     /// Clear buffered entries.
-    pub fn clear_logs() {}
+    pub fn clear_logs() {
+        if let Some(app) = live::app() {
+            app.activity.clear_logs();
+        }
+    }
 
     /// Format matching lines for export.
     pub fn export_logs(level: LogLevel, query: String) -> String {
-        "unavailable".into()
+        match live::app() {
+            Some(app) => app.activity.export_logs(live::log_level(level), query),
+            None => "unavailable".into(),
+        }
     }
 }
 
@@ -1237,6 +1351,9 @@ pub struct Backup;
 impl Backup {
     /// Watch backup progress and targets.
     pub async fn view() -> Signal<BackupView> {
+        if let Some(app) = live::app() {
+            return live::watch(app.backup.view(), |value| BackupView::from(value));
+        }
         signal(BackupView {
             targets: vec![],
             busy: false,
@@ -1246,6 +1363,9 @@ impl Backup {
 
     /// Write a portable snapshot.
     pub async fn export_file(path: String) -> Result<(), String> {
+        if let Some(app) = live::app() {
+            return app.backup.export_file(path).await.map_err(live::code);
+        }
         run(|host| async move {
             use tokio::io::AsyncWriteExt;
             let snapshot =
@@ -1281,6 +1401,9 @@ impl Backup {
 
     /// Restore a confirmed file using the selected policy.
     pub async fn restore_file(path: String, mode: RestoreMode) -> Result<(), String> {
+        if let Some(app) = live::app() {
+            return app.backup.restore_file(path, live::restore_mode(mode)).await.map_err(live::code);
+        }
         run(|host| async move {
             let snapshot = views::snapshot(path).await?;
             let mode = match mode {
@@ -1303,32 +1426,38 @@ impl Backup {
 
     /// Enable Apple cloud backup.
     pub async fn enable_i_cloud() -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.backup.enable_i_cloud().await.map_err(live::code)
     }
 
     /// Authorize Drive backup through the platform redirect.
     pub async fn sign_in_google() -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.backup.sign_in_google().await.map_err(live::code)
     }
 
     /// Disconnect Drive without deleting remote files.
     pub async fn sign_out_google() -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.backup.sign_out_google().await.map_err(live::code)
     }
 
     /// Disable future uploads without deleting files.
     pub async fn disable_target(id: String) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.backup.disable_target(id).await.map_err(live::code)
     }
 
     /// Start a manual backup.
     pub async fn backup_now() -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.backup.backup_now().await.map_err(live::code)
     }
 
     /// List available snapshots for the destination.
     pub async fn list(target_id: String) -> Result<Vec<BackupEntry>, String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        Ok(app.backup.list(target_id).await.map_err(live::code)?.into_iter().map(Into::into).collect())
     }
 
     /// Restore one remote snapshot.
@@ -1337,12 +1466,14 @@ impl Backup {
         entry_id: String,
         mode: RestoreMode,
     ) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.backup.restore(target_id, entry_id, live::restore_mode(mode)).await.map_err(live::code)
     }
 
     /// Delete all backups at the confirmed destination.
     pub async fn delete_all(target_id: String) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.backup.delete_all(target_id).await.map_err(live::code)
     }
 }
 
@@ -1364,6 +1495,11 @@ impl About {
         if let Some(versions) = BUNDLED.get() {
             return versions.clone();
         }
+        // Never waits on the service here (a synchronous call holds the engine): the versions
+        // `Desktop.versions` read last, else the app's own with the others unknown.
+        if let Some(versions) = live::cached_versions() {
+            return versions;
+        }
         Versions {
             app: env!("CARGO_PKG_VERSION").into(),
             core: "unavailable".into(),
@@ -1373,17 +1509,19 @@ impl About {
 
     /// List bundled license notices.
     pub fn licenses() -> Vec<License> {
-        vec![]
+        live::app().map_or_else(Vec::new, |app| app.about.licenses().into_iter().map(Into::into).collect())
     }
 
     /// Write sanitized diagnostics locally.
     pub async fn export_diagnostics(path: String) -> Result<(), String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        app.about.export_diagnostics(path).await.map_err(live::code)
     }
 
     /// List local crash reports without uploading them.
     pub async fn crash_reports() -> Result<Vec<CrashReport>, String> {
-        Err("unavailable".into())
+        let app = live::app().ok_or("unavailable")?;
+        Ok(app.about.crash_reports().await.map_err(live::code)?.into_iter().map(Into::into).collect())
     }
 }
 
@@ -1486,9 +1624,23 @@ pub struct Desktop;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[module]
 impl Desktop {
+    /// Open the business layer once, before the first page: the app's data, the system keychain
+    /// and login item, and the platform's service (the development socket in
+    /// `OPENWEIR_DEV_SOCKET`, the Windows service, the Linux service, the macOS system extension).
+    /// `uiLanguages` (BCP 47, most preferred first) resolve the "system" language.
+    pub async fn open(ui_languages: Vec<String>) -> Result<(), String> {
+        live::open_desktop(ui_languages).await
+    }
+
+    /// Read the installed components' versions from the service, without holding the engine.
+    pub async fn versions() -> Result<Versions, String> {
+        let app = live::app().ok_or("unavailable")?;
+        Ok(live::read_versions(app).await)
+    }
+
     /// Watch tray state.
     pub async fn tray() -> Signal<TrayModel> {
-        bridge(app::App::global().desktop.tray(), |model| TrayModel {
+        let tray = |model: &app::TrayModel| TrayModel {
             connected: model.connected,
             items: model
                 .items
@@ -1500,23 +1652,38 @@ impl Desktop {
                     checked: item.checked,
                 })
                 .collect(),
-        })
+        };
+        match live::app() {
+            Some(app) => bridge(app.desktop.tray(), tray),
+            None => signal(TrayModel { connected: false, items: vec![] }),
+        }
+    }
+
+    /// Report whether the host shows a tray icon the window can be reopened from: without one,
+    /// closing the window quits.
+    pub fn set_tray_available(available: bool) {
+        if let Some(app) = live::app() {
+            app.desktop.set_tray_available(available);
+        }
     }
 
     /// Resolve window close policy.
     pub fn close_requested() -> CloseAction {
-        match app::App::global().desktop.close_requested() {
-            app::CloseAction::Hide => CloseAction::Hide,
-            app::CloseAction::Quit => CloseAction::Quit,
+        match live::app().map(|app| app.desktop.close_requested()) {
+            Some(app::CloseAction::Hide) => CloseAction::Hide,
+            _ => CloseAction::Quit,
         }
     }
 
     /// Whether this process was started at login.
     #[getter]
     pub fn launched_at_login() -> bool {
-        app::App::global().desktop.launched_at_login()
+        live::app().is_some_and(|app| app.desktop.launched_at_login())
     }
 }
+mod routing;
+pub use routing::{KernelRule, MeshNetwork, MeshState, Networks, Routing, RuleTest};
+
 #[native_module("openweir")]
 fn native(registry: &mut Registry) {
     registry.module::<Tunnel>();
@@ -1531,6 +1698,9 @@ fn native(registry: &mut Registry) {
     registry.module::<About>();
     registry.module::<I18n>();
     registry.module::<Format>();
+    registry.module::<Routing>();
+    registry.module::<Networks>();
+    registry.module::<place::Place>();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     registry.module::<Desktop>();
 }

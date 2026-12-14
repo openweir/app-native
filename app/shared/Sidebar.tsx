@@ -23,12 +23,14 @@ function mainMenu(app: DesktopApp) {
 }
 
 // The sidebar (D23, D120): 首页 / 规则 / 活动 / 订阅, then 设置 at the bottom. macOS draws an icon rail with
-// labels under the icons, Windows the NavigationView's pane (compact in a narrow window), GNOME a sidebar
+// labels under the icons — on macOS 26 inside the floating glass panel the window gives it (D170), so it draws
+// no surface of its own — Windows the NavigationView's pane (compact in a narrow window), GNOME a sidebar
 // with its header bar (the brand and the primary menu).
-export function Sidebar(props: { home: HomeState; skin: Skin; compact?: boolean; app?: DesktopApp }) {
+export function Sidebar(props: { home: HomeState; skin: Skin; compact?: boolean; app?: DesktopApp;
+  /** Over the home's map (Windows, GNOME, D170): the window gives it a translucent surface. */ overlay?: boolean }) {
   const skin = props.skin;
   const rail = skin.rail;
-  return <View class="flex-1 bg-muted" style={{ paddingHorizontal: rail ? 8 : skin.fluent ? 4 : 6,
+  return <View class="flex-1" classList={{ "bg-muted": !skin.glass && !props.overlay }} style={{ paddingHorizontal: rail ? 8 : skin.fluent ? 4 : 6,
     paddingTop: skin.fluent ? 4 : 0, paddingBottom: rail ? 10 : skin.fluent ? 8 : 6, gap: skin.fluent ? 4 : 2 }}>
     <If when={rail}><View class="self-center mt-1 mb-2.5"><Mark size={36} /></View></If>
     <If when={skin.header}>

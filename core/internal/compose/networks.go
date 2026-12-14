@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	C "github.com/metacubex/mihomo/constant"
-
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
@@ -110,7 +108,7 @@ func networkOutbound(network *controlpb.MeshNetwork) (map[string]any, string, er
 		}
 		setNonEmpty(outbound, "auth-key", settings.GetAuthKey())
 		setNonEmpty(outbound, "hostname", settings.GetHostname())
-		return outbound, C.Tailscale.String(), nil
+		return outbound, adapterTypes["tailscale"], nil
 	case *controlpb.MeshNetwork_Zerotier:
 		settings := kind.Zerotier
 		if !zeroTierIDPattern.MatchString(settings.GetNetworkId()) {
@@ -123,7 +121,7 @@ func networkOutbound(network *controlpb.MeshNetwork) (map[string]any, string, er
 			"udp":       true,
 		}
 		setNonEmpty(outbound, "identity-secret", settings.GetIdentitySecret())
-		return outbound, C.ZeroTier.String(), nil
+		return outbound, adapterTypes["zerotier"], nil
 	case *controlpb.MeshNetwork_Easytier:
 		settings := kind.Easytier
 		switch {
@@ -159,7 +157,7 @@ func networkOutbound(network *controlpb.MeshNetwork) (map[string]any, string, er
 			outbound["dhcp"] = true
 		}
 		setNonEmpty(outbound, "hostname", settings.GetHostname())
-		return outbound, C.EasyTier.String(), nil
+		return outbound, adapterTypes["easytier"], nil
 	}
 	return nil, "", errors.New("the network has no type")
 }

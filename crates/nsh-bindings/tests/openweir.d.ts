@@ -86,6 +86,19 @@ export interface CrashReport {
   summary: string;
 }
 
+/** Latency method, timeout in seconds and simultaneous probes. */
+export interface DelayOptions {
+  method: string;
+  timeout: number;
+  concurrency: number;
+}
+
+/** Measurement method used and whether it replaced the requested method. */
+export interface DelayResult {
+  method: string;
+  fallback: boolean;
+}
+
 /** Supported delay test values. */
 export type DelayTest = "http" | "tcp";
 
@@ -125,10 +138,18 @@ export interface History {
   down: (number)[];
 }
 
-/** Mode-specific groups; empty while disconnected. */
+/** Mode-specific groups and their origin. */
 export interface HomePanel {
+  source: PanelSource;
   mode: Mode;
   groups: (Group)[];
+}
+
+/** One rule of the running core, as mihomo reports it. */
+export interface KernelRule {
+  kind: string;
+  payload: string;
+  target: string;
 }
 
 /** Supported language values. */
@@ -172,6 +193,17 @@ export interface ListedProvider {
   logo: string | null;
 }
 
+/** The local IP's address, place and network; all empty until the first lookup succeeds. */
+export interface LocalPlace {
+  ip?: string | null;
+  city?: string | null;
+  region?: string | null;
+  countryCode?: string | null;
+  isp?: string | null;
+  longitude?: number | null;
+  latitude?: number | null;
+}
+
 /** Supported log level values. */
 export type LogLevel = "debug" | "info" | "warning" | "error";
 
@@ -202,6 +234,23 @@ export interface LogsCursor {
   paused: boolean;
 }
 
+/** A mesh network of the running configuration and where it stands. */
+export interface MeshNetwork {
+  name: string;
+  id: string;
+  kind: string;
+  state: MeshState;
+  loginUrl: string;
+  addresses: (string)[];
+  peerCount: number;
+  nodeId: string;
+  networkName: string;
+  error: string;
+}
+
+/** Supported mesh state values. */
+export type MeshState = "starting" | "needsLogin" | "waiting" | "online" | "failed";
+
 /** Supported mode values. */
 export type Mode = "rule" | "global" | "direct";
 
@@ -215,6 +264,9 @@ export interface Node {
 
 /** Supported page values. */
 export type Page = "home" | "profiles" | "accounts" | "settings" | "activity" | "backup" | "about";
+
+/** Origin of the displayed policy groups. */
+export type PanelSource = "kernel" | "configuration";
 
 /** Supported per app mode values. */
 export type PerAppMode = "off" | "include" | "exclude";
@@ -232,12 +284,12 @@ export interface Probe {
   providerId: string | null;
 }
 
-/** Omitted fields retain their previous values. */
+/** Omitted fields retain their previous values (written out for the same reason as `SettingsPatch`). */
 export interface ProfileEdit {
-  name: string | null;
-  url: string | null;
-  autoUpdate: boolean | null;
-  hours: number | null;
+  name?: string | null;
+  url?: string | null;
+  autoUpdate?: boolean | null;
+  hours?: number | null;
 }
 
 /** Supported profile kind values. */
@@ -309,25 +361,37 @@ export interface Removal {
 /** Supported restore mode values. */
 export type RestoreMode = "replace" | "merge";
 
-/** Unspecified preferences are unchanged. */
+/** The rule a destination meets first, and the way it takes from the rule's target to its node. */
+export interface RuleTest {
+  matched: boolean;
+  index: number;
+  kind: string;
+  payload: string;
+  target: string;
+  chain: (string)[];
+  resolvedIp: string;
+}
+
+/** Unspecified preferences are unchanged. Written out rather than through `mirror!`: the derive sees `Option` only in a type it can read, and an absent key must mean "unchanged". */
 export interface SettingsPatch {
-  language: LanguagePref | null;
-  appearance: Appearance | null;
-  closeAction: CloseAction | null;
-  launchAtLogin: boolean | null;
-  tun: boolean | null;
-  systemProxy: boolean | null;
-  mixedPort: number | null;
-  allowLan: boolean | null;
-  tunStack: TunStack | null;
-  includeAllNetworks: boolean | null;
-  warpProtocol: string | null;
-  delayTest: DelayTest | null;
-  perAppMode: PerAppMode | null;
-  perAppPackages: (string)[] | null;
-  notifications: boolean | null;
-  tunnelSettings: string | null;
-  networkSettings: string | null;
+  language?: LanguagePref | null;
+  appearance?: Appearance | null;
+  closeAction?: CloseAction | null;
+  launchAtLogin?: boolean | null;
+  tun?: boolean | null;
+  systemProxy?: boolean | null;
+  mixedPort?: number | null;
+  allowLan?: boolean | null;
+  tunStack?: TunStack | null;
+  includeAllNetworks?: boolean | null;
+  warpProtocol?: string | null;
+  delayTest?: DelayTest | null;
+  perAppMode?: PerAppMode | null;
+  perAppPackages?: (string)[] | null;
+  notifications?: boolean | null;
+  tunnelSettings?: string | null;
+  networkSettings?: string | null;
+  desktopSettings?: string | null;
 }
 
 /** Effective user preferences including platform options. */
@@ -349,6 +413,7 @@ export interface SettingsView {
   notifications: boolean;
   tunnelSettings: string;
   networkSettings: string;
+  desktopSettings: string;
 }
 
 /** Result of committing a completed sign-in. */
@@ -555,8 +620,14 @@ export declare const Backup: BackupModule;
 
 /** Desktop native API. */
 export interface DesktopModule {
+  /** Open the business layer once, before the first page: the app's data, the system keychain and login item, and the platform's service (the development socket in `OPENWEIR_DEV_SOCKET`, the Windows service, the Linux service, the macOS system extension). `uiLanguages` (BCP 47, most preferred first) resolve the "system" language. */
+  open(uiLanguages: (string)[]): Promise<void>;
+  /** Read the installed components' versions from the service, without holding the engine. */
+  versions(): Promise<Versions>;
   /** Watch tray state. */
   tray(): Promise<Accessor<TrayModel>>;
+  /** Report whether the host shows a tray icon the window can be reopened from: without one, closing the window quits. */
+  setTrayAvailable(available: boolean): void;
   /** Resolve window close policy. */
   closeRequested(): CloseAction;
   /** Whether this process was started at login. */
@@ -592,7 +663,7 @@ export interface HomeModule {
   /** Select a member of a manual group. */
   selectProxy(group: string, proxy: string): Promise<void>;
   /** Measure delays for one group or all groups. */
-  testDelays(group?: string | null): Promise<void>;
+  testDelays(group?: string | null, options?: DelayOptions | null): Promise<DelayResult>;
   /** List localized map regions. */
   regions(): (RegionInfo)[];
   /** Resolve a cached flag path if available. */
@@ -614,6 +685,26 @@ export interface I18nModule {
 
 /** I18n native API. */
 export declare const I18n: I18nModule;
+
+/** Networks native API. */
+export interface NetworksModule {
+  /** Read the running configuration's mesh networks; none while it is stopped. */
+  status(): Promise<(MeshNetwork)[]>;
+  /** Get the sign-in page of a network that asks for one. */
+  login(name: string): Promise<string>;
+}
+
+/** Networks native API. */
+export declare const Networks: NetworksModule;
+
+/** Place native API. */
+export interface PlaceModule {
+  /** Watch the local IP's place: looked up at launch, when the network changes and on demand. */
+  local(): Promise<Accessor<LocalPlace>>;
+}
+
+/** Place native API. */
+export declare const Place: PlaceModule;
 
 /** Profiles native API. */
 export interface ProfilesModule {
@@ -642,12 +733,27 @@ export interface ProfilesModule {
 /** Profiles native API. */
 export declare const Profiles: ProfilesModule;
 
+/** Routing native API. */
+export interface RoutingModule {
+  /** List the running core's rules in order; none while it is stopped. */
+  rules(): Promise<(KernelRule)[]>;
+  /** Ask the kernel which rule of the active configuration a destination meets (a domain or an address; port 0 is 443; network "tcp" or "udp"). */
+  test(host: string, port: number, network: string): Promise<RuleTest>;
+}
+
+/** Routing native API. */
+export declare const Routing: RoutingModule;
+
 /** Settings native API. */
 export interface SettingsModule {
   /** Watch effective preferences. */
   settings(): Promise<Accessor<SettingsView>>;
   /** Persist changed fields only. */
   update(patch: SettingsPatch): Promise<void>;
+  /** Read one of the app's own secrets (a password or key a settings document leaves out, D155) from the platform's credential store: `tunnel.*` and `network.*` keys only; null when none is kept. */
+  secret(key: string): Promise<string | null>;
+  /** Keep one of the app's own secrets in the platform's credential store, or forget it (empty). */
+  setSecret(key: string, value: string): Promise<void>;
   /** Watch effective launch registration. */
   loginItem(): Promise<Accessor<LoginItemStatus>>;
   /** Request launch registration or removal. */

@@ -8,13 +8,15 @@ import type { Node } from "../fixtures/home";
 import { errorText } from "../live";
 import type { HomeState } from "../state";
 import type { LiveGroup } from "./business";
-import { chosenProfile } from "./profiles";
+import { chosenProfile, hasProfile } from "./profiles";
+import { latencyStore } from "../state/latency";
 import { zh } from "../zh";
 
 // 分流 on the business layer (D143): the running kernel's own policy groups, drawn as the sample
 // pages draw theirs (MobileNodes.tsx): one row per group saying what it uses, a group's page with
 // its other choices (its automatic member, the groups it names, DIRECT) and its nodes by region.
-// The kernel lists its groups only while it runs; until then the page says so.
+// Disconnected, the groups preview the next connection's configuration and a delay test dials the
+// servers over TCP (D156); connected, they are the kernel's.
 
 const best = (members: Node[]) => {
   const known = members.map(server => server.latency).filter((value): value is number => value !== null);
@@ -48,16 +50,20 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
   const groups = () => home.groups();
   const listed = () => groups().length > 0;
   const available = () => home.mode() !== "direct" && listed();
-  const summary = () => [chosenProfile()?.title,
+  const summary = () => [chosenProfile()?.title, home.previewing() ? zh.notConnected : "",
     home.testing() ? zh.measuring : `${zh.modes[home.mode()]} · ${zh.groupCount(groups().length)} · ${zh.count(home.nodes().length)}`].filter(Boolean).join(" · ");
+  // A test the business layer ran over TCP instead of the method chosen in 测速 says so (D156).
+  const methodNames: Record<string, string> = { url: "URL", connect: "Connect", icmp: "ICMP", tcp: "TCP" };
+  const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(methodNames[latencyStore.value().method] ?? latencyStore.value().method) : "";
   return <View class="flex-1 bg-background">
     <CollapsingPage title={zh.nodes} back={props.back} bottom={props.bottom} actions={<MeasureButton home={home} available={available()} />}
       refresh={available() ? () => void home.testDelays() : undefined}>
       <If when={home.mode() !== "direct"} else={
         <Empty title={zh.directTitle} body={zh.directBody} />
       }>
-        <If when={listed()} else={<Empty title={zh.notConnected} body={zh.offBody} />}>
+        <If when={listed()} else={hasProfile() ? <Empty title={zh.noGroupsTitle} body={zh.noGroupsBody} /> : <Empty title={zh.noProfileTitle} body={zh.noProfileBody} />}>
           <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-1" accessibilityLiveRegion="polite">{summary()}</Text>
+          <If when={fallback()}><Text class="text-muted-foreground text-[13px] px-8 pb-1.5">{fallback()}</Text></If>
           <Group>
             <Each of={groups()} key={group => group.name}>{(group, index) =>
               <Cell title={group().name} note={uses(group())} divider={index() > 0} chevron onPress={() => props.openGroup(group().name)}

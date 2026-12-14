@@ -26,11 +26,17 @@ const SOFT_DELETED: &[&str] = &[
 
 /// Synchronous SQLite store. Async callers must use a blocking worker.
 pub struct Database {
+    pub(crate) policy_changes: tokio::sync::watch::Sender<()>,
     connection: Mutex<Connection>,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
 impl Database {
+    /// Observe committed plan and override edits outside the profile catalogue.
+    pub fn policy_changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.policy_changes.subscribe()
+    }
+
     /// Current Unix timestamp from the same clock used for repository writes.
     pub fn now(&self) -> f64 {
         self.clock.now()
@@ -54,6 +60,7 @@ impl Database {
             Err(error) => return Err(error),
         };
         let database = Self {
+            policy_changes: tokio::sync::watch::Sender::new(()),
             connection: Mutex::new(connection),
             clock,
         };

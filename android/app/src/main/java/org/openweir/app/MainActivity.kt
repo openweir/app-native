@@ -15,32 +15,25 @@ import android.util.Log
 import android.view.View
 import android.widget.Toast
 import com.longbridge.nsh.NshView
-import openweir.control.v1.Control.Mode
 import kotlin.concurrent.thread
 
 private const val VPN_PERMISSION = 2
 
 open class MainActivity : Activity() {
     private lateinit var nsh: NshView
-    private val channel = ControlChannel(this, ::sync, ::failed)
-    private var phase: String? = null
-    private var mode = "smart"
-    private var subscription = ""
-    private var running = false
-    private var consent = false
+    private val channel get() = Business.channel
+    private var firstStatus = true
     private var permissionPending = false
-    private var desired = false
     private var tileStart = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         tileStart = this is TileConsentActivity && state == null
-        consent = state?.getBoolean("consent") == true
         permissionPending = state?.getBoolean("permissionPending") == true
-        desired = state?.getBoolean("desired") == true
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        Business.open(this)
         nsh = NshView(this)
         nsh.setErrorListener { Log.e("NSH", it) }
         nsh.handle("tunnel-settings") { value, _ ->
@@ -70,14 +63,7 @@ open class MainActivity : Activity() {
                 if (level in listOf("debug", "info", "warning", "error")) putString("level", level)
             })
         }
-        nsh.handle("vpn-permission") { _, _ ->
-            val intent = VpnService.prepare(this)
-            if (intent == null) reportPermission(true)
-            else if (!consent && !permissionPending) {
-                permissionPending = true
-                startActivityForResult(intent, VPN_PERMISSION)
-            }
-        }
+        nsh.handle("vpn-permission") { _, _ -> requestPermission() }
         nsh.handle("vpn-settings") { _, _ ->
             try {
                 startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
@@ -106,17 +92,26 @@ open class MainActivity : Activity() {
         setContentView(nsh)
         if (BuildConfig.NSH_DEV) nsh.connectDevServer("ws://127.0.0.1:8790/ws")
         else nsh.loadAssetBundle("nsh")
+        // A link that started the app (clash://install-config?url=…, openweir://…) reaches the page.
+        if (state == null && intent?.action == Intent.ACTION_VIEW) nsh.handleUrlSchemeIntent(intent)
     }
 
+    // Every launchable app is one people use, preinstalled ones too (Chrome, Gmail, Maps carry
+    // FLAG_SYSTEM on most phones and on the emulator, so that flag alone hid the whole list). "System"
+    // is the OS image's own components: AOSP packages that were never updated (Settings, Camera, the
+    // SIM toolkit; Chrome keeps its old com.android name but is a browser), behind 显示系统应用.
     private fun installedApps(): List<Map<String, Any>> {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val systemFlags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+        fun system(app: ApplicationInfo) = app.flags and ApplicationInfo.FLAG_SYSTEM != 0
+            && app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
+            && (app.packageName == "android" || app.packageName.startsWith("com.android."))
+            && app.packageName != "com.android.chrome"
         return packageManager.queryIntentActivities(launcher, 0)
             .map { it.activityInfo.applicationInfo }
             .filterNot { it.packageName == packageName }
             .distinctBy { it.packageName }
             .map { app -> mapOf("id" to app.packageName, "name" to app.loadLabel(packageManager).toString(),
-                "system" to (app.flags and systemFlags != 0)) }
+                "system" to system(app)) }
     }
 
     private fun requestTile() {
@@ -139,11 +134,6 @@ open class MainActivity : Activity() {
     }
 
     private fun posted(data: Map<*, *>) {
-        val previous = phase
-        phase = data["phase"] as? String
-        val oldMode = mode
-        mode = data["mode"] as? String ?: "smart"
-        subscription = data["subscription"] as? String ?: ""
         channel.report(Bundle().apply {
             for (key in listOf("phase", "mode", "region", "node", "subscription")) {
                 putString(key, (data[key] as? String)?.take(256))
@@ -151,96 +141,39 @@ open class MainActivity : Activity() {
             putLong("since", (data["since"] as? Number)?.toLong() ?: 0L)
             putBoolean("live", data["live"] == true)
         })
-        if (previous != phase) when (phase) {
-            "connecting" -> {
-                desired = true
-                if (!running) prepareVpn()
+        if (!firstStatus) return
+        firstStatus = false
+        reportPermission(VpnService.prepare(this) == null)
+        if (tileStart) thread {
+            runCatching { Business.setConnected(true) }.onFailure { failure ->
+                runOnUiThread { Toast.makeText(this, failure.message, Toast.LENGTH_LONG).show() }
             }
-            "disconnecting", "off", "failed" -> if (previous != null && desired) {
-                desired = false
-                channel.stop()
-            }
-        }
-        if (mode != oldMode) {
-            channel.settings(Bundle().apply { putString("mode", mode) })
-            if (running || desired && !consent) channel.mode(when (mode) {
-                "global" -> Mode.MODE_GLOBAL
-                "direct" -> Mode.MODE_DIRECT
-                else -> Mode.MODE_RULE
-            })
-        }
-        // The page's first status means its listeners exist; onResume's report may have come before the page loaded.
-        if (previous == null) reportPermission(VpnService.prepare(this) == null)
-        if (previous == null && tileStart) {
-            tileStart = false
-            action("connect")
         }
     }
 
-    private fun prepareVpn() {
-        if (consent) return
-        if (permissionPending) {
-            consent = true
-            return
-        }
+    fun requestPermission() {
+        if (permissionPending) return
         val intent = VpnService.prepare(this)
-        if (intent == null) startIfWanted() else {
-            consent = true
-            startActivityForResult(intent, 1)
+        if (intent == null) {
+            Business.permissionResult(true)
+            reportPermission(true)
+        } else {
+            startActivityForResult(intent, VPN_PERMISSION)
+            permissionPending = true
         }
-    }
-
-    private fun startIfWanted() {
-        if (desired) channel.start(Bundle().apply {
-            putString("mode", mode)
-            putString("subscription", subscription)
-        })
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 1 && requestCode != VPN_PERMISSION) return
+        if (requestCode != VPN_PERMISSION) return
         permissionPending = false
+        Business.permissionResult(resultCode == RESULT_OK)
         reportPermission(resultCode == RESULT_OK)
-        if (consent) {
-            consent = false
-            if (resultCode == RESULT_OK) startIfWanted() else failed("VPN permission denied")
-        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("consent", consent)
         outState.putBoolean("permissionPending", permissionPending)
-        outState.putBoolean("desired", desired)
         super.onSaveInstanceState(outState)
-    }
-
-    private fun action(name: String) { nsh.send("tunnel-action", mapOf("action" to name)) }
-
-    private fun sync(active: Boolean, current: Mode, title: String) {
-        running = active
-        if (consent) return
-        desired = active
-        val on = phase == "connecting" || phase == "on"
-        if (active) {
-            val actual = when (current) {
-                Mode.MODE_GLOBAL -> "global"
-                Mode.MODE_DIRECT -> "direct"
-                else -> "smart"
-            }
-            if (actual != mode) nsh.send("set-mode", mapOf("mode" to actual))
-            if (title.isNotEmpty() && title != subscription) nsh.send("use-subscription", mapOf("title" to title))
-            if (!on && phase != "disconnecting") {
-                action("connect")
-            }
-        } else if (on) action("disconnect")
-    }
-
-    private fun failed(reason: String) {
-        running = false
-        desired = false
-        Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
-        action("disconnect")
     }
 
     private fun reportPermission(allowed: Boolean) {
@@ -252,8 +185,26 @@ open class MainActivity : Activity() {
         reportPermission(VpnService.prepare(this) == null)
     }
 
-    override fun onStart() { super.onStart(); channel.bind() }
-    override fun onStop() { channel.close(); super.onStop() }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW) nsh.handleUrlSchemeIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Business.activity = this
+        Business.setForeground(true)
+    }
+
+    override fun onStop() {
+        if (Business.activity === this) {
+            Business.activity = null
+            Business.setForeground(false)
+        }
+        super.onStop()
+    }
+
     override fun onBackPressed() { if (!nsh.handleBack()) super.onBackPressed() }
     override fun onDestroy() { nsh.destroy(); super.onDestroy() }
 }

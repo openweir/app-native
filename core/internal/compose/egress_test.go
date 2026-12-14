@@ -205,6 +205,33 @@ proxies:
   - {name: 剩余流量 1 GB, type: easytier, network-name: info, network-secret: s}
 `
 
+func TestIOSStaticOutbounds(t *testing.T) {
+	result, err := ComposeIOS(Composition{
+		Sources: []Source{{ID: "m", Name: "Networks", YAML: []byte(meshSource)}},
+		Plan: []byte(`{"version":1,"locale":"en","rules":[
+			{"id":"work","items":[{"type":"DOMAIN","value":"lab.example"}],"target":"mesh:m/实验室"}],
+			"fallback":"egress:warp"}`),
+		Warp: warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Config["proxy-providers"] != nil || outbound(result, "香港 01") == nil || outbound(result, "家里") == nil {
+		t.Fatal("expected inline proxies and Tailscale")
+	}
+	if outbound(result, "WARP exit")["dialer-proxy"] != reportGroup(result, "proxy").Name {
+		t.Fatal("missing WARP chain")
+	}
+	if outbound(result, "公司") != nil || outbound(result, "实验室") != nil || result.Report.Rules[0].Proxy != "REJECT" {
+		t.Fatal("unsupported network did not fail closed")
+	}
+	for _, kind := range []string{"ZeroTier", "EasyTier"} {
+		if !strings.Contains(strings.Join(warnings(result), "\n"), kind+": not supported on this platform") {
+			t.Fatalf("missing %s warning", kind)
+		}
+	}
+}
+
 func TestMeshOutboundsStayOutOfThePool(t *testing.T) {
 	mesh := Source{ID: "m", Name: "组网", YAML: []byte(meshSource)}
 	plan := `{"version": 1, "groups": [

@@ -280,7 +280,7 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
           <If when={list()} else={
             <Each of={[0, 1, 2]}>{index =>
               <View class="flex-row items-center gap-3 px-4 h-14">
-                <If when={index() > 0}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+                <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
                 <View class="size-9 rounded-xl bg-field" />
                 <View class="gap-1.5"><View class="h-3 w-28 rounded bg-field" /><View class="h-2.5 w-20 rounded bg-field" /></View>
               </View>
@@ -385,7 +385,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
           <If when={!!emailError()}><Glyph path={glyphs.alert} size={18} weight={2.2} color={token("destructive")} /></If>
         </View>
         <View class="flex-row items-center px-4 min-h-[52px] gap-3">
-          <View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" />
+          <View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" />
           <Text class="text-muted-foreground text-[15px] w-14">{method() === "password" ? w.password : w.code}</Text>
           <Input class="flex-1 h-[52px] text-foreground text-[17px]" accessibilityLabel={method() === "password" ? w.password : w.code}
             masked={method() === "password" && !reveal()} keyboardType={method() === "password" ? "default" : "number-pad"}
@@ -492,7 +492,7 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
         <Each of={listed(account()!)}>{(sub, index) =>
           <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen() === sub().id} disabled={!usable(sub())}
             onPress={() => chosen.set(sub().id)} class="flex-row items-center gap-3 px-4 py-3 active:bg-foreground/5">
-            <If when={index() > 0}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+            <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
             <View class="flex-1 gap-0.5">
               <View class="flex-row items-center gap-2">
                 <Text class="text-foreground text-[16px] font-semibold">{planName(sub())}</Text>

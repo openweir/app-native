@@ -1,5 +1,5 @@
 import { View } from "nsh";
-import { ActionRow, Badge, Button, IconButton, Label, MenuButton, metrics, os, Page, Row, Section, SelectRow, SwitchRow } from "../../../ui/Desktop";
+import { ActionRow, Badge, Button, IconButton, Label, MenuButton, metrics, os, Page, Row, Section, SelectRow, SwitchRow, ToolbarGroup } from "../../../ui/Desktop";
 import { Banner } from "../../../ui/DesktopInputs";
 import { Meter } from "../../../ui/DesktopItems";
 import { overrideStore } from "../../state/overrides";
@@ -28,13 +28,13 @@ export function SourcePage(props: { ui: SubscriptionsUi; id: string }) {
   const updated = () => !row() ? "" : row()!.state === "updating" ? words.updating : row()!.updated < 0 ? t.whenNow : t.when[row()!.updated] ?? "";
   const usage = () => row()?.traffic;
   const parents = () => [{ label: s.title, onPress: () => ui.nav.popTo(1) }];
-  const actions = () => <If when={row()}>
+  const actions = () => <If when={row()}><ToolbarGroup>
     <If when={link()}>
       <Button id="source-update" label={s.update} icon="refresh" busy={row()!.state === "updating"} caption={row()!.state === "updating" ? s.updating : s.update}
         onPress={() => void store.update(row()!)} />
     </If>
     <MenuButton id="source-more" label={s.more(sourceName(row()!))} icon="more" iconOnly items={() => ui.sourceMenu(row()!, true)} />
-  </If>;
+  </ToolbarGroup></If>;
   return <Page title={row() ? sourceName(row()!) : ""} parents={parents()} id="source-page" actions={actions()}>
     <If when={row()}>
       <If when={row()!.state === "broken"}>

@@ -13,6 +13,6 @@ function App() {
   return <View class="flex-1 bg-background"><PhoneShell home={home} skin={android} /></View>;
 }
 
-// On the business layer, as iOS (D140, D153): its module where the host links it; until the Gradle
-// host does, the import fails and the stores keep their fixtures (empty without the samples).
+// On the business layer, as iOS (D140, D153): the Gradle host links `openweir` (android/runtime) and
+// opens the business layer before the page loads.
 mountOnBusinessLayer(App, openBusinessLayer);

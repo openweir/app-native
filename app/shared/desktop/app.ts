@@ -2,6 +2,7 @@ import { batch, host, signal } from "nsh";
 import { os } from "../../ui/Desktop";
 import { createSettings } from "../state/settings";
 import { createHome, type HomeState } from "../state";
+import { desktopSettings } from "./settings/live";
 
 // The desktop app's state (D120): the home, one settings state for the settings pages, and a stack of
 // pages for each sidebar entry, so 设置 › DNS stays open while the user looks at 首页 and comes back.
@@ -38,7 +39,7 @@ export type Pending =
   | { kind: "restore"; path: string };
 
 export function createDesktop(home: HomeState = createHome()) {
-  const settings = createSettings(os);
+  const settings = createSettings(os, "ready", desktopSettings);
   const navs: Record<number, Nav> = { 0: createNav(), 1: createNav(), 2: createNav(), 4: createNav(), 5: createNav() };
   /** Opens a sidebar entry, and a page in it when given (its stack starts again from the root). */
   function go(entry: Entry, route?: string, arg?: string) {

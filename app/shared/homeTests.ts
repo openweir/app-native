@@ -87,7 +87,8 @@ export function homeTests(platform: Platform) {
   test("with no subscription the home is the way in: sign in or import (D122)", async () => {
     const app = await open("./App.tsx", { width: 1360, height: 860, platform, locale: "zh-CN", clock: {}, host: { params: {} } });
     expect(app.count("id:first-use")).toBe(1);
-    expect(app.texts()).toContain(zh.noProfileTitle);
+    // No node panel beside the map while there is nothing to list.
+    expect(app.texts()).not.toContain(zh.noProfileTitle);
     await app.press("id:sign-in");
     await app.clock!.runFor(600);
     // 订阅 opens on the sign-in to a provider (its back button is named 订阅 too).

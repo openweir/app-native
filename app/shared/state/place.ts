@@ -1,6 +1,7 @@
 import { signal } from "nsh";
+import type * as Api from "../api/types";
 import { mapPoint } from "../geo";
-import { business } from "../live";
+import { business, watched } from "../live";
 
 /** Where the local IP is (D81): its address, city and network, and its coordinates. The business layer
  * looks it up when the app starts and when the network changes; until then, the sample's. */
@@ -16,11 +17,27 @@ export const localPlace = signal<Place>({
   ip: "198.51.100.23", city: ["上海", "Shanghai"], isp: ["电信", "China Telecom"], longitude: 121.47, latitude: 31.23,
 });
 
-/** The local IP's place as far as it is known: the business layer doesn't report it to the app yet
- * (D149), so there it is unknown rather than the sample's. */
-export const knownPlace = (): Place | null => business() ? null : localPlace();
+/** The business layer's lookup (D157): FreeIPAPI at launch and when the network changes. */
+const looked = watched(api => api.Home.localPlace(), null as Api.LocalPlace | null);
+/** It as the app shows it, once it has an address: names as the lookup gives them (in English). */
+function fromBusiness(): Place | null {
+  const found = looked();
+  if (!found?.ip) return null;
+  const city = found.city || found.region || "";
+  const isp = found.isp || "";
+  return { ip: found.ip, city: [city, city], isp: [isp, isp], longitude: found.longitude ?? Number.NaN, latitude: found.latitude ?? Number.NaN };
+}
 
-/** Its point on the map, computed from its coordinates: where the map rests while nothing is connected. */
-export const localPoint = () => ({ point: mapPoint(localPlace().longitude, localPlace().latitude) });
+/** The local IP's place as far as it is known: on the business layer its lookup (null until that
+ * succeeds, never the sample's, D149), otherwise the sample's. */
+export const knownPlace = (): Place | null => business() ? fromBusiness() : localPlace();
+
+const located = (place: Place | null) => !!place && Number.isFinite(place.longitude) && Number.isFinite(place.latitude);
+/** Where the map rests while nothing is connected: the local IP's point, or the sample's while it isn't known. */
+export const localPoint = () => {
+  const place = knownPlace();
+  const at = located(place) ? place! : localPlace();
+  return { point: mapPoint(at.longitude, at.latitude) };
+};
 /** The local IP's point when its place is known, for the map's mark. */
-export const knownPoint = () => knownPlace() ? localPoint() : null;
+export const knownPoint = () => located(knownPlace()) ? localPoint() : null;

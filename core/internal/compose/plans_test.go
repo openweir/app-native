@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/metacubex/mihomo/common/yaml"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/openweir/app-native/core/internal/controlpb"
 )

@@ -341,7 +341,9 @@ impl Profiles<'_> {
                 text,
                 self.0.clock.now(),
             )
-        })
+        })?;
+        self.0.policy_changes.send_replace(());
+        Ok(())
     }
 }
 

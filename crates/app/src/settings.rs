@@ -58,6 +58,7 @@ fn view(
         notifications: current.notifications,
         tunnel_settings: current.tunnel_settings.clone(),
         network_settings: current.network_settings.clone(),
+        desktop_settings: current.desktop_settings.clone(),
     }
 }
 
@@ -229,6 +230,7 @@ impl SettingsService {
             notifications: patch.notifications,
             tunnel_settings: patch.tunnel_settings,
             network_settings: patch.network_settings,
+            desktop_settings: patch.desktop_settings,
             ..Default::default()
         })?;
         Ok(())

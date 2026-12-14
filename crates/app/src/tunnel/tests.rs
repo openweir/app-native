@@ -185,7 +185,7 @@ impl ElevatedHelper for Helper {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod dev_service;
 
-fn config(dir: &TempDir, host: Arc<dyn KernelBackend>) -> AppConfig {
+pub(crate) fn config(dir: &TempDir, host: Arc<dyn KernelBackend>) -> AppConfig {
     AppConfig {
         data_dir: dir.0.clone(),
         platform: ClientPlatform::Windows,

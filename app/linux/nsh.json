@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "icon": "../icons/linux.png",
   "build": 1,
+  "dependencies": {
+    "nsh-bindings": { "path": "../../crates/nsh-bindings" }
+  },
   "singleInstance": true,
   "schemes": ["openweir", "clash", "mihomo", "clashmeta"],
   "fileTypes": [

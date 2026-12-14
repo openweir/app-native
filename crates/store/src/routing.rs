@@ -195,7 +195,9 @@ impl Routing<'_> {
                 false,
             )?;
             Ok(())
-        })
+        })?;
+        self.0.policy_changes.send_replace(());
+        Ok(())
     }
 
     /// Mark a plan deleted without discarding its children.
@@ -206,6 +208,8 @@ impl Routing<'_> {
                 params![self.0.clock.now(), id],
             )?;
             Ok(())
-        })
+        })?;
+        self.0.policy_changes.send_replace(());
+        Ok(())
     }
 }

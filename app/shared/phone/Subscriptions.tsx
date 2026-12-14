@@ -366,7 +366,7 @@ export function AddPage(props: {
         <LinkField value={url()} onChange={value => { url.set(value); error.set(""); }} paste={() => void paste()} />
         <If when={preview()}>
           <View class="min-h-11 flex-row items-center gap-2 px-4 py-2.5">
-            <View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" />
+            <View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" />
             <Glyph path={glyphs.check} size={16} weight={2.6} color={token("success")} />
             <Text class="text-success text-[15px] flex-1">{t.recognized(words.names[preview()!.nameKey], preview()!.nodes, preview()!.remaining, preview()!.expires)}</Text>
           </View>

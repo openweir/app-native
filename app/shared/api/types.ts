@@ -100,8 +100,13 @@ export interface Group {
   others: string[]
 }
 
-/** Mode-specific groups; empty while disconnected. */
+export type PanelSource = "kernel" | "configuration"
+export interface DelayOptions { method: string; timeout: number; concurrency: number }
+export interface DelayResult { method: string; fallback: boolean }
+
+/** Mode-specific groups and their origin. */
 export interface HomePanel {
+  source: PanelSource
   mode: Mode
   groups: Group[]
 }
@@ -112,6 +117,17 @@ export interface RegionInfo {
   name: string
   lon: number
   lat: number
+}
+
+/** The local IP's address, place and network (D157); empty until the first lookup succeeds. */
+export interface LocalPlace {
+  ip?: string | null
+  city?: string | null
+  region?: string | null
+  countryCode?: string | null
+  isp?: string | null
+  longitude?: number | null
+  latitude?: number | null
 }
 
 /** Traffic in bytes and expiry in epoch seconds. */
@@ -252,6 +268,8 @@ export interface SettingsView {
   tunnelSettings: string
   /** The networks and chained exits as the app keeps them: a JSON object (D152). */
   networkSettings: string
+  /** The desktops' own preferences as the app keeps them: a JSON object (D162). */
+  desktopSettings: string
 }
 
 /** Unspecified preferences are unchanged. */
@@ -273,6 +291,7 @@ export interface SettingsPatch {
   notifications?: boolean | null
   tunnelSettings?: string | null
   networkSettings?: string | null
+  desktopSettings?: string | null
 }
 
 /** Effective login item registration. */
@@ -437,11 +456,13 @@ export interface Home {
   /** Select a member of a manual group. */
   selectProxy(group: string, proxy: string): Promise<void>
   /** Measure delays for one group or all groups. */
-  testDelays(group?: string | null): Promise<void>
+  testDelays(group?: string | null, options?: DelayOptions | null): Promise<DelayResult>
   /** List localized map regions. */
   regions(): RegionInfo[]
   /** Resolve a cached flag path if available. */
   flagPath(code: string): Promise<string | null>
+  /** Watch the local IP's place (D157; the bindings' `Place.local`). */
+  localPlace(): Promise<Accessor<LocalPlace>>
 }
 
 export interface Profiles {
@@ -513,6 +534,10 @@ export interface Settings {
   settings(): Promise<Accessor<SettingsView>>
   /** Persist changed fields only. */
   update(patch: SettingsPatch): Promise<void>
+  /** Read one of the app's own secrets from the platform's credential store (D155): `tunnel.*` and `network.*` keys; null when none is kept. */
+  secret(key: string): Promise<string | null>
+  /** Keep one of the app's own secrets in the platform's credential store, or forget it (empty). */
+  setSecret(key: string, value: string): Promise<void>
   /** Watch effective launch registration. */
   loginItem(): Promise<Accessor<LoginItemStatus>>
   /** Request launch registration or removal. */

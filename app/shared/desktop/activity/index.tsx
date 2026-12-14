@@ -1,6 +1,6 @@
 import { computed, keymap, signal, View, windowSize, type InputRef, type JSX } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
-import { Button, Empty, IconButton, Label, MenuButton, metrics, narrow, Notice, os, Page, Row, Section, Segmented, Select, Switcher, SwitchRow } from "../../../ui/Desktop";
+import { Button, Empty, IconButton, Label, MenuButton, metrics, narrow, Notice, os, Page, Row, Section, Segmented, Select, Switcher, SwitchRow, ToolbarGroup } from "../../../ui/Desktop";
 import { StateBar } from "../../../ui/DesktopBanner";
 import { RateCard } from "../../../ui/DesktopChart";
 import { Fact, Facts, Inspector } from "../../../ui/DesktopInspector";
@@ -136,7 +136,7 @@ function Root(props: { app: DesktopApp; state: ActivityState }) {
 
   const toolbar = () => <If when={view() === "connections"} else={
     <If when={ready()}>
-      <If when={os === "macos"}>{logFind(200)}{level()}{pause()}{clear()}{exportLog()}</If>
+      <If when={os === "macos"}>{logFind(200)}{level()}<ToolbarGroup>{pause()}{clear()}{exportLog()}</ToolbarGroup></If>
       <If when={os === "linux"}><IconButton label={words.exportLogs} icon="upload" disabled={!state.logs().length} onPress={() => void state.exportLogs()} id="activity-export" /></If>
     </If>
   }>

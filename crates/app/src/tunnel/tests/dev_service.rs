@@ -502,3 +502,32 @@ async fn rules_recover_unless_the_user_confirms_the_plan() {
         assert!(!state.borrow().routing.resume_profile);
     }
 }
+
+#[tokio::test]
+async fn the_kernel_answers_the_rule_tester_and_lists_its_rules() {
+    if !DevService::enabled() {
+        return;
+    }
+    let (_service, _dir, app, _port) = connected().await;
+    let library = app.binding_handles().1;
+    let found = timeout(
+        Duration::from_secs(10),
+        library.tunnel.match_rule("www.example.com", 443, "tcp"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    // The profile's only rule is MATCH,Route: the destination meets it, through Route's choice.
+    assert!(found.matched);
+    assert_eq!(found.index, 0);
+    assert_eq!(found.chain.first().map(String::as_str), Some("Route"));
+    let rules = library.tunnel.rules().await.unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].proxy, "Route");
+    assert!(library.tunnel.mesh_status().await.unwrap().is_empty());
+    app.tunnel.disconnect().await.unwrap();
+    wait(&app, |state| state.phase == Phase::Idle).await;
+    // Stopped: no rules to list, and the tester still answers from the configuration.
+    assert!(library.tunnel.rules().await.unwrap().is_empty());
+    assert!(library.tunnel.match_rule("10.0.0.1", 80, "udp").await.unwrap().matched);
+}

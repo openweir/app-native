@@ -29,7 +29,7 @@ rules: ['DOMAIN,a.example,G', 'MATCH,G']
 		t.Fatal(err)
 	}
 	doc := read.Profile
-	err = applyOverrides(doc, [][]byte{
+	err = compose.ApplyOverrides(doc, [][]byte{
 		[]byte(`prepend-rules: ['DOMAIN,first.example,DIRECT']
 append-rules: ['MATCH,DIRECT']
 prepend-proxies: [{name: p0, type: direct}]

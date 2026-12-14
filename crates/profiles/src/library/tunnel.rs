@@ -124,7 +124,89 @@ impl Core {
     }
 }
 
+fn resume_candidate(state: &LibraryState) -> Option<&ProfileId> {
+    if state.routing.mode.as_deref() != Some("plan") || !state.routing.resume_profile {
+        return None;
+    }
+    state
+        .list
+        .profiles
+        .iter()
+        .find(|profile| !profile.unread && has_rules(state, profile) == Some(true))
+        .map(|profile| &profile.id)
+}
+
+fn choice_key(state: &LibraryState) -> Option<String> {
+    if let Some(id) = resume_candidate(state) {
+        return Some(format!("choices:profile:{}", id.as_str()));
+    }
+    if state.routing.mode.as_deref() == Some("plan") {
+        Some(format!(
+            "choices:plan:{}",
+            state.routing.plan_id.as_deref().unwrap_or_default()
+        ))
+    } else {
+        state
+            .list
+            .active
+            .as_ref()
+            .or_else(|| {
+                state
+                    .list
+                    .profiles
+                    .iter()
+                    .find(|profile| profile.unread)
+                    .map(|profile| &profile.id)
+            })
+            .map(|id| format!("choices:profile:{}", id.as_str()))
+    }
+}
+
 impl Tunnel {
+    /// Identity of the active profile or pooled plan for policy selections.
+    pub fn choice_key(&self) -> Option<String> {
+        choice_key(&self.core.state.borrow())
+    }
+
+    /// Snapshot the next start without preparing a core or marking sources as read.
+    pub fn preview_config(&self) -> Result<TunnelConfig, ProfileError> {
+        let mut state = self.core.state.borrow().clone();
+        if let Some(id) = resume_candidate(&state).cloned() {
+            state.list.active = Some(id);
+            state.routing.mode = Some("profile".into());
+        } else if state.routing.mode.as_deref() == Some("plan") {
+            for profile in &mut state.list.profiles {
+                profile.unread = false;
+            }
+        } else if state.list.active.is_none() {
+            state.list.active = state
+                .list
+                .profiles
+                .iter()
+                .find(|profile| profile.unread)
+                .map(|profile| profile.id.clone());
+        }
+        self.core.current_config(&state)
+    }
+
+    /// Serialize a validated manual choice with profile switches and startup.
+    pub async fn choose(&self, key: &str, group: &str, member: &str) -> Result<(), ProfileError> {
+        let _guard = self.core.lock.lock().await;
+        if self.choice_key().as_deref() != Some(key) {
+            return Ok(());
+        }
+        let store = store::State(&self.core.deps.db);
+        let mut choices = store
+            .get::<BTreeMap<String, String>>(key)?
+            .unwrap_or_default();
+        let backend = &self.core.deps.backend;
+        if backend.core_available() && backend.get_status().await?.state == RunState::Running {
+            backend.select_proxy(group, member).await?;
+        }
+        choices.insert(group.into(), member.into());
+        Ok(store.set(key, &choices)?)
+    }
+
     fn switch_error(&self, error: KernelError, tun: bool, proxy: bool) -> ProfileError {
         if error.system_proxy_unavailable() {
             self.proxy_unavailable.send_replace(true);
@@ -173,17 +255,7 @@ impl Tunnel {
         options: RunOptions,
     ) -> Result<(), ProfileError> {
         let core = &self.core;
-        let resume = state.routing.mode.as_deref() == Some("plan") && state.routing.resume_profile;
-        let candidate = if resume {
-            state
-                .list
-                .profiles
-                .iter()
-                .find(|profile| !profile.unread && has_rules(&state, profile) == Some(true))
-                .map(|profile| profile.id.clone())
-        } else {
-            None
-        };
+        let candidate = resume_candidate(&state).cloned();
         if let Some(id) = &candidate {
             state.list.active = Some(id.clone());
             state.routing.mode = Some("profile".into());
@@ -199,6 +271,19 @@ impl Tunnel {
                 config.options.system_proxy_enabled,
             )
         })?;
+        if let Some(key) = choice_key(&state)
+            && let Ok(Some(choices)) =
+                store::State(&core.deps.db).get::<BTreeMap<String, String>>(&key)
+            && let Ok(groups) = core.deps.backend.list_groups().await
+        {
+            for group in groups.iter().filter(|group| group.selectable()) {
+                if let Some(member) = choices.get(&group.name)
+                    && group.proxies.iter().any(|proxy| &proxy.name == member)
+                {
+                    let _ = core.deps.backend.select_proxy(&group.name, member).await;
+                }
+            }
+        }
         if candidate.is_some() {
             core.save(state)?;
         } else if matches!(config.source, ConfigSource::Composition(_)) {
@@ -296,5 +381,52 @@ impl Tunnel {
     /// Observe permanent system proxy failures.
     pub fn system_proxy_unavailable(&self) -> watch::Receiver<bool> {
         self.proxy_unavailable.subscribe()
+    }
+
+    fn routing_unavailable() -> ProfileError {
+        ProfileError::new(ProfileCode::UnsupportedMethod, "routing calls unavailable")
+    }
+
+    /// The rule the active configuration sends a destination to, as the kernel answers it for
+    /// the configuration the next start would use (the rule tester, D163): no running core needed.
+    pub async fn match_rule(
+        &self,
+        host: &str,
+        port: u16,
+        network: &str,
+    ) -> Result<client::RuleMatch, ProfileError> {
+        let core = &self.core;
+        let state = core.state.borrow().clone();
+        let config = core.current_config(&state)?;
+        let backend = core.deps.backend.clone();
+        let routing = backend.routing().ok_or_else(Self::routing_unavailable)?;
+        Ok(routing.match_rule(&config, host, port, network).await?)
+    }
+
+    /// The running core's rules, in order; none while it is stopped.
+    pub async fn rules(&self) -> Result<Vec<client::Rule>, ProfileError> {
+        let backend = self.core.deps.backend.clone();
+        let routing = backend.routing().ok_or_else(Self::routing_unavailable)?;
+        match routing.list_rules().await {
+            Err(error) if error.code == ErrorCode::NotRunning => Ok(vec![]),
+            other => Ok(other?),
+        }
+    }
+
+    /// The running configuration's mesh networks and where each stands; none while stopped.
+    pub async fn mesh_status(&self) -> Result<Vec<client::MeshStatus>, ProfileError> {
+        let backend = self.core.deps.backend.clone();
+        let mesh = backend.mesh().ok_or_else(Self::routing_unavailable)?;
+        match mesh.get_mesh_status().await {
+            Err(error) if error.code == ErrorCode::NotRunning => Ok(vec![]),
+            other => Ok(other?),
+        }
+    }
+
+    /// The sign-in page of a mesh network that asks for one.
+    pub async fn login_mesh(&self, name: &str) -> Result<String, ProfileError> {
+        let backend = self.core.deps.backend.clone();
+        let mesh = backend.mesh().ok_or_else(Self::routing_unavailable)?;
+        Ok(mesh.login_mesh(name).await?)
     }
 }

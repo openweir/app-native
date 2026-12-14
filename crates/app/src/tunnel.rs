@@ -67,7 +67,7 @@ impl TunnelState {
 }
 
 pub(super) struct Session {
-    pub panel: watch::Sender<HomePanel>,
+    pub panel: PolicyPanel,
     state: watch::Sender<TunnelState>,
     backend: Arc<dyn KernelBackend>,
     helper: bool,
@@ -85,17 +85,7 @@ impl Session {
         self.state.subscribe()
     }
 
-    fn publish(&self, state: TunnelState, groups: Option<Vec<client::ProxyGroup>>) {
-        let mode = state.mode;
-        if state.phase != Phase::Connected || groups.is_some() || self.panel.borrow().mode != mode {
-            let panel = home::panel(
-                mode,
-                &groups.unwrap_or_default(),
-                home::delay_test(&self.settings.current()),
-            );
-            self.panel
-                .send_if_modified(|current| std::mem::replace(current, panel) != *current);
-        }
+    fn publish(&self, state: TunnelState) {
         self.state
             .send_if_modified(|current| std::mem::replace(current, state) != *current);
     }
@@ -146,7 +136,7 @@ impl Session {
         let changed = state.mode != status.mode || state.started_at_ms != status.started_at_unix_ms;
         state.mode = status.mode;
         state.started_at_ms = status.started_at_unix_ms;
-        let mut groups = None;
+        let mut fetch = false;
         if !*self.visible.borrow() {
             state.history = BLANK;
             state.traffic = EMPTY;
@@ -155,12 +145,13 @@ impl Session {
                 state.sample(Some(sample));
             }
             if groups_due || changed || !was_connected {
-                groups = Some(self.backend.list_groups().await?);
+                fetch = true;
             }
         } else {
             state.sample(None);
         }
-        self.publish(state, groups);
+        self.panel.refresh(state.mode, running, fetch).await?;
+        self.publish(state);
         Ok(())
     }
 
@@ -184,7 +175,8 @@ impl Session {
             state.last_error = Some(error.clone());
             state.traffic = EMPTY;
             state.history = BLANK;
-            self.publish(state, None);
+            let _ = self.panel.refresh(state.mode, false, false).await;
+            self.publish(state);
         }
         result
     }
@@ -199,11 +191,17 @@ impl Session {
         last.clone()
     }
 
-    async fn monitor(self: Arc<Self>, mut preferences: watch::Receiver<store::Settings>) {
+    async fn monitor(
+        self: Arc<Self>,
+        mut enabled: bool,
+        mut preferences: watch::Receiver<store::Settings>,
+        mut library: watch::Receiver<profiles::LibraryState>,
+    ) {
         let mut visible = self.visible.clone();
-        let mut enabled = preferences.borrow().launch_at_login;
         let mut ticks = 0;
         let mut immediate = *visible.borrow_and_update() || self.login.load(Ordering::Acquire);
+        let mut edits = self.panel.edits();
+        library.mark_changed();
         loop {
             if !immediate {
                 let interval = pace(
@@ -212,6 +210,20 @@ impl Session {
                     self.login.load(Ordering::Acquire),
                 );
                 tokio::select! {
+                    changed = edits.changed() => {
+                        if changed.is_err() { return; }
+                        library.mark_changed();
+                        continue;
+                    },
+                    changed = library.changed() => {
+                        if changed.is_err() { return; }
+                        let _guard = self.reads.lock().await;
+                        let state = self.state.borrow().clone();
+                        let live = state.phase == Phase::Connected;
+                        let fetch = !live || *self.visible.borrow();
+                        let _ = self.panel.refresh(state.mode, live, fetch).await;
+                        continue;
+                    },
                     _ = sleep(interval) => {},
                     _ = self.wake.notified() => ticks = 0,
                     changed = visible.changed() => {
@@ -268,10 +280,7 @@ impl TunnelService {
             )
             && shared.config.login_item.available();
         let session = Arc::new(Session {
-            panel: watch::Sender::new(HomePanel {
-                mode: Mode::Rule,
-                groups: vec![],
-            }),
+            panel: PolicyPanel::new(shared._library.clone()),
             state: watch::Sender::new(TunnelState {
                 phase: Phase::Idle,
                 mode: Mode::Rule,
@@ -295,9 +304,11 @@ impl TunnelService {
             login: AtomicBool::new(login),
             wake: Notify::new(),
         });
-        shared
-            .handle
-            .spawn(session.clone().monitor(shared._settings.subscribe()));
+        shared.handle.spawn(session.clone().monitor(
+            settings.launch_at_login,
+            shared._settings.subscribe(),
+            shared._library.state(),
+        ));
         if login {
             shared.handle.spawn(Self::login_at_launch(
                 Arc::downgrade(&shared),
@@ -447,7 +458,7 @@ impl TunnelService {
                 _ => state.phase,
             };
             state.last_error = Some(error.clone());
-            session.publish(state, None);
+            session.publish(state);
             return Err(error);
         }
         *last = session.poll(true).await;

@@ -1,4 +1,4 @@
-import { Scroll, signal, Text, token, View, windowSize, type JSX } from "nsh";
+import { context, Scroll, signal, Text, token, View, windowSize, type JSX, type ViewStyle } from "nsh";
 import { Button as Pressable, Dialog as BaseDialog, Input, Radio, RadioGroup, Select as BaseSelect, Switch, TitleBar } from "nsh/base";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Glyph } from "./Controls";
@@ -23,6 +23,38 @@ const scale = {
 export const metrics = scale;
 
 const wash = "hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none";
+
+/** macOS 26's Liquid Glass for a surface floating over the content (D170): the system's material, which draws its own
+ * edge and highlight and follows Reduce Transparency, with a blur where the system has none. Windows and GNOME draw
+ * no glass. */
+export function glass(radius: number): ViewStyle {
+  return { borderRadius: radius, borderCurve: "continuous", glassEffect: "regular", backdropFilter: "blur(20px) saturate(1.6)" };
+}
+
+/** Where a control sits (D170): a page's body, macOS's toolbar on its own (a glass capsule of its own), or a toolbar
+ * group of related actions (macOS 26's shared glass capsule, GNOME's linked buttons, a Fluent command bar's buttons). */
+export type Place = "body" | "toolbar" | "group";
+const place = context<Place>("body");
+/** Where the control being made sits: read it in a control's body (the `ui` layer's other files). */
+export const placeOf = (): Place => place();
+/** The height of macOS's toolbar capsules, and of a control inside a group's capsule. */
+export const bar = { capsule: 32, inner: 28 };
+/** A control in a toolbar group: a borderless part of macOS's capsule, a raised GNOME linked button (the group rounds
+ * the outer corners), a flat Fluent command bar button. */
+const grouped = {
+  macos: { height: bar.inner, radius: 999, fill: wash, pad: 12 },
+  linux: { height: 34, radius: 0, fill: `bg-foreground/10 hover:bg-foreground/15 active:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none`, pad: 14 },
+  windows: { height: 32, radius: 4, fill: wash, pad: 12 },
+}[os];
+
+/** Related toolbar actions together: one glass capsule on macOS, linked buttons on GNOME, a command bar's run of
+ * flat buttons on Windows. */
+export function ToolbarGroup(props: { children: JSX.Element }) {
+  const group = <place.Provider value="group">{props.children}</place.Provider>;
+  if (os === "linux") return <View class="flex-row items-center overflow-hidden" style={{ borderRadius: scale.round, gap: 1 }}>{group}</View>;
+  if (os === "windows") return <View class="flex-row items-center" style={{ gap: 2 }}>{group}</View>;
+  return <View class="flex-row items-center" style={{ ...glass(999), height: bar.capsule, paddingHorizontal: 2 }}>{group}</View>;
+}
 
 export type Tone = "foreground" | "muted" | "accent" | "primary" | "destructive" | "success" | "warning" | "info" | "inverse";
 const colors: Record<Tone, () => string> = {
@@ -55,18 +87,26 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "stop
  * standard button with its label and icon in the destructive color: 断开). */
 export function Button(props: { label: string; onPress: () => void; variant?: ButtonVariant; size?: "small" | "medium" | "large";
   icon?: IconName; disabled?: boolean; busy?: boolean; wide?: boolean; id?: string; caption?: string; describe?: string }) {
+  const at = place();
   const variant = () => props.variant ?? "secondary";
-  const height = () => props.size === "large" ? scale.large : props.size === "small" ? (os === "macos" ? 22 : os === "windows" ? 28 : 30) : scale.control;
-  const radius = () => props.size === "large" ? (os === "linux" ? 999 : os === "macos" ? 8 : 4) : scale.round;
+  const height = () => at === "toolbar" ? bar.capsule : at === "group" ? grouped.height
+    : props.size === "large" ? scale.large : props.size === "small" ? (os === "macos" ? 22 : os === "windows" ? 28 : 30) : scale.control;
+  // macOS 26 draws its large buttons and every toolbar button as capsules.
+  const radius = () => at === "toolbar" ? 999 : at === "group" ? grouped.radius : props.size === "large" ? (os === "windows" ? 4 : 999) : scale.round;
   const red = () => variant() === "danger" && os !== "windows";
-  const fill = () => variant() === "primary" ? "bg-primary active:opacity-90" : red() && os === "linux" ? "bg-destructive-fill active:opacity-90"
+  // macOS's toolbar button is glass; in a group it is the group's kind. A prominent one is a solid primary capsule:
+  // tinted glass greys out while the window is inactive, under its white label.
+  const fill = () => variant() === "primary" ? "bg-primary active:opacity-90" : at === "toolbar" ? "active:opacity-80" : at === "group" ? grouped.fill
+    : red() && os === "linux" ? "bg-destructive-fill active:opacity-90"
     : variant() === "ghost" ? wash : os === "windows" ? "bg-foreground/5 border border-foreground/10 hover:bg-foreground/10 active:bg-foreground/5"
     : "bg-foreground/10 hover:bg-foreground/15 active:bg-foreground/20";
-  const text = (): Tone => variant() === "primary" || (red() && os === "linux") ? "inverse" : red() || variant() === "stop" ? "destructive" : variant() === "ghost" ? "accent" : "foreground";
+  const text = (): Tone => variant() === "primary" || (red() && os === "linux") ? "inverse" : red() || variant() === "stop" ? "destructive"
+    : variant() === "ghost" && at === "body" ? "accent" : "foreground";
   return <Pressable testID={props.id} accessibilityLabel={props.describe ?? props.label} disabled={props.disabled || props.busy} onPress={props.onPress}
     class={`flex-row items-center justify-center gap-1.5 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none ${fill()}`}
     classList={{ "flex-1": !!props.wide }}
-    style={{ height: height(), borderRadius: radius(), paddingHorizontal: props.size === "large" ? 20 : os === "linux" ? 14 : os === "windows" ? 12 : 10 }}>
+    style={{ ...(at === "toolbar" && variant() !== "primary" ? glass(999) : {}),
+      height: height(), borderRadius: radius(), paddingHorizontal: at === "toolbar" ? 12 : at === "group" ? grouped.pad : props.size === "large" ? 20 : os === "linux" ? 14 : os === "windows" ? 12 : 10 }}>
     <If when={props.icon}><Icon name={props.icon!} size={os === "macos" ? 13 : 16} tone={text()} /></If>
     <Text class={os === "linux" || props.size === "large" ? "font-semibold" : "font-medium"}
       style={{ fontSize: props.size === "large" && os === "linux" ? 15 : os === "macos" ? 13 : 14, color: colors[text()]() }}>{props.caption ?? props.label}</Text>
@@ -75,10 +115,14 @@ export function Button(props: { label: string; onPress: () => void; variant?: Bu
 
 /** A square button with an icon only: toolbars, row ends. Its label is what screen readers say and the tooltip. */
 export function IconButton(props: { label: string; icon: IconName; onPress: () => void; disabled?: boolean; tone?: Tone; id?: string; selected?: boolean; size?: number }) {
-  const side = () => props.size ?? (os === "windows" ? 32 : os === "linux" ? 34 : 28);
+  const at = place();
+  const side = () => at === "toolbar" ? bar.capsule : at === "group" ? grouped.height : props.size ?? (os === "windows" ? 32 : os === "linux" ? 34 : 28);
+  // On macOS's toolbar a glass circle of its own; in a group the group's kind (a round part of macOS's capsule).
   return <Pressable testID={props.id} accessibilityLabel={props.label} disabled={props.disabled} onPress={props.onPress} selected={props.selected}
-    class={`items-center justify-center disabled:opacity-40 ${wash}`} classList={{ "bg-foreground/10": !!props.selected }}
-    style={{ width: side(), height: side(), borderRadius: scale.round }}>
+    class={`items-center justify-center disabled:opacity-40 ${at === "toolbar" ? "active:opacity-80 focus-visible:ring-2 focus-visible:ring-ring" : at === "group" ? grouped.fill : wash}`}
+    classList={{ "bg-foreground/10": !!props.selected }}
+    style={{ ...(at === "toolbar" ? glass(999) : {}), width: at === "group" ? Math.max(side(), 34) : side(), height: side(),
+      borderRadius: at === "toolbar" ? 999 : at === "group" ? grouped.radius : scale.round }}>
     <Icon name={props.icon} size={os === "macos" ? 15 : 16} tone={props.tone ?? "foreground"} />
   </Pressable>;
 }
@@ -101,12 +145,18 @@ export function MenuButton(props: { label: string; items: () => readonly (MenuIt
 }
 
 function MenuTrigger(props: { label: string; caption?: string; icon?: IconName; variant?: ButtonVariant; disabled?: boolean; id?: string; onPress: () => void }) {
+  const at = place();
   const primary = () => props.variant === "primary";
   const tone = (): Tone => primary() ? "inverse" : "foreground";
+  // On macOS's toolbar a glass capsule (a solid primary one when prominent); in a group the group's kind.
+  const fill = () => primary() ? "bg-primary active:opacity-90" : at === "toolbar" ? "active:opacity-80" : at === "group" ? grouped.fill
+    : os === "windows" ? "bg-foreground/5 border border-foreground/10 hover:bg-foreground/10" : "bg-foreground/10 hover:bg-foreground/15 active:bg-foreground/20";
   return <Pressable testID={props.id} accessibilityLabel={props.label} disabled={props.disabled} onPress={props.onPress}
-    class={`flex-row items-center gap-1.5 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 ${primary() ? "bg-primary active:opacity-90"
-      : os === "windows" ? "bg-foreground/5 border border-foreground/10 hover:bg-foreground/10" : "bg-foreground/10 hover:bg-foreground/15 active:bg-foreground/20"}`}
-    style={{ height: scale.control, borderRadius: scale.round, paddingHorizontal: os === "macos" ? 10 : 12 }}>
+    class={`flex-row items-center gap-1.5 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 ${fill()}`}
+    style={{ ...(at === "toolbar" && !primary() ? glass(999) : {}),
+      height: at === "toolbar" ? bar.capsule : at === "group" ? grouped.height : scale.control,
+      borderRadius: at === "toolbar" ? 999 : at === "group" ? grouped.radius : scale.round,
+      paddingHorizontal: at === "toolbar" ? 12 : at === "group" ? grouped.pad : os === "macos" ? 10 : 12 }}>
     <If when={props.icon}><Icon name={props.icon!} size={os === "macos" ? 13 : 16} tone={tone()} /></If>
     <Text class={os === "linux" ? "font-semibold" : "font-medium"} style={{ fontSize: os === "macos" ? 13 : 14, color: colors[tone()]() }}>{props.caption ?? props.label}</Text>
     <Icon name="chevronDown" size={12} tone={tone()} />
@@ -138,15 +188,9 @@ export function Page(props: {
   const back = () => props.parents?.[props.parents.length - 1];
   const body = () => <View class="w-full self-center" style={{ maxWidth: limit(), gap: scale.gap, paddingHorizontal: os === "windows" ? scale.page : props.width === "full" ? 0 : 20,
     paddingTop: os === "windows" ? 8 : 18, paddingBottom: 28 }}>{props.children}</View>;
-  return <View testID={props.id} class="flex-1 min-w-0" classList={{ "bg-background": os !== "macos" }}>
-    <If when={os === "macos"}>
-      <TitleBar class="flex-row items-center gap-2 px-3 shrink-0 border-b border-foreground/10" style={{ height: 52 }}>
-        <If when={back()}><IconButton label={back()!.label} icon="chevronLeft" onPress={() => back()!.onPress()} /></If>
-        <Text role="header" class="text-foreground font-bold" style={{ fontSize: 15, numberOfLines: 1 }}>{props.title}</Text>
-        <View class="flex-1 items-center">{props.switcher}</View>
-        <View class="flex-row items-center gap-1.5">{props.actions}</View>
-      </TitleBar>
-    </If>
+  const caption = () => <View class="w-full self-center" style={{ maxWidth: limit(), paddingHorizontal: 20, paddingTop: 14 }}><Label size="small" tone="muted">{props.caption}</Label></View>;
+  if (os === "macos") return <MacPage {...props} back={back()} caption={props.caption ? caption() : undefined} body={body()} />;
+  return <View testID={props.id} class="flex-1 min-w-0 bg-background">
     <If when={os === "linux"}>
       <TitleBar class="flex-row items-center gap-1.5 px-1.5 shrink-0 bg-muted border-b border-foreground/10" style={{ height: 47 }}>
         <View class="flex-row items-center" style={{ minWidth: 120 }}>
@@ -186,17 +230,50 @@ export function Page(props: {
   </View>;
 }
 
+/** macOS 26's page (D170): the toolbar has no bar of its own — the title, the back button and the actions as glass
+ * capsules float over the content, which scrolls under them and softens at the toolbar's edge (the scroll edge
+ * effect); a page that scrolls itself starts under the toolbar. */
+function MacPage(props: { title: string; back?: Crumb; actions?: JSX.Element; switcher?: JSX.Element; fixed?: boolean; footer?: JSX.Element; id?: string;
+  caption?: JSX.Element; body: JSX.Element; children: JSX.Element }) {
+  const toolbar = () => <TitleBar class="flex-row items-center gap-2 px-3 shrink-0" style={{ height: 52 }}>
+    <place.Provider value="toolbar">
+      <If when={props.back}><IconButton label={props.back!.label} icon="chevronLeft" onPress={() => props.back!.onPress()} /></If>
+    </place.Provider>
+    <Text role="header" class="text-foreground font-bold" style={{ fontSize: 15, numberOfLines: 1, marginLeft: props.back ? 2 : 6 }}>{props.title}</Text>
+    <View class="flex-1 items-center">{props.switcher}</View>
+    <View class="flex-row items-center gap-2"><place.Provider value="toolbar">{props.actions}</place.Provider></View>
+  </TitleBar>;
+  // The scroll edge: the page's color fading out under the toolbar over a blur that fades with it.
+  const edge = (): ViewStyle => ({ height: 64, backdropFilter: "blur(8px)", maskImage: "linear-gradient(to bottom, black 50%, transparent)",
+    backgroundImage: `linear-gradient(to bottom, ${token("background").slice(0, 7)}E6 0%, ${token("background").slice(0, 7)}B3 55%, ${token("background").slice(0, 7)}00 100%)` });
+  return <View testID={props.id} class="flex-1 min-w-0">
+    <If when={props.fixed} else={<>
+      <Scroll class="flex-1"><View style={{ paddingTop: 52 }}>{props.caption}{props.body}</View></Scroll>
+      <View class="absolute top-0 left-0 right-0" style={{ pointerEvents: "box-none" }}>
+        <View class="absolute top-0 left-0 right-0" style={{ ...edge(), pointerEvents: "none" }} />
+        {toolbar()}
+      </View>
+    </>}>
+      {toolbar()}
+      {props.caption}
+      <View class="flex-1 min-h-0">{props.children}</View>
+    </If>
+    {props.footer}
+  </View>;
+}
+
 /** The page's own sections as the platform switches them: macOS's segmented toolbar control, Windows'
  * SelectorBar, GNOME's view switcher. */
 export function Switcher<Value extends string>(props: { label: string; options: { value: Value; label: string; icon?: IconName }[]; value: Value; onChange: (value: Value) => void }) {
+  // macOS 26's toolbar segmented control: a glass capsule, the chosen segment a capsule inside it.
   return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row"
-    classList={{ "bg-foreground/10 rounded-lg p-0.5 gap-0.5": os === "macos", "gap-1": os !== "macos" }}>
+    classList={{ "p-0.5 gap-0.5": os === "macos", "gap-1": os !== "macos" }} style={os === "macos" ? { ...glass(999), height: bar.capsule } : undefined}>
     <Each of={props.options}>{option => {
       const on = () => props.value === option().value;
       return <Radio checked={on()} accessibilityLabel={option().label} onChange={() => props.onChange(option().value)}
         class={`flex-row items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none ${on() ? "" : wash}`}
-        classList={{ "bg-card shadow-sm": on() && os === "macos", "bg-foreground/10": on() && os === "linux" }}
-        style={{ height: os === "windows" ? 40 : os === "linux" ? 34 : 24, paddingHorizontal: os === "macos" ? 14 : 12, borderRadius: os === "macos" ? 6 : scale.round }}>
+        classList={{ "bg-foreground/10": on() && (os === "macos" || os === "linux") }}
+        style={{ height: os === "windows" ? 40 : os === "linux" ? 34 : bar.inner, paddingHorizontal: os === "macos" ? 14 : 12, borderRadius: os === "macos" ? 999 : scale.round }}>
         <If when={option().icon && os === "macos"}><Icon name={option().icon!} size={13} tone={on() ? "accent" : "foreground"} /></If>
         <Text class={on() || os === "linux" ? "text-foreground font-semibold" : "text-foreground"} style={{ fontSize: os === "macos" ? 13 : 14 }}>{option().label}</Text>
         <If when={on() && os === "windows"}><View class="absolute bottom-0 h-[3px] w-4 rounded-full bg-accent-foreground" /></If>
@@ -223,7 +300,9 @@ export function Section(props: { title?: string; note?: string; actions?: JSX.El
     </If>
     <If when={cards()} else={
       <View class="overflow-hidden bg-card border border-foreground/10" style={{ borderRadius: os === "windows" ? 4 : scale.radius }}>
-        <View style={{ marginTop: -1 }}>{props.children}</View>
+        {/* Each row draws its hairline at its top; this clip, inside the card's border, hides the first row's
+            (shifting it under the border instead doubled the border where the inset hairline ran). */}
+        <View class="overflow-hidden"><View style={{ marginTop: -1 }}>{props.children}</View></View>
       </View>
     }>
       <View style={{ gap: 4 }}>{props.children}</View>
@@ -235,7 +314,7 @@ export function Section(props: { title?: string; note?: string; actions?: JSX.El
 function Frame(props: { children: JSX.Element; tall?: boolean; nested?: boolean }) {
   return <>
     <If when={os !== "windows" || props.nested}>
-      <View class="absolute top-0 right-0 h-px bg-foreground/10" style={{ left: os === "macos" ? scale.inset : 0 }} />
+      <View class="absolute top-0 h-px bg-foreground/10" style={{ left: os === "macos" ? scale.inset : 0, right: os === "macos" ? scale.inset : 0 }} />
     </If>
     {props.children}
   </>;
@@ -321,7 +400,8 @@ export function Select<Value extends string>(props: { label: string; options: Op
   return <BaseSelect testID={props.id} accessibilityLabel={props.label} value={props.value} disabled={props.disabled}
     items={props.options.map(option => ({ value: option.value, title: option.label }))}
     onChange={({ value }) => { if (value !== null) props.onChange(value as Value); }}
-    popupClass="rounded-lg border border-foreground/10 bg-card p-1 shadow-lg" itemClass={`text-foreground px-2.5 py-1.5 rounded-md selected:bg-primary selected:text-primary-foreground ${wash}`}
+    popupClass={os === "macos" ? "p-1 shadow-lg" : "rounded-lg border border-foreground/10 bg-card p-1 shadow-lg"} popupStyle={os === "macos" ? glass(12) : undefined}
+    itemClass={`text-foreground px-2.5 py-1.5 rounded-md selected:bg-primary selected:text-primary-foreground ${wash}`}
     itemStyle={{ fontSize: scale.body }}
     trigger={<View class={`flex-row items-center gap-1.5 justify-between ${os === "linux" ? wash : os === "windows" ? "bg-foreground/5 border border-foreground/10 hover:bg-foreground/10" : "bg-foreground/10 hover:bg-foreground/15"}`}
       style={{ height: os === "linux" ? 34 : scale.control, borderRadius: scale.round, paddingLeft: os === "windows" ? 11 : 8, paddingRight: os === "windows" ? 10 : 6, minWidth: props.width ?? (os === "windows" ? 140 : undefined) }}>
@@ -340,14 +420,17 @@ export function SelectRow<Value extends string>(props: { title: string; subtitle
 
 /** A few values side by side, one chosen: macOS's and Fluent's segmented control, libadwaita's toggle group. */
 export function Segmented<Value extends string>(props: { label: string; options: Option<Value>[]; value: Value; onChange: (value: Value) => void; disabled?: boolean; wide?: boolean }) {
-  return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row bg-foreground/10" classList={{ "opacity-50": !!props.disabled, "flex-1": !!props.wide }}
-    style={{ borderRadius: os === "linux" ? 9 : os === "windows" ? 6 : 7, padding: os === "linux" ? 3 : 2, gap: os === "linux" ? 3 : 2 }}>
+  // macOS 26's segmented control is a capsule; in the toolbar a glass one (D170).
+  const toolbar = os === "macos" && place() !== "body";
+  return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row" classList={{ "bg-foreground/10": !toolbar, "opacity-50": !!props.disabled, "flex-1": !!props.wide }}
+    style={{ ...(toolbar ? glass(999) : {}), height: toolbar ? bar.capsule : undefined, borderRadius: os === "linux" ? 9 : os === "windows" ? 6 : 999,
+      padding: os === "linux" ? 3 : 2, gap: os === "linux" ? 3 : 2 }}>
     <Each of={props.options}>{option => {
       const on = () => props.value === option().value;
       return <Radio checked={on()} disabled={props.disabled} accessibilityLabel={option().label} onChange={() => props.onChange(option().value)}
         class={`items-center justify-center focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none ${on() ? "" : wash}`}
-        classList={{ "bg-card shadow-sm": on(), "flex-1": !!props.wide }}
-        style={{ height: os === "linux" ? 30 : os === "windows" ? 28 : 22, paddingHorizontal: 12, borderRadius: os === "linux" ? 6 : os === "windows" ? 4 : 5 }}>
+        classList={{ "bg-card shadow-sm": on() && !toolbar, "bg-foreground/10": on() && toolbar, "flex-1": !!props.wide }}
+        style={{ height: os === "linux" ? 30 : os === "windows" ? 28 : toolbar ? bar.inner : 24, paddingHorizontal: 12, borderRadius: os === "linux" ? 6 : os === "windows" ? 4 : 999 }}>
         <Text class={on() || os === "linux" ? "text-foreground font-semibold" : "text-foreground"} style={{ fontSize: os === "macos" ? 12 : 14 }}>{option().label}</Text>
         <If when={on() && os === "windows"}><View class="absolute bottom-0 h-[3px] w-4 rounded-full bg-accent-foreground" /></If>
       </Radio>;
@@ -441,7 +524,8 @@ export function FormDialog(props: { title: string; open: boolean; onClose: () =>
   const submit = () => props.submit;
   return <BaseDialog testID={props.id} open={props.open} accessibilityLabel={props.title} animation="fade" closeOnBackdropPress={!props.busy} closeOnEscape={!props.busy}
     onOpenChange={({ open }) => { if (!open) props.onClose(); }} backdropClass="bg-black/30"
-    class="bg-card border border-foreground/10 shadow-lg m-auto overflow-hidden max-h-[92%]" style={{ width: width(), borderRadius: os === "linux" ? 14 : os === "windows" ? 8 : 12 }}>
+    class={`shadow-lg m-auto overflow-hidden max-h-[92%] ${os === "macos" ? "" : "bg-card border border-foreground/10"}`}
+    style={{ ...(os === "macos" ? glass(22) : {}), width: width(), borderRadius: os === "linux" ? 14 : os === "windows" ? 8 : 22 }}>
     <If when={os === "linux"}>
       <View class="flex-row items-center px-1.5" style={{ height: 47 }}>
         <View style={{ minWidth: 90 }}><Button label={props.cancel} variant="secondary" disabled={props.busy} onPress={props.onClose} /></View>
@@ -482,8 +566,8 @@ export function Notice(props: { state: ReturnType<typeof createFeedback>; undo: 
   const inverse = os === "linux";
   return <If when={notice()}>
     <View class="absolute left-0 right-0 bottom-4 items-center" style={{ pointerEvents: "box-none" }}>
-      <View class={`flex-row items-center gap-3 shadow-lg ${inverse ? "bg-foreground" : "bg-card border border-foreground/10"}`}
-        style={{ minHeight: os === "linux" ? 44 : 40, borderRadius: os === "linux" ? 999 : os === "windows" ? 8 : 12, paddingLeft: 18, paddingRight: 6, maxWidth: 560 }}>
+      <View class={`flex-row items-center gap-3 shadow-lg ${inverse ? "bg-foreground" : os === "macos" ? "" : "bg-card border border-foreground/10"}`}
+        style={{ ...(os === "macos" ? glass(999) : {}), minHeight: os === "linux" ? 44 : 40, borderRadius: os === "linux" || os === "macos" ? 999 : 8, paddingLeft: 18, paddingRight: 6, maxWidth: 560 }}>
         <Text accessibilityLiveRegion="polite" class={inverse ? "text-background" : notice()?.error ? "text-destructive" : "text-foreground"}
           style={{ fontSize: scale.body }}>{notice()?.message}</Text>
         <If when={notice()?.undo || notice()?.error}>

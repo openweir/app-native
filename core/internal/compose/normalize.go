@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/metacubex/mihomo/common/yaml"
 	"github.com/openweir/subconv"
 	"github.com/openweir/subconv/rules"
+	"go.yaml.in/yaml/v3"
 )
 
 // Normalized is a subscription as the core reads it: an OpenWeir mihomo profile, whatever the

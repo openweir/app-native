@@ -105,6 +105,55 @@ fn compile(root: &Path, work: &Path, binary: &Path, sources: &[std::path::PathBu
         .arg(binary))
 }
 
+/// The system extension's manager (`apple/Manager`) as the dylib the app loads: the business layer
+/// opens `Contents/Frameworks/OpenWeirManager.dylib` and drives activation, the VPN configuration
+/// and the tunnel through it (`app/src/host.rs`). Without it a packaged app has no service (D166).
+fn manager(root: &Path, work: &Path, dylib: &Path) -> Result<()> {
+    let folder = root.join("apple/Manager");
+    let mut sources: Vec<_> = fs::read_dir(&folder)?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "swift"))
+        .collect();
+    sources.sort();
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x86_64"
+    };
+    fs::create_dir_all(dylib.parent().unwrap())?;
+    run(Command::new("xcrun")
+        .args([
+            "swiftc",
+            "-O",
+            "-emit-library",
+            "-target",
+            &format!("{arch}-apple-macosx26.0"),
+            "-module-name",
+            "OpenWeirManager",
+            "-module-cache-path",
+        ])
+        .arg(work.join("modules"))
+        .arg("-I")
+        .arg(&folder)
+        .args(&sources)
+        .args([
+            "-framework",
+            "SystemExtensions",
+            "-framework",
+            "NetworkExtension",
+            "-framework",
+            "CloudKit",
+            "-framework",
+            "Security",
+            "-Xlinker",
+            "-install_name",
+            "-Xlinker",
+            "@rpath/OpenWeirManager.dylib",
+            "-o",
+        ])
+        .arg(dylib))
+}
+
 impl Package {
     pub fn macos(
         &self,
@@ -187,7 +236,23 @@ impl Package {
             &contents.join("Resources/AppIcon.icns"),
         )?;
         compile(root, work, &binary, &sources)?;
+        let dylib = contents.join("Frameworks/OpenWeirManager.dylib");
+        manager(root, work, &dylib)?;
         let mode = self.signing.sign;
+        // The manager is code the app loads: signed (or left unsigned) like the app, before it.
+        if mode == Mode::Unsigned {
+            run(Command::new("codesign").arg("--remove-signature").arg(&dylib))?;
+        } else {
+            let mut sign = Command::new("codesign");
+            sign.args(["--force", "--sign"]);
+            if mode == Mode::Release {
+                sign.arg(required("DEVELOPER_ID")?)
+                    .args(["--timestamp", "--options", "runtime"]);
+            } else {
+                sign.arg("-");
+            }
+            run(sign.arg(&dylib))?;
+        }
         for (item, template, profile) in [
             (
                 &extension,

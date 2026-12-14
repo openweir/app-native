@@ -1,5 +1,5 @@
 import { host, platform, signal } from "nsh";
-import { keepInSettings } from "../live";
+import { keepInSettings, secretKeeper } from "../live";
 
 // 隧道 (D68): how the VPN connects and what it carries, as the system's VPN settings and the kernel's
 // hold them: on-demand rules (NEVPNManager), what the tunnel takes over (includeAllNetworks,
@@ -124,11 +124,25 @@ function restored(stored: Record<string, unknown>): TunnelSettings {
 export type VpnProfile = "installed" | "installing" | "missing";
 type TileResult = "added" | "present" | "dismissed" | "failed" | "unsupported";
 
+/** The tunnel's secrets, kept in the platform's credential store, not in the document (D155). */
+const secretKeys = { share: "tunnel.proxy.password", front: "tunnel.front.password" } as const;
+const withoutSecrets = (value: TunnelSettings): TunnelSettings =>
+  ({ ...value, proxy: { ...value.proxy, password: "", front: { ...value.proxy.front, password: "" } } });
+
 export function createTunnel() {
   const value = signal(copy(tunnelDefaults));
   // Kept in the business layer's settings (D152): the same on the next launch, and what the host
-  // hears (`tunnel-settings`) is the user's, not the defaults.
-  keepInSettings("tunnelSettings", value, stored => value.set(restored(stored)));
+  // hears (`tunnel-settings`) is the user's, not the defaults. Its passwords go to the platform's
+  // credential store (D155); one an older document still carries moves there.
+  const secrets = secretKeeper(() => ({ [secretKeys.share]: value().proxy.password, [secretKeys.front]: value().proxy.front.password }));
+  keepInSettings("tunnelSettings", () => withoutSecrets(value()), stored => {
+    value.set(restored(stored));
+    void secrets.read(Object.values(secretKeys)).then(kept => {
+      value.update(item => ({ ...item, proxy: { ...item.proxy, password: kept[secretKeys.share] ?? item.proxy.password,
+        front: { ...item.proxy.front, password: kept[secretKeys.front] ?? item.proxy.front.password } } }));
+      secrets.track(kept);
+    });
+  });
   const androidHost = platform.os === "android" && host.available();
   const profile = signal<VpnProfile>(androidHost ? "missing" : "installed");
   const tileResult = signal<TileResult | null>(null);

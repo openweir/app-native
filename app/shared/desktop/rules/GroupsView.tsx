@@ -5,6 +5,7 @@ import { createReorder, createScroller, tableRow, TableRow, type Scroller } from
 import { baseGroups, groupName, subscriptionGroups } from "../../fixtures/rules";
 import type { Group } from "../../state/plans";
 import { removeNetwork, resetIdentity } from "./dialogs";
+import { kernelTests, liveGroups } from "./live";
 import { networkStore, type Network } from "../../state/networks";
 import type { RulesPage } from "./state";
 import { t } from "./strings";
@@ -92,8 +93,10 @@ function GroupList(props: { page: RulesPage; title: string; list: () => Group[];
 
 /** The subscription's own groups, as it writes them (read only). */
 function OwnGroups() {
-  return <Section title={t.groups} actions={<Label size="small" tone="muted">{t.ownGroups(subscriptionGroups.length)}</Label>} list>
-    <Each of={subscriptionGroups}>{group =>
+  // On the business layer, the running kernel's groups (D163); the sample subscription's otherwise.
+  const groups = () => kernelTests() ? liveGroups() : subscriptionGroups;
+  return <Section title={t.groups} actions={<Label size="small" tone="muted">{t.ownGroups(groups().length)}</Label>} list>
+    <Each of={groups()}>{group =>
       <Row title={group().name} value={`${group().kind} · ${t.members(group().members)}`} icon="layers" />
     }</Each>
   </Section>;

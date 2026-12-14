@@ -95,7 +95,7 @@ type Profile struct {
 	Config      []byte
 	Composition *compose.Composition
 	// Overrides are YAML mappings merged in order, the global override first and then
-	// the profile's own (decision D4, Merge only); see applyOverrides.
+	// the profile's own (decision D4, Merge only); see compose.ApplyOverrides.
 	Overrides [][]byte
 	Options   RunOptions
 }
@@ -136,7 +136,7 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 		// which may still set it (docs/routing.md §8.6).
 		compose.SniffFor(doc, host.Tun == TunFD || host.Tun == TunOwned && profile.Options.TUN)
 	}
-	if err := applyOverrides(doc, profile.Overrides); err != nil {
+	if err := compose.ApplyOverrides(doc, profile.Overrides); err != nil {
 		return nil, invalidConfig(err)
 	}
 	options := profile.Options

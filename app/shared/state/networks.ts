@@ -1,5 +1,5 @@
 import { host, platform, signal } from "nsh";
-import { keepInSettings } from "../live";
+import { keepInSettings, secretKeeper } from "../live";
 import { samples } from "../samples";
 
 // 组网 and 链式出口 (D28, D105), one store for all five platforms: networks that reach the user's own
@@ -143,6 +143,9 @@ function restoredExit<T extends object>(off: T, value: unknown): T {
   return out as T;
 }
 
+/** What a platform's kernel says of a network it runs (D164), matched by name. */
+export interface NetworkReport { name: string; status: NetworkStatus; address?: string; devices?: number }
+
 export function createNetworks() {
   const networks = signal<Network[]>(samples ? sampleNetworks : []);
   const warp = signal<Warp>(samples ? { ...warpOff, enabled: true, registered: { date: "2026-12-03", device: "4f2c91" } } : warpOff);
@@ -156,9 +159,18 @@ export function createNetworks() {
     timers.add(timer);
   };
   const patch = (id: string, change: (item: Network) => Network) => networks.update(list => list.map(item => item.id === id ? change(item) : item));
+  // Once a platform reports what its kernel says (`report`, the desktops' GetMeshStatus), a network
+  // that joins takes the last report's word instead of joining being played here.
+  let reported: NetworkReport[] | null = null;
+  const fromReport = (item: Network, list: NetworkReport[]): Network => {
+    const found = item.enabled ? list.find(entry => entry.name === item.name) : undefined;
+    return found ? { ...item, status: found.status, address: found.address, devices: found.devices }
+      : { ...item, status: "off", address: undefined, devices: undefined };
+  };
   /** Joins a network as the host would: online after a moment, or waiting for the network's admin
    * (ZeroTier) or for the browser sign-in (Tailscale). */
   function join(id: string) {
+    if (reported) { const list = reported; patch(id, item => fromReport(item, list)); return; }
     patch(id, item => ({ ...item, status: "connecting" }));
     const seed = ++made;
     later(() => patch(id, item => {
@@ -170,15 +182,23 @@ export function createNetworks() {
     }), 1200);
   }
   // Kept in the business layer's settings (D152): the networks' settings and sign-ins, and both
-  // exits. Restored networks that were on join again, as they do when turned on.
+  // exits. Restored networks that were on join again, as they do when turned on. Each network's
+  // key or secret goes to the platform's credential store (D155); one an older document still
+  // carries moves there, and a removed network's goes with it.
+  const secretOf = (id: string) => `network.${id}.secret`;
+  const secrets = secretKeeper(() => Object.fromEntries(networks().map(item => [secretOf(item.id), item.secret])));
   keepInSettings("networkSettings",
-    () => ({ networks: networks().map(({ status, address, devices, ...kept }) => kept), warp: warp(), gate: gate() }),
+    () => ({ networks: networks().map(({ status, address, devices, secret, ...kept }) => kept), warp: warp(), gate: gate() }),
     stored => {
       const kept = (Array.isArray(stored.networks) ? stored.networks : []).map(restoredNetwork).filter((item): item is KeptNetwork => item !== null);
       networks.set(kept.map(item => ({ ...item, status: item.enabled ? "connecting" : "off" })));
       warp.set(restoredExit(warpOff, stored.warp));
       gate.set(restoredExit(gateOff, stored.gate));
       for (const item of kept) if (item.enabled) join(item.id);
+      void secrets.read(kept.map(item => secretOf(item.id))).then(values => {
+        networks.update(list => list.map(item => ({ ...item, secret: values[secretOf(item.id)] ?? item.secret })));
+        secrets.track(values);
+      });
     });
   return {
     networks: () => networks(),
@@ -207,9 +227,22 @@ export function createNetworks() {
     signIn(id: string) {
       if (host.available()) host.post("network-login", { id });
       patch(id, item => ({ ...item, status: "connecting" }));
+      if (reported) return;
       const seed = ++made;
       later(() => patch(id, item => item.status !== "connecting" ? item
         : { ...item, status: "online", devices: 1, address: `100.${64 + (seed % 60)}.${(seed * 37) % 250}.${(seed * 11) % 250 + 1}` }), 1200);
+    },
+    /** What the kernel says of the networks it runs (D164): each one it reports takes its state,
+     * address and devices; one it doesn't run (or one turned off) is off. From then on the store no
+     * longer plays joining itself. */
+    report(list: NetworkReport[]) {
+      reported = list;
+      const next = networks().map(item => fromReport(item, list));
+      const same = next.every((item, at) => {
+        const old = networks()[at];
+        return old.status === item.status && old.address === item.address && old.devices === item.devices;
+      });
+      if (!same) networks.set(next);
     },
     /** Forgets this device's Tailscale identity (D68): its key goes and it is off; turned on again it joins as a new device. */
     resetIdentity(id: string) {

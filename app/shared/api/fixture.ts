@@ -20,14 +20,18 @@ export function createFixture(): Api.OpenWeir {
     language: "system", appearance: "system", closeAction: "hide", launchAtLogin: false,
     tun: false, systemProxy: true, mixedPort: 7890, allowLan: false, tunStack: "profile",
     includeAllNetworks: false, warpProtocol: "auto", delayTest: "http", perAppMode: "off",
-    perAppPackages: [], notifications: true, tunnelSettings: "{}", networkSettings: "{}",
+    perAppPackages: [], notifications: true, tunnelSettings: "{}", networkSettings: "{}", desktopSettings: "{}",
   });
+  // The platform's credential store, for this session.
+  const secrets = new Map<string, string>();
   const Settings: Api.Settings = {
     async settings() { return preferences; },
     async update(patch) {
       const changes = Object.entries(patch).filter(([, value]) => value != null);
       preferences.set({ ...preferences(), ...Object.fromEntries(changes) });
     },
+    async secret(key) { return secrets.get(key) ?? null; },
+    async setSecret(key, value) { if (value) secrets.set(key, value); else secrets.delete(key); },
     async loginItem() { return computed(() => ({ enabled: preferences().launchAtLogin, needsApproval: false })); },
     async setLaunchAtLogin(launchAtLogin) { await Settings.update({ launchAtLogin }); },
     async systemProxyAvailable() { return () => true; },
@@ -195,14 +199,20 @@ export function createFixture(): Api.OpenWeir {
     },
     Home: {
       async panel() {
-        return computed<Api.HomePanel>(() => ({ mode: mode(), groups: !started() || mode() === "direct" ? [] : [{
+        return computed<Api.HomePanel>(() => ({ source: started() ? "kernel" : "configuration", mode: mode(), groups: mode() === "direct" ? [] : [{
           name: mode() === "global" ? "GLOBAL" : "Proxy", kind: "Selector", now: selected(), selectable: true, others: [],
           regions: regions.map(({ code, name }, index) => ({ code, nodes: [{ name, kind: "Proxy",
             selected: name === selected(), delayMs: measured() ? 47 + index * 50 : null }] })),
         }] }));
       },
-      async selectProxy(_group, proxy) { selected.set(proxy); }, async testDelays() { measured.set(true); },
+      async selectProxy(_group, proxy) { selected.set(proxy); },
+      async testDelays(_group, options) {
+        measured.set(true);
+        const method = options?.method ?? "url";
+        return { method: started() ? method : "tcp", fallback: !started() && method !== "tcp" };
+      },
       regions: () => regions, async flagPath() { return null; },
+      async localPlace() { return () => ({ ip: "192.0.2.10", city: "Example City", isp: "Example Net", longitude: 139.7, latitude: 35.7 }); },
     },
     Backup: {
       async view() { return backup; }, async exportFile() {},
