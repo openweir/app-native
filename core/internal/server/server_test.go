@@ -254,7 +254,16 @@ func TestNonOwnersCannotSendLargeRequests(t *testing.T) {
 	}
 	go func() { done <- Serve(ctx, listener, verify, handler, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
 	defer func() { cancel(); <-done }()
-	other, owner := dial(t, listener.Addr().String()), dial(t, listener.Addr().String())
+	// Connections are verified concurrently, so the second dial must wait until the first has been
+	// verified as "other": a round trip on it proves that.
+	other := dial(t, listener.Addr().String())
+	if err := frame.Write(other, frame.KindRequest, []byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := frame.Read(other, frame.KindResponse); err != nil {
+		t.Fatal(err)
+	}
+	owner := dial(t, listener.Addr().String())
 
 	large := bytes.Repeat([]byte{'x'}, 1<<20)
 	copy(large, "the request's first bytes")
@@ -286,7 +295,7 @@ func TestNonOwnersCannotSendLargeRequests(t *testing.T) {
 	}
 	got := handler.calls()
 	sort.Strings(got)
-	want := []string{"other:4096", "owner:1048576", "owner:4096"}
+	want := []string{"other:4096", "other:5", "owner:1048576", "owner:4096"}
 	if !equal(got, want) {
 		t.Fatalf("handled %v, want %v", got, want)
 	}

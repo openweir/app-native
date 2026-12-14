@@ -15,5 +15,32 @@ export function mapPoint(longitude: number, latitude: number): [number, number] 
  * hand NaN to the platform's graphics. */
 export const placed = (point: readonly number[]): boolean => point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]);
 
-/** Where a map centres: on the exit in use while it carries traffic and has a place, else on the local IP's place. */
-export const mapFocus = (carrying: boolean, exit: readonly number[], local: readonly number[]) => carrying && placed(exit) ? exit : local;
+/** The middle of the land data (the North Pacific between the coasts): where a map rests when nothing it could centre
+ * on has a place. A view, not a place: nothing is marked there. */
+export const landMiddle: readonly number[] = [418.7, 314.1];
+
+/** What else a map may centre on, in order, when neither the exit in use nor the local IP's place has a place. */
+export interface MapRest {
+  /** The other exits carrying traffic (smart mode's groups). */ exits?: readonly (readonly number[])[];
+  /** Where this map last stood on something real (`standing`), so it stays put rather than jump. */ last?: readonly number[] | null;
+  /** The subscription's regions, the first placed one a view of where its exits are. */ regions?: readonly (readonly number[])[];
+}
+
+/** What a map can stand on (D81): the exit in use while it carries traffic, or another exit carrying it, else the local
+ * IP's place; null while none of them has a place. A map remembers this as where it last stood. */
+export function standing(carrying: boolean, exit: readonly number[], local: readonly number[], exits: readonly (readonly number[])[] = []): readonly number[] | null {
+  if (carrying) {
+    if (placed(exit)) return exit;
+    const other = exits.find(placed);
+    if (other) return other;
+  }
+  return placed(local) ? local : null;
+}
+
+/** Where a map centres: what it can stand on; else where it last stood; else the subscription's first placed region;
+ * else the land's middle. Only placed points count, and the business layer's local place is empty until its lookup
+ * succeeds, so a map never centres on a sample place there, nor on NaN. */
+export function mapFocus(carrying: boolean, exit: readonly number[], local: readonly number[], rest: MapRest = {}): readonly number[] {
+  return standing(carrying, exit, local, rest.exits) ?? (rest.last && placed(rest.last) ? rest.last : null)
+    ?? (rest.regions ?? []).find(placed) ?? landMiddle;
+}

@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+base64 = "0.22"
 product.workspace = true
 store.workspace = true
 net.workspace = true

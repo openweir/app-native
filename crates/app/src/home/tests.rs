@@ -416,3 +416,33 @@ async fn tcp_delay_tests() {
         None
     );
 }
+
+#[test]
+fn local_city_falls_back_through_region_country_and_original() {
+    let mut place = Place {
+        city: Some("Hangzhou".into()),
+        region: Some("Zhejiang Province".into()),
+        country_code: Some("CN".into()),
+        isp: Some("Comcast Cable".into()),
+        ..Default::default()
+    };
+    let names = HomeService::place_names_zh(&place);
+    assert_eq!(names.city.as_deref(), Some("杭州"));
+    assert_eq!(names.region.as_deref(), Some("浙江"));
+    assert_eq!(names.country.as_deref(), Some("中国"));
+    assert_eq!(names.isp, place.isp);
+    place.city = Some("Springfield".into());
+    assert_eq!(
+        HomeService::place_names_zh(&place).city.as_deref(),
+        Some("浙江")
+    );
+    place.region = None;
+    assert_eq!(
+        HomeService::place_names_zh(&place).city.as_deref(),
+        Some("中国")
+    );
+    place.country_code = Some("XX".into());
+    assert_eq!(HomeService::place_names_zh(&place).city, place.city);
+    place.city = None;
+    assert_eq!(HomeService::place_names_zh(&place).city, None);
+}

@@ -314,7 +314,7 @@ function ErrorNote(props: { text: string }) {
 /** The link box: paste sits inside it while it is empty, clear once it has text. */
 function LinkField(props: { value: string; onChange: (value: string) => void; paste: () => void }) {
   return <View class="min-h-[52px] flex-row items-center pl-4 pr-2.5 gap-2">
-    <Input testID="link-url" class="flex-1 h-[52px] text-foreground text-[17px]" accessibilityLabel={words.url} placeholder="https://"
+    <Input testID="link-url" class="flex-1 h-[52px] text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={words.url} placeholder="https://"
       keyboardType="url" autoCapitalize="none" value={props.value} onChange={({ value }) => props.onChange(value)} />
     <If when={!!props.value} else={<PillButton label={t.pasteShort} icon={glyphs.paste} onPress={props.paste} />}>
       <Button accessibilityLabel={t.clear} onPress={() => props.onChange("")} class="size-8 items-center justify-center active:opacity-60">

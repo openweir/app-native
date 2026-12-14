@@ -195,15 +195,24 @@ pub(crate) fn view(plan: &Plan) -> Value {
             .find(|group| group.id == id && !group.name.is_empty())
             .map_or_else(|| id.to_owned(), |group| group.name.clone())
     };
-    let groups: Vec<_> = plan.groups.iter().map(|group| {
-        let options: Vec<_> = group.conditions["others"].as_array().into_iter()
-            .flatten().filter_map(Value::as_str).map(label).collect();
-        json!({
-            "name": label(&group.id), "key": group.options["key"].as_str().unwrap_or(&group.id),
-            "type": group.group_type, "nodes": group.conditions["all"] == true,
-            "options": options, "members": group.conditions, "settings": group.options
+    let groups: Vec<_> = plan
+        .groups
+        .iter()
+        .map(|group| {
+            let options: Vec<_> = group.conditions["others"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(label)
+                .collect();
+            json!({
+                "name": label(&group.id), "key": group.options["key"].as_str().unwrap_or(&group.id),
+                "type": group.group_type, "nodes": group.conditions["all"] == true,
+                "options": options, "members": group.conditions, "settings": group.options
+            })
         })
-    }).collect();
+        .collect();
     let mut rules = Vec::new();
     for entry in plan
         .rules

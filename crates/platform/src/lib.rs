@@ -178,9 +178,17 @@ pub mod system {
         if let Some(path) = env(DATA_DIR) {
             return path.into();
         }
-        let home = || PathBuf::from(env("HOME").or_else(|| env("USERPROFILE")).unwrap_or_default());
+        let home = || {
+            PathBuf::from(
+                env("HOME")
+                    .or_else(|| env("USERPROFILE"))
+                    .unwrap_or_default(),
+            )
+        };
         if cfg!(target_os = "macos") {
-            home().join("Library/Application Support").join(product::MACOS_BUNDLE_ID)
+            home()
+                .join("Library/Application Support")
+                .join(product::MACOS_BUNDLE_ID)
         } else if cfg!(windows) {
             env("LOCALAPPDATA")
                 .map(PathBuf::from)
@@ -205,9 +213,15 @@ pub mod system {
     pub(crate) fn languages_from(env: impl Fn(&str) -> Option<String>) -> Vec<String> {
         let mut found = Vec::new();
         let list = env("LANGUAGE").unwrap_or_default();
-        let single = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().filter_map(&env);
+        let single = ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .into_iter()
+            .filter_map(&env);
         for raw in list.split(':').map(str::to_owned).chain(single) {
-            let tag = raw.split(['.', '@']).next().unwrap_or_default().replace('_', "-");
+            let tag = raw
+                .split(['.', '@'])
+                .next()
+                .unwrap_or_default()
+                .replace('_', "-");
             if tag.is_empty() || tag == "C" || tag == "POSIX" || found.contains(&tag) {
                 continue;
             }
@@ -234,8 +248,10 @@ pub mod system {
         #[test]
         fn the_data_directory_follows_the_override_then_the_platform() {
             let env = |pairs: &[(&str, &str)]| {
-                let map: HashMap<String, String> =
-                    pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
+                let map: HashMap<String, String> = pairs
+                    .iter()
+                    .map(|(key, value)| (key.to_string(), value.to_string()))
+                    .collect();
                 move |key: &str| map.get(key).map(Into::into)
             };
             assert_eq!(
@@ -244,7 +260,10 @@ pub mod system {
             );
             let default = resolve_data_dir(env(&[("HOME", "/home/a"), ("LOCALAPPDATA", "C:\\L")]));
             if cfg!(target_os = "macos") {
-                assert_eq!(default, PathBuf::from("/home/a/Library/Application Support/org.openweir.mac"));
+                assert_eq!(
+                    default,
+                    PathBuf::from("/home/a/Library/Application Support/org.openweir.mac")
+                );
             } else if cfg!(windows) {
                 assert_eq!(default, PathBuf::from("C:\\L").join("OpenWeir"));
             } else {
@@ -271,7 +290,10 @@ pub mod system {
             };
             assert_eq!(languages_from(env), ["zh-CN", "en-US"]);
             assert!(languages_from(|_| None).is_empty());
-            assert_eq!(languages_from(|key| (key == "LANG").then(|| "de_DE@euro".into())), ["de-DE"]);
+            assert_eq!(
+                languages_from(|key| (key == "LANG").then(|| "de_DE@euro".into())),
+                ["de-DE"]
+            );
         }
     }
 }

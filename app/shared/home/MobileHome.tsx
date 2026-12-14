@@ -13,7 +13,7 @@ import type { Node, Region } from "../fixtures/home";
 import { knownPoint, localPoint } from "../state/place";
 import type { HomeState, Mode } from "../state";
 import { zh } from "../zh";
-import { placed } from "../geo";
+import { mapFocus, standing } from "../geo";
 import { project, StripMap, tile, wrap } from "./StripMap";
 import { contentEdges, firstRow } from "../../ui/span";
 
@@ -123,9 +123,16 @@ export function MobileHome(props: MobileHomeProps) {
   const height = signal(0);
   const statusBottom = signal(0);
   const cardTop = signal(0);
-  // Connected, the node's exit is the middle; otherwise the local IP's place, where traffic leaves now.
-  // A node whose region has no place on the map (the kernel's 其他地区) leaves the local IP's place there.
-  const anchor = () => (on() || busy()) && placed(home.node().region.point) ? home.node().region : localPoint();
+  // Connected, the node's exit is the middle; otherwise the local IP's place, where traffic leaves now. A node whose
+  // region has no place on the map (the kernel's 其他地区) leaves another exit in use there, else the local IP's place,
+  // else where the map was (geo.ts's mapFocus): never a sample place on the business layer.
+  let rested: readonly number[] | null = null;
+  const anchor = () => {
+    const carrying = on() || busy(), exits = lit().map(region => region.point), local = localPoint().point;
+    const point = mapFocus(carrying, home.node().region.point, local, { exits, last: rested, regions: home.regions().map(region => region.point) });
+    rested = standing(carrying, home.node().region.point, local, exits) ?? rested;
+    return { point: [...point] };
+  };
   // A tablet's or an unfolded screen's rail and floating node panel lead the map (D186); a fold half open keeps the
   // map to the top half.
   const lead = () => props.lead ?? 0;

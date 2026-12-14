@@ -1,9 +1,9 @@
 import { AnimatedValue, Canvas, cleanup, Path2D, reduceMotion, token } from "nsh";
 import type { Skin } from "../ui/skin";
 import type { Region } from "./fixtures/home";
-import { mapFocus, placed } from "./geo";
+import { mapFocus, placed, standing } from "./geo";
 import { land } from "./fixtures/land";
-import { localPlace, localPoint } from "./state/place";
+import { knownPlace, localPoint } from "./state/place";
 import type { HomeState } from "./state";
 import { zh } from "./zh";
 
@@ -35,12 +35,14 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
     }, 5000);
   }
   const home = props.home;
+  /** Where the map last centred, for it to stay put while nothing it could centre on has a place. */
+  let rested: readonly number[] | null = null;
   const carrying = () => (home.phase() === "on" || home.phase() === "connecting") && !home.bypass() && !props.waiting;
   const lit = (): Region[] => (!carrying() || home.phase() !== "on" ? [] : home.mode() === "smart" ? home.exits() : [home.node().region])
     .filter(region => placed(region.point));
   const count = (region: Region) => home.nodes().filter(server => server.region === region).length;
   const label = () => {
-    if (!carrying()) return `${zh.map}，${localPlace().city[0]}`;
+    if (!carrying()) { const city = knownPlace()?.city[0]; return city ? `${zh.map}，${city}` : zh.map; }
     return lit().map(region => zh.mapRegion(region.name, count(region))).join("；") || zh.map;
   };
   return <Canvas class="absolute inset-0 bg-sea" accessibilityLabel={label()}
@@ -48,7 +50,10 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
     draw={(context, size) => {
       const zoom = skin.mapZoom * 1.4;
       const exits = lit();
-      const focus = mapFocus(carrying(), home.node().region.point, localPoint().point);
+      // The exit in use, else another, the local IP's place or where the map was: never a sample place (geo.ts).
+      const others = exits.map(region => region.point), local = localPoint().point;
+      const focus = mapFocus(carrying(), home.node().region.point, local, { exits: others, last: rested, regions: home.regions().map(region => region.point) });
+      rested = standing(carrying(), home.node().region.point, local, others) ?? rested;
       // The middle of what the panel beside, the status above and the card below leave of the map.
       const inset = props.inset ?? 0;
       const top = props.top ?? 0;
@@ -83,10 +88,12 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
           dot(region.point, 4.5, props.tone);
         } else dot(region.point, 3.5, token("node-dot"));
       }
-      if (!carrying()) {
-        dot(focus, 12, token("primary") + "30");
-        dot(focus, 6, token("primary-foreground"));
-        dot(focus, 4, token("primary"));
+      // Not carrying traffic: the local IP's place is marked, once it is known (the centre may be somewhere else then).
+      const here = localPoint().point;
+      if (!carrying() && placed(here)) {
+        dot(here, 12, token("primary") + "30");
+        dot(here, 6, token("primary-foreground"));
+        dot(here, 4, token("primary"));
       }
       context.restore();
       // Each lit exit named beside its dot: the region and its node count; one near the right edge on its left.

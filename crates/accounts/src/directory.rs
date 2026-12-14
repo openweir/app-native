@@ -1,4 +1,5 @@
 use super::{Origin, Url, origin};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use icu_properties::{
     CodePointMapData,
     props::{GeneralCategory, GeneralCategoryGroup},
@@ -220,8 +221,13 @@ impl ProviderDirectory {
         Err(error)
     }
 
-    /// Resolve safe artwork to a local file.
-    pub async fn logo(&self, url: &Url) -> Option<PathBuf> {
+    /// Return a validated logo as a data URL.
+    pub async fn logo(&self, url: &Url) -> Option<String> {
+        let path = self.logo_path(url).await?;
+        spawn_blocking(move || logo_source(&path)).await.ok()?
+    }
+
+    async fn logo_path(&self, url: &Url) -> Option<PathBuf> {
         https_rest(url.as_str(), MAX_LOGO_URL)?;
         let cell = self
             .logos
@@ -279,6 +285,19 @@ fn logo_type(body: &[u8]) -> Option<&'static str> {
     } else {
         net::svg::drawable(body, MAX_LOGO_BYTES).then_some("svg")
     }
+}
+
+fn logo_source(path: &Path) -> Option<String> {
+    let bytes = read(path, MAX_LOGO_BYTES)?;
+    let kind = logo_type(&bytes)?;
+    if path.extension()? != kind {
+        return None;
+    }
+    let subtype = if kind == "svg" { "svg+xml" } else { kind };
+    Some(format!(
+        "data:image/{subtype};base64,{}",
+        STANDARD.encode(bytes)
+    ))
 }
 
 fn cache_logo(base: &Path, body: Option<&[u8]>) -> Option<PathBuf> {

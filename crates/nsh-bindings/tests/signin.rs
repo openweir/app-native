@@ -23,6 +23,29 @@ async fn provider_sign_in_through_native_instances() {
     })
     .unwrap();
     app::App::install_global(app.clone());
+    assert_eq!(
+        nsh_bindings::Accounts::logo("file:///logo.png".into())
+            .await
+            .unwrap(),
+        None
+    );
+    let logos = dir.path().join("providers/logos");
+    std::fs::create_dir_all(&logos).unwrap();
+    let cached = logos.join("ade00700322c74578386e4c846bbb1c7.svg");
+    std::fs::write(
+        &cached,
+        br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1"/></svg>"#,
+    )
+    .unwrap();
+    let logo = || nsh_bindings::Accounts::logo("https://127.0.0.1:0/logo.svg".into());
+    assert_eq!(
+        logo().await.unwrap().as_deref(),
+        Some(
+            "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxIiBoZWlnaHQ9IjEiPjxyZWN0IHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz48L3N2Zz4="
+        )
+    );
+    std::fs::write(cached, b"<html/>").unwrap();
+    assert_eq!(logo().await.unwrap(), None);
     let provider =
         FakeProvider::with_config("proxies: [{name: Tokyo, type: ss}]\nrules: ['MATCH,DIRECT']\n")
             .await

@@ -841,7 +841,11 @@ impl Home {
     /// Select a member of a manual group.
     pub async fn select_proxy(group: String, proxy: String) -> Result<(), String> {
         if let Some(app) = live::app() {
-            return app.home.select_proxy(group, proxy).await.map_err(live::code);
+            return app
+                .home
+                .select_proxy(group, proxy)
+                .await
+                .map_err(live::code);
         }
         run(|host| async move { views::policy(host).select(&group, &proxy).await }).await
     }
@@ -869,7 +873,9 @@ impl Home {
 
     /// List localized map regions.
     pub fn regions() -> Vec<RegionInfo> {
-        live::app().map_or_else(Vec::new, |app| app.home.regions().into_iter().map(Into::into).collect())
+        live::app().map_or_else(Vec::new, |app| {
+            app.home.regions().into_iter().map(Into::into).collect()
+        })
     }
 
     /// Resolve a cached flag path if available.
@@ -1123,7 +1129,7 @@ impl Accounts {
         Ok(list.into_iter().map(Into::into).collect())
     }
 
-    /// Get a validated local logo path.
+    /// Get a validated logo as a data URL.
     pub async fn logo(url: String) -> Result<Option<String>, String> {
         let app = live::app().ok_or("unavailable")?;
         app.accounts.logo(url).await.map_err(live::code)
@@ -1144,7 +1150,12 @@ impl Accounts {
     /// Preview sign-out consequences.
     pub async fn sign_out_removal(id: String) -> Result<ProviderRemoval, String> {
         let app = live::app().ok_or("unavailable")?;
-        Ok(app.accounts.sign_out_removal(id).await.map_err(live::code)?.into())
+        Ok(app
+            .accounts
+            .sign_out_removal(id)
+            .await
+            .map_err(live::code)?
+            .into())
     }
 
     /// Forget an account and its managed profiles.
@@ -1159,7 +1170,10 @@ impl Accounts {
         if remote_id.fract() != 0.0 || !remote_id.is_finite() {
             return Err("invalid_input".into());
         }
-        app.accounts.r#use(id, remote_id as i64).await.map_err(live::code)
+        app.accounts
+            .r#use(id, remote_id as i64)
+            .await
+            .map_err(live::code)
     }
 
     /// Return the account security destination.
@@ -1268,7 +1282,11 @@ impl Settings {
         // login item and the system proxy before it is kept (D160); otherwise it is only kept.
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(app) = live::app() {
-            return app.settings.update(live::settings_patch(patch)?).await.map_err(live::code);
+            return app
+                .settings
+                .update(live::settings_patch(patch)?)
+                .await
+                .map_err(live::code);
         }
         let patch = store::SettingsPatch::try_from(patch)?;
         run(|host| async move {
@@ -1284,7 +1302,9 @@ impl Settings {
         let key = views::secret_key(&key)?;
         run(|host| async move {
             let credentials = host.library.dependencies().credentials.clone();
-            Ok(credentials.read(&key)?.map(|secret| secret.expose().to_owned()))
+            Ok(credentials
+                .read(&key)?
+                .map(|secret| secret.expose().to_owned()))
         })
         .await
     }
@@ -1310,7 +1330,9 @@ impl Settings {
     /// Watch effective launch registration.
     pub async fn login_item() -> Signal<LoginItemStatus> {
         if let Some(app) = live::app() {
-            return live::watch(app.settings.login_item(), |value| LoginItemStatus::from(value));
+            return live::watch(app.settings.login_item(), |value| {
+                LoginItemStatus::from(value)
+            });
         }
         signal(LoginItemStatus {
             enabled: false,
@@ -1321,7 +1343,10 @@ impl Settings {
     /// Request launch registration or removal.
     pub async fn set_launch_at_login(on: bool) -> Result<(), String> {
         let app = live::app().ok_or("unavailable")?;
-        app.settings.set_launch_at_login(on).await.map_err(live::code)
+        app.settings
+            .set_launch_at_login(on)
+            .await
+            .map_err(live::code)
     }
 
     /// Watch capture availability.
@@ -1344,7 +1369,9 @@ impl Activity {
     /// Poll only while at least one listener is active.
     pub fn on_connections(cb: Callback<Vec<ConnectionRow>>) -> Stop {
         match live::app() {
-            Some(app) => live::forward(app.activity.connections(), cb, |rows| rows.iter().map(Into::into).collect()),
+            Some(app) => live::forward(app.activity.connections(), cb, |rows| {
+                rows.iter().map(Into::into).collect()
+            }),
             None => Stop::new(|| {}),
         }
     }
@@ -1376,8 +1403,15 @@ impl Activity {
     /// Read matching lines after the cursor.
     pub fn logs(since_seq: f64, level: LogLevel, query: String) -> LogPage {
         if let Some(app) = live::app() {
-            let since = if since_seq.is_finite() && since_seq > 0.0 { since_seq as u64 } else { 0 };
-            return app.activity.logs(since, live::log_level(level), query).into();
+            let since = if since_seq.is_finite() && since_seq > 0.0 {
+                since_seq as u64
+            } else {
+                0
+            };
+            return app
+                .activity
+                .logs(since, live::log_level(level), query)
+                .into();
         }
         LogPage {
             rows: vec![],
@@ -1389,7 +1423,9 @@ impl Activity {
     /// Subscribe to cursor changes without stopping collection.
     pub fn on_logs(cb: Callback<LogsCursor>) -> Stop {
         match live::app() {
-            Some(app) => live::forward(app.activity.logs_cursor(), cb, |cursor| LogsCursor::from(cursor)),
+            Some(app) => live::forward(app.activity.logs_cursor(), cb, |cursor| {
+                LogsCursor::from(cursor)
+            }),
             None => Stop::new(|| {}),
         }
     }
@@ -1397,7 +1433,10 @@ impl Activity {
     /// Change the minimum collected level.
     pub async fn set_log_level(level: LogLevel) -> Result<(), String> {
         let app = live::app().ok_or("unavailable")?;
-        app.activity.set_log_level(live::log_level(level)).await.map_err(live::code)
+        app.activity
+            .set_log_level(live::log_level(level))
+            .await
+            .map_err(live::code)
     }
 
     /// Pause presentation, not collection.
@@ -1481,7 +1520,11 @@ impl Backup {
     /// Restore a confirmed file using the selected policy.
     pub async fn restore_file(path: String, mode: RestoreMode) -> Result<(), String> {
         if let Some(app) = live::app() {
-            return app.backup.restore_file(path, live::restore_mode(mode)).await.map_err(live::code);
+            return app
+                .backup
+                .restore_file(path, live::restore_mode(mode))
+                .await
+                .map_err(live::code);
         }
         run(|host| async move {
             let snapshot = views::snapshot(path).await?;
@@ -1536,7 +1579,14 @@ impl Backup {
     /// List available snapshots for the destination.
     pub async fn list(target_id: String) -> Result<Vec<BackupEntry>, String> {
         let app = live::app().ok_or("unavailable")?;
-        Ok(app.backup.list(target_id).await.map_err(live::code)?.into_iter().map(Into::into).collect())
+        Ok(app
+            .backup
+            .list(target_id)
+            .await
+            .map_err(live::code)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     /// Restore one remote snapshot.
@@ -1546,7 +1596,10 @@ impl Backup {
         mode: RestoreMode,
     ) -> Result<(), String> {
         let app = live::app().ok_or("unavailable")?;
-        app.backup.restore(target_id, entry_id, live::restore_mode(mode)).await.map_err(live::code)
+        app.backup
+            .restore(target_id, entry_id, live::restore_mode(mode))
+            .await
+            .map_err(live::code)
     }
 
     /// Delete all backups at the confirmed destination.
@@ -1588,7 +1641,9 @@ impl About {
 
     /// List bundled license notices.
     pub fn licenses() -> Vec<License> {
-        live::app().map_or_else(Vec::new, |app| app.about.licenses().into_iter().map(Into::into).collect())
+        live::app().map_or_else(Vec::new, |app| {
+            app.about.licenses().into_iter().map(Into::into).collect()
+        })
     }
 
     /// Write sanitized diagnostics locally.
@@ -1600,7 +1655,14 @@ impl About {
     /// List local crash reports without uploading them.
     pub async fn crash_reports() -> Result<Vec<CrashReport>, String> {
         let app = live::app().ok_or("unavailable")?;
-        Ok(app.about.crash_reports().await.map_err(live::code)?.into_iter().map(Into::into).collect())
+        Ok(app
+            .about
+            .crash_reports()
+            .await
+            .map_err(live::code)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 }
 
@@ -1646,7 +1708,11 @@ impl I18n {
 
 /// A count from TSX as the catalogue's whole number (negative and non-finite read as zero).
 fn whole(value: f64) -> u64 {
-    if value.is_finite() && value > 0.0 { value as u64 } else { 0 }
+    if value.is_finite() && value > 0.0 {
+        value as u64
+    } else {
+        0
+    }
 }
 
 /// Format native API.
@@ -1672,9 +1738,14 @@ impl Format {
     /// Format delay and classify quality.
     pub fn latency(ms: Option<f64>) -> Latency {
         let Some(app) = app::App::try_global() else {
-            return Latency { text: "—".into(), level: LatencyLevel::Unknown };
+            return Latency {
+                text: "—".into(),
+                level: LatencyLevel::Unknown,
+            };
         };
-        let latency = app.i18n.latency(ms.map(|value| whole(value).min(u32::MAX as u64) as u32));
+        let latency = app
+            .i18n
+            .latency(ms.map(|value| whole(value).min(u32::MAX as u64) as u32));
         Latency {
             text: latency.text,
             level: match latency.level {
@@ -1719,12 +1790,22 @@ impl Desktop {
 
     /// Query or change the installed service or system extension.
     pub async fn service(action: String) -> Result<bool, String> {
-        live::app().ok_or("unavailable")?.desktop.service(action).await.map_err(live::code)
+        live::app()
+            .ok_or("unavailable")?
+            .desktop
+            .service(action)
+            .await
+            .map_err(live::code)
     }
 
     /// Clear the local reports listed by About.
     pub async fn clear_reports() -> Result<(), String> {
-        live::app().ok_or("unavailable")?.about.clear_crash_reports().await.map_err(live::code)
+        live::app()
+            .ok_or("unavailable")?
+            .about
+            .clear_crash_reports()
+            .await
+            .map_err(live::code)
     }
 
     /// Watch tray state.
@@ -1744,7 +1825,10 @@ impl Desktop {
         };
         match live::app() {
             Some(app) => bridge(app.desktop.tray(), tray),
-            None => signal(TrayModel { connected: false, items: vec![] }),
+            None => signal(TrayModel {
+                connected: false,
+                items: vec![],
+            }),
         }
     }
 

@@ -234,7 +234,8 @@ fn errors_and_formats_read_in_the_chosen_language() {
     // "system" follows the host's UI languages (en-US here).
     assert_eq!(*app.i18n.language().borrow(), Language::En);
     assert_eq!(
-        app.i18n.error_text(error("download_failed", "download_failed")),
+        app.i18n
+            .error_text(error("download_failed", "download_failed")),
         "Download failed"
     );
     app.shared
@@ -246,12 +247,16 @@ fn errors_and_formats_read_in_the_chosen_language() {
         .unwrap();
     assert_eq!(*app.i18n.language().borrow(), Language::Zh);
     assert_eq!(
-        app.i18n.error_text(error("download_failed", "download_failed")),
+        app.i18n
+            .error_text(error("download_failed", "download_failed")),
         "下载失败"
     );
     // A refused configuration keeps the kernel's words: which node, which option.
     assert_eq!(
-        app.i18n.error_text(error("invalid_config", "proxy 香港 01: password is required")),
+        app.i18n.error_text(error(
+            "invalid_config",
+            "proxy 香港 01: password is required"
+        )),
         "配置无效：proxy 香港 01: password is required"
     );
     assert_eq!(app.i18n.t("now".into(), None), "刚刚");

@@ -23,13 +23,13 @@ pub(super) fn watch<Input: 'static, Output: PartialEq + 'static>(
     bridge(source, project)
 }
 
-
 thread_local! {
     /// Work that has to start a task on the engine, waiting for the pump (engine thread only).
     static QUEUE: std::cell::RefCell<Vec<Box<dyn FnOnce()>>> = std::cell::RefCell::new(Vec::new());
     static PUMPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
-static WAKE: std::sync::LazyLock<tokio::sync::Notify> = std::sync::LazyLock::new(tokio::sync::Notify::new);
+static WAKE: std::sync::LazyLock<tokio::sync::Notify> =
+    std::sync::LazyLock::new(tokio::sync::Notify::new);
 
 /// Starts `work` where engine tasks can be spawned: on the pump, itself a task.
 pub(super) fn on_engine(work: impl FnOnce() + 'static) {
@@ -125,7 +125,10 @@ static VERSIONS: std::sync::Mutex<Option<Versions>> = std::sync::Mutex::new(None
 
 /// The versions read last (`read_versions`), if any.
 pub(super) fn cached_versions() -> Option<Versions> {
-    VERSIONS.lock().unwrap_or_else(|error| error.into_inner()).clone()
+    VERSIONS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone()
 }
 
 /// Reads the components' versions (the service's answer, at most a few seconds) on a blocking
@@ -143,13 +146,22 @@ pub(super) async fn read_versions(app: Arc<app::App>) -> Versions {
 
 impl From<app::Versions> for Versions {
     fn from(value: app::Versions) -> Self {
-        Self { app: value.app, core: value.core, service: value.service }
+        Self {
+            app: value.app,
+            core: value.core,
+            service: value.service,
+        }
     }
 }
 
 impl From<app::RegionInfo> for RegionInfo {
     fn from(value: app::RegionInfo) -> Self {
-        Self { code: value.code, name: value.name, lon: value.lon, lat: value.lat }
+        Self {
+            code: value.code,
+            name: value.name,
+            lon: value.lon,
+            lat: value.lat,
+        }
     }
 }
 
@@ -209,31 +221,50 @@ impl From<app::LogPage> for LogPage {
 
 impl From<&app::LogsCursor> for LogsCursor {
     fn from(cursor: &app::LogsCursor) -> Self {
-        Self { seq: cursor.seq as f64, paused: cursor.paused }
+        Self {
+            seq: cursor.seq as f64,
+            paused: cursor.paused,
+        }
     }
 }
 
 impl From<&app::LoginItemStatus> for LoginItemStatus {
     fn from(status: &app::LoginItemStatus) -> Self {
-        Self { enabled: status.enabled, needs_approval: status.needs_approval }
+        Self {
+            enabled: status.enabled,
+            needs_approval: status.needs_approval,
+        }
     }
 }
 
 impl From<app::License> for License {
     fn from(value: app::License) -> Self {
-        Self { name: value.name, version: value.version, license: value.license, text: value.text }
+        Self {
+            name: value.name,
+            version: value.version,
+            license: value.license,
+            text: value.text,
+        }
     }
 }
 
 impl From<app::CrashReport> for CrashReport {
     fn from(value: app::CrashReport) -> Self {
-        Self { id: value.id, created_at: value.created_at, summary: value.summary }
+        Self {
+            id: value.id,
+            created_at: value.created_at,
+            summary: value.summary,
+        }
     }
 }
 
 impl From<app::ListedProvider> for ListedProvider {
     fn from(value: app::ListedProvider) -> Self {
-        Self { name: value.name, origin: value.origin, logo: value.logo }
+        Self {
+            name: value.name,
+            origin: value.origin,
+            logo: value.logo,
+        }
     }
 }
 
@@ -463,7 +494,11 @@ pub(super) async fn open_desktop(ui_languages: Vec<String>) -> Result<(), String
         }
         std::fs::create_dir_all(&data_dir).map_err(|_| "storage_failed".to_owned())?;
         let args: Vec<String> = std::env::args().collect();
-        let languages = if ui_languages.is_empty() { platform::system::ui_languages() } else { ui_languages };
+        let languages = if ui_languages.is_empty() {
+            platform::system::ui_languages()
+        } else {
+            ui_languages
+        };
         let opened = app::App::open(app::AppConfig {
             data_dir,
             platform: desktop_platform(),
@@ -554,7 +589,10 @@ mod tests {
         assert_eq!(converted.tunnel_settings.as_deref(), Some("{}"));
         for port in [0.5, 0.0, 70000.0, f64::NAN] {
             patch.mixed_port = Some(port);
-            assert_eq!(settings_patch(patch.clone()).err().as_deref(), Some("invalid_settings"));
+            assert_eq!(
+                settings_patch(patch.clone()).err().as_deref(),
+                Some("invalid_settings")
+            );
         }
     }
 
@@ -571,7 +609,12 @@ mod tests {
                 auto_member: Some("auto".into()),
                 regions: vec![app::Region {
                     code: "JP".into(),
-                    nodes: vec![app::Node { name: "a".into(), kind: "Trojan".into(), delay_ms: Some(42), selected: true }],
+                    nodes: vec![app::Node {
+                        name: "a".into(),
+                        kind: "Trojan".into(),
+                        delay_ms: Some(42),
+                        selected: true,
+                    }],
                 }],
                 others: vec!["DIRECT".into()],
             }],
@@ -579,7 +622,10 @@ mod tests {
         let view = HomePanel::from(&panel);
         assert_eq!(view.mode, Mode::Global);
         let group = &view.groups[0];
-        assert_eq!((group.name.as_str(), group.auto_member.as_deref()), ("GLOBAL", Some("auto")));
+        assert_eq!(
+            (group.name.as_str(), group.auto_member.as_deref()),
+            ("GLOBAL", Some("auto"))
+        );
         assert_eq!(group.regions[0].nodes[0].delay_ms, Some(42.0));
         assert_eq!(group.others, ["DIRECT"]);
     }
@@ -603,13 +649,24 @@ mod tests {
             rule_entry_id: String::new(),
         };
         let view = ConnectionRow::from(&row);
-        assert_eq!((view.download, view.started_at_ms), (20.0, 1_700_000_000_000.0));
+        assert_eq!(
+            (view.download, view.started_at_ms),
+            (20.0, 1_700_000_000_000.0)
+        );
         let page = LogPage::from(app::LogPage {
-            rows: vec![app::LogRow { seq: 7, level: app::LogLevel::Warning, message: "m".into(), time_ms: 9 }],
+            rows: vec![app::LogRow {
+                seq: 7,
+                level: app::LogLevel::Warning,
+                message: "m".into(),
+                time_ms: 9,
+            }],
             next_seq: 8,
             truncated: true,
         });
-        assert_eq!((page.rows[0].level, page.next_seq, page.truncated), (LogLevel::Warning, 8.0, true));
+        assert_eq!(
+            (page.rows[0].level, page.next_seq, page.truncated),
+            (LogLevel::Warning, 8.0, true)
+        );
         assert_eq!(log_level(LogLevel::Error), app::LogLevel::Error);
     }
 }

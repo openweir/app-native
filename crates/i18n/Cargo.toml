@@ -10,3 +10,4 @@ publish = false
 chrono-tz.workspace = true
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 regex = "1"
+unicode-normalization = "0.1"

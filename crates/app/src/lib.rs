@@ -714,7 +714,7 @@ mod tunnel;
 pub use tunnel::{TunnelService, change_mode, saved_mode};
 
 mod home;
-pub use home::{DelayOptions, DelayResult, HomeService, PolicyPanel};
+pub use home::{DelayOptions, DelayResult, HomeService, PlaceNamesZh, PolicyPanel};
 pub use net::place::Place;
 
 /// Shared profiles operations.
@@ -775,7 +775,8 @@ impl I18nService {
     pub fn language(&self) -> watch::Receiver<Language> {
         let mut settings = self.shared._settings.subscribe();
         let ui_languages = self.shared.config.ui_languages.clone();
-        let resolve = move |preference: &str| language_of(resolve_language(preference, &ui_languages));
+        let resolve =
+            move |preference: &str| language_of(resolve_language(preference, &ui_languages));
         let (sender, receiver) = watch::channel(resolve(&settings.borrow_and_update().language));
         self.shared.handle.spawn(async move {
             loop {
@@ -806,7 +807,11 @@ impl I18nService {
     /// Translate an error by stable code; a refused configuration keeps the kernel's detail (which
     /// node, which option), as the catalogue allows for that code.
     pub fn error_text(&self, err: AppError) -> String {
-        let detail = if err.message == err.code { "" } else { err.message.as_str() };
+        let detail = if err.message == err.code {
+            ""
+        } else {
+            err.message.as_str()
+        };
         i18n::failure_text(self.lang(), &err.code, detail)
     }
 }

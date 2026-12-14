@@ -19,13 +19,13 @@ export const localPlace = signal<Place>({
 
 /** The business layer's lookup (D157): FreeIPAPI at launch and when the network changes. */
 const looked = watched(api => api.Home.localPlace(), null as Api.LocalPlace | null);
-/** It as the app shows it, once it has an address: names as the lookup gives them (in English). */
+/** Once the address is known, pair the Chinese display names with the provider names (D187). */
 function fromBusiness(): Place | null {
   const found = looked();
   if (!found?.ip) return null;
   const city = found.city || found.region || "";
   const isp = found.isp || "";
-  return { ip: found.ip, city: [city, city], isp: [isp, isp], longitude: found.longitude ?? Number.NaN, latitude: found.latitude ?? Number.NaN };
+  return { ip: found.ip, city: [found.cityZh ?? city, city], isp: [found.ispZh ?? isp, isp], longitude: found.longitude ?? Number.NaN, latitude: found.latitude ?? Number.NaN };
 }
 
 /** The local IP's place as far as it is known: on the business layer its lookup (null until that
@@ -33,11 +33,11 @@ function fromBusiness(): Place | null {
 export const knownPlace = (): Place | null => business() ? fromBusiness() : localPlace();
 
 const located = (place: Place | null) => !!place && Number.isFinite(place.longitude) && Number.isFinite(place.latitude);
-/** Where the map rests while nothing is connected: the local IP's point, or the sample's while it isn't known. */
-export const localPoint = () => {
+/** The local IP's point as far as it is known: on the business layer none until its lookup has coordinates (the map
+ * then centres on something real instead, geo.ts's mapFocus), otherwise the sample's. */
+export const localPoint = (): { point: number[] } => {
   const place = knownPlace();
-  const at = located(place) ? place! : localPlace();
-  return { point: mapPoint(at.longitude, at.latitude) };
+  return { point: located(place) ? mapPoint(place!.longitude, place!.latitude) : [] };
 };
 /** The local IP's point when its place is known, for the map's mark. */
 export const knownPoint = () => located(knownPlace()) ? localPoint() : null;

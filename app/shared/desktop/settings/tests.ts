@@ -151,9 +151,11 @@ export function settingsTests(platform: Platform) {
     await app.press("id:settings-about-notes");
     await app.waitFor("id:settings-notes");
     await app.waitFor("text:改善连接恢复与备份导入。");
-    await app.press("id:settings-notes >> label:关于 OpenWeir");
+    // macOS puts the way back in the window's toolbar, outside the page; the others show it in the page.
+    const back = (page: string, parent: string) => platform === "macos" ? "id:page-back" : `id:${page} >> label:${parent}`;
+    await app.press(back("settings-notes", "关于 OpenWeir"));
     await app.waitFor("id:settings-about");
-    await app.press("id:settings-about >> label:设置");
+    await app.press(back("settings-about", "设置"));
     await app.waitFor("id:settings-page");
   });
 

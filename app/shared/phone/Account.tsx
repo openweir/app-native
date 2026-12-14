@@ -297,7 +297,7 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
       <If when={!failed()}>
         <View class="mx-4 mb-4 mt-2 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
           <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-          <Input class="flex-1 h-9 text-foreground text-[17px]" accessibilityLabel={w.search} placeholder={w.search}
+          <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={w.search} placeholder={w.search}
             value={query()} onChange={({ value }) => query.set(value)} />
         </View>
         <Group title={list() ? t.builtin(list()!.length) : w.loading} note={t.listNote}>
@@ -334,7 +334,7 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
           <Cell title={t.manual} tile={<IconTile path={glyphs.pencil} />} chevron onPress={() => manual.set(true)} />
         }>
           <View class="px-4 py-3 gap-2.5">
-            <Input class="h-11 rounded-xl bg-field px-3 text-foreground text-[15px] font-mono" accessibilityLabel={t.address}
+            <Input class="h-11 rounded-xl bg-field px-3 text-foreground text-[15px] font-mono" style={{ placeholderColor: token("faint") }} accessibilityLabel={t.address}
               placeholder="https://panel.example.com" keyboardType="url" autoCapitalize="none" value={address()} onChange={({ value }) => address.set(value)} />
             <If when={!!error()}><Text class="text-destructive text-[13px]">{error()}</Text></If>
             <CardAction variant="primary" label={checking() ? t.verifying : t.validate} busy={checking()} disabled={!address().trim() || checking()} onPress={() => void verify()} />
@@ -406,6 +406,13 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
   }
   // A sample check's code, or the business layer's words as they are.
   const message = () => ({ badPassword: w.badPassword, badCode: w.badCode, sendFailed: w.sendFailed, badEmail: "" } as Record<string, string>)[error()] ?? error();
+  // The two labels share one column, as wide as the longest of them in the app's language ("Password" is wider than
+  // 邮箱), so the fields start in line and no label wraps.
+  const labelWidth = signal(0);
+  const measureLabel = ({ bounds }: { bounds: { size: { width: number } } }) => {
+    const width = Math.ceil(bounds.size.width);
+    if (width > labelWidth()) labelWidth.set(width);
+  };
   return <View class="flex-1 bg-background">
     <Header back={props.back} />
     <Scroll class="flex-1" contentClass="px-4" contentStyle={{ paddingBottom: props.bottom + 16, paddingLeft: 16 + insets.left(), paddingRight: 16 + insets.right() }}>
@@ -418,14 +425,16 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
         choose={value => { method.set(value); secret.set(""); error.set(""); }} />
       <View class="mt-4 rounded-2xl overflow-hidden bg-list" classList={{ "border border-destructive": !!emailError() }}>
         <View class="flex-row items-center px-4 min-h-[52px] gap-3">
-          <Text class="text-muted-foreground text-[15px] w-14">{w.email}</Text>
-          <Input class="flex-1 h-[52px] text-foreground text-[17px]" accessibilityLabel={w.email} placeholder="name@example.com"
+          <Text class="text-muted-foreground text-[15px] line-clamp-1" style={{ minWidth: labelWidth() }} onLayout={measureLabel}>{w.email}</Text>
+          <Input class="flex-1 h-[52px] text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={w.email} placeholder="name@example.com"
             keyboardType="email-address" autoCapitalize="none" autoComplete="email" value={email()} onChange={({ value }) => email.set(value)} />
           <If when={!!emailError()}><Glyph path={glyphs.alert} size={18} weight={2.2} color={token("destructive")} /></If>
         </View>
         <View class="flex-row items-center px-4 min-h-[52px] gap-3">
           <View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" />
-          <Text class="text-muted-foreground text-[15px] w-14">{method() === "password" ? w.password : w.code}</Text>
+          <Text class="text-muted-foreground text-[15px] line-clamp-1" style={{ minWidth: labelWidth() }} onLayout={measureLabel}>
+            {method() === "password" ? w.password : w.code}
+          </Text>
           <Input class="flex-1 h-[52px] text-foreground text-[17px]" accessibilityLabel={method() === "password" ? w.password : w.code}
             masked={method() === "password" && !reveal()} keyboardType={method() === "password" ? "default" : "number-pad"}
             autoComplete={method() === "password" ? "current-password" : "one-time-code"} value={secret()} onChange={({ value }) => secret.set(value)} />

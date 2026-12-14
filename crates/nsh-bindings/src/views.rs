@@ -352,9 +352,22 @@ pub(super) async fn snapshot(path: String) -> Result<backup::Snapshot, app::AppE
 mod tests {
     #[test]
     fn secrets_keep_to_the_apps_own_keys() {
-        assert_eq!(super::secret_key("tunnel.front.password").unwrap(), "settings.tunnel.front.password");
-        assert_eq!(super::secret_key("network.network-3.secret").unwrap(), "settings.network.network-3.secret");
-        for key in ["session.token", "tunnel.", "network", "tunnel.a b", "network.x/y", ""] {
+        assert_eq!(
+            super::secret_key("tunnel.front.password").unwrap(),
+            "settings.tunnel.front.password"
+        );
+        assert_eq!(
+            super::secret_key("network.network-3.secret").unwrap(),
+            "settings.network.network-3.secret"
+        );
+        for key in [
+            "session.token",
+            "tunnel.",
+            "network",
+            "tunnel.a b",
+            "network.x/y",
+            "",
+        ] {
             assert!(super::secret_key(key).is_err(), "{key}");
         }
         assert!(super::secret_key(&format!("tunnel.{}", "x".repeat(128))).is_err());

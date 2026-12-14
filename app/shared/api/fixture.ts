@@ -95,6 +95,7 @@ export function createFixture(): Api.OpenWeir {
 
   const origin = "https://example.org";
   const provider = { name: "Example", origin };
+  const logoUrl = `${origin}/logo.svg`;
   const usage = { upload: 2048, download: 1048576, total: 1073741824, expire: now() + 2592000 };
   const account: Api.AccountRow = {
     ...provider, id: "example", account: "demo@example.org", state: "signedIn", active: 1,
@@ -198,7 +199,10 @@ export function createFixture(): Api.OpenWeir {
     dispose() { this.disposed = true; }
   }
   const Accounts: Api.Accounts = {
-    SignInFlow, async view() { return accounts; }, async directory() { return [provider]; }, async logo() { return null; },
+    SignInFlow, async view() { return accounts; }, async directory() { return [{ ...provider, logo: logoUrl }]; },
+    async logo(url) {
+      return url === logoUrl ? "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiM0ZjQ2ZTUiLz48L3N2Zz4=" : null;
+    },
     async sync(id) { accounts.set({ rows: accounts().rows.map(row => row.id === id ? { ...row, syncedAt: now() } : row) }); },
     async syncAll() { await Accounts.sync(account.id); },
     async signOutRemoval() {
@@ -254,7 +258,7 @@ export function createFixture(): Api.OpenWeir {
         return { method: started() ? method : "tcp", fallback: !started() && method !== "tcp" };
       },
       regions: () => regions, async flagPath() { return null; },
-      async localPlace() { return () => ({ ip: "192.0.2.10", city: "Example City", isp: "Example Net", longitude: 139.7, latitude: 35.7 }); },
+      async localPlace() { return () => ({ ip: "192.0.2.10", city: "Tokyo", cityZh: "东京", region: "Tokyo", regionZh: "东京", countryCode: "JP", countryZh: "日本", isp: "Example Net", ispZh: "Example Net", longitude: 139.7, latitude: 35.7 }); },
     },
     Backup: {
       async view() { return backup; }, async exportFile() {},

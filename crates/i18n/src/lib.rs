@@ -1,4 +1,6 @@
 //! Native status, error, region and formatting catalog.
+mod place;
+pub use place::{city_in_region_zh, city_name_zh, country_name, isp_name_zh};
 #[cfg(test)]
 mod tests;
 type Patterns = (&'static str, &'static str);

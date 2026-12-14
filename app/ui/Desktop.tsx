@@ -237,7 +237,7 @@ function MacPage(props: { title: string; back?: Crumb; actions?: JSX.Element; sw
   caption?: JSX.Element; body: JSX.Element; children: JSX.Element }) {
   const toolbar = () => <TitleBar class="flex-row items-center gap-2 px-3 shrink-0" style={{ height: 52 }}>
     <place.Provider value="toolbar">
-      <If when={props.back}><IconButton label={props.back!.label} icon="chevronLeft" onPress={() => props.back!.onPress()} /></If>
+      <If when={props.back}><IconButton id="page-back" label={props.back!.label} icon="chevronLeft" onPress={() => props.back!.onPress()} /></If>
     </place.Provider>
     <Text role="header" class="text-foreground font-bold" style={{ fontSize: 15, numberOfLines: 1, marginLeft: props.back ? 2 : 6 }}>{props.title}</Text>
     <View class="flex-1 items-center">{props.switcher}</View>

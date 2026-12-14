@@ -131,7 +131,7 @@ impl AccountsService {
             .await
     }
 
-    /// Get a validated local logo path.
+    /// Get a validated logo as a data URL.
     pub async fn logo(&self, url: String) -> Result<Option<String>, AppError> {
         let directory = self._shared.directory.clone();
         self._shared
@@ -139,10 +139,7 @@ impl AccountsService {
                 let Ok(url) = url::Url::parse(&url) else {
                     return Ok(None);
                 };
-                Ok(directory
-                    .logo(&url)
-                    .await
-                    .and_then(|path| path.into_os_string().into_string().ok()))
+                Ok(directory.logo(&url).await)
             })
             .await
     }

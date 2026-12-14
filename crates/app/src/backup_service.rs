@@ -74,7 +74,10 @@ fn google(config: &AppConfig) -> Option<Provider> {
     if config.platform == ClientPlatform::MacOs {
         return None;
     }
-    let desktop = matches!(config.platform, ClientPlatform::Windows | ClientPlatform::Linux);
+    let desktop = matches!(
+        config.platform,
+        ClientPlatform::Windows | ClientPlatform::Linux
+    );
     let id = client_id(
         std::env::var("OPENWEIR_GOOGLE_CLIENT_ID").ok(),
         option_env!("OPENWEIR_GOOGLE_CLIENT_ID")

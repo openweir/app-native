@@ -127,11 +127,6 @@
     "clipboard": true,
     "statusBar": true,
     "picker": true,
-    "fs": {
-      "read": [
-        "/data/user/0/org.openweir.app/files/providers/logos"
-      ]
-    },
     "openUrl": {
       "schemes": [
         "https",

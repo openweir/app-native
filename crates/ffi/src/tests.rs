@@ -153,7 +153,8 @@ async fn exports_share_the_app_and_observation_ends_on_drop() {
     })
     .await
     .unwrap();
-    assert!(handle.set_mode(Mode::Direct).await.is_err());
+    // Disconnected, a mode is a saved preference that applies on the next connect (D25).
+    assert!(handle.set_mode(Mode::Direct).await.is_ok());
     assert!(handle.connect().await.is_err());
     assert!(handle.toggle().await.is_err());
     handle.disconnect().await.unwrap();

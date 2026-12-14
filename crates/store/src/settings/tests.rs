@@ -221,7 +221,10 @@ fn update_refuses_invalid_values() {
     reject!(tunnel_settings, "[]".into());
     reject!(tunnel_settings, "{".into());
     reject!(network_settings, "\"text\"".into());
-    reject!(network_settings, format!("{{\"pad\":\"{}\"}}", "x".repeat(256 * 1024)));
+    reject!(
+        network_settings,
+        format!("{{\"pad\":\"{}\"}}", "x".repeat(256 * 1024))
+    );
     reject!(desktop_settings, "[]".into());
     assert!(!receiver.has_changed().unwrap());
     assert_eq!(store.current(), Settings::default());
@@ -422,8 +425,14 @@ fn documents_are_kept_as_written_and_survive_reopening() {
     let reopened = persisted(&store);
     assert_eq!(reopened.tunnel_settings, tunnel);
     assert_eq!(reopened.network_settings, networks);
-    assert_eq!(reopened.desktop_settings, r#"{"tray":false,"frequency":"weekly"}"#);
+    assert_eq!(
+        reopened.desktop_settings,
+        r#"{"tray":false,"frequency":"weekly"}"#
+    );
     // A stored row that isn't an object reads as the default.
-    execute(&store, "UPDATE settings SET value='\"[1]\"' WHERE key='tunnel_settings'");
+    execute(
+        &store,
+        "UPDATE settings SET value='\"[1]\"' WHERE key='tunnel_settings'",
+    );
     assert_eq!(persisted(&store).tunnel_settings, "{}");
 }

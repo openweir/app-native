@@ -3,6 +3,7 @@ mod configuration;
 mod policy;
 pub use policy::{DelayOptions, DelayResult, PolicyPanel};
 mod local;
+pub use local::PlaceNamesZh;
 #[cfg(test)]
 mod tests;
 use client::ProxyGroup;

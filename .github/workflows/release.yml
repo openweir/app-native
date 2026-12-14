@@ -1,7 +1,9 @@
 name: Release
+# A push to main releases; workflow_dispatch reruns the release by hand (D179).
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -45,43 +47,37 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
     steps:
-      - name: Check repository signing settings before tagging
-        env:
-          SECRET_NSH_UPDATE_SECRET: ${{ secrets.NSH_UPDATE_SECRET != '' }}
-          SECRET_MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
-          SECRET_MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD != '' }}
-          SECRET_APP_PROFILE: ${{ secrets.APP_PROFILE != '' }}
-          SECRET_TUNNEL_PROFILE: ${{ secrets.TUNNEL_PROFILE != '' }}
-          SECRET_ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' }}
-          SECRET_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
-          SECRET_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
-          SECRET_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
-          SECRET_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
-          SECRET_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
-          SECRET_LINUX_UPDATE_PRIVATE_KEY: ${{ secrets.LINUX_UPDATE_PRIVATE_KEY != '' }}
-          SECRET_ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE != '' }}
-          SECRET_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
-          SECRET_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
-          SECRET_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
-          VARIABLE_NSH_UPDATE_PUBLIC_KEY: ${{ vars.NSH_UPDATE_PUBLIC_KEY != '' }}
-          VARIABLE_DEVELOPER_ID: ${{ vars.DEVELOPER_ID != '' }}
-          VARIABLE_APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID != '' }}
-          VARIABLE_WINDOWS_SIGNER: ${{ vars.WINDOWS_SIGNER != '' }}
-          VARIABLE_WINDOWS_SIGNER_EKU: ${{ vars.WINDOWS_SIGNER_EKU != '' }}
-          VARIABLE_AZURE_SIGNING_METADATA: ${{ vars.AZURE_SIGNING_METADATA != '' }}
-          VARIABLE_OPENWEIR_LINUX_UPDATE_KEY: ${{ vars.OPENWEIR_LINUX_UPDATE_KEY != '' }}
-        run: |
-          missing=0
-          for setting in ${!SECRET_@} ${!VARIABLE_@}; do
-            if [[ ${!setting} != true ]]; then
-              echo "::error::Add repository ${setting%%_*} ${setting#*_}"
-              missing=1
-            fi
-          done
-          exit "$missing"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
+      # Nothing is tagged unless every signing secret and variable is present and usable: certificates
+      # open and are current, profiles match the app and the certificate, keys match their public halves.
+      - name: Release preflight
+        env:
+          NSH_UPDATE_SECRET: ${{ secrets.NSH_UPDATE_SECRET }}
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APP_PROFILE: ${{ secrets.APP_PROFILE }}
+          TUNNEL_PROFILE: ${{ secrets.TUNNEL_PROFILE }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          LINUX_UPDATE_PRIVATE_KEY: ${{ secrets.LINUX_UPDATE_PRIVATE_KEY }}
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          NSH_UPDATE_PUBLIC_KEY: ${{ vars.NSH_UPDATE_PUBLIC_KEY }}
+          DEVELOPER_ID: ${{ vars.DEVELOPER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          WINDOWS_SIGNER: ${{ vars.WINDOWS_SIGNER }}
+          WINDOWS_SIGNER_EKU: ${{ vars.WINDOWS_SIGNER_EKU }}
+          AZURE_SIGNING_METADATA: ${{ vars.AZURE_SIGNING_METADATA }}
+          OPENWEIR_LINUX_UPDATE_KEY: ${{ vars.OPENWEIR_LINUX_UPDATE_KEY }}
+        run: bash .github/release-preflight.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -123,7 +119,7 @@ jobs:
         with:
           ref: v${{ env.VERSION }}
           persist-credentials: false
-      - uses: jdx/mise-action@dba19683ed58901619b14f395a24841710cb4925 # v4.1.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
@@ -134,7 +130,9 @@ jobs:
       - run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo xtask set-version "$VERSION"
-          mkdir -m 700 "$RUNNER_TEMP/signing"
+          mkdir -p "$RUNNER_TEMP/signing"
+          # Git Bash on Windows can't set Unix permissions; the runner's temp folder is the job's own there.
+          if [[ $RUNNER_OS != Windows ]]; then chmod 700 "$RUNNER_TEMP/signing"; fi
       - if: matrix.app == 'windows'
         shell: pwsh
         run: |
@@ -147,8 +145,12 @@ jobs:
           if (!$sdk) { throw 'Windows SDK x64 SignTool not found' }
           $sdk.DirectoryName >> $env:GITHUB_PATH
           nuget install Microsoft.Trusted.Signing.Client -Version 1.0.95 -ExcludeVersion -OutputDirectory $env:RUNNER_TEMP -NonInteractive
+      # GTK 4 and WebKitGTK 6.0 for the NSH Linux host, and the system SQLite the business layer links.
       - if: matrix.app == 'linux'
-        run: mise install nfpm@2.49.2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libsqlite3-dev
+          mise install nfpm@2.49.2
       - if: matrix.app != 'android'
         env:
           KEY: ${{ secrets.NSH_UPDATE_SECRET }}
@@ -278,7 +280,7 @@ jobs:
         with:
           ref: v${{ env.VERSION }}
           persist-credentials: false
-      - uses: jdx/mise-action@dba19683ed58901619b14f395a24841710cb4925 # v4.1.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       - run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo xtask set-version "$VERSION"

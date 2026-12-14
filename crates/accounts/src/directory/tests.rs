@@ -235,15 +235,15 @@ async fn a_logo_is_fetched_once_a_run_and_kept() {
     let directory = get.directory(&dir);
     let (first, second) = tokio::join!(directory.logo(&url), directory.logo(&url));
     assert_eq!(first, second);
-    let path = first.unwrap();
+    let path = directory.logo_path(&url).await.unwrap();
     assert_eq!(path.parent().unwrap(), dir.path().join("logos"));
     assert_eq!(path.extension().unwrap(), "png");
     assert_eq!(fs::read(&path).unwrap(), PNG);
-    assert_eq!(directory.logo(&url).await, Some(path));
+    assert_eq!(first, logo_source(&path));
     assert_eq!(get.requests().await, [LOGO]);
     get.replies.lock().await.insert(LOGO, SVG.to_vec());
     let again = get.directory(&dir).logo(&url).await.unwrap();
-    assert_eq!(again.extension().unwrap(), "svg");
+    assert!(again.starts_with("data:image/svg+xml;base64,"));
     assert_eq!(fs::read_dir(dir.path().join("logos")).unwrap().count(), 1);
     get.replies.lock().await.clear();
     assert_eq!(get.directory(&dir).logo(&url).await.as_ref(), Some(&again));
@@ -255,8 +255,32 @@ async fn a_logo_is_fetched_once_a_run_and_kept() {
             .await
             .is_none()
     );
-    fs::write(again, b"<html/>").unwrap();
+    fs::write(path.with_extension("svg"), b"<html/>").unwrap();
     assert!(get.directory(&dir).logo(&url).await.is_none());
+}
+
+#[test]
+fn logo_sources_encode_only_checked_cache_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    for (extension, subtype, bytes) in [
+        ("png", "png", PNG),
+        ("webp", "webp", b"RIFF\x10\0\0\0WEBPVP8 ".as_slice()),
+        ("svg", "svg+xml", SVG),
+    ] {
+        let path = dir.path().join("logo").with_extension(extension);
+        assert_eq!(logo_source(&path), None);
+        fs::write(&path, bytes).unwrap();
+        let source = logo_source(&path).unwrap();
+        let (prefix, data) = source.split_once(',').unwrap();
+        assert_eq!(prefix, format!("data:image/{subtype};base64"));
+        assert_eq!(STANDARD.decode(data).unwrap(), bytes);
+        fs::write(&path, b"<html/>").unwrap();
+        assert_eq!(logo_source(&path), None);
+        let mut oversized = bytes.to_vec();
+        oversized.resize(MAX_LOGO_BYTES + 1, 0);
+        fs::write(&path, oversized).unwrap();
+        assert_eq!(logo_source(&path), None);
+    }
 }
 
 #[tokio::test]

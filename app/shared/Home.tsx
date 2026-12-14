@@ -117,7 +117,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     if (phase() === "disconnecting") return zh.disconnecting;
     if (phase() === "connecting") return smart() ? `${zh.connecting} · ${zh.smart} · ${zh.policies}` : `${zh.connectingTo(place())} · ${node.protocol}`;
     if (direct()) return words.directLine;
-    const exits = home.exits().map(region => region.name).filter(Boolean).join("、");
+    const exits = zh.list(home.exits().map(region => region.name).filter(Boolean));
     return smart() ? exits ? `${zh.byRules} · ${exits}` : zh.byRules : place();
   }
   function second() {

@@ -155,7 +155,7 @@ export function RulesSection(props: { openRule: (index: number) => void }) {
   }>
     <View class="mx-4 mb-5 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
       <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-      <Input class="flex-1 h-9 text-foreground text-[17px]" accessibilityLabel={t.search} placeholder={t.search}
+      <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={t.search} placeholder={t.search}
         keyboardType="url" autoCapitalize="none" value={query()} onChange={({ value }) => query.set(value)} />
     </View>
     <If when={result()}>

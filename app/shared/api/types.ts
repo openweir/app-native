@@ -123,9 +123,13 @@ export interface RegionInfo {
 export interface LocalPlace {
   ip?: string | null
   city?: string | null
+  cityZh?: string | null
   region?: string | null
+  regionZh?: string | null
   countryCode?: string | null
+  countryZh?: string | null
   isp?: string | null
+  ispZh?: string | null
   longitude?: number | null
   latitude?: number | null
 }
@@ -514,7 +518,7 @@ export interface Accounts {
   view(): Promise<Accessor<AccountsView>>
   /** Load public providers. */
   directory(): Promise<ListedProvider[]>
-  /** Get a validated local logo path. */
+  /** Get a validated logo as a data URL. */
   logo(url: string): Promise<string | null>
   /** Refresh one account. */
   sync(id: string): Promise<void>

@@ -79,3 +79,37 @@ pub(super) async fn monitor(
         }
     }
 }
+
+/// Chinese display fields alongside the unchanged provider data (D187).
+pub struct PlaceNamesZh {
+    pub city: Option<String>,
+    pub region: Option<String>,
+    pub country: Option<String>,
+    pub isp: Option<String>,
+}
+
+impl HomeService {
+    pub fn place_names_zh(place: &Place) -> PlaceNamesZh {
+        fn present(s: &Option<String>) -> Option<&str> {
+            s.as_deref().filter(|v| !v.trim().is_empty())
+        }
+        let region = present(&place.region).and_then(i18n::city_name_zh);
+        let country = present(&place.country_code).and_then(|code| {
+            let name = i18n::country_name(i18n::Lang::Zh, code);
+            (name != code).then_some(name)
+        });
+        let english = present(&place.city);
+        let city = english
+            .and_then(|name| i18n::city_in_region_zh(name, region))
+            .or(region)
+            .or(country)
+            .or(english);
+        let isp = present(&place.isp).map(|org| i18n::isp_name_zh(org).unwrap_or(org));
+        PlaceNamesZh {
+            city: city.map(str::to_owned),
+            region: region.map(str::to_owned),
+            country: country.map(str::to_owned),
+            isp: isp.map(str::to_owned),
+        }
+    }
+}

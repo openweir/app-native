@@ -20,7 +20,7 @@ const t = bilingual({
     } as Record<string, string>,
     rules: "规则", rulesNote: "从上到下，第一条符合当前网络的规则生效；都不符合时保持现状。", addRule: "添加规则",
     networks: { any: "任意网络", wifi: "Wi-Fi", cellular: "蜂窝网络", ethernet: "有线网络" } as Record<string, string>,
-    anyWifi: "任意 Wi-Fi", actions: { connect: "连接", disconnect: "断开", ignore: "不处理" } as Record<string, string>,
+    wifiNamed: (names: string[]) => `Wi-Fi「${names.join("、")}」`, anyWifi: "任意 Wi-Fi", actions: { connect: "连接", disconnect: "断开", ignore: "不处理" } as Record<string, string>,
     actionDetails: { connect: "连上隧道", disconnect: "断开隧道", ignore: "已连接就保持，未连接就不连" } as Record<string, string>,
     rule: "规则", newRule: "新规则", network: "网络", ssids: "Wi-Fi 名称", ssidsPlaceholder: "不填即任意 Wi-Fi",
     ssidsNote: "多个名称用逗号分开。", action: "动作", done: "完成", removeRule: "删除规则", removeTitle: "删除这条规则？", cancel: "取消",
@@ -71,7 +71,7 @@ const t = bilingual({
     },
     rules: "Rules", rulesNote: "From the top, the first rule that fits the current network applies; with none, nothing changes.", addRule: "Add Rule",
     networks: { any: "Any Network", wifi: "Wi-Fi", cellular: "Cellular", ethernet: "Ethernet" },
-    anyWifi: "Any Wi-Fi", actions: { connect: "Connect", disconnect: "Disconnect", ignore: "Leave As Is" },
+    wifiNamed: (names: string[]) => `Wi-Fi “${names.join("”, “")}”`, anyWifi: "Any Wi-Fi", actions: { connect: "Connect", disconnect: "Disconnect", ignore: "Leave As Is" },
     actionDetails: { connect: "Brings the tunnel up", disconnect: "Takes the tunnel down", ignore: "Stays connected if it is, doesn't connect if not" },
     rule: "Rule", newRule: "New Rule", network: "Network", ssids: "Wi-Fi Names", ssidsPlaceholder: "Empty for any Wi-Fi",
     ssidsNote: "Separate names with commas.", action: "Action", done: "Done", removeRule: "Delete Rule", removeTitle: "Delete this rule?", cancel: "Cancel",
@@ -129,7 +129,7 @@ function Seconds(props: { title: string; value: number; options: number[]; set: 
 /** A rule as its row says it: the network (and its Wi-Fi names). */
 export function onDemandTitle(rule: Pick<OnDemandRule, "network" | "ssids">) {
   if (rule.network !== "wifi") return t.networks[rule.network];
-  return rule.ssids.length ? `Wi-Fi「${rule.ssids.join("、")}」` : t.anyWifi;
+  return rule.ssids.length ? t.wifiNamed(rule.ssids) : t.anyWifi;
 }
 /** The on-demand mode, for a row's value. */
 export const onDemandLabel = (mode: OnDemandMode) => t.modes[mode];

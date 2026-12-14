@@ -1,5 +1,6 @@
 name: CI
-on: [push, pull_request]
+# Every push and pull request; workflow_dispatch reruns it by hand.
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 
@@ -17,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-15, app: macos}
+          - {runner: macos-26, app: macos}
           - {runner: windows-2025, app: windows}
           - {runner: ubuntu-24.04, app: linux}
           - {runner: ubuntu-24.04, app: android}
@@ -28,7 +29,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@dba19683ed58901619b14f395a24841710cb4925 # v4.1.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
@@ -46,7 +47,6 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo check -p nsh-bindings --no-default-features --locked
-          npx --yes -p typescript@5.9.3 tsc -p app/shared/api
       - if: matrix.app == 'macos'
         run: |
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
@@ -72,6 +72,8 @@ jobs:
         run: |
           nsh check
           nsh test
+          # The business layer's API contract on its own, against the types nsh check just generated.
+          if [[ '${{ matrix.app }}' == linux ]]; then npx --yes -p typescript@5.9.3 tsc -p ../shared/api; fi
       - if: matrix.app == 'android'
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
@@ -95,7 +97,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-15, core: ./apple}
+          - {runner: macos-26, core: ./apple}
           - {runner: windows-2025, core: ./service}
           - {runner: ubuntu-24.04, core: ./service}
           - {runner: ubuntu-24.04, core: ./android}
@@ -103,7 +105,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@dba19683ed58901619b14f395a24841710cb4925 # v4.1.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           install_args: go
       - name: Check shipped Go dependencies
@@ -116,9 +118,9 @@ jobs:
           # The Go core ships only in the desktop and Android apps, which are GPL-3.0 themselves: GPL (restricted) is
           # allowed here. The iOS app never links it; the Rust graph it does link is held to permissive licences by deny.toml.
           go install github.com/google/go-licenses/v2@v2.0.1
-          check() {
-            "$RUNNER_TEMP/go-licenses" check ${{ matrix.core }} --ignore github.com/openweir/app-native/core/ --ignore github.com/openweir/subconv --disallowed_types forbidden,unknown
-          }
+          export GO_LICENSES="$RUNNER_TEMP/go-licenses"
+          # Modules with a licence notice go-licenses can't classify are checked against core/go-licenses-notices.txt.
+          check() { bash ../.github/go-licenses.sh ${{ matrix.core }}; }
           if [[ '${{ matrix.core }}' == ./android ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358'
             bin="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -137,21 +139,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+      # A pinned cargo-deny, run as a maintainer runs it before pushing: mise x cargo-deny@0.22.3 -- cargo deny check.
+      # Not in mise.toml: it has no build for every runner the release uses (macOS Intel).
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          rust-version: '1.97.1'
-          arguments: --locked
-          command: check
+          install_args: rust
+      - run: mise exec cargo-deny@0.22.3 -- cargo deny --locked check
 
   ffi:
     # UniFFI beside the TSX bindings in one native library, and the end-to-end run against the real Go service.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@dba19683ed58901619b14f395a24841710cb4925 # v4.1.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - run: mise exec -- cargo test -p client --features foreign --locked
       - name: Exercise the Unix-socket service

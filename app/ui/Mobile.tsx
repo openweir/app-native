@@ -894,7 +894,7 @@ export function FieldCell(props: {
   return <View class="min-h-11 flex-row items-center gap-3 px-4">
     <If when={props.divider}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <Text class="text-foreground text-[17px]">{props.label}</Text>
-    <Input class={`flex-1 h-11 text-foreground text-[17px] text-right ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
+    <Input class={`flex-1 h-11 text-foreground text-[17px] text-right ${props.mono ? "font-mono" : ""}`} style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label}
       value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
       masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)} />
     <If when={props.masked}>
@@ -915,7 +915,7 @@ export function TextBlockCell(props: {
   return <View class="px-4 pt-2.5 pb-3 gap-1">
     <If when={props.divider}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <Text class="text-foreground text-[17px]">{props.label}</Text>
-    <Input multiline class="min-h-16 text-foreground text-[13px] font-mono" accessibilityLabel={props.label} value={props.value}
+    <Input multiline class="min-h-16 text-foreground text-[13px] font-mono" style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label} value={props.value}
       placeholder={props.placeholder} autoCapitalize="none" autoCorrect={false} onChange={({ value }) => props.onChange(value)} />
   </View>;
 }

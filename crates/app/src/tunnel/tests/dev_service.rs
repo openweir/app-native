@@ -529,5 +529,12 @@ async fn the_kernel_answers_the_rule_tester_and_lists_its_rules() {
     wait(&app, |state| state.phase == Phase::Idle).await;
     // Stopped: no rules to list, and the tester still answers from the configuration.
     assert!(library.tunnel.rules().await.unwrap().is_empty());
-    assert!(library.tunnel.match_rule("10.0.0.1", 80, "udp").await.unwrap().matched);
+    assert!(
+        library
+            .tunnel
+            .match_rule("10.0.0.1", 80, "udp")
+            .await
+            .unwrap()
+            .matched
+    );
 }

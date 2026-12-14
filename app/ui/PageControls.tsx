@@ -1,4 +1,4 @@
-import { Scroll, Text, View, windowSize, type JSX } from "nsh";
+import { type JSX, Scroll, Text, token, View, windowSize } from "nsh";
 import { AlertDialog, Button, Dialog, Input, Switch } from "nsh/base";
 import { android } from "./skins/android";
 import { linux } from "./skins/linux";
@@ -28,6 +28,7 @@ export function Field(props: {
   return <View class="gap-1">
     <Text class="text-sm text-muted-foreground">{props.label}</Text>
     <Input testID={`field-${props.label}`} accessibilityLabel={props.label} value={props.value} placeholder={props.placeholder} masked={props.masked}
+      style={{ placeholderColor: token("faint") }}
       autoCapitalize="none" readonly={props.busy} multiline={props.multiline} onSubmit={props.submit}
       class="px-3 rounded-lg text-foreground bg-foreground/5 border focus-visible:ring-2 focus-visible:ring-ring"
       classList={{ "border-destructive": !!props.error, "border-border": !props.error, "h-28": !!props.multiline, "h-9 android:h-12": !props.multiline }}
