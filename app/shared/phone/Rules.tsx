@@ -2,7 +2,7 @@ import { signal, Text, token, untracked, View } from "nsh";
 import type { JSX, TouchProps } from "nsh/types";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, createDragOrder, DragHandle, DragSlot, FieldCell, glyphs, Group, InfoButton } from "../../ui/Mobile";
+import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, createDragOrder, DragHandle, DragSlot, FieldCell, glyphs, Group, InfoButton, SwipeRow } from "../../ui/Mobile";
 import {
   baseGroups, groupDefault, groupName, matchHost, ruleDetail, ruleName, subscriptionGroups, subscriptionRuleCount, subscriptionRules,
 } from "../fixtures/rules";
@@ -135,6 +135,7 @@ export function RulesSection(props: { openRule: (index: number) => void }) {
     <Group title={t.ruleCount(rules().length)} note={t.order}>
       <Each of={shown()}>{(item, index) => <RuleRow rule={item().rule} first={index() === 0} hit={result() === item().rule}
         onPress={() => props.openRule(item().index)}
+        remove={item().index < rules().length - 1 ? () => store.removeRule(item().index) : undefined}
         drag={draggable() && item().index < rules().length - 1 ? order.handle(item().index) : undefined}
         lifted={order.lifted(item().index)} offset={order.offset(item().index)} />}</Each>
     </Group>
@@ -164,7 +165,8 @@ export function GroupsSection(props: { openGroup: (name: string) => void }) {
     </Group>
     <Group title={t.services} note={t.groupsNote}>
       <Each of={services()}>{(group, index) => <GroupRow title={groupName(group().name)} value={groupDefault(group())} first={index() === 0}
-        onPress={() => props.openGroup(group().name)} drag={serviceOrder.handle(index())} lifted={serviceOrder.lifted(index())} offset={serviceOrder.offset(index())} />}</Each>
+        onPress={() => props.openGroup(group().name)} drag={serviceOrder.handle(index())} lifted={serviceOrder.lifted(index())} offset={serviceOrder.offset(index())}
+        remove={store.uses(group().name) === 0 ? () => store.removeGroup(group().name) : undefined} />}</Each>
     </Group>
   </If>;
 }
@@ -172,38 +174,44 @@ export function GroupsSection(props: { openGroup: (name: string) => void }) {
 /** One rule row's height: fixed, so a drag knows how many rows it has passed. */
 const ruleHeight = 52;
 
+// Rows that drag keep a fixed height (the drag counts in rows), so their text grows to 1.3× at most.
 function RuleRow(props: {
   rule: Rule; first: boolean; hit: boolean; onPress: () => void;
   /** The ≡ handle's touch handlers, for a rule that can be dragged. */ drag?: TouchProps;
-  lifted?: boolean; offset?: number;
+  lifted?: boolean; offset?: number; /** Swiping left deletes it (D67). */ remove?: () => void;
 }) {
   return <DragSlot height={ruleHeight} offset={props.offset ?? 0} lifted={!!props.lifted}>
     <If when={!props.first && !props.lifted}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+    <SwipeRow remove={props.remove} class="flex-1" row>
     <DragHandle handlers={props.drag} label={t.grip} />
     <Button accessibilityLabel={`${ruleName(props.rule)}，${groupName(props.rule.target)}`} onPress={props.onPress}
       class="flex-1 flex-row items-center gap-3 pl-1 pr-2 active:bg-foreground/5" classList={{ "bg-chip-on": props.hit }}>
       <View class="flex-1 gap-0.5">
-        <Text class="text-foreground text-[15px] line-clamp-1">{ruleName(props.rule)}</Text>
-        <Text class="text-muted-foreground text-[11px] line-clamp-1">{ruleDetail(props.rule)}</Text>
+        <Text maxFontSizeMultiplier={1.3} class="text-foreground text-[15px] line-clamp-1">{ruleName(props.rule)}</Text>
+        <Text maxFontSizeMultiplier={1.3} class="text-muted-foreground text-[11px] line-clamp-1">{ruleDetail(props.rule)}</Text>
       </View>
-      <Text class="text-muted-foreground text-[15px] line-clamp-1 shrink-0 max-w-[40%]">{groupName(props.rule.target)}</Text>
+      <Text maxFontSizeMultiplier={1.3} class="text-muted-foreground text-[15px] line-clamp-1 shrink-0 max-w-[40%]">{groupName(props.rule.target)}</Text>
       <InfoButton label={`${ruleName(props.rule)} ${t.edit}`} onPress={props.onPress} />
     </Button>
+    </SwipeRow>
   </DragSlot>;
 }
 
 /** One policy group row, dragged by its ≡ like a rule. */
 const groupHeight = 44;
-function GroupRow(props: { title: string; value: string; first: boolean; onPress: () => void; drag?: TouchProps; lifted: boolean; offset: number }) {
+function GroupRow(props: { title: string; value: string; first: boolean; onPress: () => void; drag?: TouchProps; lifted: boolean; offset: number;
+  /** Swiping left deletes it, when no rule routes to it (D67). */ remove?: () => void }) {
   return <DragSlot height={groupHeight} offset={props.offset} lifted={props.lifted}>
     <If when={!props.first && !props.lifted}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
+    <SwipeRow remove={props.remove} class="flex-1" row>
     <DragHandle handlers={props.drag} label={t.grip} />
     <Button accessibilityLabel={`${props.title}，${props.value}`} onPress={props.onPress}
       class="flex-1 flex-row items-center gap-3 pl-1 pr-2 active:bg-foreground/5">
-      <Text class="flex-1 text-foreground text-[15px] line-clamp-1">{props.title}</Text>
-      <Text class="text-muted-foreground text-[15px] line-clamp-1 shrink max-w-[50%]">{props.value}</Text>
+      <Text maxFontSizeMultiplier={1.3} class="flex-1 text-foreground text-[15px] line-clamp-1">{props.title}</Text>
+      <Text maxFontSizeMultiplier={1.3} class="text-muted-foreground text-[15px] line-clamp-1 shrink max-w-[50%]">{props.value}</Text>
       <InfoButton label={`${props.title} ${t.edit}`} onPress={props.onPress} />
     </Button>
+    </SwipeRow>
   </DragSlot>;
 }
 

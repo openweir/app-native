@@ -2,6 +2,7 @@ import { Canvas, createMotion, effect, Path2D, Text, token, View } from "nsh";
 import { Button, Radio, RadioGroup } from "nsh/base";
 import { Line, Plot } from "nsh/base/plot";
 import { feedback, type Skin } from "./skin";
+import { Flag } from "./Flag";
 
 export const icons = [
   "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z",
@@ -12,7 +13,8 @@ export const icons = [
   "M12 15a3 3 0 1 0 0-6a3 3 0 1 0 0 6 M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.9 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
 ];
 
-const markPath = "M15.56 54.92L15.56 34.01Q15.56 32.042 17.036 30.566L30.566 17.036Q32.042 15.56 34.01 15.56L65.99 15.56Q67.958 15.56 69.434 17.036L83.456 31.058Q85.178 32.78 82.718 32.78L62.054 32.78Q59.348 32.78 57.134 34.871L39.176 52.829Q37.085 54.92 34.256 54.92ZM84.44 45.08L84.44 65.99Q84.44 67.958 82.964 69.434L69.434 82.964Q67.958 84.44 65.99 84.44L34.01 84.44Q32.042 84.44 30.566 82.964L16.544 68.942Q14.822 67.22 17.282 67.22L37.946 67.22Q40.652 67.22 42.866 65.129L60.824 47.171Q62.915 45.08 65.744 45.08Z";
+/** The OpenWeir mark, in a 100-unit box. */
+export const markPath = "M15.56 54.92L15.56 34.01Q15.56 32.042 17.036 30.566L30.566 17.036Q32.042 15.56 34.01 15.56L65.99 15.56Q67.958 15.56 69.434 17.036L83.456 31.058Q85.178 32.78 82.718 32.78L62.054 32.78Q59.348 32.78 57.134 34.871L39.176 52.829Q37.085 54.92 34.256 54.92ZM84.44 45.08L84.44 65.99Q84.44 67.958 82.964 69.434L69.434 82.964Q67.958 84.44 65.99 84.44L34.01 84.44Q32.042 84.44 30.566 82.964L16.544 68.942Q14.822 67.22 17.282 67.22L37.946 67.22Q40.652 67.22 42.866 65.129L60.824 47.171Q62.915 45.08 65.744 45.08Z";
 
 export function Mark(props: { size: number; tile?: boolean }) {
   return <Canvas classList={{ "bg-primary rounded-md": !!props.tile }} style={{ width: props.size, height: props.size }} draw={(context, size) => {
@@ -100,19 +102,37 @@ export function Segments<Value extends string>(props: {
   </RadioGroup>;
 }
 
+/** A row of the desktop's node panel: a policy group, a region or a node, with its flag, what it uses or
+ * how many nodes it has, and its latency in the color of its band. A node in use is checked. */
 export function NodeRow(props: {
-  skin: Skin; name: string; detail?: string; latency?: number | null; timeout: string; selected?: boolean;
-  expanded?: boolean; inset?: number; disabled?: boolean; onPress: () => void;
+  skin: Skin; name: string; detail?: string; latency?: number | null; timeout: string; selected?: boolean; flag?: string; glyph?: string;
+  expanded?: boolean; inset?: number; disabled?: boolean; stacked?: boolean; trailing?: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void;
 }) {
   const delay = () => props.latency === null ? props.timeout : props.latency === undefined ? "" : `${props.latency} ms`;
-  return <Button accessibilityLabel={[props.name, props.detail, delay()].filter(Boolean).join("，")}
+  const tone = () => props.latency === null || (props.latency ?? 0) > 300 ? "text-destructive" : (props.latency ?? 0) >= 100 ? "text-warning" : "text-success";
+  return <Button accessibilityLabel={[props.name, props.detail, props.trailing, delay()].filter(Boolean).join("，")}
     selected={props.selected} expanded={props.expanded} disabled={props.disabled} onPress={props.onPress} android={{ ripple: {} }}
-    class={`flex-row items-center rounded-lg gap-2 pr-2 ${feedback}`} classList={{ "bg-accent": !!props.selected }}
-    style={{ minHeight: props.skin.row, paddingLeft: 8 + (props.inset ?? 0) }}>
-    <If when={props.expanded !== undefined}><Glyph size={14} path={props.expanded ? "M5 9l7 7 7-7" : "M9 5l7 7-7 7"} /></If>
-    <Text class={props.selected ? "text-accent-foreground font-semibold" : "text-foreground"}>{props.name}</Text>
-    <Text class="text-muted-foreground text-xs flex-1">{props.detail ?? ""}</Text>
-    <Text class={props.latency === null || (props.latency ?? 0) > 300 ? "text-destructive" : (props.latency ?? 0) >= 100 ? "text-warning" : "text-success"}>{delay()}</Text>
+    onContextMenu={event => props.onContextMenu?.(event.pagePosition)}
+    class={`flex-row items-center rounded-md gap-2 pr-2 ${feedback}`} classList={{ "bg-accent": !!props.selected }}
+    style={{ minHeight: props.stacked ? props.skin.row + 6 : props.skin.row, paddingLeft: 6 + (props.inset ?? 0) }}>
+    <View class="items-center" style={{ width: 14 }}>
+      <If when={props.expanded !== undefined} else={<If when={props.selected && props.stacked}><Glyph size={13} path="M20 6L9 17l-5-5" active weight={2.2} /></If>}>
+        <Glyph size={12} path={props.expanded ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} color={token("muted-foreground")} weight={2} />
+      </If>
+    </View>
+    <If when={props.flag}><Flag code={props.flag!} size={18} /></If>
+    <If when={props.glyph}><View class="items-center justify-center rounded-md bg-primary" style={{ width: 20, height: 20 }}><Glyph size={13} path={props.glyph!} color={token("primary-foreground")} weight={2} /></View></If>
+    <If when={props.stacked} else={<>
+      <Text class={props.selected ? "text-accent-foreground font-semibold" : "text-foreground font-medium"} style={{ fontSize: props.skin.header ? 14 : 13 }}>{props.name}</Text>
+      <Text class="text-muted-foreground flex-1" style={{ fontSize: props.skin.header ? 13 : 11 }}>{props.detail ?? ""}</Text>
+    </>}>
+      <View class="flex-1 gap-0.5">
+        <Text class={props.selected ? "text-accent-foreground font-semibold" : "text-foreground"} style={{ fontSize: props.skin.header ? 14 : 13 }}>{props.name}</Text>
+        <Text class="text-muted-foreground" style={{ fontSize: props.skin.header ? 12 : 11 }}>{props.detail ?? ""}</Text>
+      </View>
+    </If>
+    <If when={props.trailing}><Text class="text-muted-foreground" style={{ fontSize: props.skin.header ? 13 : 12 }}>{props.trailing}</Text></If>
+    <Text class={`${tone()} font-medium`} style={{ fontSize: props.skin.header ? 13 : 12 }}>{delay()}</Text>
   </Button>;
 }
 

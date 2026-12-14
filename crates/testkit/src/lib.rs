@@ -1,31 +1,7 @@
 //! Development-only deterministic kernel, clock and provider doubles.
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
 pub use client::testing::{FakeKernel, Recorder};
-/// Local OAuth and Drive endpoint double, isolated from real accounts.
-pub struct FakeGoogle {
-    _private: (),
-}
-impl FakeGoogle {
-    /// Start a loopback server for one sample identity.
-    pub async fn start(account: String) -> std::io::Result<Self> {
-        todo!()
-    }
-    /// Return the local server origin for endpoint injection.
-    pub fn address(&self) -> String {
-        todo!()
-    }
-    /// Force access token renewal on the next request.
-    pub fn expire_access(&self) {
-        todo!()
-    }
-    /// Invalidate all grants including refresh tokens.
-    pub fn revoke_all(&self) {
-        todo!()
-    }
-}
+mod clouds;
+pub use clouds::{FakeGoogle, FakeICloud};
 /// Controllable wall clock in Unix seconds.
 pub struct FakeClock {
     seconds: std::sync::Mutex<f64>,
@@ -51,3 +27,8 @@ impl store::Clock for FakeClock {
 
 mod provider;
 pub use provider::FakeProvider;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod dev_service;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use dev_service::DevService;

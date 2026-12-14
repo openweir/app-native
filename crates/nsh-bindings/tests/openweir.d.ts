@@ -326,6 +326,8 @@ export interface SettingsPatch {
   perAppMode: PerAppMode | null;
   perAppPackages: (string)[] | null;
   notifications: boolean | null;
+  tunnelSettings: string | null;
+  networkSettings: string | null;
 }
 
 /** Effective user preferences including platform options. */
@@ -345,6 +347,8 @@ export interface SettingsView {
   perAppMode: PerAppMode;
   perAppPackages: (string)[];
   notifications: boolean;
+  tunnelSettings: string;
+  networkSettings: string;
 }
 
 /** Result of committing a completed sign-in. */
@@ -572,7 +576,7 @@ export interface FormatModule {
   uptime(seconds: number): string;
   /** Format delay and classify quality. */
   latency(ms?: number | null): Latency;
-  /** Format Unix seconds in local time. */
+  /** Format Unix seconds as a calendar date. */
   date(ts: number): string;
   /** Format relative time. */
   ago(ts: number): string;

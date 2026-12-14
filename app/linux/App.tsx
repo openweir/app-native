@@ -1,23 +1,26 @@
 import { mount, View, windowSize } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { TitleBar } from "nsh/base";
-import { Home } from "../shared/Home";
+import { createDesktop } from "../shared/desktop/app";
+import { Content, useSystem } from "../shared/desktop/Shell";
 import { ServerHeader } from "../shared/Servers";
 import { Sidebar } from "../shared/Sidebar";
-import { createHome } from "../shared/state";
 import { linux } from "../ui/skins/linux";
 
+// GNOME (D120): an AdwNavigationSplitView — the sidebar with its own header bar (the brand and the primary
+// menu), and each page with its header bar; the sidebar narrows to icons in a small window.
 function App() {
-  currentWindow().set({ minSize: { width: 620, height: 540 }, titleBar: { style: "hidden", height: 47 } });
-  const home = createHome();
+  currentWindow().set({ minSize: { width: 640, height: 540 }, titleBar: { style: "hidden", height: 47 } });
+  const app = createDesktop();
+  useSystem(app);
   const compact = () => windowSize().width < 900;
   return <View class="flex-1 flex-row bg-background">
-    <View style={{ width: compact() ? 64 : 220 }}><Sidebar home={home} skin={linux} compact={compact()} /></View>
-    <View class="flex-1">
-      <TitleBar class="h-[47px] bg-muted">
-        <If when={home.tab() === 0}><ServerHeader home={home} header /></If>
-      </TitleBar>
-      <Home home={home} skin={linux} />
+    <View class="border-r border-foreground/10" style={{ width: compact() ? 64 : 220 }}><Sidebar home={app.home} skin={linux} compact={compact()} app={app} /></View>
+    <View class="flex-1 min-w-0">
+      <If when={app.home.tab() === 0}>
+        <TitleBar class="h-[47px] bg-muted border-b border-foreground/10"><ServerHeader home={app.home} header /></TitleBar>
+      </If>
+      <Content app={app} skin={linux} />
     </View>
   </View>;
 }

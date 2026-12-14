@@ -1,12 +1,13 @@
-import { host, signal, Text, token, untracked, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { feel } from "../../ui/feel";
+import { host, signal, Text, token, untracked, View, Clipboard } from "nsh";
+import { Button, Input, ContextMenu } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { Flag, type FlagCode } from "../../ui/Flag";
-import { BarAction, CardHead, cardLayout, Cell, Chip, type Choice, CollapsingPage, ConfirmSheet, FieldCell, GlassButton, glyphs, Group, IconTile, PillButton, InfoButton, Latency, ListRow, Toggle, UpdateButton, UsageBar } from "../../ui/Mobile";
+import { BarAction, CardHead, cardLayout, Cell, Chip, type Choice, CollapsingPage, ConfirmSheet, FieldCell, SwipeRow, GlassButton, glyphs, Group, IconTile, PillButton, InfoButton, Latency, ListRow, Toggle, UpdateButton, UsageBar } from "../../ui/Mobile";
 import { nodes, type Node } from "../fixtures/home";
 import { nodeName } from "../home/MobileNodes";
-import { combine, isUsed, nodesOf, profiles, setCombine, useProfile } from "../home/profiles";
-import { protocols } from "../protocols";
+import { activationError, combine, isUsed, nodesOf, profiles, setCombine, useProfile } from "../home/profiles";
+import { protocols, unsupported } from "../protocols";
 import { trafficLine, unlimited } from "../traffic";
 import { accountStore } from "../state/account";
 import type { JSX } from "nsh/types";
@@ -14,9 +15,13 @@ import { zh as home } from "../zh";
 import type { Source } from "../fixtures/subscriptions";
 import { GLOBAL, overrideStore } from "../state/overrides";
 import { subscriptionStore } from "../state/subscriptions";
-import { bilingual } from "../strings/feedback";
+import { bilingual, common, say } from "../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
 import { ProviderAccounts, ProviderLogo } from "./Account";
+import { ago, business, BusinessError } from "../live";
+
+/** A refusal's text: the business layer's own words (D142), or the form's for a sample check. */
+const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
 // The phone 订阅 tab (iOS 订阅 board, with 账号 merged in: D23): the provider accounts, then the external
 // subscriptions, each opening its own page (D30). + pushes 添加订阅 (a link first, the other ways
@@ -37,11 +42,13 @@ export function PhoneSubscriptions(props: {
   /** The list of what can be added. */ openAddType: () => void;
   /** A provider's page. */ openProvider: (host: string) => void;
   /** A node's form, from its ⓘ. */ inspect: (server: Node) => void;
+  /** An imported subscription's name and link, from its long-press menu. */ editSource?: (id: string) => void;
 }) {
   const store = subscriptionStore;
   const rows = () => store.listSubscriptions();
   const name = (row: Source) => row.name || words.names[row.nameKey ?? 0];
   const openSource = props.openSource;
+  const editSource = props.editSource;
   /** A scanned code: a subscription link opens 添加订阅 filled in, node links open 导入节点. The
    * camera is the host's (`scanCode`: VisionKit on iOS); without a host the store answers with a sample. */
   async function scan() {
@@ -54,6 +61,13 @@ export function PhoneSubscriptions(props: {
 
 
   const accounts = () => accountStore.listAccounts();
+  /** The subscription a long-press asked to delete, until the sheet is answered. */
+  const removing = signal<Source | null>(null);
+  /** Pull to refresh (D67): every account and every imported subscription, together. */
+  const updateAll = () => Promise.all([
+    ...accountStore.listAccounts().map(account => accountStore.refresh(account.provider.host)),
+    ...store.listSubscriptions().filter(row => row.kind === "link").map(row => store.update(row)),
+  ]);
   const refreshing = signal("");
   async function refresh(host: string) {
     refreshing.set(host);
@@ -69,7 +83,19 @@ export function PhoneSubscriptions(props: {
 
   /** A card's nodes, in the card (D44): flag at its edge, name and protocol, latency, and ⓘ for the node's form. */
   function Nodes(props: { key: string; count: number }) {
-    return <Each of={nodesOf(props.key, props.count)}>{server =>
+    // On the business layer a card lists the running kernel's nodes (only the one in use has them,
+    // while connected); a node's settings aren't readable there, so its row opens no form (D144).
+    return <If when={!business()} else={
+      <If when={nodesOf(props.key, props.count).length} else={
+        <Text class="text-muted-foreground text-[13px] py-3" style={{ paddingLeft: cardLayout.text }}>{home.offline}</Text>
+      }>
+        <Each of={nodesOf(props.key, props.count)}>{server =>
+          <ListRow title={server().name} detail={server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact
+            leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
+            trailing={<Latency value={server().latency} timeout={home.timeout} size={12} />} />
+        }</Each>
+      </If>
+    }><Each of={nodesOf(props.key, props.count)}>{server =>
       <ListRow title={nodeName(server())} detail={server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={() => inspect(server())}
         leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
         trailing={<View class="flex-row items-center gap-1">
@@ -77,7 +103,7 @@ export function PhoneSubscriptions(props: {
           {/* ⓘ in the last column, under the card's circle (D53), so the right edge lines up. */}
           <InfoButton label={`${nodeName(server())} ${home.details}`} onPress={() => inspect(server())} />
         </View>} />
-    }</Each>;
+    }</Each></If>;
   }
   const inspect = props.inspect;
 
@@ -105,9 +131,14 @@ export function PhoneSubscriptions(props: {
       refreshing.set(true);
       try { await accountStore.refresh(props.item.host ?? ""); } finally { refreshing.set(false); }
     }
+    // Long-press (D67): the system's menu, with what the card's buttons do.
     return <>
-      <Head keyName={key()} title={props.item.title} stats={stats()} inUse={inUse(key())} updating={refreshing()} update={() => void update()}
-        info={() => props.openProvider(props.item.host ?? "")} />
+      <ContextMenu title={props.item.title} items={[
+        { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
+        { id: "details", label: home.details, icon: "info.circle" },
+      ]} onSelect={({ id }) => id === "update" ? void update() : props.openProvider(props.item.host ?? "")}
+        trigger={<Head keyName={key()} title={props.item.title} stats={stats()} inUse={inUse(key())} updating={refreshing()} update={() => void update()}
+          info={() => props.openProvider(props.item.host ?? "")} />} />
       <If when={open().includes(key())}><Nodes key={key()} count={props.item.nodes ?? nodes.length} /></If>
     </>;
   }
@@ -120,19 +151,35 @@ export function PhoneSubscriptions(props: {
     // Its traffic on one line (D56), or, without one, where it comes from; opening it shows its nodes.
     const stats = () => row().traffic ? trafficLine(row().traffic!, t.traffic)
       : [host(), row().inPool === false ? t.outside : ""].filter(Boolean).join(" · ");
+    // Long-press (D67): update, copy its link, edit, its page, delete (after asking).
+    const items = () => [
+      { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
+      ...(row().url ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
+      ...(props.row.id !== "manual" && editSource ? [{ id: "edit", label: t.edit, icon: "pencil" }] : []),
+      { id: "details", label: home.details, icon: "info.circle" },
+      { id: "remove", label: t.remove, icon: "trash", destructive: true },
+    ];
+    function select(id: string) {
+      if (id === "update") void store.update(row());
+      else if (id === "copy") void Clipboard.writeText(row().url ?? "");
+      else if (id === "edit") editSource?.(row().id);
+      else if (id === "details") openSource(row().id);
+      else if (id === "remove") removing.set(row());
+    }
     return <>
-      <Head keyName={key()} title={name(row())} stats={stats()} inUse={inUse(key())} updating={row().state === "updating"}
-        update={() => void store.update(row())} info={() => openSource(row().id)}
-        tags={<>
-          <If when={row().kind === "file"}><Chip label={t.fileTag} small /></If>
-          <If when={row().state === "broken"}><Chip label={t.brokenTag} tone="bad" small /></If>
-        </>} />
+      <ContextMenu title={name(row())} items={items()} onSelect={({ id }) => select(id)}
+        trigger={<SwipeRow remove={() => removing.set(row())}><Head keyName={key()} title={name(row())} stats={stats()} inUse={inUse(key())} updating={row().state === "updating"}
+          update={() => void store.update(row())} info={() => openSource(row().id)}
+          tags={<>
+            <If when={row().kind === "file"}><Chip label={t.fileTag} small /></If>
+            <If when={row().state === "broken"}><Chip label={t.brokenTag} tone="bad" small /></If>
+          </>} /></SwipeRow>} />
       <If when={open().includes(key())}><Nodes key={key()} count={row().nodes} /></If>
     </>;
   }
 
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={t.title} bottom={props.bottom} actions={
+    <CollapsingPage title={t.title} bottom={props.bottom} refresh={updateAll} actions={
       <View class="flex-row gap-2">
         <GlassButton label={t.scanLabel} round onPress={() => void scan()}>
           <Glyph path={glyphs.scan} size={21} weight={2.1} color={token("foreground")} />
@@ -142,11 +189,16 @@ export function PhoneSubscriptions(props: {
         </GlassButton>
       </View>
     }>
-      {/* Several at once (D61): with two or more, a switch at the top lets taps switch each on or off. */}
-      <If when={count() > 1}>
-        <Group class="mb-4" note={combine() ? t.combineOnNote : t.combineNote}>
+      {/* The business layer refused the subscription chosen last: why, above the list (D142). */}
+      <If when={activationError()}>
+        <Text class="text-destructive text-[13px] px-8 pb-3" accessibilityLiveRegion="assertive">{activationError()}</Text>
+      </If>
+      {/* Several at once (D61): with two or more, a switch at the top lets taps switch each on or off.
+          The business layer runs one profile at a time, so there it isn't offered (D144). */}
+      <If when={count() > 1 && !business()}>
+        <Group class="mb-4">
           {/* The row flips it too: a larger target than the switch alone. */}
-          <Cell title={t.combine} tile={<IconTile path={glyphs.layers} tint={token("tile-indigo")} />} onPress={() => setCombine(!combine())}
+          <Cell title={t.combine} tile={<IconTile path={glyphs.layers} tint={token("tile-indigo")} />} onPress={() => { feel.select(); setCombine(!combine()); }}
             trailing={<Toggle checked={combine()} label={t.combine} onChange={value => setCombine(value)} />} />
         </Group>
       </If>
@@ -158,17 +210,21 @@ export function PhoneSubscriptions(props: {
           <Group class="mb-3" title={account().provider.name}>
             {/* The account refreshes from here (D51), as its plans do; its page holds the rest. */}
             {/* On the cards' columns (D57): its logo where their chevrons are, its refresh and ⓘ where theirs are. */}
-            <CardHead title={account().email} stats={t.accountNote} opened={false} chosen={false} chosenLabel=""
-              leading={<ProviderLogo provider={account().provider} size={22} round />}
-              open={() => props.openProvider(account().provider.host)} openLabel={t.details}
-              trailing={<UpdateButton label={t.update} updating={refreshing() === account().provider.host} onPress={() => void refresh(account().provider.host)} />} />
+            <ContextMenu title={account().email} items={[
+              { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
+              { id: "details", label: home.details, icon: "person.crop.circle" },
+            ]} onSelect={({ id }) => id === "update" ? void refresh(account().provider.host) : props.openProvider(account().provider.host)}
+              trigger={<CardHead title={account().email} stats={t.accountNote} opened={false} chosen={false} chosenLabel=""
+                leading={<ProviderLogo provider={account().provider} size={22} round />}
+                open={() => props.openProvider(account().provider.host)} openLabel={t.details}
+                trailing={<UpdateButton label={t.update} updating={refreshing() === account().provider.host} onPress={() => void refresh(account().provider.host)} />} />} />
           </Group>
           <Each of={plans()} key={item => item.key}>{item => <Group class="mb-3"><ProviderRow item={item()} first openProvider={props.openProvider} /></Group>}</Each>
         </View>;
       }}</Each>
       <If when={!accounts().length}><ProviderAccounts add={props.addProvider} /></If>
       <If when={rows().length} else={
-        <Group title={t.external} note={t.externalNote}><Cell title={t.addTitle} accent onPress={() => props.openAddType()} /></Group>
+        <Group title={t.external}><Cell title={t.addTitle} accent onPress={() => props.openAddType()} /></Group>
       }>
         <View class="mb-4">
           <Each of={rows()} key={row => row.id}>{(row, index) =>
@@ -176,7 +232,6 @@ export function PhoneSubscriptions(props: {
           }</Each>
         </View>
       </If>
-      <Text class="text-muted-foreground text-[13px] text-center px-8 -mt-2 mb-6">{combine() ? t.combineHint : t.expandHint}</Text>
       {/* Overrides are written on a computer (D28); here they only show, and apply, when there is one. */}
       <If when={overrideStore.has(GLOBAL)}>
         <Group title={t.overrides} note={t.overridesPhone}>
@@ -184,6 +239,9 @@ export function PhoneSubscriptions(props: {
         </Group>
       </If>
     </CollapsingPage>
+    <ConfirmSheet open={!!removing()} icon={glyphs.trash} destructive confirm={t.deleteAction} cancel={t.cancel}
+      title={removing() ? t.deleteTitle(name(removing()!)) : ""} message={removing() ? t.deleteNote(removing()!.nodes) : undefined}
+      onClose={() => removing.set(null)} onConfirm={() => { const gone = removing(); removing.set(null); if (gone) void Promise.resolve(store.remove(gone.id)).catch(error => console.error(String(error))); }} />
   </View>;
 }
 
@@ -198,7 +256,8 @@ export function SourcePage(props: { id: string; back: () => void; bottom: number
     return total ? value / total * 100 : null;
   };
   const source = () => row()?.url ? row()!.url!.split("/")[2] : row()?.filename ?? "";
-  const updated = () => !row() ? "" : row()!.state === "updating" ? words.updating : row()!.updated < 0 ? t.whenNow : t.when[row()!.updated] ?? "";
+  const updated = () => !row() ? "" : row()!.state === "updating" ? words.updating : row()!.updatedAt ? ago(row()!.updatedAt!)
+    : row()!.updated < 0 ? t.whenNow : t.when[row()!.updated] ?? "";
   return <View class="flex-1 bg-background">
     <CollapsingPage title={title()} back={props.back} bottom={props.bottom}>
       <If when={row()}>
@@ -211,15 +270,20 @@ export function SourcePage(props: { id: string; back: () => void; bottom: number
             </View>
           </If>
           <Cell title={t.nodesRow} value={words.nodes(row()!.nodes)} divider={!!row()!.usage} />
-          <Cell title={t.sourceRow} value={source()} divider />
+          {/* The business layer keeps the link to itself: no source to name there. */}
+          <If when={source()}><Cell title={t.sourceRow} value={source()} divider /></If>
           <Cell title={t.updatedRow} value={updated()} divider />
         </Group>
-        <Group note={t.sourcePoolNote}>
+        {/* On the business layer: its own interval, and no pool to join from here (D144). */}
+        <Group note={business() ? (row()!.autoUpdate && row()!.hours ? t.autoEvery(row()!.hours!) : undefined) : t.sourcePoolNote}>
           <Cell title={t.update} accent disabled={row()!.kind !== "link" || row()!.state === "updating"} onPress={() => void store.update(row()!)} />
           <Cell title={t.autoRow} divider trailing={<Toggle checked={row()!.autoUpdate !== false} label={t.autoRow} disabled={row()!.kind !== "link"}
             onChange={value => store.configure(row()!.id, { autoUpdate: value, inPool: row()!.inPool })} />} />
-          <Cell title={t.pool} divider trailing={<Toggle checked={row()!.inPool !== false} label={t.pool}
-            onChange={value => store.configure(row()!.id, { autoUpdate: row()!.autoUpdate, inPool: value })} />} />
+          {/* The business layer shows whether it is in the pool but takes no change to it yet (D144). */}
+          <If when={!business()}>
+            <Cell title={t.pool} divider trailing={<Toggle checked={row()!.inPool !== false} label={t.pool}
+              onChange={value => store.configure(row()!.id, { autoUpdate: row()!.autoUpdate, inPool: value })} />} />
+          </If>
         </Group>
         <Group>
           <Cell title={t.details} chevron onPress={props.openEdit} />
@@ -233,7 +297,7 @@ export function SourcePage(props: { id: string; back: () => void; bottom: number
     </CollapsingPage>
     <ConfirmSheet open={removing()} icon={glyphs.trash} destructive confirm={t.deleteAction} cancel={t.cancel}
       title={t.deleteTitle(title())} message={row() ? t.deleteNote(row()!.nodes) : undefined}
-      onClose={() => removing.set(false)} onConfirm={() => { removing.set(false); store.remove(props.id); props.back(); }} />
+      onClose={() => removing.set(false)} onConfirm={() => { removing.set(false); void Promise.resolve(store.remove(props.id)).catch(error => console.error(String(error))); props.back(); }} />
   </View>;
 }
 
@@ -275,10 +339,10 @@ export function AddPage(props: {
     busy.set(true);
     error.set("");
     try {
-      await store.importFromLink(url().trim(), name().trim(), auto(), pool());
+      await store.importFromLink(url().trim(), name().trim(), auto(), pool(), parseInt(interval(), 10));
       (props.done ?? props.back)();
     } catch (failure) {
-      error.set((failure as Error).message === "forbidden" ? words.forbidden : words.invalid);
+      error.set(refusal(failure, (failure as Error).message === "forbidden" ? words.forbidden : words.invalid));
     } finally {
       busy.set(false);
     }
@@ -288,7 +352,7 @@ export function AddPage(props: {
     try {
       await store.importFile(words.formats);
       props.back();
-    } catch { error.set(words.unsupported); }
+    } catch (failure) { error.set(refusal(failure, words.unsupported)); }
   }
   async function paste() {
     const value = (await store.paste())?.trim();
@@ -309,7 +373,7 @@ export function AddPage(props: {
         </If>
       </Group>
       <ErrorNote text={error()} />
-      <Group title={t.info} note={t.linkNote}>
+      <Group title={t.info}>
         <FieldCell label={t.name} value={name()} placeholder={preview() ? words.names[preview()!.nameKey] : t.optionalShort} onChange={value => name.set(value)} />
         <Cell title={t.automatic} divider trailing={<Toggle checked={auto()} label={t.automatic} onChange={value => auto.set(value)} />} />
         <If when={auto()}>
@@ -318,14 +382,17 @@ export function AddPage(props: {
             choose: id => interval.set(id as Interval),
           })} />
         </If>
-        <Cell title={t.pool} divider trailing={<Toggle checked={pool()} label={t.pool} onChange={value => pool.set(value)} />} />
+        {/* The business layer takes no pool choice on import yet (D144). */}
+        <If when={!business()}>
+          <Cell title={t.pool} divider trailing={<Toggle checked={pool()} label={t.pool} onChange={value => pool.set(value)} />} />
+        </If>
       </Group>
     </CollapsingPage>
   </View>;
 }
 
-/** What can be added (D53), from 订阅's + and its empty list: a provider, a subscription link, a file,
- * pasted node links, or one node of any protocol, set up by hand. Each opens its own page (the file, the system's picker). */
+/** What can be added (D53), from 订阅's + and its empty list: a provider, a subscription link, pasted
+ * node links, a file, or one node of any protocol, set up by hand. Each opens its own page (the file, the system's picker). */
 export function AddTypePage(props: {
   back: () => void; bottom: number; addProvider: () => void; openLink: () => void; openNodes: () => void;
   /** The node form for a new node of this protocol. */ newNode: (protocol: string) => void;
@@ -334,22 +401,28 @@ export function AddTypePage(props: {
   const error = signal("");
   async function importFile() {
     error.set("");
-    try { await store.importFile(words.formats); props.back(); } catch { error.set(words.unsupported); }
+    try { await store.importFile(words.formats); props.back(); } catch (failure) { error.set(refusal(failure, words.unsupported)); }
   }
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.addTitle} back={props.back} bottom={props.bottom}>
-      <Group note={t.addTypeNote}>
+      <Group>
         <Cell title={t.providerRow} chevron onPress={props.addProvider} tile={<IconTile path={glyphs.person} tint={token("tile-blue")} />} />
         <Cell title={t.linkPage} chevron divider onPress={props.openLink} tile={<IconTile path={glyphs.link} tint={token("tile-indigo")} />} />
-        <Cell title={t.file} divider onPress={() => void importFile()} tile={<IconTile path={glyphs.file} tint={token("tile-orange")} />} />
         <Cell title={t.pasteNodes} chevron divider onPress={props.openNodes} tile={<IconTile path={glyphs.paste} tint={token("tile-green")} />} />
+        {/* A file last (D53): the system's picker, not a page of the app's. */}
+        <Cell title={t.file} divider onPress={() => void importFile()} tile={<IconTile path={glyphs.file} tint={token("tile-orange")} />} />
       </Group>
-      {/* One node by hand (D53): its protocol picked here, so the form opens ready for it. */}
-      <Group title={t.manualNode} note={t.manualNote}>
-        <Each of={protocols}>{(protocol, index) =>
-          <Cell title={protocol().label} chevron divider={index() > 0} onPress={() => props.newNode(protocol().id)} />
-        }</Each>
-      </Group>
+      {/* One node by hand (D53): its protocol picked here, so the form opens ready for it; what this
+          platform's kernel lacks is listed, greyed (D105). The business layer keeps no nodes added by
+          hand yet, so there it isn't offered (D144). */}
+      <If when={!business()}>
+        <Group title={t.manualNode}>
+          <Each of={protocols}>{(protocol, index) =>
+            <Cell title={protocol().label} chevron={!unsupported(protocol().id)} divider={index() > 0} onPress={() => props.newNode(protocol().id)}
+              disabled={unsupported(protocol().id)} note={unsupported(protocol().id) ? say(common.unsupported) : undefined} />
+          }</Each>
+        </Group>
+      </If>
       <ErrorNote text={error()} />
     </CollapsingPage>
   </View>;
@@ -374,8 +447,8 @@ export function NodesImportPage(props: { prefill: string; back: () => void; bott
     try {
       await store.importText(text(), (name() ?? "").trim() || t.imported);
       props.done();
-    } catch {
-      error.set(words.unsupported);
+    } catch (failure) {
+      error.set(refusal(failure, words.unsupported));
     } finally {
       busy.set(false);
     }
@@ -420,13 +493,13 @@ export function SourceEditPage(props: { id: string; back: () => void; bottom: nu
   const name = signal(row ? row.name || untracked(() => words.names[row.nameKey ?? 0]) : "");
   const url = signal(row?.url ?? "");
   const error = signal("");
-  function save() {
+  async function save() {
     if (!row) return props.back();
     try {
-      store.edit(row.id, name().trim(), row.url === undefined ? undefined : url().trim());
+      await store.edit(row.id, name().trim(), row.url === undefined ? undefined : url().trim());
       props.back();
     } catch (failure) {
-      error.set((failure as Error).message === "required" ? words.required : words.invalid);
+      error.set(refusal(failure, (failure as Error).message === "required" ? words.required : words.invalid));
     }
   }
   return <View class="flex-1 bg-background">

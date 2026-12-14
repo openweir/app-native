@@ -493,6 +493,8 @@ mirror! {
         per_app_mode: PerAppMode,
         per_app_packages: Vec<String>,
         notifications: bool,
+        tunnel_settings: String,
+        network_settings: String,
     }
 }
 
@@ -514,6 +516,8 @@ mirror! {
         per_app_mode: Option<PerAppMode>,
         per_app_packages: Option<Vec<String>>,
         notifications: Option<bool>,
+        tunnel_settings: Option<String>,
+        network_settings: Option<String>,
     }
 }
 
@@ -674,6 +678,9 @@ pub struct Tunnel;
 impl Tunnel {
     /// Watch the latest tunnel and traffic snapshot.
     pub async fn state() -> Signal<TunnelState> {
+        if let Some(app) = app::App::try_global() {
+            return bridge(app.tunnel.state(), |state| state.into());
+        }
         let _ = tunnel(Command::Refresh).await;
         bridge(TUNNEL.subscribe(), Clone::clone)
     }
@@ -710,7 +717,12 @@ impl Tunnel {
 
     /// Request ownership with user authorization.
     pub async fn take_over() -> Result<(), String> {
-        Err("unavailable".into())
+        app::App::try_global()
+            .ok_or("unavailable")?
+            .tunnel
+            .take_over()
+            .await
+            .map_err(|error| error.code)
     }
 
     /// Request system extension deactivation.
@@ -1337,10 +1349,21 @@ impl Backup {
 /// About native API.
 #[module]
 pub struct About;
+static BUNDLED: std::sync::OnceLock<Versions> = std::sync::OnceLock::new();
+
+pub fn install_versions(versions: Versions) -> Result<(), String> {
+    BUNDLED
+        .set(versions)
+        .map_err(|_| "already_installed".into())
+}
+
 #[module]
 impl About {
     /// Read component versions.
     pub fn versions() -> Versions {
+        if let Some(versions) = BUNDLED.get() {
+            return versions.clone();
+        }
         Versions {
             app: env!("CARGO_PKG_VERSION").into(),
             core: "unavailable".into(),
@@ -1371,31 +1394,42 @@ pub struct I18n;
 impl I18n {
     /// Watch the resolved language.
     pub async fn language() -> Signal<Language> {
-        match services() {
-            Ok(host) => bridge(host.settings.subscribe(), |settings| {
-                if settings.language == "zh" {
-                    Language::Zh
-                } else {
-                    Language::En
-                }
-            }),
-            Err(_) => signal(Language::En),
+        let language = |value: &app::Language| match value {
+            app::Language::Zh => Language::Zh,
+            app::Language::En => Language::En,
+        };
+        match app::App::try_global() {
+            Some(app) => bridge(app.i18n.language(), language),
+            None => signal(Language::En),
         }
     }
 
     /// Format a native message synchronously.
     pub fn t(key: String, args: Option<std::collections::BTreeMap<String, String>>) -> String {
-        key
+        match app::App::try_global() {
+            Some(app) => app.i18n.t(key, args),
+            None => key,
+        }
     }
 
     /// Translate an error by stable code.
     pub fn error_text(err: AppError) -> String {
-        if err.message.is_empty() {
-            err.code
-        } else {
-            err.message
+        match app::App::try_global() {
+            Some(app) => app.i18n.error_text(app::AppError {
+                code: err.code,
+                message: err.message,
+                retryable: err.retryable,
+                retry_after_s: err.retry_after_s,
+            }),
+            None if err.message.is_empty() => err.code,
+            None => err.message,
         }
     }
+}
+
+/// A count from TSX as the catalogue's whole number (negative and non-finite read as zero).
+fn whole(value: f64) -> u64 {
+    if value.is_finite() && value > 0.0 { value as u64 } else { 0 }
 }
 
 /// Format native API.
@@ -1405,35 +1439,44 @@ pub struct Format;
 impl Format {
     /// Format a byte count.
     pub fn size(bytes: f64) -> String {
-        "unavailable".into()
+        app::App::try_global().map_or_else(|| "—".into(), |app| app.i18n.size(whole(bytes)))
     }
 
     /// Format bytes per second.
     pub fn rate(bps: f64) -> String {
-        "unavailable".into()
+        app::App::try_global().map_or_else(|| "—".into(), |app| app.i18n.rate(whole(bps)))
     }
 
     /// Format elapsed seconds.
     pub fn uptime(seconds: f64) -> String {
-        "unavailable".into()
+        app::App::try_global().map_or_else(|| "—".into(), |app| app.i18n.uptime(whole(seconds)))
     }
 
     /// Format delay and classify quality.
     pub fn latency(ms: Option<f64>) -> Latency {
+        let Some(app) = app::App::try_global() else {
+            return Latency { text: "—".into(), level: LatencyLevel::Unknown };
+        };
+        let latency = app.i18n.latency(ms.map(|value| whole(value).min(u32::MAX as u64) as u32));
         Latency {
-            text: "unavailable".into(),
-            level: LatencyLevel::Unknown,
+            text: latency.text,
+            level: match latency.level {
+                app::LatencyLevel::Unknown => LatencyLevel::Unknown,
+                app::LatencyLevel::Good => LatencyLevel::Good,
+                app::LatencyLevel::Fair => LatencyLevel::Fair,
+                app::LatencyLevel::Poor => LatencyLevel::Poor,
+            },
         }
     }
 
-    /// Format Unix seconds in local time.
+    /// Format Unix seconds as a calendar date.
     pub fn date(ts: f64) -> String {
-        "unavailable".into()
+        app::App::try_global().map_or_else(|| "—".into(), |app| app.i18n.date(ts))
     }
 
     /// Format relative time.
     pub fn ago(ts: f64) -> String {
-        "unavailable".into()
+        app::App::try_global().map_or_else(|| "—".into(), |app| app.i18n.ago(ts))
     }
 }
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1445,17 +1488,27 @@ pub struct Desktop;
 impl Desktop {
     /// Watch tray state.
     pub async fn tray() -> Signal<TrayModel> {
-        bridge(TUNNEL.subscribe(), |state| TrayModel {
-            connected: state.phase == Phase::Connected,
-            items: vec![],
+        bridge(app::App::global().desktop.tray(), |model| TrayModel {
+            connected: model.connected,
+            items: model
+                .items
+                .iter()
+                .map(|item| TrayItem {
+                    id: item.id.clone(),
+                    label: item.label.clone(),
+                    enabled: item.enabled,
+                    checked: item.checked,
+                })
+                .collect(),
         })
     }
 
     /// Resolve window close policy.
     pub fn close_requested() -> CloseAction {
-        services().map_or(CloseAction::Hide, |host| {
-            SettingsView::read(&host.settings.current()).close_action
-        })
+        match app::App::global().desktop.close_requested() {
+            app::CloseAction::Hide => CloseAction::Hide,
+            app::CloseAction::Quit => CloseAction::Quit,
+        }
     }
 
     /// Whether this process was started at login.

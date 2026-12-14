@@ -4,9 +4,18 @@
   "version": "0.1.0",
   "icon": "../icons/macos.png",
   "build": 1,
+  "dependencies": {
+    "nsh-bindings": { "path": "../../crates/nsh-bindings", "features": ["apple-manager"] }
+  },
+  "schemes": ["openweir", "clash", "mihomo", "clashmeta"],
+  "fileTypes": [
+    { "name": "OpenWeir Backup", "extensions": ["owbak"], "mimeTypes": ["application/x-openweir-backup"] },
+    { "name": "YAML", "extensions": ["yaml", "yml"], "mimeTypes": ["application/yaml"] }
+  ],
   "theme": {
     "cssVars": {
       "light": {
+        "destructive-fill": "#E01B24",
         "exit-land": "#AFC0FA",
         "node-dot": "#8E8E93",
         "background": "#F5F5F7",
@@ -29,6 +38,7 @@
         "border": "#DADCE2"
       },
       "dark": {
+        "destructive-fill": "#C01C28",
         "exit-land": "#24356F",
         "node-dot": "#8E8E93",
         "background": "#0E0F13",

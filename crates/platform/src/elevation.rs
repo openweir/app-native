@@ -1,0 +1,321 @@
+//! One-shot authorization for the installed service, never an arbitrary command.
+use client::{ErrorCode, KernelError};
+type Result = std::result::Result<(), KernelError>;
+fn error(code: ErrorCode, message: impl ToString) -> KernelError {
+    KernelError {
+        code,
+        message: message.to_string(),
+        retryable: false,
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn admin(groups: Option<&str>) -> bool {
+    groups.is_some_and(|names| {
+        names
+            .split_whitespace()
+            .any(|name| matches!(name, "sudo" | "wheel" | "admin"))
+    })
+}
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn user_groups() -> Option<String> {
+    std::process::Command::new("/usr/bin/id")
+        .arg("-Gn")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+}
+pub fn is_administrator() -> bool {
+    #[cfg(target_os = "linux")]
+    return admin(user_groups().as_deref());
+    #[cfg(windows)]
+    return windows::admin();
+    #[cfg(not(any(windows, target_os = "linux")))]
+    false
+}
+
+pub struct TakeOverHelper;
+#[cfg(any(windows, test))]
+fn windows_service(exe: &std::path::Path) -> std::path::PathBuf {
+    exe.with_file_name(product::SERVICE_EXECUTABLE)
+}
+#[cfg(not(any(windows, target_os = "linux")))]
+fn unsupported() -> Result {
+    Err(error(
+        ErrorCode::UnsupportedMethod,
+        "take-over is not supported",
+    ))
+}
+#[async_trait::async_trait]
+impl client::ElevatedHelper for TakeOverHelper {
+    async fn run(&self) -> Result {
+        #[cfg(windows)]
+        let run = windows::run;
+        #[cfg(target_os = "linux")]
+        let run = linux::run;
+        #[cfg(any(windows, target_os = "linux"))]
+        return tokio::task::spawn_blocking(run)
+            .await
+            .map_err(|reason| error(ErrorCode::TakeOverFailed, reason))?;
+        #[cfg(not(any(windows, target_os = "linux")))]
+        unsupported()
+    }
+}
+
+#[cfg(any(windows, target_os = "linux", test))]
+fn outcome(status: u32, stderr: &str, polkit: bool) -> Result {
+    let reason = stderr.trim().lines().next_back().map(str::trim);
+    match status {
+        0 => Ok(()),
+        126 if polkit => Err(error(
+            ErrorCode::Cancelled,
+            "the authentication dialog was dismissed",
+        )),
+        127 if polkit => Err(error(
+            ErrorCode::NotAuthorized,
+            reason.unwrap_or("pkexec: not authorized"),
+        )),
+        _ => Err(error(
+            ErrorCode::TakeOverFailed,
+            reason
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("the take-over helper exited with status {status}")),
+        )),
+    }
+}
+
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod linux {
+    #[cfg(target_os = "linux")]
+    use super::*;
+    use std::{
+        io::{self, Read, Seek, SeekFrom},
+        process::{Command, Stdio},
+        time::{Duration, Instant},
+    };
+    fn execute(command: &mut Command, timeout: Duration) -> io::Result<(u32, String)> {
+        let mut log = tempfile::tempfile()?;
+        let mut child = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(log.try_clone()?)
+            .spawn()?;
+        let start = Instant::now();
+        loop {
+            if let Some(status) = child.try_wait()? {
+                let length = log.metadata()?.len();
+                log.seek(SeekFrom::Start(length.saturating_sub(4096)))?;
+                let mut bytes = Vec::new();
+                log.take(4096).read_to_end(&mut bytes)?;
+                return Ok((
+                    status.code().unwrap_or(-1) as u32,
+                    String::from_utf8_lossy(&bytes).into_owned(),
+                ));
+            }
+            if start.elapsed() >= timeout {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+    fn command() -> Command {
+        let mut command = Command::new("/usr/bin/pkexec");
+        command.args([product::LINUX_SERVICE_PATH, "-take-over"]);
+        command
+    }
+    #[cfg(target_os = "linux")]
+    pub(super) fn run() -> Result {
+        let (status, stderr) = execute(&mut command(), Duration::from_secs(300))
+            .map_err(|reason| error(ErrorCode::TakeOverFailed, reason))?;
+        outcome(status, &stderr, true)
+    }
+    #[test]
+    fn pkexec_runs_the_take_over_helper() {
+        assert_eq!(
+            command().get_args().collect::<Vec<_>>(),
+            [product::LINUX_SERVICE_PATH, "-take-over"]
+        )
+    }
+    #[test]
+    fn the_real_runner_reads_the_exit_status_and_errors() {
+        assert_eq!(
+            execute(
+                Command::new("/bin/sh").args(["-c", "echo failure >&2; exit 42"]),
+                Duration::from_secs(2)
+            )
+            .unwrap(),
+            (42, "failure\n".into())
+        )
+    }
+    #[test]
+    fn run_elevated_stops_waiting_for_a_helper_that_does_not_finish() {
+        assert_eq!(
+            execute(Command::new("/bin/sleep").arg("5"), Duration::ZERO)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::TimedOut
+        )
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use std::{os::windows::ffi::OsStrExt, ptr::null_mut};
+    use windows_sys::{
+        Win32::{
+            Foundation::*,
+            Security::*,
+            System::Threading::*,
+            UI::{Shell::*, WindowsAndMessaging::SW_HIDE},
+        },
+        core::w,
+    };
+    pub(super) fn admin() -> bool {
+        unsafe {
+            let mut token = null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) != 0 {
+                let mut kind = 0i32;
+                let mut length = 0;
+                let success = GetTokenInformation(
+                    token,
+                    TokenElevationType,
+                    (&raw mut kind).cast(),
+                    size_of_val(&kind) as u32,
+                    &mut length,
+                );
+                CloseHandle(token);
+                if success != 0
+                    && (kind == TokenElevationTypeFull || kind == TokenElevationTypeLimited)
+                {
+                    return true;
+                }
+            }
+            IsUserAnAdmin() != 0
+        }
+    }
+    pub(super) fn run() -> Result {
+        let failed = |reason| error(ErrorCode::TakeOverFailed, reason);
+        let service = windows_service(&std::env::current_exe().map_err(failed)?);
+        let path: Vec<_> = service.as_os_str().encode_wide().chain([0]).collect();
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOCLOSEPROCESS,
+            lpVerb: w!("runas"),
+            lpFile: path.as_ptr(),
+            lpParameters: w!("-take-over"),
+            nShow: SW_HIDE,
+            ..Default::default()
+        };
+        unsafe {
+            if ShellExecuteExW(&mut info) == 0 {
+                let reason = std::io::Error::last_os_error();
+                return Err(if reason.raw_os_error() == Some(ERROR_CANCELLED as i32) {
+                    error(
+                        ErrorCode::Cancelled,
+                        "the authentication dialog was dismissed",
+                    )
+                } else {
+                    failed(reason)
+                });
+            }
+            if info.hProcess.is_null() {
+                return Err(error(ErrorCode::TakeOverFailed, "missing helper process"));
+            }
+            let mut status = 0;
+            let result = match WaitForSingleObject(info.hProcess, 60000) {
+                WAIT_OBJECT_0 if GetExitCodeProcess(info.hProcess, &mut status) != 0 => {
+                    outcome(status, "", false)
+                }
+                WAIT_TIMEOUT => Err(error(
+                    ErrorCode::TakeOverFailed,
+                    "the take-over helper timed out",
+                )),
+                _ => Err(failed(std::io::Error::last_os_error())),
+            };
+            CloseHandle(info.hProcess);
+            result
+        }
+    }
+}
+#[test]
+fn the_helper_is_the_service() {
+    let exe = std::env::current_exe().unwrap();
+    assert_eq!(
+        windows_service(&exe),
+        exe.parent().unwrap().join("openweir-service.exe")
+    );
+    assert!(product::LINUX_SERVICE_PATH.ends_with(product::LINUX_SERVICE_EXECUTABLE));
+}
+#[cfg(not(any(windows, target_os = "linux")))]
+#[test]
+fn uac_needs_windows() {
+    assert_eq!(
+        unsupported().unwrap_err().code,
+        ErrorCode::UnsupportedMethod
+    );
+}
+#[cfg(unix)]
+#[test]
+fn the_users_own_groups() {
+    let primary = std::process::Command::new("/usr/bin/id")
+        .arg("-gn")
+        .output()
+        .unwrap();
+    let name = String::from_utf8(primary.stdout).unwrap();
+    assert!(
+        user_groups()
+            .unwrap()
+            .split_whitespace()
+            .any(|group| group == name.trim())
+    );
+}
+#[cfg(windows)]
+#[test]
+fn an_elevated_user_is_an_administrator() {
+    if unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() } != 0 {
+        assert!(is_administrator());
+    }
+}
+#[test]
+fn who_polkit_asks_as_an_administrator() {
+    for name in ["sudo", "wheel", "admin"] {
+        assert!(admin(Some(name)))
+    }
+    assert!(!admin(Some("adm users lpadmin")))
+}
+#[test]
+fn groups_that_cannot_be_read_make_no_administrator() {
+    assert!(!admin(None))
+}
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_has_no_take_over() {
+    assert!(!is_administrator())
+}
+#[test]
+fn pkexec_failures() {
+    assert_eq!(
+        outcome(126, "", true).unwrap_err().code,
+        ErrorCode::Cancelled
+    );
+    assert_eq!(
+        outcome(127, "", true).unwrap_err().code,
+        ErrorCode::NotAuthorized
+    );
+    assert_eq!(
+        outcome(1, "start\nfailed\n", true).unwrap_err().message,
+        "failed"
+    )
+}
+#[test]
+fn run_elevated_returns_the_exit_status() {
+    assert!(outcome(0, "", false).is_ok());
+    assert_eq!(
+        outcome(126, "", false).unwrap_err().code,
+        ErrorCode::TakeOverFailed
+    )
+}

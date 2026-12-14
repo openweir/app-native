@@ -1,10 +1,11 @@
-import { effect, safeArea, Scroll, signal, Text, token, View } from "nsh";
+import { effect, platform, safeArea, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { BarIcon, CardAction, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, UsageBar, RadioMark } from "../../ui/Mobile";
+import { BackButton, BarIcon, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, UsageBar, RadioMark } from "../../ui/Mobile";
 import type { AccountData, Entitlement, Provider } from "../fixtures/account";
 import { accountStore, usable } from "../state/account";
 import { accountStrings, phoneAccountStrings } from "../strings/account";
+import { business, BusinessError } from "../live";
 import { bilingual } from "../strings/feedback";
 
 // The phone 账号 tab (iOS 账号与登录 board): one section per provider account — its current plan
@@ -21,7 +22,10 @@ const used = (sub: Entitlement) => t.used(sub.used, sub.total, sub.expires);
 const planName = (sub: Entitlement) => sub.localName ?? sub.name ?? w.names[sub.id] ?? w.names[0];
 /** Expired subscriptions are not listed: nothing can be done with them in the app (D10). */
 const listed = (account: AccountData) => account.subscriptions.filter(sub => sub.status !== "expired");
-const daysLeft = (date: string) => Math.max(0, Math.round((Date.parse(date) - Date.parse("2026-12-11")) / 86400000));
+// The samples are dated against a fixed day; the business layer's against today.
+const daysLeft = (date: string) => Math.max(0, Math.round((Date.parse(date) - (business() ? Date.now() : Date.parse("2026-12-11"))) / 86400000));
+/** A refusal's text: the business layer's own words (D142), or the form's for a sample check. */
+const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
 /** Where the sign-in flow is: the provider being signed in to and the address used. */
 export const signInFlow = { provider: signal<Provider | null>(null), email: signal(""), account: signal<AccountData | null>(null) };
@@ -53,7 +57,22 @@ export function ProviderLogo(props: { provider: Provider; size?: number; round?:
   </If>;
 }
 
+const android = platform.os === "android";
+
 function Header(props: { title?: string; subtitle?: string; back?: () => void; settings?: () => void }) {
+  // Android: a small top app bar, the arrow and the title (title large) at its start (D100).
+  if (android) return <View class="h-16 flex-row items-center px-1" style={{ marginTop: safeArea().top }}>
+    <InBar.Provider value={true}>
+      <If when={props.back} else={<View class="size-12" />}><BackButton onPress={() => props.back?.()} /></If>
+      <View class="flex-1 ml-1">
+        <If when={props.title}><Text class="text-foreground text-[22px] leading-7 line-clamp-1" role="header">{props.title!}</Text></If>
+        <If when={props.subtitle}><Text class="text-muted-foreground text-[12px] line-clamp-1">{props.subtitle!}</Text></If>
+      </View>
+      <If when={props.settings}>
+        <GlassButton label={t.settings} round onPress={() => props.settings?.()}><Glyph path={glyphs.gear} size={24} weight={2} color={token("foreground")} /></GlassButton>
+      </If>
+    </InBar.Provider>
+  </View>;
   return <View class="flex-row items-center justify-between px-4 h-11" style={{ marginTop: safeArea().top }}>
     <If when={props.back} else={<View class="size-11" />}>
       <GlassButton label={w.back} round onPress={() => props.back?.()}><Glyph path={glyphs.back} size={22} weight={2.2} color={token("foreground")} /></GlassButton>
@@ -161,9 +180,10 @@ export function ProviderCard(props: { account: AccountData; open: boolean; toggl
       <View class="px-4 pb-4 gap-4">
         <If when={current()}>
           <View class="flex-row gap-2">
-            <Stat label={w.reset} value={short(current()!.reset)} note={t.days(daysLeft(current()!.reset))} />
-            <Stat label={w.expiry} value={short(current()!.expires)} note={t.days(daysLeft(current()!.expires))} />
-            <Stat label={w.devices} value={`${account().online} / ${account().limit}`} note={w.online} />
+            {/* What the provider doesn't say (a reset day, the devices online) has no tile (D145). */}
+            <If when={current()!.reset}><Stat label={w.reset} value={short(current()!.reset)} note={t.days(daysLeft(current()!.reset))} /></If>
+            <Stat label={w.expiry} value={current()!.expires ? short(current()!.expires) : "∞"} note={current()!.expires ? t.days(daysLeft(current()!.expires)) : undefined} />
+            <If when={account().limit}><Stat label={w.devices} value={`${account().online} / ${account().limit}`} note={w.online} /></If>
           </View>
         </If>
         <If when={listed(account()).length > 1}>
@@ -174,12 +194,12 @@ export function ProviderCard(props: { account: AccountData; open: boolean; toggl
               return <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen()} disabled={!usable(sub())}
                 onPress={() => accountStore.choose(account().provider.host, sub().id)}
                 class="flex-row items-center gap-3 py-2 rounded-xl active:bg-foreground/5 disabled:opacity-50">
-                <RadioMark checked={chosen()} />
                 <View class="flex-1">
                   <Text class="text-foreground text-[15px]" style={{ fontWeight: chosen() ? "600" : "400" }}>{planName(sub())}</Text>
                   <Text class="text-muted-foreground text-[12px]">{sub().total ? used(sub()) : t.trial(sub().expires)}</Text>
                 </View>
                 <Chip label={chosen() ? w.active : status(sub())} tone={chosen() ? "ok" : tones[sub().status]} />
+                <RadioMark checked={chosen()} />
               </Button>;
             }}</Each>
           </View>
@@ -236,7 +256,7 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
     checking.set(true);
     error.set("");
     try { start(await accountStore.verifyProvider(address())); }
-    catch (failure) { error.set((failure as Error).message === "added" ? w.added : w.invalid); }
+    catch (failure) { error.set(refusal(failure, (failure as Error).message === "added" ? w.added : w.invalid)); }
     finally { checking.set(false); }
   }
   const body = <>
@@ -268,14 +288,15 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
           }>
             <Each of={shown()}>{(provider, index) =>
               <Button accessibilityLabel={t.pair(provider().name, provider().host)} disabled={added(provider())} onPress={() => start(provider())}
-                class="flex-row items-center gap-3 px-4 h-14 active:bg-foreground/5 disabled:opacity-50">
-                <If when={index() > 0}><View class="absolute top-0 right-0 left-[64px] h-[0.5px] bg-separator" /></If>
+                android={{ ripple: {} }} class={`flex-row items-center gap-3 px-4 ${android ? "min-h-16" : "h-14 active:bg-foreground/5"} disabled:opacity-50`}>
+                <If when={index() > 0}><RowDivider left={64} /></If>
                 <ProviderLogo provider={provider()} size={36} />
                 <View class="flex-1">
                   <Text class="text-foreground text-[17px]">{provider().name}</Text>
                   <Text class="text-muted-foreground text-[13px]">{provider().host}</Text>
                 </View>
-                <If when={added(provider())} else={<Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} />}>
+                {/* Android's lists draw no chevrons (D101). */}
+                <If when={added(provider())} else={<If when={!android}><Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} /></If>}>
                   <Text class="text-muted-foreground text-[13px]">{w.added}</Text>
                 </If>
               </Button>
@@ -325,7 +346,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
   const emailError = () => error() === "badEmail" ? w.badEmail : "";
   async function send() {
     error.set("");
-    try { sentFor.set(await accountStore.sendCode(provider()!, email().trim())); } catch (failure) { error.set((failure as Error).message); }
+    try { sentFor.set(await accountStore.sendCode(provider()!, email().trim())); } catch (failure) { error.set(refusal(failure, (failure as Error).message)); }
   }
   async function submit() {
     busy.set(true);
@@ -339,12 +360,13 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
         props.push("choose");
       } else props.done();
     } catch (failure) {
-      error.set((failure as Error).message);
+      error.set(refusal(failure, (failure as Error).message));
     } finally {
       busy.set(false);
     }
   }
-  const message = () => ({ badPassword: w.badPassword, badCode: w.badCode, sendFailed: w.sendFailed } as Record<string, string>)[error()] ?? "";
+  // A sample check's code, or the business layer's words as they are.
+  const message = () => ({ badPassword: w.badPassword, badCode: w.badCode, sendFailed: w.sendFailed, badEmail: "" } as Record<string, string>)[error()] ?? error();
   return <View class="flex-1 bg-background">
     <Header back={props.back} />
     <Scroll class="flex-1" contentClass="px-4" contentStyle={{ paddingBottom: props.bottom + 16 }}>
@@ -409,8 +431,8 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
         signInFlow.account.set(account);
         props.push("choose");
       } else props.done();
-    } catch {
-      error.set(recovery() ? w.badRecovery : w.badCode);
+    } catch (failure) {
+      error.set(refusal(failure, recovery() ? w.badRecovery : w.badCode));
     } finally {
       busy.set(false);
     }
@@ -470,11 +492,7 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
         <Each of={listed(account()!)}>{(sub, index) =>
           <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen() === sub().id} disabled={!usable(sub())}
             onPress={() => chosen.set(sub().id)} class="flex-row items-center gap-3 px-4 py-3 active:bg-foreground/5">
-            <If when={index() > 0}><View class="absolute top-0 right-0 left-12 h-[0.5px] bg-separator" /></If>
-            <View class="size-[22px] rounded-full items-center justify-center border-2"
-              classList={{ "bg-primary border-primary": chosen() === sub().id, "border-faint": chosen() !== sub().id, "opacity-0": !usable(sub()) }}>
-              <If when={chosen() === sub().id}><Glyph path={glyphs.check} size={13} weight={3} color={token("primary-foreground")} /></If>
-            </View>
+            <If when={index() > 0}><View class="absolute top-0 right-0 left-4 h-[0.5px] bg-separator" /></If>
             <View class="flex-1 gap-0.5">
               <View class="flex-row items-center gap-2">
                 <Text class="text-foreground text-[16px] font-semibold">{planName(sub())}</Text>
@@ -482,6 +500,7 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
               </View>
               <Text class="text-muted-foreground text-[13px]">{sub().total ? used(sub()) : t.expires(sub().expires)}</Text>
             </View>
+            <RadioMark checked={chosen() === sub().id} />
           </Button>
         }</Each>
       </Group>
@@ -516,12 +535,12 @@ export function ProviderPage(props: { host: string; back: () => void; bottom: nu
         <Group title={t.allCount(listed(account()!).length)}>
           <Each of={listed(account()!)}>{(sub, index) =>
             <Cell title={planName(sub())} divider={index() > 0}
-              note={sub().total ? `${used(sub())} · ${w.reset} ${short(sub().reset)}` : t.trial(sub().expires)}
+              note={sub().total ? (sub().reset ? `${used(sub())} · ${w.reset} ${short(sub().reset)}` : used(sub())) : t.trial(sub().expires)}
               trailing={<Chip label={status(sub())} tone={tones[sub().status]} />} />
           }</Each>
         </Group>
         <Group>
-          <Cell title={w.devices} value={`${account()!.online} / ${account()!.limit} ${w.online}`} />
+          <If when={account()!.limit}><Cell title={w.devices} value={`${account()!.online} / ${account()!.limit} ${w.online}`} /></If>
         </Group>
         <Group>
           <Cell title={t.profile} external onPress={() => void accountStore.openProvider(account()!.provider, "profile").catch(() => {})} />

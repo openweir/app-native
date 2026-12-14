@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenWeir tunnel service
+Requires=openweir.socket
+After=openweir.socket network.target
+
+[Service]
+Type=notify
+User=root
+StateDirectory=openweir
+StateDirectoryMode=0700
+CacheDirectory=openweir
+CacheDirectoryMode=0700
+UMask=0077
+ExecStartPre=/opt/openweir/openweir-service -cleanup
+ExecStart=/opt/openweir/openweir-service -system
+ExecStopPost=/opt/openweir/openweir-service -cleanup
+Restart=always
+RestartSec=1

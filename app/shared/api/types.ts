@@ -248,6 +248,10 @@ export interface SettingsView {
   perAppMode: PerAppMode
   perAppPackages: string[]
   notifications: boolean
+  /** The tunnel's options as the app keeps them: a JSON object (D152). */
+  tunnelSettings: string
+  /** The networks and chained exits as the app keeps them: a JSON object (D152). */
+  networkSettings: string
 }
 
 /** Unspecified preferences are unchanged. */
@@ -267,6 +271,8 @@ export interface SettingsPatch {
   perAppMode?: PerAppMode | null
   perAppPackages?: string[] | null
   notifications?: boolean | null
+  tunnelSettings?: string | null
+  networkSettings?: string | null
 }
 
 /** Effective login item registration. */
@@ -593,7 +599,7 @@ export interface Format {
   uptime(seconds: number): string
   /** Format delay and classify quality. */
   latency(ms?: number | null): Latency
-  /** Format Unix seconds in local time. */
+  /** Format Unix seconds as a calendar date. */
   date(ts: number): string
   /** Format relative time. */
   ago(ts: number): string

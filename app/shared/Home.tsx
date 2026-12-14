@@ -1,114 +1,200 @@
-import { signal, Text, token, View } from "nsh";
-import { Progress } from "nsh/base";
-import { Action, ConnectButton, Segments, Sparkline, Status } from "../ui/Controls";
+import { signal, token, View } from "nsh";
+import { Button, Empty, FormDialog, Icon, Label, Segmented, os } from "../ui/Desktop";
+import { Status } from "../ui/Controls";
 import type { Skin } from "../ui/skin";
-import { nodes, usage } from "./fixtures/home";
+import type { DesktopApp } from "./desktop/app";
+import { home as words } from "./desktop/strings";
+import { nodes, traffic } from "./fixtures/home";
+import { hasProfile } from "./home/profiles";
 import { ExitMap } from "./Map";
 import { Servers } from "./Servers";
 import type { HomeState, Mode } from "./state";
 import { zh } from "./zh";
 
-function Quota(props: { mobile: boolean }) {
-  return <View class="gap-1.5" classList={{ "rounded-xl p-3 bg-card/90": !props.mobile }}>
-    <Text class="text-xs text-muted-foreground">{props.mobile ? `${zh.usage} · ${zh.profile}` : zh.usage}</Text>
-    <Text class="text-foreground font-semibold">{`${usage.used} / ${usage.total} GB`}</Text>
-    <Progress value={usage.used / usage.total * 100} accessibilityLabel={zh.usage}
-      trackClass="h-1 rounded-full bg-foreground/10" indicatorClass="h-1 rounded-full bg-primary" />
-    <If when={props.mobile}><Text class="text-xs text-muted-foreground">{zh.reset}</Text></If>
-  </View>;
-}
+// The desktop home (D122): the node panel beside the map, as the boards draw it, with the decisions
+// over them — the status names no single node in Smart mode (D20), no session or usage cards (D21,
+// D22), the mode works before connecting (D25), the map centres the exit or the local IP's place (D81).
+// The card holds the mode, what needs doing (a failure's way out, an authorization, the network) and
+// one full-width button.
 
-function Session(props: { home: HomeState; mobile?: boolean }) {
-  const current = props.home.current;
-  return <View class={props.mobile ? "flex-1 gap-1" : "flex-row items-center gap-2"}>
-    <View class="gap-1 flex-1">
-      <Text class="text-foreground font-semibold">{`${zh.session} ${current()?.total ?? "—"}`}</Text>
-      <Text class="text-xs text-muted-foreground">{current() ? `↓ ${current()!.received} · ↑ ${current()!.sent}` : zh.pending}</Text>
-    </View>
-    <If when={current()}><Sparkline label={zh.traffic} samples={current()?.samples ?? []} /></If>
-  </View>;
-}
+type Tone = "success" | "destructive" | "info" | "muted-foreground";
 
-export function Home(props: { home: HomeState; skin: Skin; change?: () => void }) {
+export function Home(props: { home: HomeState; skin: Skin; change?: () => void; app?: DesktopApp }) {
   const { home, skin } = props;
+  const app = props.app;
   const width = signal(960);
-  const height = signal(0);
   const picker = signal(false);
-  // The mode is a preference: it can be chosen before connecting, and switching says nothing (D21).
-  function switchMode(mode: Mode) {
-    home.mode.set(mode);
+  const guide = signal(false);
+  const why = signal(false);
+  const wide = () => width() >= skin.panel + 420;
+  const phase = () => home.phase();
+  const on = () => phase() === "on";
+  const busy = () => phase() === "connecting" || phase() === "disconnecting";
+  const smart = () => home.mode() === "smart";
+  const direct = () => home.bypass();
+  const authorizing = () => !!app?.authorizing();
+  const offline = () => !!app?.offline() && phase() !== "off";
+  const waiting = () => authorizing() || offline();
+  const toneName = (): Tone => waiting() ? "muted-foreground" : on() ? direct() ? "info" : "success" : busy() ? "info" : "destructive";
+  const tone = () => token(toneName()).slice(0, 7);
+  const place = () => `${home.node().region.name} · ${home.node().name}`;
+  const fallback = () => nodes.find(server => server.latency !== null && server !== home.node()) ?? nodes[0];
+  function title() {
+    if (authorizing()) return words.authorizing;
+    if (offline()) return words.offlineTitle;
+    if (on() && direct()) return zh.modes.direct;
+    return zh.title[phase()];
   }
-  const wide = () => !skin.mobile && width() >= skin.panel + 420;
-  const direct = () => home.mode() === "direct";
-  const connected = () => home.phase() === "on";
-  const busy = () => home.phase() === "connecting" || home.phase() === "disconnecting";
-  const status = () => connected() && direct() ? zh.modes.direct : zh.title[home.phase()];
-  const tone = () => token(connected() ? direct() ? "info" : "success" : busy() ? "info" : "destructive").slice(0, 7);
-  const location = () => `${home.node().region.name} · ${home.node().name}`;
-  function subtitle() {
-    if (home.phase() === "failed") return zh.failure;
-    if (direct() || home.phase() === "off") return zh.local;
-    if (home.phase() === "connecting") return `${zh.connectingTo(location())} · ${home.node().protocol}`;
-    return skin.mobile ? `${location()} · ${zh.exit}` : location();
+  // The status's two lines: where traffic goes (or why it does not), then since when and how fast.
+  function first() {
+    if (authorizing()) return words.authBody;
+    if (offline()) return words.offlineBody;
+    const node = home.node();
+    if (phase() === "failed") return smart() ? `${zh.groups[0]} → ${zh.unreachableIn(node.name)} · ${zh.noReply}` : `${zh.unreachable(node.name)} · ${zh.noReply}`;
+    if (phase() === "off") return zh.notProxied;
+    if (phase() === "disconnecting") return zh.disconnecting;
+    if (phase() === "connecting") return smart() ? `${zh.connecting} · ${zh.smart} · ${zh.policies}` : `${zh.connectingTo(place())} · ${node.protocol}`;
+    if (direct()) return words.directLine;
+    return smart() ? `${zh.byRules} · ${home.exits().map(region => region.name).join("、")}` : place();
   }
-  function detail() {
-    const current = home.current();
-    if (home.phase() === "failed") return `${home.node().name} ${zh.reason}`;
-    if (direct()) return zh.direct;
-    return current ? `${zh.connected} ${current.elapsed}   ↓ ${current.down}   ↑ ${current.up}` : zh.unprotected;
+  function second() {
+    if (phase() === "off" || phase() === "failed" || authorizing()) return zh.local;
+    if (busy()) return zh.pendingProxy;
+    if (offline()) return traffic.elapsed;
+    return `${zh.connected} ${traffic.elapsed}   ↓ ${traffic.down}   ↑ ${traffic.up}`;
   }
-  return <View class="flex-1 flex-row bg-background" onLayout={({ bounds }) => {
-    width.set(bounds.size.width);
-    height.set(bounds.size.height);
-  }}>
-    <If when={home.tab() === 0} else={<Text class="text-foreground text-xl p-6">{zh.tabs[home.tab()]}</Text>}>
-      <If when={wide() || picker()}>
-        <View class="shrink-0" style={{ width: wide() ? skin.panel : "100%" }}>
-          <If when={!wide()}><Action label={zh.back} onPress={() => picker.set(false)} /></If>
-          <Servers home={home} skin={skin} compact={!wide()} close={() => picker.set(false)} />
+  function connect() {
+    if (app?.needsAuthorization() && phase() === "off") {
+      if (os === "macos") guide.set(true);
+      app.authorizing.set(true);
+      return;
+    }
+    home.activate();
+  }
+  function cancelWaiting() {
+    app?.authorizing.set(false);
+    if (offline()) { app?.offline.set(false); home.phase.set("off"); }
+  }
+  function authorize() {
+    guide.set(false);
+    app?.authorizing.set(false);
+    app?.needsAuthorization.set(false);
+    home.activate();
+  }
+  const label = () => phase() === "connecting" ? `${zh.title.connecting} · ${zh.cancel}` : phase() === "failed" ? zh.action.failed : zh.action[phase()];
+  return <View class="flex-1 flex-row bg-background" onLayout={({ bounds }) => width.set(bounds.size.width)}>
+    <If when={wide() || picker()}>
+      <View class="shrink-0" style={{ width: wide() ? skin.panel : "100%" }}>
+        <If when={!wide()}><View class="p-2"><Button variant="ghost" icon="chevronLeft" label={zh.back} onPress={() => picker.set(false)} /></View></If>
+        <Servers home={home} skin={skin} app={app} compact={!wide()} close={() => picker.set(false)} />
+      </View>
+    </If>
+    <If when={wide() || !picker()}>
+      <View class="flex-1 overflow-hidden" testID="home-stage">
+        <ExitMap home={home} tone={tone()} skin={skin} waiting={waiting()} />
+        <If when={offline() && os === "linux"}>
+          <View class="flex-row items-center justify-center gap-4 bg-primary/30" style={{ minHeight: 42 }}>
+            <Label weight="medium">{words.offlineBanner}</Label>
+            <Button size="small" label={words.networkSettings} onPress={() => app?.settings.system("systemSettings")} />
+          </View>
+        </If>
+        <View class="gap-1" style={{ paddingHorizontal: skin.insetX, paddingTop: skin.insetY }}>
+          <View class="flex-row items-center gap-2">
+            <Status label={title()} tone={tone()} skin={skin} busy={busy() || waiting()} protected={on() && !direct() && !waiting()} failed={phase() === "failed"} />
+            <If when={on() && home.mode() === "global" && !waiting()}><View class="rounded-full px-2 py-0.5 bg-info/15"><Label size="small" tone="info">{zh.modes.global}</Label></View></If>
+          </View>
+          <Label weight="bold">{first()}</Label>
+          <Label size="small" tone="muted">{second()}</Label>
         </View>
-      </If>
-      <If when={wide() || !picker()}>
-        <View class="flex-1 overflow-hidden items-center" style={{ paddingHorizontal: skin.insetX, paddingTop: skin.insetY,
-          paddingBottom: skin.mobile ? Math.max(12, Math.min(57, height() - 730)) : skin.insetY }}>
-          <ExitMap home={home} tone={tone()} skin={skin} />
-          <View class="w-full flex-row justify-between items-start gap-2">
-            <View class="flex-1" style={{ gap: skin.rail ? 6 : 4 }}>
-              <View class="flex-row items-center gap-2">
-                <Status label={status()} tone={tone()} skin={skin} busy={busy()} protected={connected() && !direct()} failed={home.phase() === "failed"} />
-                <If when={connected() && home.mode() === "global"}><Text class="text-info bg-info/10 rounded-full px-2 py-1 text-xs">{zh.modes.global}</Text></If>
-              </View>
-              <Text class="font-semibold text-foreground">{subtitle()}</Text>
-              <Text class="text-muted-foreground text-xs">{detail()}</Text>
-            </View>
-            <If when={!skin.mobile && width() - (wide() ? skin.panel : 0) >= 500}><Quota mobile={false} /></If>
-          </View>
-          <If when={home.phase() === "failed"}><Action label={zh.action.failed} onPress={home.activate} /></If>
-          <View class="mt-auto w-full gap-3 p-4 bg-card/90 border border-border" android={{ elevation: 3 }}
-            style={{ maxWidth: skin.card, borderRadius: skin.radius, glassEffect: skin.glass ? "regular" : undefined,
-              backdropFilter: skin.glass || skin.fluent ? "blur(22px)" : undefined }}>
-            <If when={!wide() && !direct()}>
-              <View class="flex-row items-center">
-                <View class="flex-1 gap-1">
-                  <Text class="text-foreground font-bold">{home.node().name}</Text>
-                  <Text class="text-xs text-muted-foreground">{`${home.mode() === "global" ? zh.modes.global : zh.groups[0]} · ${home.node().protocol} · ${home.node().latency === null ? zh.timeout : `${home.node().latency} ms`}`}</Text>
+        <View class="flex-1" />
+        <View class="w-full items-center" style={{ paddingHorizontal: skin.insetX, paddingBottom: skin.insetY }}>
+          <If when={!hasProfile()} else={
+            <View testID="connection-card" class="w-full gap-3 p-4 bg-card/90 border border-foreground/10 shadow-lg"
+              style={{ maxWidth: skin.card, borderRadius: skin.radius, glassEffect: skin.glass ? "regular" : undefined, backdropFilter: skin.glass || skin.fluent ? "blur(22px)" : undefined }}>
+              <If when={!wide()}>
+                <View class="flex-row items-center gap-2">
+                  <View class="flex-1 gap-0.5">
+                    <Label weight="bold">{smart() ? zh.smart : direct() ? zh.modes.direct : home.node().name}</Label>
+                    <Label size="small" tone="muted">{smart() ? zh.policies : direct() ? zh.notThroughProxy : `${zh.modes.global} · ${home.node().protocol}`}</Label>
+                  </View>
+                  <Button label={zh.change} variant="ghost" onPress={props.change ?? (() => picker.set(true))} />
                 </View>
-                <Action label={zh.change} disabled={busy()} onPress={props.change ?? (() => picker.set(true))} />
+              </If>
+              <If when={phase() === "failed" && !waiting()}>
+                <Strip tone="warn" title={words.measured(fallback().name, fallback().latency ?? 0)}
+                  action={words.useInstead(fallback().name)} onAction={() => home.select(fallback())} />
+              </If>
+              <If when={authorizing()}>
+                <Strip tone="warn" title={words.authorizing} body={words.authHint}
+                  action={os === "macos" ? words.guide : words.why} onAction={() => os === "macos" ? guide.set(true) : why.set(true)} />
+              </If>
+              <Segmented wide label={zh.mode} options={(Object.keys(zh.modes) as Mode[]).map(mode => ({ value: mode, label: zh.modes[mode] }))}
+                value={home.mode()} onChange={mode => home.mode.set(mode)} />
+              <If when={authorizing() && os !== "macos"} else={
+                <If when={offline()} else={
+                  <ConnectButton testID="connect" label={label()} status={title()} busy={busy()} danger={on()} primary={phase() === "off" || phase() === "failed"}
+                    disabled={phase() === "disconnecting"} onPress={connect} />
+                }>
+                  <ConnectButton testID="connect" label={zh.cancel} status={title()} busy onPress={cancelWaiting} />
+                </If>
+              }>
+                <View class="flex-row gap-2">
+                  <View class="flex-1"><ConnectButton testID="connect" label={words.waitingAuth} status={title()} busy disabled onPress={() => {}} /></View>
+                  <Button size="large" label={zh.cancel} onPress={cancelWaiting} />
+                </View>
+              </If>
+            </View>
+          }>
+            <View testID="first-use" class="w-full gap-3 p-5 bg-card/90 border border-foreground/10 shadow-lg"
+              style={{ maxWidth: skin.card, borderRadius: skin.radius, glassEffect: skin.glass ? "regular" : undefined }}>
+              <View class="gap-1">
+                <Label size="heading" weight="bold" role="header">{zh.firstTitle}</Label>
+                <Label tone="muted">{zh.firstBody}</Label>
               </View>
-            </If>
-            <If when={!skin.mobile}><Session home={home} /></If>
-            <Segments skin={skin} label={zh.mode} options={zh.modes} value={home.mode()} choose={switchMode} disabled={false} />
-            <ConnectButton skin={skin} label={home.phase() === "failed" ? zh.fallback : zh.action[home.phase()]} status={status()} busy={busy()}
-              disabled={home.phase() === "disconnecting"} connected={connected()} onPress={() => home.phase() === "failed" ? home.select(nodes[0]) : home.activate()} />
-          </View>
-          <If when={skin.mobile}>
-            <View class="mt-2 w-full flex-row gap-2" style={{ maxWidth: skin.card }}>
-              <View class="flex-1 min-h-[104px] rounded-[20px] bg-card px-4 py-3"><Session home={home} mobile /></View>
-              <View class="flex-1 min-h-[104px] rounded-[20px] bg-card px-4 py-3"><Quota mobile /></View>
+              <View class="flex-row gap-2">
+                <Button wide size="large" variant="primary" icon="user" label={zh.signIn} id="sign-in"
+                  onPress={() => { app?.pending.set({ kind: "provider", url: "" }); app?.go(4); }} />
+                <Button wide size="large" icon="plus" label={zh.importSub} id="import"
+                  onPress={() => { app?.pending.set({ kind: "import", url: "", name: "" }); app?.go(4); }} />
+              </View>
             </View>
           </If>
         </View>
-      </If>
+      </View>
     </If>
+    <FormDialog id="extension-guide" title={words.guideTitle} open={guide()} onClose={() => { guide.set(false); }} cancel={zh.cancel}
+      submit={{ label: words.continue, onPress: authorize }} width={440}>
+      <Label tone="muted">{words.guideIntro}</Label>
+      <Each of={words.steps}>{(step, index) => <View class="gap-1 p-3 rounded-lg bg-foreground/5">
+        <Label weight="bold">{`${index() + 1}. ${step()[0]}`}</Label>
+        <Label size="small" tone="muted">{step()[1]}</Label>
+        <If when={index() === 0}><View class="flex-row mt-1"><Button size="small" label={words.openSystemSettings} onPress={() => app?.settings.system("systemSettings")} /></View></If>
+      </View>}</Each>
+    </FormDialog>
+    <FormDialog id="authorization-why" title={words.whyTitle} open={why()} onClose={() => why.set(false)} cancel={words.close}>
+      <Label>{words.whyBody}</Label>
+    </FormDialog>
   </View>;
 }
+
+/** A line in the card about what needs doing, with its one action: Fluent's InfoBar, an AdwBanner's row, a macOS notice. */
+function Strip(props: { tone: "warn" | "info"; title: string; body?: string; action: string; onAction: () => void }) {
+  return <View class="flex-row items-center gap-2.5 px-3 py-2 rounded-lg" classList={{ "bg-warning/15": props.tone === "warn", "bg-info/15": props.tone === "info" }}>
+    <Icon name="alert" size={15} tone={props.tone === "warn" ? "warning" : "info"} />
+    <View class="flex-1 gap-0.5">
+      <Label size={props.body ? "body" : "small"} weight={props.body ? "bold" : "regular"}>{props.title}</Label>
+      <If when={props.body}><Label size="small" tone="muted">{props.body}</Label></If>
+    </View>
+    <Button size="small" variant={os === "windows" ? "ghost" : "secondary"} label={props.action} onPress={props.onAction} />
+  </View>;
+}
+
+/** The card's one full-width button: the platform's large button, its label saying the state too for screen readers. */
+function ConnectButton(props: { testID: string; label: string; status: string; busy?: boolean; disabled?: boolean; danger?: boolean; primary?: boolean; onPress: () => void }) {
+  return <View accessibilityLiveRegion="polite">
+    <Button id={props.testID} size="large" wide variant={props.primary ? "primary" : props.danger ? "stop" : "secondary"} icon={props.busy ? "refresh" : "power"}
+      describe={`${props.status}，${props.label}`} label={props.label} disabled={props.disabled} onPress={props.onPress}
+      caption={props.label} />
+  </View>;
+}
+

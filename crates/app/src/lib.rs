@@ -13,9 +13,12 @@ pub use product::ClientPlatform;
 use std::{path::PathBuf, sync::Arc};
 use store::secrets::CredentialStore;
 use tokio::sync::{broadcast, watch};
+mod account_service;
 mod error;
 mod host;
-mod provider;
+mod profile_service;
+mod sign_in;
+pub use sign_in::SignInFlow;
 mod runtime;
 use runtime::Shared;
 #[cfg(test)]
@@ -280,6 +283,7 @@ pub struct ProfileRow {
     pub updated_at: f64,
     pub usage: Option<Usage>,
     pub proxy_count: Option<u32>,
+    pub nodes_left_out: u32,
     pub status: String,
     pub condition: Option<Condition>,
     pub notice: Option<String>,
@@ -291,6 +295,8 @@ pub struct ProfileRow {
 pub struct ProfilesView {
     pub rows: Vec<ProfileRow>,
     pub active: Option<String>,
+    /// Alternative local profile id, never selected without consent.
+    pub suggested: Option<String>,
 }
 
 /// Omitted fields retain their previous values.
@@ -406,10 +412,14 @@ pub struct SettingsView {
     pub per_app_mode: PerAppMode,
     pub per_app_packages: Vec<String>,
     pub notifications: bool,
+    /// The tunnel's options as the app keeps them: a JSON object (D152).
+    pub tunnel_settings: String,
+    /// The networks and chained exits as the app keeps them: a JSON object (D152).
+    pub network_settings: String,
 }
 
 /// Unspecified preferences are unchanged.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SettingsPatch {
     pub language: Option<LanguagePref>,
     pub appearance: Option<Appearance>,
@@ -426,6 +436,8 @@ pub struct SettingsPatch {
     pub per_app_mode: Option<PerAppMode>,
     pub per_app_packages: Option<Vec<String>>,
     pub notifications: Option<bool>,
+    pub tunnel_settings: Option<String>,
+    pub network_settings: Option<String>,
 }
 
 /// Effective login item registration.
@@ -494,6 +506,10 @@ pub struct BackupView {
     pub targets: Vec<BackupTarget>,
     pub busy: bool,
     pub icloud_available: bool,
+    pub google_available: bool,
+    pub google_account: Option<String>,
+    pub due_at: Option<f64>,
+    pub last_error: Option<String>,
 }
 
 /// Backup preview before destructive operations.
@@ -547,21 +563,7 @@ pub struct Latency {
     pub level: LatencyLevel,
 }
 
-/// Stable tray action and localized label.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TrayItem {
-    pub id: String,
-    pub label: String,
-    pub enabled: bool,
-    pub checked: bool,
-}
-
-/// Desktop menu state.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TrayModel {
-    pub connected: bool,
-    pub items: Vec<TrayItem>,
-}
+pub use platform::tray::{TrayItem, TrayModel};
 impl AppError {
     /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
@@ -607,55 +609,57 @@ pub enum AppEvent {
     RestoreCompleted,
 }
 impl App {
+    pub fn binding_handles(&self) -> (tokio::runtime::Handle, Arc<profiles::Library>) {
+        (self.shared.handle.clone(), self.shared._library.clone())
+    }
+
     /// Open the application and its separate two-worker runtime.
     pub fn open(config: AppConfig) -> Result<Arc<App>, AppError> {
-        let shared = Arc::new(Shared::open(config)?);
-        Ok(Arc::new(Self {
-            tunnel: TunnelService {
-                _shared: shared.clone(),
-            },
-            home: HomeService {
-                _shared: shared.clone(),
-            },
+        Ok(Self::from_shared(Arc::new(Shared::open(config)?)))
+    }
+
+    fn from_shared(shared: Arc<Shared>) -> Arc<Self> {
+        shared.start_profile_tasks();
+        let tunnel = TunnelService::new(shared.clone());
+        let tray = watch::Sender::new(false);
+        Arc::new(Self {
+            home: HomeService::new(tunnel.clone()),
+            settings: SettingsService::new(tunnel.clone(), tray.subscribe()),
+            desktop: DesktopService::new(tunnel.clone(), tray),
+            tunnel,
             profiles: ProfilesService {
                 _shared: shared.clone(),
             },
             accounts: AccountsService {
                 _shared: shared.clone(),
             },
-            settings: SettingsService {
-                _shared: shared.clone(),
-            },
-            activity: ActivityService {
-                _shared: shared.clone(),
-            },
-            backup: BackupService {
-                _shared: shared.clone(),
-            },
-            about: AboutService {
-                _shared: shared.clone(),
-            },
-            desktop: DesktopService {
+            activity: ActivityService::new(shared.clone()),
+            backup: BackupService::new(shared.clone()),
+            about: AboutService::new(shared.clone()),
+            i18n: I18nService {
                 shared: shared.clone(),
             },
-            i18n: I18nService {
-                _shared: shared.clone(),
-            },
             shared,
-        }))
+        })
     }
 
     /// Install the process-wide application once.
     pub fn install_global(app: Arc<App>) {
-        let _ = runtime::GLOBAL.set(app);
+        if runtime::GLOBAL.set(app.clone()).is_ok() && !cfg!(test) {
+            #[cfg(any(windows, target_os = "linux"))]
+            app.shared
+                .handle
+                .spawn_blocking(platform::associations::clean_up);
+        }
+    }
+
+    pub fn try_global() -> Option<Arc<App>> {
+        runtime::GLOBAL.get().cloned()
     }
 
     /// Get the installed application. Panics if called before installation.
     pub fn global() -> Arc<App> {
-        runtime::GLOBAL
-            .get()
-            .cloned()
-            .expect("install_global must precede global")
+        Self::try_global().expect("install_global must precede global")
     }
 
     /// Adjust polling to match visibility.
@@ -672,21 +676,6 @@ impl App {
             .send_if_modified(|current| std::mem::replace(current, page) != page);
     }
 
-    /// Publish a sanitized action. Until link parsing is available, reject all input.
-    pub fn handle_link(&self, raw: &str) -> LinkAction {
-        let action = LinkAction {
-            kind: LinkKind::Ignored,
-            origin: None,
-            name: None,
-            handle: None,
-        };
-        let _ = self
-            .shared
-            .events
-            .send(AppEvent::LinkReceived(action.clone()));
-        action
-    }
-
     /// Subscribe to one-shot events.
     pub fn events(&self) -> broadcast::Receiver<AppEvent> {
         self.shared.events.subscribe()
@@ -694,448 +683,92 @@ impl App {
 
     /// Shut down according to the platform termination policy.
     pub async fn quit(&self, reason: QuitReason) -> QuitOutcome {
-        self.shared.quit(reason).await
+        self.tunnel.quit(reason).await
     }
 }
 
-/// Shared tunnel operations.
-pub struct TunnelService {
-    _shared: Arc<Shared>,
-}
-impl TunnelService {
-    /// Watch the latest tunnel and traffic snapshot.
-    pub fn state(&self) -> watch::Receiver<TunnelState> {
-        todo!()
-    }
+mod tunnel;
+pub use tunnel::TunnelService;
 
-    /// Start the active configuration.
-    pub async fn connect(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Stop the tunnel.
-    pub async fn disconnect(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Connect or disconnect according to the current phase.
-    pub async fn toggle(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Change routing mode.
-    pub async fn set_mode(&self, mode: Mode) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Change TUN capture.
-    pub async fn set_tun(&self, on: bool) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Change system proxy capture.
-    pub async fn set_system_proxy(&self, on: bool) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Request ownership with user authorization.
-    pub async fn take_over(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Request system extension deactivation.
-    pub async fn deactivate_extension(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Re-read host status.
-    pub async fn refresh(&self) -> Result<(), AppError> {
-        todo!()
-    }
-}
-
-/// Shared home operations.
-pub struct HomeService {
-    _shared: Arc<Shared>,
-}
-impl HomeService {
-    /// Watch current proxy groups.
-    pub fn panel(&self) -> watch::Receiver<HomePanel> {
-        todo!()
-    }
-
-    /// Select a member of a manual group.
-    pub async fn select_proxy(&self, group: String, proxy: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Measure delays for one group or all groups.
-    pub async fn test_delays(&self, group: Option<String>) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// List localized map regions.
-    pub fn regions(&self) -> Vec<RegionInfo> {
-        todo!()
-    }
-
-    /// Resolve a cached flag path if available.
-    pub async fn flag_path(&self, code: String) -> Result<Option<String>, AppError> {
-        todo!()
-    }
-}
+mod home;
+pub use home::HomeService;
+pub use net::place::Place;
 
 /// Shared profiles operations.
 pub struct ProfilesService {
     _shared: Arc<Shared>,
 }
-impl ProfilesService {
-    /// Watch the profile list.
-    pub fn view(&self) -> watch::Receiver<ProfilesView> {
-        todo!()
-    }
-
-    /// Import a subscription URL or a pending install handle.
-    pub async fn import_url(
-        &self,
-        url: String,
-        name: Option<String>,
-        auto_update: Option<bool>,
-        hours: Option<f64>,
-    ) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Import a local configuration.
-    pub async fn import_file(&self, path: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Import pasted node links.
-    pub async fn import_links(&self, text: String, name: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Apply supplied profile fields.
-    pub async fn edit(&self, id: String, edit: ProfileEdit) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Refresh one profile.
-    pub async fn update(&self, id: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Select and apply a profile.
-    pub async fn activate(&self, id: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Change scheduled updates.
-    pub async fn set_auto_update(&self, id: String, on: bool) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Preview removal before confirmation.
-    pub async fn removal(&self, id: String) -> Result<Removal, AppError> {
-        todo!()
-    }
-
-    /// Delete a confirmed profile.
-    pub async fn remove(&self, id: String) -> Result<(), AppError> {
-        todo!()
-    }
-}
-
 /// Shared accounts operations.
 pub struct AccountsService {
     _shared: Arc<Shared>,
 }
-impl AccountsService {
-    /// Start an isolated sign-in with no secret values in the UI.
-    pub fn sign_in_flow(&self, address: Option<String>) -> SignInFlow {
-        todo!()
-    }
+mod settings;
+pub use settings::SettingsService;
 
-    /// Watch provider summaries.
-    pub fn view(&self) -> watch::Receiver<AccountsView> {
-        todo!()
-    }
+mod activity;
+pub use activity::ActivityService;
 
-    /// Load public providers.
-    pub async fn directory(&self) -> Result<Vec<ListedProvider>, AppError> {
-        todo!()
-    }
+mod backup_service;
+pub use backup_service::BackupService;
+mod about;
+pub use about::AboutService;
 
-    /// Get a validated local logo path.
-    pub async fn logo(&self, url: String) -> Result<Option<String>, AppError> {
-        todo!()
-    }
-
-    /// Refresh one account.
-    pub async fn sync(&self, id: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Refresh stale accounts.
-    pub async fn sync_all(&self, max_age_s: Option<f64>) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Preview sign-out consequences.
-    pub async fn sign_out_removal(&self, id: String) -> Result<ProviderRemoval, AppError> {
-        todo!()
-    }
-
-    /// Forget an account and its managed profiles.
-    pub async fn sign_out(&self, id: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Select the specified remote subscription.
-    pub async fn r#use(&self, id: String, remote_id: i64) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Return the account security destination.
-    pub fn security_url(&self, id: String) -> String {
-        todo!()
-    }
-
-    /// Return the device management destination.
-    pub fn devices_url(&self, id: String) -> String {
-        todo!()
-    }
-}
-
-/// Shared sign in flow operations.
-pub struct SignInFlow {
-    _private: (),
-}
-impl SignInFlow {
-    /// Resolve site policy and reset earlier credentials.
-    pub async fn probe(&self, address: String) -> Result<Probe, AppError> {
-        todo!()
-    }
-
-    /// Submit credentials and return only the next prompt.
-    pub async fn sign_in_password(&self, identifier: String, pw: String) -> Result<Step, AppError> {
-        todo!()
-    }
-
-    /// Request an email verification code.
-    pub async fn send_email_code(&self, email: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Submit the one-time code.
-    pub async fn sign_in_email_code(&self, email: String, code: String) -> Result<Step, AppError> {
-        todo!()
-    }
-
-    /// Verify TOTP against the in-memory challenge.
-    pub async fn verify_two_factor(&self, code: String) -> Result<Step, AppError> {
-        todo!()
-    }
-
-    /// Persist the session after replacement consent.
-    pub async fn complete(&self, replace: bool) -> Result<SignedIn, AppError> {
-        todo!()
-    }
-
-    /// Cancel outstanding work and discard all secrets.
-    pub fn dispose(&self) {
-        todo!()
-    }
-}
-
-/// Shared settings operations.
-pub struct SettingsService {
-    _shared: Arc<Shared>,
-}
-impl SettingsService {
-    /// Watch effective preferences.
-    pub fn settings(&self) -> watch::Receiver<SettingsView> {
-        todo!()
-    }
-
-    /// Persist changed fields only.
-    pub async fn update(&self, patch: SettingsPatch) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Watch effective launch registration.
-    pub fn login_item(&self) -> watch::Receiver<LoginItemStatus> {
-        todo!()
-    }
-
-    /// Request launch registration or removal.
-    pub async fn set_launch_at_login(&self, on: bool) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Watch capture availability.
-    pub fn system_proxy_available(&self) -> watch::Receiver<bool> {
-        todo!()
-    }
-}
-
-/// Shared activity operations.
-pub struct ActivityService {
-    _shared: Arc<Shared>,
-}
-impl ActivityService {
-    /// Poll only while at least one listener is active.
-    pub fn connections(&self) -> watch::Receiver<Vec<ConnectionRow>> {
-        todo!()
-    }
-
-    /// Close the named connection.
-    pub async fn close_connection(&self, id: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Close every connection.
-    pub async fn close_all(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Read matching lines after the cursor.
-    pub fn logs(&self, since_seq: u64, level: LogLevel, query: String) -> LogPage {
-        todo!()
-    }
-
-    /// Subscribe to cursor changes without stopping collection.
-    pub fn logs_cursor(&self) -> watch::Receiver<LogsCursor> {
-        todo!()
-    }
-
-    /// Change the minimum collected level.
-    pub async fn set_log_level(&self, level: LogLevel) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Pause presentation, not collection.
-    pub fn pause_logs(&self, paused: bool) {
-        todo!()
-    }
-
-    /// Clear buffered entries.
-    pub fn clear_logs(&self) {
-        todo!()
-    }
-
-    /// Format matching lines for export.
-    pub fn export_logs(&self, level: LogLevel, query: String) -> String {
-        todo!()
-    }
-}
-
-/// Shared backup operations.
-pub struct BackupService {
-    _shared: Arc<Shared>,
-}
-impl BackupService {
-    /// Watch backup progress and targets.
-    pub fn view(&self) -> watch::Receiver<BackupView> {
-        todo!()
-    }
-
-    /// Write a portable snapshot.
-    pub async fn export_file(&self, path: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Preview a current or legacy backup.
-    pub async fn inspect_file(&self, path: String) -> Result<FileInfo, AppError> {
-        todo!()
-    }
-
-    /// Restore a confirmed file using the selected policy.
-    pub async fn restore_file(&self, path: String, mode: RestoreMode) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Enable Apple cloud backup.
-    pub async fn enable_i_cloud(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Authorize Drive backup without exposing credentials to the UI.
-    pub async fn sign_in_google(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Disconnect Drive without deleting remote files.
-    pub async fn sign_out_google(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Disable future uploads without deleting files.
-    pub async fn disable_target(&self, id: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Start a manual backup.
-    pub async fn backup_now(&self) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// List available snapshots for the destination.
-    pub async fn list(&self, target_id: String) -> Result<Vec<BackupEntry>, AppError> {
-        todo!()
-    }
-
-    /// Restore one remote snapshot.
-    pub async fn restore(
-        &self,
-        target_id: String,
-        entry_id: String,
-        mode: RestoreMode,
-    ) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// Delete all backups at the confirmed destination.
-    pub async fn delete_all(&self, target_id: String) -> Result<(), AppError> {
-        todo!()
-    }
-}
-
-/// Shared about operations.
-pub struct AboutService {
-    _shared: Arc<Shared>,
-}
-impl AboutService {
-    /// Read component versions.
-    pub fn versions(&self) -> Versions {
-        todo!()
-    }
-
-    /// List bundled license notices.
-    pub fn licenses(&self) -> Vec<License> {
-        todo!()
-    }
-
-    /// Write sanitized diagnostics locally.
-    pub async fn export_diagnostics(&self, path: String) -> Result<(), AppError> {
-        todo!()
-    }
-
-    /// List local crash reports without uploading them.
-    pub async fn crash_reports(&self) -> Result<Vec<CrashReport>, AppError> {
-        todo!()
-    }
-}
-
-/// Shared i18n operations.
+/// Shared i18n operations: the native catalogue (`crates/i18n`) in the language the settings choose,
+/// "system" resolved from the host's UI languages (or `OPENWEIR_LANG`).
 pub struct I18nService {
-    _shared: Arc<Shared>,
+    shared: Arc<Shared>,
 }
+
+/// The catalogue's language for a stored preference.
+fn resolve_language(preference: &str, ui_languages: &[String]) -> i18n::Lang {
+    let preference = match preference {
+        "zh" => i18n::LanguagePref::Zh,
+        "en" => i18n::LanguagePref::En,
+        _ => i18n::LanguagePref::System,
+    };
+    i18n::resolve(
+        preference,
+        std::env::var("OPENWEIR_LANG").ok().as_deref(),
+        ui_languages,
+    )
+}
+
+fn language_of(lang: i18n::Lang) -> Language {
+    match lang {
+        i18n::Lang::Zh => Language::Zh,
+        i18n::Lang::En => Language::En,
+    }
+}
+
 impl I18nService {
+    fn lang(&self) -> i18n::Lang {
+        resolve_language(
+            &self.shared._settings.current().language,
+            &self.shared.config.ui_languages,
+        )
+    }
+
     /// Watch the resolved language.
     pub fn language(&self) -> watch::Receiver<Language> {
-        todo!()
+        let mut settings = self.shared._settings.subscribe();
+        let ui_languages = self.shared.config.ui_languages.clone();
+        let resolve = move |preference: &str| language_of(resolve_language(preference, &ui_languages));
+        let (sender, receiver) = watch::channel(resolve(&settings.borrow_and_update().language));
+        self.shared.handle.spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = sender.closed() => return,
+                    change = settings.changed() => {
+                        if change.is_err() {
+                            return;
+                        }
+                        let next = resolve(&settings.borrow_and_update().language);
+                        sender.send_if_modified(|current| std::mem::replace(current, next) != next);
+                    }
+                }
+            }
+        });
+        receiver
     }
 
     /// Format a native message synchronously.
@@ -1144,63 +777,56 @@ impl I18nService {
         key: String,
         args: Option<std::collections::BTreeMap<String, String>>,
     ) -> String {
-        todo!()
+        i18n::t(self.lang(), &key, &args.unwrap_or_default())
     }
 
-    /// Translate an error by stable code.
+    /// Translate an error by stable code; a refused configuration keeps the kernel's detail (which
+    /// node, which option), as the catalogue allows for that code.
     pub fn error_text(&self, err: AppError) -> String {
-        todo!()
+        let detail = if err.message == err.code { "" } else { err.message.as_str() };
+        i18n::failure_text(self.lang(), &err.code, detail)
     }
 }
 impl I18nService {
     /// Format a byte count.
     pub fn size(&self, bytes: u64) -> String {
-        todo!()
+        i18n::format::size(bytes)
     }
 
     /// Format bytes per second.
     pub fn rate(&self, bps: u64) -> String {
-        todo!()
+        i18n::format::rate(bps)
     }
 
     /// Format elapsed seconds.
     pub fn uptime(&self, seconds: u64) -> String {
-        todo!()
+        i18n::format::uptime(seconds)
     }
 
     /// Format delay and classify quality.
     pub fn latency(&self, ms: Option<u32>) -> Latency {
-        todo!()
+        let (text, level) = i18n::format::latency_in(self.lang(), ms);
+        Latency {
+            text,
+            level: match level {
+                i18n::LatencyLevel::Unknown => LatencyLevel::Unknown,
+                i18n::LatencyLevel::Good => LatencyLevel::Good,
+                i18n::LatencyLevel::Fair => LatencyLevel::Fair,
+                i18n::LatencyLevel::Poor => LatencyLevel::Poor,
+            },
+        }
     }
 
-    /// Format Unix seconds in local time.
+    /// Format Unix seconds as a calendar date (UTC: the business layer knows no local time zone).
     pub fn date(&self, ts: f64) -> String {
-        todo!()
+        i18n::format::date(self.lang(), ts, i18n::Tz::UTC)
     }
 
-    /// Format relative time.
+    /// Format relative time against the business layer's clock.
     pub fn ago(&self, ts: f64) -> String {
-        todo!()
+        i18n::format::ago(self.lang(), ts, self.shared.clock.now())
     }
 }
 
-/// Shared desktop operations.
-pub struct DesktopService {
-    shared: Arc<Shared>,
-}
-impl DesktopService {
-    /// Watch tray state.
-    pub fn tray(&self) -> watch::Receiver<TrayModel> {
-        todo!()
-    }
-
-    /// Resolve window close policy.
-    pub fn close_requested(&self) -> CloseAction {
-        todo!()
-    }
-
-    /// Whether this process was started at login.
-    pub fn launched_at_login(&self) -> bool {
-        self.shared.config.launched_at_login
-    }
-}
+mod desktop;
+pub use desktop::DesktopService;

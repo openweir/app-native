@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>OpenWeir</vendor>
+  <action id="org.openweir.app.take-over">
+    <description>Take over the OpenWeir tunnel</description>
+    <message>Administrator authentication is required to stop another user's tunnel.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/openweir/openweir-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">-take-over</annotate>
+  </action>
+  <action id="org.openweir.app.install-update">
+    <description>Update OpenWeir</description>
+    <message>Administrator authentication is required to install an OpenWeir update.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/openweir/openweir-service</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">-install-update</annotate>
+  </action>
+</policyconfig>

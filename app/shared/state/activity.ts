@@ -3,6 +3,75 @@ import { cleanup, Clipboard, computed, signal } from "nsh";
 import { confirmAction, createFeedback } from "../../ui/Feedback";
 import type { Platform } from "../../ui/FormControls";
 import { activityFixtures, levels, type Connection, type LogEntry, type Scenario } from "../fixtures/activity";
+import type * as Api from "../api/types";
+import { business, call } from "../live";
+import { businessHome } from "../home/business";
+import { mkdir, writeFile } from "fs/promises";
+import { homedir } from "os";
+
+const time = (ms: number) => {
+  const date = new Date(ms);
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map(part => String(part).padStart(2, "0")).join(":");
+};
+const levelOf: Record<Api.LogLevel, LogEntry["level"]> = { debug: "debug", info: "info", warning: "warn", error: "errorLevel" };
+
+/** Connections and logs from the business layer (D147), in the shape the pages take from the samples:
+ * rates in KB/s, sizes in KB, the traffic history in MB/s, the newest log line first. */
+function businessActivity(api: Api.OpenWeir) {
+  const numbers = new Map<string, number>();
+  const ids = new Map<number, string>();
+  const number = (id: string) => {
+    let value = numbers.get(id);
+    if (value === undefined) { value = numbers.size; numbers.set(id, value); ids.set(value, id); }
+    return value;
+  };
+  const connection = (row: Api.ConnectionRow): Connection => ({
+    id: number(row.id), host: row.host, protocol: row.network.toLowerCase() === "udp" ? "UDP" : "TCP", process: row.process, rule: row.rule,
+    route: [...row.chains].reverse().join(" → "), source: row.source, target: row.destination,
+    rate: Math.round(row.down / 1000), volume: Math.round(row.download / 1000), up: Math.round(row.upload / 1000),
+    duration: Math.max(0, Math.floor((Date.now() - row.startedAtMs) / 1000)), started: time(row.startedAtMs),
+  });
+  const entry = (row: Api.LogRow): LogEntry => ({ id: row.seq, time: time(row.timeMs), level: levelOf[row.level], message: row.message });
+  const history = () => {
+    const { down, up } = businessHome().tunnel().history;
+    return down.map((value, index) => ({ down: value / 1e6, up: (up[index] ?? 0) / 1e6 }));
+  };
+  let rows: Connection[] = [];
+  let seq = 0;
+  return {
+    async listActivity() {
+      const page = api.Activity.logs(0, "debug", "");
+      seq = page.nextSeq;
+      return { connections: rows, logs: page.rows.map(entry).reverse(), samples: history() };
+    },
+    subscribe(receive: (rows: Connection[], entry: LogEntry | null, history: { down: number; up: number }[]) => void) {
+      const stopConnections = api.Activity.onConnections(list => {
+        rows = list.map(connection);
+        receive(rows, null, history());
+      });
+      const stopLogs = api.Activity.onLogs(() => {
+        const page = api.Activity.logs(seq, "debug", "");
+        seq = page.nextSeq;
+        for (const row of page.rows) receive(rows, entry(row), history());
+      });
+      return () => { stopConnections(); stopLogs(); };
+    },
+    async closeConnections(list: number[]) {
+      if (list.length > 1 && list.length === rows.length) await call(() => api.Activity.closeAll());
+      else for (const id of list) await call(() => api.Activity.closeConnection(ids.get(id) ?? ""));
+      rows = rows.filter(row => !list.includes(row.id));
+      return rows;
+    },
+    /** The log goes to a file in the app's Documents folder. */
+    async exportLogs(text: string) {
+      const folder = `${homedir()}/Documents`;
+      const name = `openweir-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.log`;
+      await mkdir(folder, { recursive: true });
+      await writeFile(`${folder}/${name}`, text);
+      return { name, text };
+    },
+  };
+}
 import { activity } from "../strings/activity";
 import { common, translate, type Language } from "../strings/feedback";
 
@@ -12,7 +81,8 @@ export function maskLog(text: string) {
 }
 
 export function createActivity(platform: Platform, language: () => Language, scenario: Scenario = samples ? "ready" : "empty") {
-  const api = activityFixtures(platform, scenario);
+  const layer = business();
+  const api = layer ? businessActivity(layer) : activityFixtures(platform, scenario);
   const feedback = createFeedback();
   const text = (key: keyof typeof activity) => translate(language(), activity[key]);
   const phase = signal<"loading" | "ready" | "error">("loading");

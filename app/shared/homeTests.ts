@@ -16,7 +16,8 @@ export function homeTests(platform: Platform) {
         await app.press(`label:${zh.nodes}`);
         await app.clock!.runFor(500);
       }
-      expect(app.texts().includes(zh.test)).toBe(true);
+      // 全部测速 (an icon button on macOS and GNOME, a labelled one on Windows) stays available.
+      expect(app.accessibility("id:test-all")?.disabled).toBe(false);
       if (platform === "android") {
         await app.press(`label:${zh.back}`);
         await app.clock!.runFor(500);
@@ -43,7 +44,6 @@ export function homeTests(platform: Platform) {
     expect(app.layout("id:connect")?.clipped).toBe(false);
     expect(app.accessibility("id:connect")?.label).toBe(`${zh.title.on}，${zh.action.on}`);
     expect(app.texts()).toContain(zh.title.on);
-    expect(app.texts()).toContain(`${zh.session} 5.2 GB`);
     await app.press("id:connect");
     expect(app.texts()).toContain(zh.title.disconnecting);
     await app.clock!.runFor(600);
@@ -75,10 +75,41 @@ export function homeTests(platform: Platform) {
     await app.press(`text:${cities[3]} 01`);
     await app.clock!.runFor(1000);
     expect(app.texts()).toContain(zh.title.failed);
-    await app.press(`label:${zh.action.failed}`);
+    await app.press("id:connect");
     await app.clock!.runFor(1000);
     expect(app.texts()).toContain(zh.title.failed);
+    // The card offers the fastest other node (D122): the failure's way out.
+    await app.press(`label:改用「${cities[0]} 01」`);
+    await app.clock!.runFor(1000);
+    expect(app.texts()).toContain(zh.title.on);
+  });
+  if (platform === "android") return;
+  test("with no subscription the home is the way in: sign in or import (D122)", async () => {
+    const app = await open("./App.tsx", { width: 1360, height: 860, platform, locale: "zh-CN", clock: {}, host: { params: {} } });
+    expect(app.count("id:first-use")).toBe(1);
+    expect(app.texts()).toContain(zh.noProfileTitle);
+    await app.press("id:sign-in");
+    await app.clock!.runFor(600);
+    // 订阅 opens on the sign-in to a provider (its back button is named 订阅 too).
+    expect(app.count("id:first-use")).toBe(0);
+    expect(app.texts()).toContain("登录服务商");
+  });
+  test("the first connection waits for the system's permission, then connects (D122)", async () => {
+    const app = await open("./App.tsx", { width: 1360, height: 860, platform, locale: "zh-CN", clock: {}, host: { params: { samples: true, authorize: true } } });
     await app.press("id:connect");
+    await app.clock!.runFor(300);
+    expect(app.texts()).toContain("等待授权");
+    if (platform === "macos") {
+      expect(app.count("id:extension-guide")).toBe(1);
+      await app.press("id:dialog-submit");
+    }
+    else {
+      expect(app.accessibility("id:connect")?.disabled).toBe(true);
+      await app.press("label:取消");
+      await app.clock!.runFor(300);
+      expect(app.texts()).toContain(zh.title.off);
+      return;
+    }
     await app.clock!.runFor(1000);
     expect(app.texts()).toContain(zh.title.on);
   });

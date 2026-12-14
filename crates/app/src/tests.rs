@@ -5,6 +5,8 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 use testkit::FakeKernel;
+mod backups;
+mod profile_accounts;
 
 pub(super) struct TempDir(pub PathBuf);
 
@@ -217,4 +219,42 @@ fn failures_keep_codes_and_retry_hints_without_storage_details() {
         App::open(options).err().unwrap().code(),
         "service_unavailable"
     );
+}
+
+#[test]
+fn errors_and_formats_read_in_the_chosen_language() {
+    let dir = TempDir::new();
+    let app = App::open(config(&dir, Arc::new(FakeKernel::new()))).unwrap();
+    let error = |code: &str, message: &str| AppError {
+        code: code.into(),
+        message: message.into(),
+        retryable: false,
+        retry_after_s: None,
+    };
+    // "system" follows the host's UI languages (en-US here).
+    assert_eq!(*app.i18n.language().borrow(), Language::En);
+    assert_eq!(
+        app.i18n.error_text(error("download_failed", "download_failed")),
+        "Download failed"
+    );
+    app.shared
+        ._settings
+        .update(store::SettingsPatch {
+            language: Some("zh".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(*app.i18n.language().borrow(), Language::Zh);
+    assert_eq!(
+        app.i18n.error_text(error("download_failed", "download_failed")),
+        "下载失败"
+    );
+    // A refused configuration keeps the kernel's words: which node, which option.
+    assert_eq!(
+        app.i18n.error_text(error("invalid_config", "proxy 香港 01: password is required")),
+        "配置无效：proxy 香港 01: password is required"
+    );
+    assert_eq!(app.i18n.t("now".into(), None), "刚刚");
+    assert_eq!(app.i18n.size(1536), "1.5 KB");
+    assert_eq!(app.i18n.latency(Some(42)).text, "42 ms");
 }

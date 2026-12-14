@@ -172,6 +172,11 @@ export function createPlans() {
     reset() {
       plans.update(list => list.map(item => item.builtin ? fresh() : item));
     },
+    /** Only 默认, as the template has it, used everywhere (抹掉所有内容和设置). */
+    erase() {
+      plans.set([fresh()]);
+      choices.set({});
+    },
   };
 }
 

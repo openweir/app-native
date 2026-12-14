@@ -1,10 +1,12 @@
-import { platform, signal, Text, token, View } from "nsh";
+import { platform, signal, token, View } from "nsh";
 import { Glyph } from "../../ui/Controls";
-import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, GlassButton, glyphs, Group, Toggle } from "../../ui/Mobile";
+import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, Toggle } from "../../ui/Mobile";
 import { groupName, ruleName } from "../fixtures/rules";
 import { templateRules } from "../fixtures/template.generated";
 import { outbounds, planStore, type Group as PlanGroup, type Rule } from "../state/plans";
 import { bilingual } from "../strings/feedback";
+import { networkStore } from "../state/networks";
+import { targetLabel } from "./Networks";
 
 // 我的方案's editors (D28), pushed over 规则: one rule (its condition and where it goes) and one
 // policy group (its name, kind and members). Changes apply with 完成; back leaves them.
@@ -59,7 +61,8 @@ export function RulePage(props: EditorProps & { index: number | null; /** A new 
     : { kind: "RULE-SET", value: sets[0], target: store.plan().groups[0]?.name ?? "DIRECT", behavior: "domain" });
   const match = () => draft().kind === "MATCH";
   const remove = signal(false);
-  const targets = () => [...store.plan().groups.map(group => group.name), ...outbounds];
+  // Groups, then the networks and the exits that are on (D105, as the desktops' D124), DIRECT and REJECT.
+  const targets = () => [...store.plan().groups.map(group => group.name), ...networkStore.targets(), ...outbounds];
   function save() {
     const index = at();
     if (index === null) store.addRule(draft(), !!props.prefill);
@@ -68,9 +71,7 @@ export function RulePage(props: EditorProps & { index: number | null; /** A new 
   }
   const set = (patch: Partial<Rule>) => draft.update(rule => ({ ...rule, ...patch }));
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={existing ? t.rule : t.newRule} back={props.back} bottom={props.bottom} actions={
-      <GlassButton label={t.done} onPress={save} class="px-4"><Text class="text-accent-foreground text-[17px] font-semibold">{t.done}</Text></GlassButton>
-    }>
+    <CollapsingPage title={existing ? t.rule : t.newRule} back={props.back} bottom={props.bottom} actions={<BarAction label={t.done} onPress={save} />}>
       <If when={!match()} else={<Group title={t.condition} note={t.matchNote}><Cell title={ruleName(draft())} /></Group>}>
         <Group title={t.condition} note={resolvable(draft()) ? t.noResolveNote : undefined}>
           <Cell title={t.kind} value={t.kinds[draft().kind] ?? draft().kind} chevron field onPress={() => props.choose({
@@ -92,8 +93,8 @@ export function RulePage(props: EditorProps & { index: number | null; /** A new 
         </Group>
       </If>
       <Group title={t.target}>
-        <Cell title={t.policy} value={groupName(draft().target)} chevron field onPress={() => props.choose({
-          title: t.policy, value: () => draft().target, options: targets().map(id => ({ id, label: groupName(id) })),
+        <Cell title={t.policy} value={targetLabel(draft().target)} chevron field onPress={() => props.choose({
+          title: t.policy, value: () => draft().target, options: targets().map(id => ({ id, label: targetLabel(id) })),
           choose: id => set({ target: id }),
         })} />
       </Group>
@@ -131,11 +132,7 @@ export function GroupPage(props: EditorProps & { name: string | null }) {
   }
   const set = (patch: Partial<PlanGroup>) => draft.update(group => ({ ...group, ...patch }));
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={existing ? groupName(existing.name) : t.newGroup} back={props.back} bottom={props.bottom} actions={
-      <GlassButton label={t.done} onPress={save} class="px-4">
-        <Text class="text-[17px] font-semibold" classList={{ "text-accent-foreground": !problem(), "text-faint": !!problem() }}>{t.done}</Text>
-      </GlassButton>
-    }>
+    <CollapsingPage title={existing ? groupName(existing.name) : t.newGroup} back={props.back} bottom={props.bottom} actions={<BarAction label={t.done} onPress={save} dimmed={!!problem()} />}>
       <Group note={draft().name.trim() ? (problem() || undefined) : undefined}>
         <FieldCell label={t.name} value={draft().name} placeholder={t.newGroup} onChange={value => set({ name: value })} />
         <Cell title={t.groupKind} value={t.groupKinds[draft().type] ?? draft().type} chevron field divider onPress={() => props.choose({

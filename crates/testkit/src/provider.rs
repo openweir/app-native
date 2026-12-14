@@ -22,6 +22,7 @@ type Shared = Arc<Server>;
 type Failure = (StatusCode, Json<Value>);
 
 struct Server {
+    config: &'static str,
     origin: String,
     links: [(i64, String); 3],
     data: Mutex<Data>,
@@ -61,8 +62,13 @@ pub struct FakeProvider {
 impl FakeProvider {
     /// Start a loopback server on an ephemeral port.
     pub async fn start() -> std::io::Result<Self> {
+        Self::with_config(YAML).await
+    }
+
+    pub async fn with_config(yaml: &'static str) -> std::io::Result<Self> {
         let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
         let server = Arc::new(Server {
+            config: yaml,
             origin: format!("http://{}", listener.local_addr()?),
             links: [(9, token()?), (7, token()?), (11, token()?)],
             data: Mutex::new(Data {
@@ -532,7 +538,7 @@ async fn config(
     if owner(id) != email || !server.links.iter().any(|(key, _)| *key == id) {
         return Err(missing());
     }
-    Ok(rendered())
+    Ok(rendered(server.config))
 }
 
 async fn link(
@@ -549,10 +555,10 @@ async fn link(
     if !server.links.iter().any(|(_, key)| *key == token) {
         return Err(missing());
     }
-    Ok(rendered())
+    Ok(rendered(server.config))
 }
 
-fn rendered() -> Response {
+fn rendered(yaml: &'static str) -> Response {
     (
         [
             ("content-type", "text/yaml; charset=utf-8"),
@@ -567,7 +573,7 @@ fn rendered() -> Response {
             ),
             ("cache-control", "no-store"),
         ],
-        YAML,
+        yaml,
     )
         .into_response()
 }

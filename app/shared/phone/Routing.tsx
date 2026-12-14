@@ -1,7 +1,8 @@
+import { ContextMenu } from "nsh/base";
 import { fileLine, utf8Size } from "../traffic";
 import { cleanup, signal, Text, token, View } from "nsh";
 import { Glyph } from "../../ui/Controls";
-import { cardLayout, CardHead, Chip, Cell, type Choice, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, ListRow, ModeSwitch } from "../../ui/Mobile";
+import { cardLayout, CardHead, Chip, SwipeRow, Cell, type Choice, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, ListRow, ModeSwitch } from "../../ui/Mobile";
 import { groupName, ruleDetail, ruleName, subscriptionRules } from "../fixtures/rules";
 import { planStore, SUBSCRIPTION } from "../state/plans";
 import { zh } from "../zh";
@@ -19,6 +20,13 @@ export function RoutingTab(props: {
   // Each card's line says when its rules last changed and how big they are (D63), as a subscription's
   // card says its traffic; the subscription's own rules go by its name, tagged 订阅 (D64).
   const ownSize = utf8Size(JSON.stringify(subscriptionRules));
+  /** The plan a long-press asked to delete, until the sheet is answered. */
+  const removing = signal<{ id: string; title: string } | null>(null);
+  function remove(id: string) {
+    store.view(id);
+    store.removePlan();
+    store.view(null);
+  }
   const cards = () => [
     ...store.plans().map(plan => ({ id: plan.id, title: plan.builtin ? t.defaultPlan : plan.name,
       stats: fileLine(store.updatedOf(plan), store.sizeOf(plan), t.file) })),
@@ -26,7 +34,7 @@ export function RoutingTab(props: {
       stats: fileLine(Math.floor(Date.now() / 1000), ownSize, t.file) }] : []),
   ];
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={zh.tabs[1]} bottom={props.bottom} actions={
+    <CollapsingPage title={zh.tabs[1]} bottom={props.bottom} refresh={() => store.checkTemplate()} actions={
       <GlassButton label={t.newPlan} round onPress={() => props.namePlan("new")}>
         <Glyph path={glyphs.plus} size={22} weight={2.2} color={token("foreground")} />
       </GlassButton>
@@ -34,10 +42,18 @@ export function RoutingTab(props: {
       <View class="mb-4">
         <Each of={cards()} key={card => card.id}>{(card, index) =>
           <Group class="mb-3" title={index() === 0 ? t.planGroup : undefined}>
-            <CardHead title={card().title} stats={card().stats} chosen={store.current() === card().id} chosenLabel={t.inUse}
-              opened={open().includes(card().id)} toggle={() => toggle(card().id)} choose={() => store.use(card().id)}
-              open={() => props.openPlan(card().id)} openLabel={t.edit}
-              tags={card().id === SUBSCRIPTION ? <Chip label={t.subscriptionTag} small /> : undefined} />
+            {/* Long-press (D67): use it, edit it, or delete one of your own (after asking). */}
+            <ContextMenu title={card().title} items={[
+              ...(store.current() === card().id ? [] : [{ id: "use", label: t.use, icon: "checkmark.circle" }]),
+              { id: "edit", label: t.edit, icon: "pencil" },
+              ...(card().id === "default" || card().id === SUBSCRIPTION ? [] : [{ id: "remove", label: t.remove, icon: "trash", destructive: true }]),
+            ]} onSelect={({ id }) => id === "use" ? store.use(card().id) : id === "edit" ? props.openPlan(card().id) : removing.set(card())}
+              trigger={<SwipeRow remove={card().id === "default" || card().id === SUBSCRIPTION ? undefined : () => removing.set(card())}>
+                <CardHead title={card().title} stats={card().stats} chosen={store.current() === card().id} chosenLabel={t.inUse}
+                  opened={open().includes(card().id)} toggle={() => toggle(card().id)} choose={() => store.use(card().id)}
+                  open={() => props.openPlan(card().id)} openLabel={t.edit}
+                  tags={card().id === SUBSCRIPTION ? <Chip label={t.subscriptionTag} small /> : undefined} />
+              </SwipeRow>} />
             <If when={open().includes(card().id)}>
               <If when={card().id === SUBSCRIPTION} else={
                 <Each of={store.rulesOf(card().id)}>{rule =>
@@ -54,8 +70,10 @@ export function RoutingTab(props: {
           </Group>
         }</Each>
       </View>
-      <Text class="text-muted-foreground text-[13px] text-center px-8 -mt-2 mb-6">{t.plansHint}</Text>
     </CollapsingPage>
+    <ConfirmSheet open={!!removing()} title={removing() ? t.removeTitle(removing()!.title) : ""} message={t.removeNote} icon={glyphs.trash} destructive
+      confirm={t.remove} cancel={t.cancel} onClose={() => removing.set(null)}
+      onConfirm={() => { const gone = removing(); removing.set(null); if (gone) remove(gone.id); }} />
   </View>;
 }
 

@@ -1,12 +1,12 @@
 import { type AnimatedNode, type AnimatedValue, Canvas, Path2D, token } from "nsh";
-import { regions, type Region } from "../fixtures/home";
+import type { Region } from "../fixtures/home";
 import { land } from "../fixtures/land";
 import { zh } from "../zh";
 
 // The phone home's map, edge to edge behind everything (the boards' strip, extended so the top
-// of the screen is map under a status tint rather than a flat block of colour). The anchor
-// region's exit sits 53.8 pt from the right edge and 58.5 pt below `origin`, where the boards'
-// strip begins; the rest of the world follows at the boards' scale.
+// of the screen is map under a status tint rather than a flat block of colour). The node in use's
+// region sits at `focus`, the middle of the map the status and the card leave visible (D81); the
+// rest of the world follows at the boards' scale.
 export const strip = { height: 360, zoom: 2.65, right: 53.8, y: 58.5 };
 
 // The world repeats in every direction: 960 units is one turn of the globe in the land data, and
@@ -19,17 +19,22 @@ export function wrap(offset: number, size: number) {
   return offset - Math.round(offset / size) * size;
 }
 
-export function project(region: Region, anchor: Region, width: number) {
+/** Where on screen a region's exit is drawn, with `anchor`'s at `focus`. */
+export function project(region: { point: number[] }, anchor: { point: number[] }, focus: { x: number; y: number }) {
   return {
-    x: width - strip.right + (region.point[0] - anchor.point[0]) * strip.zoom,
-    y: strip.y + (region.point[1] - anchor.point[1]) * strip.zoom,
+    x: focus.x + (region.point[0] - anchor.point[0]) * strip.zoom,
+    y: focus.y + (region.point[1] - anchor.point[1]) * strip.zoom,
   };
 }
 
 const shapes = land.map(data => new Path2D(data));
 
 export function StripMap(props: {
-  origin: number; anchor: Region; lit: Region[]; tone: string;
+  /** The exits there are, drawn as dots (a region with no place on the map is left out). */ regions: Region[];
+  /** Where the anchor's exit is drawn: the middle of the visible map. */ focus: { x: number; y: number };
+  /** What sits at `focus`: the node's region while connected, the local IP's place otherwise (D81). */
+  anchor: { point: number[] }; lit: Region[]; tone: string;
+  /** The local IP's place, marked while nothing is connected. */ here?: { point: number[] } | null;
   pan: { x: AnimatedValue; y: AnimatedValue }; onPanStart: () => void; onPanEnd: () => void;
   /** Two fingers zoom the map (D37): `pinch` follows them natively (from 1 in each pinch), `scale` is
    * what is drawn (the zoom kept between pinches times the pinch), about the middle of the view. */
@@ -46,10 +51,11 @@ export function StripMap(props: {
       const fixed = (length: number) => props.scale.mul(0).add(length / zoom).div(props.scale);
       context.save();
       context.translate(props.pan.x, props.pan.y);
-      context.translate(size.width / 2, size.height / 2);
+      // A pinch zooms around the node's exit, which stays where it is.
+      context.translate(props.focus.x, props.focus.y);
       context.scale(props.scale, props.scale);
-      context.translate(-size.width / 2, -size.height / 2);
-      context.translate(size.width - strip.right - anchor.point[0] * zoom, props.origin + strip.y - anchor.point[1] * zoom);
+      context.translate(-props.focus.x, -props.focus.y);
+      context.translate(props.focus.x - anchor.point[0] * zoom, props.focus.y - anchor.point[1] * zoom);
       context.scale(zoom, zoom);
       function drawWorld() {
         // Land is one colour: the exits are the dots and their halos, as small places (Hong Kong,
@@ -74,11 +80,17 @@ export function StripMap(props: {
             context.stroke();
           }
         }
-        for (const region of regions) {
-          if (lit.includes(region)) continue;
+        for (const region of props.regions) {
+          if (lit.includes(region) || region.point.length < 2) continue;
           dot(region, 4, token("node-dot"), token("node-ring"));
         }
+        // Not connected: where the traffic leaves from now, the local IP's place.
+        if (props.here) {
+          dot(props.here as Region, 12, props.tone + "33");
+          dot(props.here as Region, 5, props.tone, token("exit-ring"), 2);
+        }
         for (const region of lit) {
+          if (region.point.length < 2) continue;
           dot(region, 14, props.tone + "2E");
           dot(region, 5.5, props.tone, token("exit-ring"), 2);
         }

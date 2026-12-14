@@ -15,6 +15,8 @@ export interface Source {
   autoUpdate?: boolean;
   inPool?: boolean;
   updated: number;
+  /** When it last updated (Unix seconds), on the business layer; `updated` is the samples' index. */ updatedAt?: number;
+  /** Hours between automatic updates, on the business layer. */ hours?: number;
   state: "ready" | "updating" | "warning" | "broken";
 }
 

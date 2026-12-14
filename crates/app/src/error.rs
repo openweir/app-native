@@ -70,7 +70,9 @@ impl From<backup::BackupError> for AppError {
             error.code(),
             matches!(
                 error,
-                backup::BackupError::Transfer(_) | backup::BackupError::Unavailable
+                backup::BackupError::Transfer(_)
+                    | backup::BackupError::Unavailable
+                    | backup::BackupError::Unreachable
             ),
         )
     }

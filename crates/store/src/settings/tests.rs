@@ -62,7 +62,7 @@ fn persisted(store: &SettingsStore) -> Settings {
 #[test]
 fn every_setting_has_a_scope() {
     let scopes: BTreeMap<_, _> = Settings::SCOPES.iter().copied().collect();
-    assert_eq!(scopes.len(), 15);
+    assert_eq!(scopes.len(), 17);
     for key in ["language", "appearance", "delay_test"] {
         assert_eq!(scopes[key], "synced");
     }
@@ -79,6 +79,8 @@ fn every_setting_has_a_scope() {
         "per_app_mode",
         "per_app_packages",
         "notifications",
+        "tunnel_settings",
+        "network_settings",
     ] {
         assert_eq!(scopes[key], "local");
     }
@@ -212,6 +214,10 @@ fn update_refuses_invalid_values() {
     reject!(warp_protocol, "unknown".into());
     reject!(per_app_mode, "all".into());
     reject!(per_app_packages, vec![" ".into()]);
+    reject!(tunnel_settings, "[]".into());
+    reject!(tunnel_settings, "{".into());
+    reject!(network_settings, "\"text\"".into());
+    reject!(network_settings, format!("{{\"pad\":\"{}\"}}", "x".repeat(256 * 1024)));
     assert!(!receiver.has_changed().unwrap());
     assert_eq!(store.current(), Settings::default());
     assert!(rows(&store).is_empty());
@@ -392,4 +398,25 @@ fn mobile_preferences_round_trip() {
         assert!(!after.notifications);
         assert_eq!(persisted(&store), after);
     }
+}
+
+#[test]
+fn documents_are_kept_as_written_and_survive_reopening() {
+    let (_dir, store) = fixture();
+    assert_eq!(store.current().tunnel_settings, "{}");
+    let tunnel = r#"{"onDemand":"rules","udp":{"forward":false}}"#;
+    let networks = r#"{"networks":[{"id":"home","kind":"tailscale"}],"warp":{"enabled":true}}"#;
+    store
+        .update(SettingsPatch {
+            tunnel_settings: Some(tunnel.into()),
+            network_settings: Some(networks.into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let reopened = persisted(&store);
+    assert_eq!(reopened.tunnel_settings, tunnel);
+    assert_eq!(reopened.network_settings, networks);
+    // A stored row that isn't an object reads as the default.
+    execute(&store, "UPDATE settings SET value='\"[1]\"' WHERE key='tunnel_settings'");
+    assert_eq!(persisted(&store).tunnel_settings, "{}");
 }

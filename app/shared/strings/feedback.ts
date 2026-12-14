@@ -43,4 +43,6 @@ export const common = {
   loading: ["正在加载…", "Loading…"], working: ["正在处理…", "Working…"], failed: ["操作失败，请重试", "Operation failed. Try again."],
   dismiss: ["关闭提示", "Dismiss"], clear: ["清空", "Clear"], export: ["导出…", "Export…"],
   exported: ["已导出", "Exported"],
+  /** What this platform's kernel can't run, shown greyed rather than hidden (D105). */
+  unsupported: ["此平台不支持", "Not supported on this platform"],
 } as const;

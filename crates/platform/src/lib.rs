@@ -3,7 +3,39 @@
     unused_variables,
     reason = "Contract parameters are consumed by the implementing tasks"
 )]
+#[cfg(any(target_os = "linux", target_os = "macos", windows, test))]
 use std::path::Path;
+#[cfg(target_os = "linux")]
+fn graphical() -> bool {
+    ["DISPLAY", "WAYLAND_DISPLAY"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
+}
+#[cfg(target_os = "linux")]
+fn session_bus_address() -> Option<String> {
+    bus_address(
+        std::env::var("DBUS_SESSION_BUS_ADDRESS").ok(),
+        std::env::var_os("XDG_RUNTIME_DIR")
+            .as_deref()
+            .map(Path::new),
+    )
+}
+#[cfg(any(test, target_os = "linux"))]
+fn bus_address(explicit: Option<String>, runtime: Option<&Path>) -> Option<String> {
+    explicit.filter(|value| !value.is_empty()).or_else(|| {
+        let path = runtime?.join("bus");
+        (path.is_absolute() && path.exists()).then(|| format!("unix:path={}", path.display()))
+    })
+}
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn installed_package(exe: &Path) -> bool {
+    exe.file_name()
+        .is_some_and(|name| name == product::LINUX_UI_EXECUTABLE)
+        && exe
+            .parent()
+            .and_then(|dir| std::fs::read_to_string(dir.join("package-format")).ok())
+            .is_some_and(|marker| matches!(marker.trim(), "deb" | "rpm"))
+}
 /// Platform service failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlatformError {
@@ -16,7 +48,13 @@ pub enum PlatformError {
 impl PlatformError {
     /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
-        todo!()
+        match self {
+            Self::Unsupported => "unsupported_method",
+            Self::Unavailable => "unavailable",
+            Self::PermissionDenied => "permission_denied",
+            Self::Cancelled => "cancelled",
+            Self::Failed(_) => "operation_failed",
+        }
     }
 }
 
@@ -30,37 +68,39 @@ pub enum QuitReason {
     Update,
 }
 
-/// Platform credential adapters.
-pub mod credentials {
-    use store::secrets::{CredentialError, CredentialStore, Secret};
-    /// Credential vault selected for the target OS.
-    pub struct SystemCredentials;
-    impl CredentialStore for SystemCredentials {
-        fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError> {
-            todo!()
-        }
-        fn write(&self, key: &str, s: &str) -> Result<(), CredentialError> {
-            todo!()
-        }
-        fn delete(&self, key: &str) -> Result<(), CredentialError> {
-            todo!()
-        }
-    }
-
-    /// Keystore supplied by the Android host.
-    pub trait ForeignKeystore: Send + Sync {
-        /// Read a secret, distinguishing absence from unavailable storage.
-        fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError>;
-        /// Store or replace a credential under a stable key.
-        fn write(&self, key: &str, s: &str) -> Result<(), CredentialError>;
-        /// Forget a credential, including one already absent.
-        fn delete(&self, key: &str) -> Result<(), CredentialError>;
-    }
-}
-
+pub mod credentials;
 /// Launch at login.
 pub mod autostart {
     use super::*;
+    #[cfg(any(target_os = "linux", all(test, unix)))]
+    mod linux;
+    #[cfg(any(target_os = "macos", test))]
+    mod mac;
+    #[cfg(any(windows, test))]
+    mod windows;
+
+    const BACKGROUND: &str = "--background";
+
+    fn status(enabled: bool) -> LoginItemStatus {
+        LoginItemStatus {
+            enabled,
+            needs_approval: false,
+        }
+    }
+
+    struct Unavailable;
+    impl LoginItem for Unavailable {
+        fn available(&self) -> bool {
+            false
+        }
+        fn status(&self) -> Result<LoginItemStatus, PlatformError> {
+            Ok(status(false))
+        }
+        fn set_enabled(&self, _: bool) -> Result<LoginItemStatus, PlatformError> {
+            Err(PlatformError::Unavailable)
+        }
+        fn open_settings(&self) {}
+    }
     /// Effective registration and approval state.
     #[derive(Clone)]
     pub struct LoginItemStatus {
@@ -82,103 +122,43 @@ pub mod autostart {
 
     /// Get the current platform implementation.
     pub fn system() -> Box<dyn LoginItem> {
-        todo!()
+        if let Ok(exe) = std::env::current_exe() {
+            #[cfg(target_os = "linux")]
+            if let Some(item) = linux::installed(&exe) {
+                return Box::new(item);
+            }
+            #[cfg(windows)]
+            if let Some(item) = windows::installed(&exe) {
+                return Box::new(item);
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(item) = mac::installed(&exe) {
+                return Box::new(item);
+            }
+        }
+        Box::new(Unavailable)
     }
 
     /// Check for a background launch argument.
     pub fn launched_at_login(args: &[String]) -> bool {
-        todo!()
+        args.iter().any(|arg| arg == BACKGROUND)
+    }
+
+    #[test]
+    fn source_runs_have_no_login_item() {
+        let item = system();
+        assert!(!item.available());
+        assert!(!item.status().unwrap().enabled);
+        assert!(item.set_enabled(true).is_err());
+        assert!(launched_at_login(&["app".into(), BACKGROUND.into()]));
+        assert!(!launched_at_login(&["--background=false".into()]));
     }
 }
 
-/// Single-instance coordination.
-pub mod single_instance {
-    use super::*;
-    /// Ownership guard for the authenticated handoff listener.
-    pub struct Instance {
-        _private: (),
-    }
-
-    /// Either retain the guard or exit after successful forwarding.
-    pub enum Acquired {
-        First(Instance),
-        Handed,
-    }
-    /// Authenticated second-launch intent. Link payloads are sensitive.
-    pub enum Handoff {
-        Show,
-        Link(String),
-        Quit,
-        Activation(String),
-    }
-    /// Claim the instance lock or forward to the authenticated owner.
-    pub fn acquire(data_dir: &Path, msg: Handoff) -> Result<Acquired, PlatformError> {
-        todo!()
-    }
-}
-
-/// URL handler maintenance.
-pub mod associations {
-    use super::*;
-    /// Cleanup result for a single scheme.
-    #[derive(Clone)]
-    pub struct SchemeOutcome {
-        pub scheme: String,
-        pub result: Result<(), PlatformError>,
-    }
-
-    /// Clean obsolete scheme registrations and report each outcome.
-    pub fn clean_up() -> Vec<SchemeOutcome> {
-        todo!()
-    }
-}
-
-/// Desktop status menu.
-pub mod tray {
-    /// Action keyed by stable id.
-    #[derive(Clone)]
-    pub struct TrayItem {
-        pub id: String,
-        pub label: String,
-        pub enabled: bool,
-        pub checked: bool,
-    }
-
-    /// Current tray icon state and ordered menu.
-    #[derive(Clone)]
-    pub struct TrayModel {
-        pub connected: bool,
-        pub items: Vec<TrayItem>,
-    }
-
-    /// Whether tray integration is available.
-    pub fn supported() -> bool {
-        todo!()
-    }
-
-    /// Choose artwork for a light panel.
-    pub fn panel_is_light() -> bool {
-        todo!()
-    }
-}
-
-/// Privileged handoff.
-pub mod elevation {
-    /// Whether this process already has elevated rights.
-    pub fn is_administrator() -> bool {
-        todo!()
-    }
-
-    /// One-shot helper for a user-approved ownership transfer.
-    pub struct TakeOverHelper;
-    #[async_trait::async_trait]
-    impl client::ElevatedHelper for TakeOverHelper {
-        async fn run(&self) -> Result<(), client::KernelError> {
-            todo!()
-        }
-    }
-}
-
+pub mod associations;
+pub mod elevation;
+pub mod single_instance;
+pub mod tray;
 /// Platform environment.
 pub mod system {
     use std::path::PathBuf;

@@ -1,0 +1,45 @@
+name: openweir
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+maintainer: OpenWeir contributors <openweir@users.noreply.github.com>
+description: OpenWeir desktop client and tunnel service
+license: GPL-3.0-only
+homepage: https://github.com/openweir/app-native
+overrides:
+  deb:
+    depends: [systemd, pkexec, polkitd, desktop-file-utils, shared-mime-info, hicolor-icon-theme, 'libgtk-4-1 (>= 4.14)', libwebkitgtk-6.0-4]
+  rpm:
+    depends: [systemd, polkit, desktop-file-utils, shared-mime-info, hicolor-icon-theme, 'gtk4 >= 4.14', webkitgtk6.0]
+scripts:
+  postinstall: postinstall
+  preremove: preremove
+  postremove: postremove
+contents:
+  - src: ${UI}/OpenWeir
+    dst: /opt/openweir/openweir-ui
+    file_info: {mode: 0755}
+  - src: ${UI}/openweir-service
+    dst: /opt/openweir/openweir-service
+    file_info: {mode: 0755}
+  - src: ${UI}/nsh
+    dst: /opt/openweir/nsh
+    type: tree
+  - src: ${UI}/package-format
+    dst: /opt/openweir/package-format
+  - src: openweir.service
+    dst: /usr/lib/systemd/system/openweir.service
+  - src: openweir.socket
+    dst: /usr/lib/systemd/system/openweir.socket
+  - src: org.openweir.app.policy
+    dst: /usr/share/polkit-1/actions/org.openweir.app.policy
+  - src: org.openweir.app.xml
+    dst: /usr/share/mime/packages/org.openweir.app.xml
+  - src: ${UI}/org.openweir.app.desktop
+    dst: /usr/share/applications/org.openweir.app.desktop
+  - src: ${UI}/org.openweir.app.png
+    dst: /usr/share/icons/hicolor/256x256/apps/org.openweir.app.png
+  - src: ../../app/icons/linux.png
+    dst: /usr/share/icons/hicolor/1024x1024/apps/org.openweir.app.png
+  - src: ${UI}/org.openweir.app.metainfo.xml
+    dst: /usr/share/metainfo/org.openweir.app.metainfo.xml

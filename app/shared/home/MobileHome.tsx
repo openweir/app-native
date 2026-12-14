@@ -1,4 +1,5 @@
-import { AnimatedValue, cleanup, reduceMotion, safeArea, signal, Text, token, View } from "nsh";
+import { AnimatedValue, cleanup, effect, platform, reduceMotion, safeArea, signal, Text, token, untracked, View } from "nsh";
+import { feel } from "../../ui/feel";
 import type { JSX } from "nsh/types";
 import { Button } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
@@ -8,7 +9,8 @@ import { hasProfile, profiles } from "./profiles";
 import { shown } from "../strings/feedback";
 import { subscriptionStrings } from "../strings/subscriptions";
 import type { Skin } from "../../ui/skin";
-import { nodes, traffic, type Node, type Region } from "../fixtures/home";
+import type { Node, Region } from "../fixtures/home";
+import { knownPoint, localPoint } from "../state/place";
 import type { HomeState, Mode } from "../state";
 import { zh } from "../zh";
 import { project, StripMap, tile, wrap } from "./StripMap";
@@ -33,6 +35,8 @@ export interface MobileHomeProps {
 }
 
 const tones = { on: "success", connecting: "info", disconnecting: "info", off: "destructive", failed: "destructive" } as const;
+/** Android sets the status in M3's headline large (32, medium) rather than iOS's 34 pt bold (D104). */
+const android = platform.os === "android";
 
 function Line(props: { children: JSX.Element | string; class: string }) {
   return <Text class={`${props.class} line-clamp-1`}>{props.children}</Text>;
@@ -83,6 +87,19 @@ export function MobileHome(props: MobileHomeProps) {
   const top = () => safeArea().top;
   // Where the map's strip starts: under the status, which sits in the top row (D42).
   const mapTop = () => top() + 82;
+  // The map centres the node in use (D81): its exit in the middle of what the status above and the
+  // card below leave visible.
+  const height = signal(0);
+  const statusBottom = signal(0);
+  const cardTop = signal(0);
+  // Connected, the node's exit is the middle; otherwise the local IP's place, where traffic leaves now.
+  // A node whose region has no place on the map (the kernel's 其他地区) leaves the local IP's place there.
+  const anchor = () => (on() || busy()) && home.node().region.point.length ? home.node().region : localPoint();
+  const focus = () => {
+    const above = statusBottom() || mapTop() + 60;
+    const below = cardTop() || (height() ? height() - props.bottom - 180 : above + 400);
+    return { x: width() / 2, y: Math.round((above + below) / 2) };
+  };
   const phase = () => home.phase();
   const mode = () => home.mode();
   const on = () => phase() === "on";
@@ -91,7 +108,7 @@ export function MobileHome(props: MobileHomeProps) {
   const smart = () => mode() === "smart";
   const toneName = () => on() && direct() ? "info" : tones[phase()];
   const tone = () => token(toneName()).slice(0, 7);
-  const fallback = () => nodes.find(server => server.latency !== null && server !== home.node()) ?? nodes[0];
+  const fallback = () => home.nodes().find(server => server.latency !== null && server.name !== home.node().name) ?? home.nodes()[0];
   // The map lights what carries traffic: every exit in Smart mode, the one node in Global mode.
   const lit = (): Region[] => {
     if (direct() || phase() === "off" || phase() === "failed") return [];
@@ -99,17 +116,17 @@ export function MobileHome(props: MobileHomeProps) {
     return [home.node().region];
   };
   // The map names the fastest region besides the current one, as the boards do.
-  const labelled = () => [...nodes].filter(server => server.latency !== null && server.region !== home.node().region)
-    .sort((a, b) => a.latency! - b.latency!)[0]?.region ?? nodes[0].region;
+  const labelled = () => [...home.nodes()].filter(server => server.latency !== null && server.region !== home.node().region)
+    .sort((a, b) => a.latency! - b.latency!)[0]?.region ?? home.nodes()[0]?.region;
   // The map names what it lights, each exit with its node count (D36); with nothing lit, the fastest region.
-  const named = (): Region[] => lit().length ? lit() : [labelled()];
+  const named = (): Region[] => (lit().length ? lit() : [labelled()]).filter(region => region?.point.length);
   // A lit exit used as a region reads with its node count; one used through a fixed node names that
   // node (D40). The suggestion shown while off keeps the count.
   const viaRegion = (region: Region) => mode() === "global" ? home.chosenRegion() === region.index
     : [0, 1, 2, 3].some(group => home.chosenRegion(group) === region.index);
   const fixedNode = (region: Region) => !lit().includes(region) || viaRegion(region) ? null
     : (smart() ? home.groupNodes() : [home.node()]).find(server => server.region === region) ?? null;
-  const regionCount = (region: Region) => nodes.filter(server => server.region === region).length;
+  const regionCount = (region: Region) => home.nodes().filter(server => server.region === region).length;
 
   function title() {
     if (on() && direct()) return zh.modes.direct;
@@ -125,6 +142,9 @@ export function MobileHome(props: MobileHomeProps) {
   const place = (server: Node) => `${server.region.name} · ${server.name}`;
   function first() {
     const node = home.node();
+    // On the business layer the failure says itself: the refusal, the tunnel's error (D142).
+    if (phase() === "failed" && home.problem()) return home.problem()!;
+    if (home.notice()) return home.notice()!;
     if (phase() === "failed") return smart()
       ? `${zh.groups[0]} → ${zh.unreachableIn(node.name)} · ${zh.noReply}`
       : `${zh.unreachable(node.name)} · ${zh.noReply}`;
@@ -141,19 +161,21 @@ export function MobileHome(props: MobileHomeProps) {
     if (phase() === "off") return zh.notProxied;
     if (busy()) return zh.pendingProxy;
     if (direct()) return zh.direct;
+    const traffic = home.traffic();
     return `${zh.connected} ${traffic.elapsed} · ↓ ${traffic.down} · ↑ ${traffic.up}`;
   }
 
-  return <View class="flex-1 bg-background overflow-hidden" onLayout={({ bounds }) => width.set(bounds.size.width)}>
-    <StripMap origin={mapTop()} anchor={home.node().region} lit={lit()} tone={tone()} pan={pan} onPanStart={hold} onPanEnd={release}
+  return <View class="flex-1 bg-background overflow-hidden" onLayout={({ bounds }) => { width.set(bounds.size.width); height.set(bounds.size.height); }}>
+    <StripMap regions={home.regions()} focus={focus()} anchor={anchor()} here={on() || busy() ? null : knownPoint()} lit={lit()} tone={tone()} pan={pan} onPanStart={hold} onPanEnd={release}
       pinch={pinch} scale={scale} onPinchStart={hold} onPinchEnd={releasePinch} />
     <View class="absolute left-0 right-0 top-0 transition-colors duration-300 motion-reduce:transition-none"
       style={{ height: top() + 206, backgroundImage: `linear-gradient(${tone()}47, ${tone()}00)` }} />
 
-    <If when={hasProfile() && (phase() === "on" || phase() === "off")}>
+    {/* The exits' labels show while connected (D81); not connected, the local IP's dot alone. */}
+    <If when={hasProfile() && phase() === "on"}>
       <Each of={named()} key={region => region.index}>{region => {
         const size = signal(0);
-        const point = () => project(region(), home.node().region, width());
+        const point = () => project(region(), anchor(), focus());
         const gap = () => lit().includes(region()) ? 18 : 11.5;
         // Near the right edge the label sits left of its dot, so it stays on screen.
         const flip = () => point().x + gap() + size() > width() - 12;
@@ -161,7 +183,7 @@ export function MobileHome(props: MobileHomeProps) {
           onPress={() => props.nodes(region().index)} onLayout={({ bounds }) => size.set(bounds.size.width)}
           class="absolute h-[30px] flex-row items-center gap-1.5 pl-[9px] pr-3 active:opacity-75 transition-opacity duration-200 motion-reduce:transition-none"
           disabled={moved()}
-          style={{ ...liquid(15), left: flip() ? point().x - gap() - size() : point().x + gap(), top: mapTop() + point().y - 15,
+          style={{ ...liquid(15), left: flip() ? point().x - gap() - size() : point().x + gap(), top: point().y - 15,
             translate: [pan.x, pan.y], opacity: moved() || !size() ? 0 : 1 }}>
           <Flag code={region().code} size={18} ring={token("flag-ring")} />
           <If when={fixedNode(region())} else={<>
@@ -176,16 +198,17 @@ export function MobileHome(props: MobileHomeProps) {
 
     {/* The status leads the top row, level with the one button on the right (D42: 分流 holds the
         subscription, the plan and the nodes); a long title shortens rather than run under it. */}
-    <View class="absolute left-5 right-4" style={{ top: top() }}>
+    <View class="absolute left-5 right-4" style={{ top: top() }}
+      onLayout={({ bounds }) => statusBottom.set(bounds.origin.y + bounds.size.height)}>
       <View class="flex-row items-center gap-3 min-h-11">
         <View class="flex-1 flex-row items-center gap-2.5">
           <View class={busy() ? "animate-spin" : ""}><Glyph path={titleIcon()} size={32} weight={2.1} color={tone()} /></View>
-          <Text class="text-[34px] font-bold line-clamp-1 shrink" style={{ color: tone() }} role="header" accessibilityLiveRegion="polite">{title()}</Text>
+          <Text class={`${android ? "text-[32px] font-medium" : "text-[34px] font-bold"} line-clamp-1 shrink`} style={{ color: tone() }} role="header" accessibilityLiveRegion="polite">{title()}</Text>
         </View>
         <If when={hasProfile()}>
         {/* What routes the traffic opens here (D33, D42): in global mode the button names the node in use;
             in smart mode the globe leads to the policy groups. */}
-        <If when={props.home.mode() === "global"} else={
+        <If when={props.home.mode() === "global" && props.home.node().name} else={
           <GlassButton testID="nodes" label={zh.routing} round onPress={() => props.nodes()}>
             <Glyph path={glyphs.globe} size={22} weight={2} color={token("foreground")} />
           </GlassButton>
@@ -204,7 +227,7 @@ export function MobileHome(props: MobileHomeProps) {
       </View>
     </View>
 
-    <View class="absolute left-3 right-3" style={{ bottom: props.bottom }}>
+    <View class="absolute left-3 right-3" style={{ bottom: props.bottom }} onLayout={({ bounds }) => cardTop.set(bounds.origin.y)}>
       {/* With no subscription yet, the card is the way in: sign in to a provider or import one. */}
       <If when={hasProfile()} else={
         <View class="p-[17px] gap-3.5" style={liquid(22)}>
@@ -222,12 +245,23 @@ export function MobileHome(props: MobileHomeProps) {
   </View>;
 }
 
-function ConnectionCard(props: MobileHomeProps & { fallback: Node }) {
+function ConnectionCard(props: MobileHomeProps & { fallback: Node | undefined }) {
   const home = props.home;
   const phase = () => home.phase();
   const on = () => phase() === "on";
   const busy = () => phase() === "connecting" || phase() === "disconnecting";
   const failed = () => phase() === "failed";
+  // The switch is felt (D67): a press, then how it ended: connected, failed, or off again.
+  let last = untracked(phase);
+  effect(() => {
+    const now = phase();
+    if (now === last) return;
+    if (now === "on") feel.done("success");
+    else if (now === "failed") feel.done("error");
+    else if (now === "off" && last === "disconnecting") feel.tap("light");
+    last = now;
+  });
+  const activate = () => { feel.tap("medium"); home.activate(); };
 
   // What routes the traffic (智能分流 and its groups, or the global node) is the globe's page, and the
   // status above already names the exits: the card holds only the mode and the switch (D33).
@@ -236,15 +270,20 @@ function ConnectionCard(props: MobileHomeProps & { fallback: Node }) {
     <ModeSwitch label={zh.mode} options={zh.modes} value={home.mode()} disabled={false} choose={(mode: Mode) => home.mode.set(mode)} />
     <If when={failed()} else={
       <CardAction testID="connect" variant={on() ? "danger" : phase() === "off" ? "primary" : "tinted"}
-        icon={glyphs.power} busy={busy()} disabled={phase() === "disconnecting"} onPress={home.activate}
+        icon={glyphs.power} busy={busy()} disabled={phase() === "disconnecting"} onPress={activate}
         label={phase() === "connecting" ? `${zh.title.connecting} · ${zh.cancel}` : zh.action[phase()]} />
     }>
-      <View class="flex-row gap-2.5">
-        <CardAction class="w-28" variant="tinted" icon={glyphs.retry} label={zh.action.failed} onPress={home.activate} />
-        <CardAction class="flex-1" testID="connect" variant="primary" label={`${zh.useInstead} ${props.fallback.name}`}
-          trailing={props.fallback.latency === null ? undefined : `${props.fallback.latency} ms`}
-          onPress={() => home.select(props.fallback)} />
-      </View>
+      {/* With another node to use, it is offered beside 重试; with none (nothing listed yet), 重试 alone. */}
+      <If when={props.fallback} else={
+        <CardAction testID="connect" variant="primary" icon={glyphs.retry} label={zh.action.failed} onPress={activate} />
+      }>
+        <View class="flex-row gap-2.5">
+          <CardAction class="w-28" variant="tinted" icon={glyphs.retry} label={zh.action.failed} onPress={activate} />
+          <CardAction class="flex-1" testID="connect" variant="primary" label={`${zh.useInstead} ${props.fallback!.name}`}
+            trailing={props.fallback!.latency === null ? undefined : `${props.fallback!.latency} ms`}
+            onPress={() => home.select(props.fallback!)} />
+        </View>
+      </If>
     </If>
   </View>;
 }

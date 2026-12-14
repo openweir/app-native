@@ -1,7 +1,11 @@
 import type { Node } from "../fixtures/home";
+import type * as Api from "../api/types";
 import { samples } from "../samples";
-import { Clipboard, Picker, signal } from "nsh";
+import { Clipboard, computed, Picker, signal } from "nsh";
+import { mkdir, unlink, writeFile } from "fs/promises";
+import { homedir } from "os";
 import { sources, type Source } from "../fixtures/subscriptions";
+import { business, call, watched } from "../live";
 
 export function incomingLink(raw: string) {
   if (!/^(openweir:\/\/|clash:\/\/install-config\?)/i.test(raw)) return raw;
@@ -24,8 +28,36 @@ function validate(url: string) {
   if (!/^https?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d+)?(?:[/?#][^\s]*)?$/i.test(url)) throw new Error("invalid");
 }
 
+const GB = 1024 ** 3;
+const gigabytes = (value: number) => Number((value / GB).toFixed(1));
+const day = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
+/** Statuses that mean the subscription can't be used as it is. */
+const broken = new Set(["no_nodes", "unusable", "expired", "traffic_used_up", "disabled", "provider_link_unavailable"]);
+
+/** An imported subscription as the business layer lists it (no link: it keeps that to itself). */
+export function sourceOf(row: Api.ProfileRow, updating: boolean): Source {
+  const usage = row.usage ?? undefined;
+  return {
+    id: row.id, name: row.name, kind: row.kind === "subscription" ? "link" : "file", filename: row.kind === "file" ? row.name : undefined,
+    nodes: row.proxyCount ?? 0, traffic: usage, active: row.active, autoUpdate: row.autoUpdate, inPool: row.inPool,
+    usage: usage && (usage.upload || usage.download || usage.total)
+      ? `${gigabytes(usage.upload + usage.download)} / ${usage.total ? `${gigabytes(usage.total)} GB` : "∞"}` : undefined,
+    expires: usage?.expire ? day(usage.expire) : undefined,
+    updated: 0, updatedAt: row.updatedAt, hours: row.hours,
+    state: updating ? "updating" : broken.has(row.status) ? "broken" : row.updateFailed || row.status === "update_failed" ? "warning" : "ready",
+  };
+}
+
+/** The business layer's profile list (D144), watched once for every store that reads it. */
+export const profileView = watched(api => api.Profiles.view(), { rows: [], active: null } satisfies Api.ProfilesView);
+
 export function createSubscriptions(initial = samples ? sources : []) {
-  const rows = signal(initial);
+  const sampleRows = signal(initial);
+  // On the business layer: its imported subscriptions (a provider's are the account's), each
+  // marked as updating while its update runs.
+  const updating = signal<string[]>([]);
+  const liveRows = computed(() => profileView().rows.filter(row => row.kind !== "provider").map(row => sourceOf(row, updating().includes(row.id))));
+  const rows = Object.assign(() => business() ? liveRows() : sampleRows(), { update: sampleRows.update });
   let next = 0;
   const wait = () => new Promise<void>(resolve => setTimeout(resolve, 450));
   function add(data: Omit<Source, "id" | "updated" | "state">) {
@@ -44,11 +76,14 @@ export function createSubscriptions(initial = samples ? sources : []) {
     rows.update(items => items.map(item => item.id === id ? { ...item, ...changes } : item));
   }
   function previewLink(url: string) {
+    if (business()) return null;
     if (!/^https:\/\/sub\.example\.com\/s\/(7f3a|qr)$/.test(url)) return null;
     return { nodes: 24, remaining: 161.8, expires: "2026-12-31", nameKey: 0 };
   }
-  async function importFromLink(url: string, name: string, autoUpdate = true, inPool = true) {
+  async function importFromLink(url: string, name: string, autoUpdate = true, inPool = true, hours = 24) {
     validate(url);
+    const api = business();
+    if (api) return call(() => api.Profiles.importUrl(url, name || null, autoUpdate, hours));
     await wait();
     if (/\/(403|2b81d0)/.test(url)) throw new Error("forbidden");
     const preview = previewLink(url);
@@ -57,6 +92,8 @@ export function createSubscriptions(initial = samples ? sources : []) {
   async function importText(text: string, name: string) {
     const nodes = inspectNodes(text).length;
     if (!nodes) throw new Error("unsupported");
+    const api = business();
+    if (api) return call(() => api.Profiles.importLinks(text, name));
     await wait();
     return add({ kind: "text", name, nodes });
   }
@@ -64,17 +101,45 @@ export function createSubscriptions(initial = samples ? sources : []) {
     const [picked] = await Picker.pickFiles({ filters: [{ name: label, extensions: ["yaml", "yml", "json", "txt"] }], maxSize: 4194304 });
     if (!picked) return;
     if (!picked.file || !/\.(ya?ml|json|txt)$/i.test(picked.name)) throw new Error("unsupported");
-    const text = await picked.file.text();
+    const api = business();
+    if (api) return importThroughFile(api, picked.name, new Uint8Array(await picked.file.arrayBuffer()));
+    return importFileText(picked.name, await picked.file.text());
+  }
+  /** The business layer reads a file from a path: the bytes go to the app's temporary folder first. */
+  async function importThroughFile(api: NonNullable<ReturnType<typeof business>>, filename: string, bytes: Uint8Array) {
+    const folder = `${homedir()}/tmp/import`;
+    const path = `${folder}/${filename.replace(/[\\/]/g, "_")}`;
+    await mkdir(folder, { recursive: true });
+    await writeFile(path, bytes);
+    try { return await call(() => api.Profiles.importFile(path)); }
+    finally { await unlink(path).catch(() => undefined); }
+  }
+  /** Imports a configuration file's text (a file the desktop app was opened with, read by its caller). */
+  async function importFileText(filename: string, text: string, name?: string) {
+    const api = business();
+    if (api) return importThroughFile(api, filename, new TextEncoder().encode(text));
     const count = inspectNodes(text).length || (/^\s*proxies:|"outbounds"\s*:/m.test(text) ? 18 : 0);
     if (!count) throw new Error("unsupported");
-    return add({ kind: "file", filename: picked.name, name: picked.name, nodes: count });
+    return add({ kind: "file", filename, name: name?.trim() || filename, nodes: count });
   }
   function edit(id: string, name: string, url?: string) {
     if (!name) throw new Error("required");
     if (url !== undefined) validate(url);
+    const api = business();
+    if (api) return call(() => api.Profiles.edit(id, { name, url: url ?? null }));
     patch(id, url === undefined ? { name } : { name, url });
   }
   async function update(row: Source) {
+    const api = business();
+    if (api) {
+      if (row.kind !== "link" || updating().includes(row.id)) return;
+      updating.update(list => [...list, row.id]);
+      // A failed update shows on the row (the business layer marks it); the reason goes to the log.
+      try { await api.Profiles.update(row.id); }
+      catch (error) { console.error(`update ${row.id}: ${String(error)}`); }
+      finally { updating.update(list => list.filter(item => item !== row.id)); }
+      return;
+    }
     if (!row.url || row.state === "updating") return;
     patch(row.id, { state: "updating" });
     await wait();
@@ -85,10 +150,18 @@ export function createSubscriptions(initial = samples ? sources : []) {
   async function copy(url: string) {
     if (await Clipboard.writeText(url) === "failed") throw new Error("clipboard");
   }
-  return { listSubscriptions: () => rows(), manualNodes: () => manualNodes(), addManualNode, importFromLink, importFile, importText, edit, update, copy,
+  return { listSubscriptions: () => rows(), manualNodes: () => manualNodes(), addManualNode, importFromLink, importFile, importFileText, importText, edit, update, copy,
     load: wait, inspectNodes, previewLink,
-    configure: (id: string, changes: Pick<Source, "autoUpdate" | "inPool">) => patch(id, changes),
-    remove: (id: string) => rows.update(items => items.filter(item => item.id !== id)),
+    configure: (id: string, changes: Pick<Source, "autoUpdate" | "inPool">) => {
+      const api = business();
+      if (api) return void call(() => api.Profiles.setAutoUpdate(id, !!changes.autoUpdate)).catch(error => console.error(String(error)));
+      patch(id, changes);
+    },
+    remove: (id: string) => {
+      const api = business();
+      if (api) return call(() => api.Profiles.remove(id));
+      rows.update(items => items.filter(item => item.id !== id));
+    },
     paste: () => Clipboard.readText(), scan: (nodes: boolean) => nodes ? "vless://sample@hk.example:443#HK" : "https://sub.example.com/s/qr" };
 }
 

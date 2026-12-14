@@ -1,9 +1,18 @@
 {
   "name": "OpenWeir",
   "id": "org.openweir.app",
+  "schemes": [
+    "openweir",
+    "clash",
+    "mihomo",
+    "clashmeta"
+  ],
   "version": "0.1.0",
   "icon": "../icons/android.png",
   "build": 1,
+  "dependencies": {
+    "nsh-bindings": { "path": "../../crates/nsh-bindings" }
+  },
   "theme": {
     "cssVars": {
       "light": {
@@ -113,5 +122,30 @@
         "exit-ring": "#0E0F13"
       }
     }
+  },
+  "capabilities": {
+    "clipboard": true,
+    "picker": true,
+    "openUrl": {
+      "schemes": [
+        "https",
+        "http",
+        "mailto"
+      ]
+    },
+    "host": [
+      "scanCode",
+      "ready",
+      "tunnel-settings",
+      "network-settings",
+      "network-login",
+      "diagnostics-settings",
+      "status",
+      "vpn-permission",
+      "vpn-settings",
+      "qs-tile",
+      "per-app",
+      "installed-apps"
+    ]
   }
 }

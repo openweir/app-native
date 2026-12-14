@@ -7,12 +7,17 @@ pub use reqwest::{
 };
 use std::time::Duration;
 use url::Url;
+#[cfg(any(test, feature = "testing"))]
+type PendingReply =
+    std::pin::Pin<Box<dyn Future<Output = Result<reqwest::Response, NetError>> + Send>>;
+#[cfg(any(test, feature = "testing"))]
+type Mock = dyn Fn(Request) -> PendingReply + Send + Sync;
 /// Shared HTTP transport with no persistent cookies.
 #[derive(Clone)]
 pub struct HttpClient {
     client: Option<reqwest::Client>,
-    #[cfg(test)]
-    mock: Option<std::sync::Arc<tests::Mock>>,
+    #[cfg(any(test, feature = "testing"))]
+    mock: Option<std::sync::Arc<Mock>>,
 }
 /// Forbid redirects or restrict hops to HTTP(S).
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
@@ -62,6 +67,13 @@ impl NetError {
     }
 }
 impl HttpClient {
+    #[cfg(feature = "testing")]
+    pub fn from_handler(handler: impl Fn(Request) -> PendingReply + Send + Sync + 'static) -> Self {
+        Self {
+            client: None,
+            mock: Some(std::sync::Arc::new(handler)),
+        }
+    }
     /// Create a client using system proxy configuration.
     pub fn new() -> Self {
         Self {
@@ -71,7 +83,7 @@ impl HttpClient {
                 .referer(false)
                 .build()
                 .ok(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             mock: None,
         }
     }
@@ -150,7 +162,7 @@ impl HttpClient {
     }
 
     async fn execute(&self, request: Request) -> Result<reqwest::Response, NetError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         if let Some(mock) = &self.mock {
             return mock(request).await;
         }
@@ -252,6 +264,7 @@ async fn bounded(
 
 pub mod flags;
 pub mod mirror;
+pub mod place;
 pub mod svg;
 #[cfg(test)]
 mod tests;

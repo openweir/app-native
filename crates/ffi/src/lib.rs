@@ -1,17 +1,18 @@
 //! Native platform injection and widget operations for Swift and Kotlin.
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
 use std::sync::Arc;
+mod adapters;
+mod cloud;
+#[cfg(all(test, feature = "foreign"))]
+mod tests;
+mod values;
 uniffi::setup_scaffolding!();
 /// Sanitized failure with a stable, untranslated code and optional retry delay.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum FfiError {
-    #[error("{message}")]
+    #[error("{detail}")]
     Failed {
         code: String,
-        message: String,
+        detail: String,
         retryable: bool,
         retry_after_s: Option<f64>,
     },
@@ -27,7 +28,13 @@ pub enum FfiError {
 impl FfiError {
     /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
-        todo!()
+        match self {
+            Self::Failed { code, .. } => code,
+            Self::Cancelled => "cancelled",
+            Self::Timeout => "timeout",
+            Self::NotConfigured => "not_configured",
+            Self::NotConnected => "not_connected",
+        }
     }
 }
 
@@ -233,12 +240,17 @@ pub trait StateObserver: Send + Sync {
 /// Shared application handle used by Swift and Kotlin.
 #[derive(uniffi::Object)]
 pub struct OpenWeirApp {
-    _app: Arc<app::App>,
+    app: Arc<app::App>,
 }
 /// Retain to keep the observer subscribed; dropping cancels it.
 #[derive(uniffi::Object)]
 pub struct Observation {
-    _private: (),
+    task: tokio::task::JoinHandle<()>,
+}
+impl Drop for Observation {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 #[uniffi::export]
 /// Open and install the same global application used by NSH.
@@ -247,47 +259,88 @@ pub fn open_app(
     platform: Platform,
     bridge: PlatformBridge,
 ) -> Result<Arc<OpenWeirApp>, FfiError> {
-    todo!()
+    static OPEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = OPEN.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(app) = app::App::try_global() {
+        return Ok(Arc::new(OpenWeirApp { app }));
+    }
+    let app = app::App::open(app::AppConfig {
+        data_dir: data_dir.into(),
+        platform: platform.into(),
+        backend: bridge.backend()?,
+        credentials: bridge.vault(),
+        login_item: platform::autostart::system().into(),
+        icloud: bridge.icloud_library(),
+        oauth: bridge.oauth_redirect("openweir:/oauth2redirect".into()),
+        ui_languages: bridge.ui_languages,
+        launched_at_login: false,
+        elevated_helper: None,
+    })?;
+    app::App::install_global(app);
+    Ok(Arc::new(OpenWeirApp {
+        app: app::App::global(),
+    }))
 }
 #[uniffi::export]
 impl OpenWeirApp {
     /// Read the latest tunnel state.
     pub fn tunnel_state(&self) -> TunnelState {
-        todo!()
+        self.app.tunnel.state().borrow().clone().into()
     }
 
     /// Start the active configuration.
     pub async fn connect(&self) -> Result<(), FfiError> {
-        todo!()
+        Ok(self.app.tunnel.connect().await?)
     }
 
     /// Stop the tunnel.
     pub async fn disconnect(&self) -> Result<(), FfiError> {
-        todo!()
+        Ok(self.app.tunnel.disconnect().await?)
     }
 
     /// Toggle the tunnel.
     pub async fn toggle(&self) -> Result<(), FfiError> {
-        todo!()
+        Ok(self.app.tunnel.toggle().await?)
     }
 
     /// Change the routing mode.
-    pub async fn set_mode(&self, m: Mode) -> Result<(), FfiError> {
-        todo!()
+    pub async fn set_mode(&self, mode: Mode) -> Result<(), FfiError> {
+        Ok(self.app.tunnel.set_mode(mode.into()).await?)
     }
 
     /// Subscribe until the returned handle is dropped.
-    pub fn observe(&self, o: Arc<dyn StateObserver>) -> Arc<Observation> {
-        todo!()
+    pub fn observe(&self, observer: Arc<dyn StateObserver>) -> Arc<Observation> {
+        use tokio::sync::broadcast::error::RecvError;
+        let mut state = self.app.tunnel.state();
+        let mut events = self.app.events();
+        let task = self.app.binding_handles().0.spawn(async move {
+            let initial = state.borrow_and_update().clone();
+            observer.tunnel(initial.into());
+            loop {
+                tokio::select! {
+                    changed = state.changed() => {
+                        if changed.is_err() { break; }
+                        let next = state.borrow_and_update().clone();
+                        observer.tunnel(next.into());
+                    }
+                    event = events.recv() => match event {
+                        Ok(event) => observer.event(event.into()),
+                        Err(RecvError::Lagged(_)) => continue,
+                        Err(RecvError::Closed) => break,
+                    }
+                }
+            }
+        });
+        Arc::new(Observation { task })
     }
 
     /// Resolve a link without exposing credentials.
     pub fn handle_link(&self, url: String) -> LinkActionFfi {
-        todo!()
+        self.app.handle_link(&url).into()
     }
 
     /// Set application visibility for background polling.
-    pub fn set_foreground(&self, v: bool) {
-        todo!()
+    pub fn set_foreground(&self, visible: bool) {
+        self.app.set_foreground(visible)
     }
 }

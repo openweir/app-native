@@ -1,4 +1,4 @@
-import { Canvas, View } from "nsh";
+import { Canvas, Text, View } from "nsh";
 
 export type FlagCode = "HK" | "JP" | "SG" | "TW" | "US";
 
@@ -65,9 +65,15 @@ const painters: Record<FlagCode, (context: Context, s: number) => void> = {
   },
 };
 
-export function Flag(props: { code: FlagCode; size: number; ring?: string }) {
+/** A round flag; a region the boards draw no flag for shows its code on a neutral disc. */
+export function Flag(props: { code: string; size: number; ring?: string }) {
+  const painter = () => painters[props.code as FlagCode] as ((context: Context, s: number) => void) | undefined;
   return <View class="rounded-full overflow-hidden" style={{ width: props.size, height: props.size }}>
-    <Canvas style={{ width: props.size, height: props.size }} draw={(context, size) => painters[props.code](context, size.width)} />
+    <If when={painter()} else={<View class="flex-1 items-center justify-center bg-field">
+      <Text class="text-muted-foreground font-semibold" style={{ fontSize: Math.round(props.size * 0.38) }}>{props.code}</Text>
+    </View>}>
+      <Canvas style={{ width: props.size, height: props.size }} draw={(context, size) => painter()!(context, size.width)} />
+    </If>
     <View class="absolute inset-0 rounded-full border" style={{ borderColor: props.ring ?? "#80808052" }} />
   </View>;
 }

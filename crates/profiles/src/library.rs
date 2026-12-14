@@ -68,6 +68,10 @@ pub(super) struct Core {
 }
 
 impl Library {
+    pub fn dependencies(&self) -> &LibraryDeps {
+        &self.profiles.core.deps
+    }
+
     /// Open and reconcile stored state.
     pub fn new(deps: LibraryDeps) -> Result<Self, ProfileError> {
         let list = store::Profiles(&deps.db).load()?;

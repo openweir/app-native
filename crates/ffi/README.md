@@ -1,0 +1,27 @@
+# Native bindings
+
+`ffi` is a Rust dependency of `nsh-bindings`, not a second shared library.
+Call `open_app` before mounting the NSH UI. The first successful call installs
+the process-wide app; later calls return handles to that same app. Retain the
+observation while subscribed and dispatch UI updates onto the UI thread.
+
+Android supplies the VPN service controller and Binder message transport as a
+pair. Kotlin loads `nsh` via JNA. On macOS supply the extension controller and
+transport together, or omit both to use the bundled manager with `apple-manager`.
+Timeouts are in milliseconds. Use `NotConnected` for an offline transport.
+
+From the repository root on macOS, generate both languages from a downstream
+library that calls the same native module registration function as NSH:
+
+```sh
+cargo build --locked -p nsh-bindings --example native --features foreign,apple-manager
+cargo run --locked --manifest-path tools/bindgen/Cargo.toml --target-dir target/bindgen -- \
+  generate --library target/debug/examples/libnative.dylib --language swift --language kotlin --out-dir target/native --no-format
+```
+
+The example is a link check, not a library to ship. CI compiles the generated
+Swift with its Clang module map and Kotlin/JVM with JNA and coroutines.
+
+Run `OPENWEIR_E2E=1 cargo test -p app dev_service` on macOS or Linux to build
+and launch isolated Go services on temporary Unix sockets. Set
+`OPENWEIR_DEV_SERVICE` to reuse an already-built `core/service` executable.

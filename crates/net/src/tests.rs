@@ -1,9 +1,6 @@
 use super::{flags::FlagCache, *};
 use std::sync::{Arc, Mutex};
 
-type PendingReply =
-    std::pin::Pin<Box<dyn Future<Output = Result<reqwest::Response, NetError>> + Send>>;
-pub(super) type Mock = dyn Fn(Request) -> PendingReply + Send + Sync;
 type Log = Arc<Mutex<Vec<Request>>>;
 const FLAG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><mask id="a"><circle cx="256" cy="256" r="256" fill="#fff"/></mask><g mask="url(#a)"><path fill="#eee" d="M0 0h512v512H0z"/><circle cx="256" cy="256" r="111.3" fill="#d80027"/></g></svg>"##;
 const LIMIT: usize = 16 * 1024;

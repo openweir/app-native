@@ -202,6 +202,8 @@ impl SettingsView {
             per_app_mode: PerAppMode::read(&value.per_app_mode),
             per_app_packages: value.per_app_packages.clone(),
             notifications: value.notifications,
+            tunnel_settings: value.tunnel_settings.clone(),
+            network_settings: value.network_settings.clone(),
         }
     }
 }
@@ -231,6 +233,8 @@ impl TryFrom<SettingsPatch> for store::SettingsPatch {
             per_app_mode: value.per_app_mode.map(PerAppMode::stored),
             per_app_packages: value.per_app_packages,
             notifications: value.notifications,
+            tunnel_settings: value.tunnel_settings,
+            network_settings: value.network_settings,
         })
     }
 }

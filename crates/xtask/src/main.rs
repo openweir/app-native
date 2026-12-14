@@ -1,0 +1,329 @@
+mod installers;
+mod macos;
+
+use anyhow::{Context, Result, ensure};
+use clap::{Args, Parser, ValueEnum};
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+#[derive(Parser)]
+#[command(bin_name = "cargo xtask")]
+enum Task {
+    /// Build a desktop package and its update manifest.
+    Package(Package),
+    /// Combine final update archives into a single feed.
+    UpdateManifest {
+        #[arg(long, required = true, num_args = 1..)]
+        archives: Vec<PathBuf>,
+        #[command(flatten)]
+        signing: Signing,
+    },
+}
+
+#[derive(Args)]
+struct Package {
+    #[arg(long, value_parser = ["macos", "linux", "windows"])]
+    target: String,
+    #[arg(long, value_parser = ["amd64", "arm64"], default_value = host_arch())]
+    arch: String,
+    /// Stage Windows payload and WiX source without building the MSI.
+    #[arg(long)]
+    prepare: bool,
+    /// Keychain profile for macOS release builds (defaults to NOTARY_PROFILE).
+    #[arg(long, conflicts_with = "dry_run")]
+    notarize: Option<String>,
+    #[command(flatten)]
+    signing: Signing,
+}
+
+#[derive(Args)]
+struct Signing {
+    #[arg(long, value_enum, default_value = "unsigned")]
+    sign: Mode,
+    /// Build real unsigned artifacts (the default).
+    #[arg(long, conflicts_with = "sign")]
+    dry_run: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Mode {
+    Unsigned,
+    Adhoc,
+    Release,
+}
+
+fn host_arch() -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "amd64"
+    }
+}
+
+fn required(name: &str) -> Result<String> {
+    env::var(name)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .with_context(|| format!("Missing {name}"))
+}
+
+fn run(command: &mut Command) -> Result<()> {
+    let tool = command.get_program().to_string_lossy().into_owned();
+    let status = command
+        .status()
+        .with_context(|| format!("running {tool}"))?;
+    ensure!(status.success(), "{tool} failed: {status}");
+    Ok(())
+}
+
+fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
+    fs::create_dir_all(dest)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == ".nsh" || name == "target" {
+            continue;
+        }
+        if entry.path().is_dir() {
+            copy_tree(&entry.path(), &dest.join(name))?;
+        } else {
+            fs::copy(entry.path(), dest.join(name))?;
+        }
+    }
+    Ok(())
+}
+
+fn publish_dir(source: &Path, dest: &Path) -> Result<()> {
+    if dest.exists() {
+        fs::remove_dir_all(dest)?;
+    }
+    fs::rename(source, dest)?;
+    Ok(())
+}
+
+fn manifest(
+    entry: &Path,
+    output: &Path,
+    version: &str,
+    mode: Mode,
+    archives: &[PathBuf],
+) -> Result<()> {
+    let mut command = Command::new("nsh");
+    command
+        .args(["update-manifest", "--entry"])
+        .arg(entry)
+        .arg("--out")
+        .arg(output)
+        .arg("--base-url")
+        .arg(format!(
+            "https://github.com/{}/releases/download/v{version}",
+            product::REPOSITORY
+        ));
+    if mode == Mode::Release {
+        command.arg("--key").arg(required("NSH_UPDATE_SECRET")?);
+    }
+    run(command.args(archives))
+}
+
+impl Package {
+    fn validate(&self) -> Result<()> {
+        let mac = self.target == "macos";
+        ensure!(
+            mac || self.signing.sign != Mode::Adhoc,
+            "adhoc is macOS only"
+        );
+        ensure!(
+            !mac || self.arch == host_arch(),
+            "build macOS on the target architecture"
+        );
+        ensure!(
+            !self.prepare || self.target == "windows",
+            "--prepare is Windows only"
+        );
+        ensure!(
+            self.notarize.is_none() || (mac && self.signing.sign == Mode::Release),
+            "--notarize requires macos --sign release"
+        );
+        if self.signing.sign == Mode::Release {
+            let keys: &[&str] = match self.target.as_str() {
+                "macos" => &[
+                    "DEVELOPER_ID",
+                    "APPLE_TEAM_ID",
+                    "APP_PROFILE",
+                    "TUNNEL_PROFILE",
+                ],
+                "linux" => &["OPENWEIR_LINUX_UPDATE_KEY", "LINUX_UPDATE_PRIVATE_KEY"],
+                _ => &[
+                    "WINDOWS_SIGNER",
+                    "WINDOWS_SIGNER_EKU",
+                    "AZURE_SIGNING_METADATA",
+                    "AZURE_SIGNING_DLIB",
+                    "AZURE_CLIENT_ID",
+                    "AZURE_TENANT_ID",
+                    "AZURE_CLIENT_SECRET",
+                ],
+            };
+            for key in keys {
+                required(key)?;
+            }
+            if mac {
+                self.notary_profile()?;
+            }
+        }
+        Ok(())
+    }
+
+    fn notary_profile(&self) -> Result<String> {
+        match &self.notarize {
+            Some(profile) => {
+                ensure!(!profile.is_empty(), "empty notary profile");
+                Ok(profile.clone())
+            }
+            None => required("NOTARY_PROFILE"),
+        }
+    }
+
+    fn machine(&self) -> &'static str {
+        if self.arch == "arm64" { "arm64" } else { "x64" }
+    }
+}
+
+fn main() -> Result<()> {
+    let task = Task::parse();
+    let (target, mode) = match &task {
+        Task::Package(args) => {
+            args.validate()?;
+            (args.target.as_str(), args.signing.sign)
+        }
+        Task::UpdateManifest { signing, .. } => {
+            ensure!(signing.sign != Mode::Adhoc, "adhoc is macOS only");
+            ("feed", signing.sign)
+        }
+    };
+    if mode == Mode::Release {
+        required("NSH_UPDATE_PUBLIC_KEY")?;
+        required("NSH_UPDATE_SECRET")?;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let mut output = root
+        .join("target/desktop")
+        .join(target)
+        .join(mode.to_possible_value().unwrap().get_name());
+    if let Task::Package(args) = &task {
+        output.push(args.machine());
+    }
+    fs::create_dir_all(&output)?;
+    let temp = tempfile::tempdir_in(&output)?;
+    let work = temp.path();
+    let platform = if target == "feed" { "macos" } else { target };
+    let source = root.join("app");
+    let entry = work.join("app").join(platform);
+    if target == "feed" {
+        fs::create_dir_all(&entry)?;
+        fs::copy(source.join("macos/App.tsx"), entry.join("App.tsx"))?;
+    } else {
+        for dir in [target, "shared", "ui", "icons"] {
+            copy_tree(&source.join(dir), &work.join("app").join(dir))?;
+        }
+    }
+    let mut metadata: Value =
+        serde_json::from_slice(&fs::read(source.join(platform).join("nsh.json"))?)?;
+    metadata["updater"] = json!({"github": product::REPOSITORY});
+    if let Ok(key) = required("NSH_UPDATE_PUBLIC_KEY") {
+        metadata["updater"]["publicKey"] = json!(key);
+    }
+    if target == "macos" {
+        metadata.as_object_mut().unwrap().remove("icon");
+    }
+    fs::write(entry.join("nsh.json"), serde_json::to_vec(&metadata)?)?;
+    let version = metadata["version"]
+        .as_str()
+        .context("missing NSH version")?;
+    let args = match task {
+        Task::UpdateManifest { archives, .. } => {
+            return manifest(&entry, &output, version, mode, &archives);
+        }
+        Task::Package(args) => args,
+    };
+    let target = &args.target;
+    let ui = work.join("ui");
+    run(Command::new("nsh")
+        .arg("package")
+        .arg(&entry)
+        .arg("--target")
+        .arg(target)
+        .arg("--out")
+        .arg(&ui))?;
+    let cpu = if args.arch == "arm64" {
+        "aarch64"
+    } else {
+        "x86_64"
+    };
+    let ext = if target == "windows" { "zip" } else { "tar.gz" };
+    let archive = output.join(format!("OpenWeir-{version}-{target}-{cpu}.{ext}"));
+    if target == "macos" {
+        args.macos(root, work, &metadata, version)?;
+        publish_dir(&ui.join("OpenWeir.app"), &output.join("OpenWeir.app"))?;
+        run(Command::new("tar")
+            .current_dir(&output)
+            .env("COPYFILE_DISABLE", "1")
+            .arg("-czf")
+            .arg(&archive)
+            .arg("OpenWeir.app"))?;
+    } else {
+        args.installer(root, &ui.join("OpenWeir"), &output, version, &archive)?;
+        if args.prepare {
+            return Ok(());
+        }
+    }
+    manifest(&entry, &output, version, mode, &[archive])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dry_run_excludes_signing_and_notarization() {
+        for flag in [
+            ["--sign", "release"],
+            ["--sign", "adhoc"],
+            ["--notarize", "profile"],
+        ] {
+            assert!(
+                Task::try_parse_from(
+                    ["xtask", "package", "--target", "macos", "--dry-run"]
+                        .into_iter()
+                        .chain(flag)
+                )
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_incompatible_platform_options() {
+        for args in [
+            &["linux", "--prepare"][..],
+            &["windows", "--sign", "adhoc"],
+            &["macos", "--notarize", "profile"],
+        ] {
+            let Task::Package(package) = Task::parse_from(
+                ["xtask", "package", "--target"]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            ) else {
+                unreachable!()
+            };
+            assert!(package.validate().is_err());
+        }
+    }
+}

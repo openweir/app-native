@@ -1,9 +1,9 @@
-import { accountTests } from "../shared/pages/Account.test";
-import { subscriptionTests } from "../shared/pages/Subscriptions.test";
-import { activityTests } from "../shared/pages/Activity.test";
-import { settingsTests } from "../shared/pages/Settings.test";
+import { activityTests } from "../shared/desktop/activity/tests";
+import { rulesTests } from "../shared/desktop/rules/tests";
+import { settingsTests } from "../shared/desktop/settings/tests";
+import { subscriptionsTests } from "../shared/desktop/subscriptions/tests";
 
-accountTests("macos");
-subscriptionTests("macos");
+rulesTests("macos");
 activityTests("macos");
+subscriptionsTests("macos");
 settingsTests("macos");

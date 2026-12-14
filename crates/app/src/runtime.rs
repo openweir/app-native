@@ -19,9 +19,13 @@ impl Clock for WallClock {
 }
 
 pub(super) struct Shared {
+    pub db: Arc<Database>,
     pub config: AppConfig,
     pub backend: Arc<dyn KernelBackend>,
-    pub _library: profiles::Library,
+    pub _library: Arc<profiles::Library>,
+    pub views: profile_service::Views,
+    pub directory: Arc<accounts::directory::ProviderDirectory>,
+    pub clock: Arc<dyn Clock>,
     pub _settings: SettingsStore,
     pub events: broadcast::Sender<AppEvent>,
     pub foreground: watch::Sender<bool>,
@@ -32,12 +36,24 @@ pub(super) struct Shared {
 }
 
 impl Shared {
-    pub fn open(mut config: AppConfig) -> Result<Self, AppError> {
+    pub fn open(config: AppConfig) -> Result<Self, AppError> {
+        let fetcher = Arc::new(profiles::subscription::UrlFetcher::new(
+            net::HttpClient::new(),
+            product::config_user_agent(config.platform),
+        ));
+        Self::open_with(config, Arc::new(WallClock), fetcher, None)
+    }
+
+    pub(super) fn open_with(
+        mut config: AppConfig,
+        clock: Arc<dyn Clock>,
+        fetcher: Arc<dyn profiles::subscription::Fetcher>,
+        api: Option<Arc<dyn accounts::ProviderApi>>,
+    ) -> Result<Self, AppError> {
         let backend = match config.backend.take() {
             Some(backend) => backend,
             None => host::connect_default(config.platform)?,
         };
-        let clock = Arc::new(WallClock);
         let db = Arc::new(Database::open(&config.data_dir, clock.clone())?);
         let settings = SettingsStore::new(db.clone())?;
         settings.seed_new_install(config.platform);
@@ -48,21 +64,25 @@ impl Shared {
                 .next()
                 .is_some_and(|tag| tag.eq_ignore_ascii_case("zh"))
         });
+        let locale = Arc::new(move || match preferences.borrow().language.as_str() {
+            "zh" => "zh",
+            "system" if system_zh => "zh",
+            _ => "en",
+        });
         let library = profiles::Library::new(profiles::LibraryDeps {
-            db,
-            clock,
+            db: db.clone(),
+            clock: clock.clone(),
             backend: backend.clone(),
             credentials: config.credentials.clone(),
             settings: settings.clone(),
-            fetcher: Arc::new(profiles::subscription::UrlFetcher::new(
-                net::HttpClient::new(),
-                product::config_user_agent(config.platform),
-            )),
-            provider_api: Arc::new(provider::UnavailableProvider),
-            plan_locale: Arc::new(move || match preferences.borrow().language.as_str() {
-                "zh" => "zh",
-                "system" if system_zh => "zh",
-                _ => "en",
+            fetcher,
+            plan_locale: locale.clone(),
+            provider_api: api.unwrap_or_else(|| {
+                Arc::new(accounts::HttpProviderApi::new(
+                    net::HttpClient::new(),
+                    config.platform,
+                    Arc::new(move || locale().into()),
+                ))
             }),
         })?;
         let runtime = Builder::new_multi_thread()
@@ -72,12 +92,19 @@ impl Shared {
             .build()
             .map_err(|_| AppError::new("runtime_failed", "Cannot start business runtime", false))?;
         Ok(Self {
+            db,
             foreground: watch::Sender::new(!config.launched_at_login),
             page: watch::Sender::new(Page::Home),
             events: broadcast::Sender::new(64),
+            directory: Arc::new(accounts::directory::ProviderDirectory::new(
+                net::HttpClient::new(),
+                config.data_dir.join("providers"),
+            )),
+            views: profile_service::Views::new(&library.state().borrow(), clock.now()),
+            clock,
             config,
             backend,
-            _library: library,
+            _library: Arc::new(library),
             _settings: settings,
             handle: runtime.handle().clone(),
             runtime: Mutex::new(Some(runtime)),
@@ -98,21 +125,17 @@ impl Shared {
         })?
     }
 
-    pub async fn quit(&self, reason: QuitReason) -> QuitOutcome {
+    pub async fn quit(&self, reason: QuitReason, session: Arc<tunnel::Session>) -> QuitOutcome {
         let result = self
             .closed
             .get_or_try_init(|| async {
                 let backend = self.backend.clone();
                 self.run(async move {
-                    if reason == QuitReason::User
-                        && let Ok(status) = backend.get_status().await
-                        && matches!(
-                            status.state,
-                            client::RunState::Running | client::RunState::Starting
-                        )
-                    {
-                        backend.stop().await?;
-                    }
+                    let _guard = if reason == QuitReason::User {
+                        Some(tunnel::disconnect_to_quit(&session).await?)
+                    } else {
+                        None
+                    };
                     backend.close().await;
                     Ok(())
                 })

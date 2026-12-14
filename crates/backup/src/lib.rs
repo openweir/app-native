@@ -1,9 +1,4 @@
-//! Portable snapshots, legacy import and scheduled storage.
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
-use std::sync::Arc;
+//! Portable snapshots and scheduled storage. Old backups are not imported (D9).
 use store::Database;
 pub use store::Target;
 /// Snapshot, persistence or transfer failure without file contents.
@@ -20,6 +15,12 @@ pub enum BackupError {
     Storage(String),
     Transfer(String),
     Cancelled,
+    Full,
+    Unreachable,
+    NotAuthorized,
+    SignInTimedOut,
+    BrowserFailed,
+    Credentials,
 }
 impl BackupError {
     /// Stable, untranslated error identifier for feedback and diagnostics.
@@ -35,6 +36,12 @@ impl BackupError {
             Self::Storage(_) => "storage_failed",
             Self::Transfer(_) => "cloud_failed",
             Self::Cancelled => "cancelled",
+            Self::Full => "cloud_full",
+            Self::Unreachable => "cloud_unreachable",
+            Self::NotAuthorized => "not_authorized",
+            Self::SignInTimedOut => "sign_in_timed_out",
+            Self::BrowserFailed => "browser_failed",
+            Self::Credentials => "credentials_unavailable",
         }
     }
 }
@@ -78,40 +85,20 @@ pub struct Outcome {
     pub error: Option<BackupError>,
 }
 
+impl From<store::StoreError> for BackupError {
+    fn from(error: store::StoreError) -> Self {
+        Self::Storage(error.code().into())
+    }
+}
 mod snapshot;
 pub use snapshot::{Snapshot, export, restore};
 
-/// Import older backup files, never live databases.
-pub mod legacy {
-    use super::*;
-    /// Supported older file formats.
-    #[derive(Debug, Clone, PartialEq, Eq, Copy)]
-    pub enum LegacyVersion {
-        V1,
-        V2,
-    }
-
-    /// Validated older document.
-    pub struct LegacySnapshot {
-        _private: (),
-    }
-
-    /// Identify supported legacy file versions.
-    pub fn sniff(b: &[u8]) -> Option<LegacyVersion> {
-        todo!()
-    }
-
-    /// Decode legacy data without touching storage.
-    pub fn decode(b: &[u8]) -> Result<LegacySnapshot, BackupError> {
-        todo!()
-    }
-
-    /// Preserve imported plans, mesh and overrides for read-only use.
-    pub fn to_snapshot(l: LegacySnapshot) -> Snapshot {
-        todo!()
-    }
-}
-
+pub mod auto;
+pub mod google;
+pub mod provider;
+pub use auto::AutoBackup;
+pub use google::{GoogleDriveProvider, LoopbackRedirect, OAuthRedirect};
+pub use provider::{DirectoryProvider, ICloudProvider, MemoryProvider};
 /// Storage interface for portable backup files.
 #[async_trait::async_trait]
 pub trait BackupProvider: Send + Sync {
@@ -146,160 +133,4 @@ pub trait ICloudLibrary: Send + Sync {
     async fn download(&self, id: &str) -> Result<Vec<u8>, BackupError>;
     /// Remove only the named cloud file.
     async fn delete(&self, id: &str) -> Result<(), BackupError>;
-}
-
-/// Snapshot storage via directory provider.
-pub struct DirectoryProvider {
-    _private: (),
-}
-impl DirectoryProvider {
-    /// Bind the destination for subsequent operations.
-    pub fn new(dir: std::path::PathBuf) -> Self {
-        todo!()
-    }
-}
-#[async_trait::async_trait]
-impl BackupProvider for DirectoryProvider {
-    fn kind(&self) -> &str {
-        todo!()
-    }
-    async fn sign_in(&self) -> Result<String, BackupError> {
-        todo!()
-    }
-    async fn sign_out(&self) -> Result<(), BackupError> {
-        todo!()
-    }
-    async fn account(&self) -> Option<String> {
-        todo!()
-    }
-    async fn upload(&self, s: &Snapshot) -> Result<BackupEntry, BackupError> {
-        todo!()
-    }
-    async fn list(&self) -> Result<Vec<BackupEntry>, BackupError> {
-        todo!()
-    }
-    async fn download(&self, id: &str) -> Result<Snapshot, BackupError> {
-        todo!()
-    }
-    async fn delete(&self, id: &str) -> Result<(), BackupError> {
-        todo!()
-    }
-}
-
-/// Browser authorization via desktop loopback or the Android host redirect.
-#[async_trait::async_trait]
-pub trait OAuthRedirect: Send + Sync {
-    /// Validate the returned state and return the single-use authorization code.
-    async fn authorize(&self, url: url::Url, state: &str) -> Result<String, BackupError>;
-}
-
-/// Google Drive appDataFolder storage with platform-specific OAuth and PKCE.
-pub struct GoogleDriveProvider {
-    _private: (),
-}
-impl GoogleDriveProvider {
-    /// Bind the platform client, redirect handler and credential vault.
-    pub fn new(
-        client: net::HttpClient,
-        client_id: String,
-        redirect: Arc<dyn OAuthRedirect>,
-        credentials: Arc<dyn store::secrets::CredentialStore>,
-    ) -> Self {
-        todo!()
-    }
-}
-#[async_trait::async_trait]
-impl BackupProvider for GoogleDriveProvider {
-    fn kind(&self) -> &str {
-        todo!()
-    }
-    async fn sign_in(&self) -> Result<String, BackupError> {
-        todo!()
-    }
-    async fn sign_out(&self) -> Result<(), BackupError> {
-        todo!()
-    }
-    async fn account(&self) -> Option<String> {
-        todo!()
-    }
-    async fn upload(&self, snapshot: &Snapshot) -> Result<BackupEntry, BackupError> {
-        todo!()
-    }
-    async fn list(&self) -> Result<Vec<BackupEntry>, BackupError> {
-        todo!()
-    }
-    async fn download(&self, id: &str) -> Result<Snapshot, BackupError> {
-        todo!()
-    }
-    async fn delete(&self, id: &str) -> Result<(), BackupError> {
-        todo!()
-    }
-}
-
-/// Snapshot storage via iCloud.
-pub struct ICloudProvider {
-    _private: (),
-}
-impl ICloudProvider {
-    /// Bind the destination for subsequent operations.
-    pub fn new(library: Arc<dyn ICloudLibrary>) -> Self {
-        todo!()
-    }
-}
-#[async_trait::async_trait]
-impl BackupProvider for ICloudProvider {
-    fn kind(&self) -> &str {
-        todo!()
-    }
-    async fn sign_in(&self) -> Result<String, BackupError> {
-        todo!()
-    }
-    async fn sign_out(&self) -> Result<(), BackupError> {
-        todo!()
-    }
-    async fn account(&self) -> Option<String> {
-        todo!()
-    }
-    async fn upload(&self, s: &Snapshot) -> Result<BackupEntry, BackupError> {
-        todo!()
-    }
-    async fn list(&self) -> Result<Vec<BackupEntry>, BackupError> {
-        todo!()
-    }
-    async fn download(&self, id: &str) -> Result<Snapshot, BackupError> {
-        todo!()
-    }
-    async fn delete(&self, id: &str) -> Result<(), BackupError> {
-        todo!()
-    }
-}
-
-/// Coalesces library changes and tracks successful uploads per target.
-pub struct AutoBackup {
-    _private: (),
-}
-impl AutoBackup {
-    /// Bind enabled providers and scheduling clock.
-    pub fn new(
-        db: Arc<Database>,
-        clock: Arc<dyn store::Clock>,
-        providers: Vec<Arc<dyn BackupProvider>>,
-    ) -> Self {
-        todo!()
-    }
-
-    /// Mark portable state dirty.
-    pub fn changed(&self) {
-        todo!()
-    }
-
-    /// Run due uploads independently.
-    pub async fn run_due(&self) -> Vec<Outcome> {
-        todo!()
-    }
-
-    /// Retry missed uploads on resume.
-    pub async fn catch_up(&self) -> Vec<Outcome> {
-        todo!()
-    }
 }

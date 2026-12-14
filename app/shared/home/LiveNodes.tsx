@@ -1,0 +1,166 @@
+import { cleanup, createMotion, effect, reduceMotion, Scroll, signal, Text, token, View } from "nsh";
+import { Button, Input } from "nsh/base";
+import { Glyph } from "../../ui/Controls";
+import { feel } from "../../ui/feel";
+import { Flag } from "../../ui/Flag";
+import { CardRow, Cell, CollapsingPage, GlassButton, glyphs, Group, Latency } from "../../ui/Mobile";
+import type { Node } from "../fixtures/home";
+import { errorText } from "../live";
+import type { HomeState } from "../state";
+import type { LiveGroup } from "./business";
+import { chosenProfile } from "./profiles";
+import { zh } from "../zh";
+
+// 分流 on the business layer (D143): the running kernel's own policy groups, drawn as the sample
+// pages draw theirs (MobileNodes.tsx): one row per group saying what it uses, a group's page with
+// its other choices (its automatic member, the groups it names, DIRECT) and its nodes by region.
+// The kernel lists its groups only while it runs; until then the page says so.
+
+const best = (members: Node[]) => {
+  const known = members.map(server => server.latency).filter((value): value is number => value !== null);
+  return known.length ? Math.min(...known) : null;
+};
+
+/** 全部测速 for the kernel: the gauge, or a spinner while its groups are measured. */
+function MeasureButton(props: { home: HomeState; available: boolean }) {
+  const spin = createMotion();
+  effect(() => {
+    if (props.home.testing()) spin.play("spin");
+    else spin.reset();
+  });
+  return <GlassButton label={props.home.testing() ? zh.measuring : zh.test} round={!props.home.testing()}
+    onPress={() => { if (props.available) void props.home.testDelays(); }} class={props.home.testing() ? "px-3 gap-1.5" : ""}>
+    <If when={props.home.testing()} else={<Glyph path={glyphs.gauge} size={22} weight={2} color={token(props.available ? "foreground" : "faint")} />}>
+      <View style={spin.style}><Glyph path={glyphs.spinner} size={16} weight={2.4} color={token("foreground")} /></View>
+      <Text class="text-foreground text-[15px] font-medium">{zh.measuring}</Text>
+    </If>
+  </GlassButton>;
+}
+
+/** What a group uses, as its row says it: the node, or the group or route it goes through. */
+function uses(group: LiveGroup) {
+  if (!group.node) return group.now;
+  return group.node.name === group.now ? group.now : `${group.now} · ${group.node.name}`;
+}
+
+export function LiveNodes(props: { home: HomeState; back: () => void; bottom: number; openGroup: (name: string) => void }) {
+  const home = props.home;
+  const groups = () => home.groups();
+  const listed = () => groups().length > 0;
+  const available = () => home.mode() !== "direct" && listed();
+  const summary = () => [chosenProfile()?.title,
+    home.testing() ? zh.measuring : `${zh.modes[home.mode()]} · ${zh.groupCount(groups().length)} · ${zh.count(home.nodes().length)}`].filter(Boolean).join(" · ");
+  return <View class="flex-1 bg-background">
+    <CollapsingPage title={zh.nodes} back={props.back} bottom={props.bottom} actions={<MeasureButton home={home} available={available()} />}
+      refresh={available() ? () => void home.testDelays() : undefined}>
+      <If when={home.mode() !== "direct"} else={
+        <Empty title={zh.directTitle} body={zh.directBody} />
+      }>
+        <If when={listed()} else={<Empty title={zh.notConnected} body={zh.offBody} />}>
+          <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-1" accessibilityLiveRegion="polite">{summary()}</Text>
+          <Group>
+            <Each of={groups()} key={group => group.name}>{(group, index) =>
+              <Cell title={group().name} note={uses(group())} divider={index() > 0} chevron onPress={() => props.openGroup(group().name)}
+                trailing={group().node ? <Latency value={group().node!.latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} /> : undefined} />
+            }</Each>
+          </Group>
+        </If>
+      </If>
+    </CollapsingPage>
+  </View>;
+}
+
+function Empty(props: { title: string; body: string }) {
+  return <View class="items-center px-10 pt-16 gap-2">
+    <View class="size-14 rounded-full bg-field items-center justify-center mb-2">
+      <Glyph path={glyphs.route} size={28} weight={2} color={token("muted-foreground")} />
+    </View>
+    <Text class="text-foreground text-[17px] font-semibold text-center">{props.title}</Text>
+    <Text class="text-muted-foreground text-[15px] text-center">{props.body}</Text>
+  </View>;
+}
+
+/** A group's page: search and the region chips, its other choices, then a card per region with its
+ * nodes. A choice is tagged 已选 and the page returns (D51); a group the kernel picks for itself
+ * (自动选择, 故障转移) only shows. */
+export function LiveGroupPage(props: { home: HomeState; name: string; back: () => void; bottom: number }) {
+  const home = props.home;
+  const group = () => home.groups().find(item => item.name === props.name);
+  const region = signal("");
+  const query = signal("");
+  const failed = signal("");
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => clearTimeout(leaving));
+  const choose = (proxy: string) => {
+    const current = group();
+    if (!current?.selectable || current.now === proxy) return;
+    feel.select();
+    failed.set("");
+    home.selectIn(current.name, proxy).then(() => {
+      clearTimeout(leaving);
+      leaving = setTimeout(props.back, reduceMotion() ? 0 : 180);
+    }, error => failed.set(errorText(error)));
+  };
+  const text = () => query().trim().toLowerCase();
+  const filtered = () => region() !== "" || !!text();
+  // Regions in order of their fastest node; those that time out go last.
+  const rows = () => [...group()?.regions ?? []].sort((a, b) => (best(a.nodes) ?? Infinity) - (best(b.nodes) ?? Infinity));
+  const shown = (row: { region: { code: string; name: string }; nodes: Node[] }) => row.nodes
+    .filter(server => (region() === "" || region() === row.region.code) && `${row.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text()));
+  /** A choice that isn't a node: the group's automatic member, a group it names, DIRECT or REJECT. */
+  const ways = () => {
+    const current = group();
+    if (!current) return [];
+    const list = current.auto ? [current.auto, ...current.others] : current.others;
+    return list.map(name => ({ name, path: name === current.auto ? glyphs.bolt : name === "DIRECT" || name === "REJECT" ? glyphs.direct : glyphs.branch,
+      node: home.groups().find(item => item.name === name)?.node ?? null }));
+  };
+  return <View class="flex-1 bg-background">
+    <CollapsingPage title={props.name} back={props.back} bottom={props.bottom}>
+      <View class="mx-4 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
+        <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
+        <Input class="flex-1 h-9 text-foreground text-[17px]" accessibilityLabel={zh.search} placeholder={zh.search}
+          value={query()} onChange={({ value }) => query.set(value)} />
+      </View>
+      <Scroll horizontal class="mt-2.5 mb-4 grow-0" contentClass="px-4 gap-1.5 flex-row">
+        <Each of={["", ...rows().map(row => row.region.code)]}>{code => {
+          const on = () => region() === code();
+          const name = () => code() === "" ? zh.all : rows().find(row => row.region.code === code())?.region.name ?? code();
+          return <Button selected={on()} onPress={() => region.set(code())} accessibilityLabel={zh.filterBy(name())}
+            class="h-8 px-3 rounded-full items-center justify-center active:opacity-75 transition-colors duration-150 motion-reduce:transition-none"
+            classList={{ "bg-chip-on": on(), "bg-field": !on() }}>
+            <Text class={on() ? "text-accent-foreground text-[14px] font-semibold" : "text-foreground text-[14px] font-medium"}>{name()}</Text>
+          </Button>;
+        }}</Each>
+      </Scroll>
+      <If when={failed()}>
+        <Text class="text-destructive text-[13px] px-8 pb-2" accessibilityLiveRegion="assertive">{failed()}</Text>
+      </If>
+      <If when={!filtered() && ways().length > 0}>
+        <Group class="mb-3">
+          <Each of={ways()} key={way => way.name}>{(way, index) =>
+            <CardRow flat title={way().name} detail={way().node ? way().node!.name : undefined} divider={index() > 0}
+              chosen={group()?.now === way().name} chosenLabel={zh.inUse} disabled={!group()?.selectable} onPress={() => choose(way().name)}
+              leading={<Glyph path={way().path} size={22} weight={1.5} color={token("accent-foreground")} />}
+              trailing={way().node ? <Latency value={way().node!.latency} timeout={zh.timeout} size={12} /> : undefined} />
+          }</Each>
+        </Group>
+      </If>
+      <Each of={rows()} key={row => row.region.code}>{row => <If when={shown(row()).length > 0}>
+        <Group class="mb-3">
+          <CardRow flat title={row().region.name} leading={<Flag code={row().region.code} size={22} ring={token("flag-ring")} />}
+            detail={zh.count(shown(row()).length)}
+            trailing={<Latency value={best(shown(row()))} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
+          <Each of={shown(row())} key={server => server.name}>{server =>
+            <CardRow flat indent title={server().name} detail={server().protocol} divider
+              chosen={group()?.now === server().name} chosenLabel={zh.inUse} disabled={!group()?.selectable} onPress={() => choose(server().name)}
+              trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
+          }</Each>
+        </Group>
+      </If>}</Each>
+      <If when={!rows().some(row => shown(row).length > 0) && (filtered() || ways().length === 0)}>
+        <Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>
+      </If>
+    </CollapsingPage>
+  </View>;
+}

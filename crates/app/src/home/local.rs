@@ -1,0 +1,81 @@
+use super::*;
+use net::place::{LocalPlace, PlaceError};
+
+impl HomeService {
+    /// Last successful lookup, or None until the first success.
+    pub fn local_place(&self) -> Option<Place> {
+        self.local.subscribe().borrow().clone()
+    }
+
+    pub fn local_place_updated_at(&self) -> Option<std::time::SystemTime> {
+        self.local.updated_at()
+    }
+
+    pub fn watch_local_place(&self) -> watch::Receiver<Option<Place>> {
+        self.local.subscribe()
+    }
+
+    /// Shells call this when the underlying network changes.
+    pub fn network_changed(&self) {
+        self.network.send_replace(());
+    }
+
+    pub async fn refresh_local_place(&self) -> Result<Place, AppError> {
+        let session = self.tunnel.session.clone();
+        let local = self.local.clone();
+        self.tunnel
+            ._shared
+            .run(async move {
+                session.refresh().await?;
+                refresh(&local, session.subscribe_state()).await
+            })
+            .await
+    }
+}
+
+async fn refresh(
+    local: &LocalPlace,
+    mut state: watch::Receiver<TunnelState>,
+) -> Result<Place, AppError> {
+    tokio::select! {
+        biased;
+        _ = state.wait_for(|state| state.phase != Phase::Idle) => Err(AppError::new("place_not_direct", "Tunnel is not idle", true)),
+        result = local.refresh() => result.map_err(|error| match error {
+            PlaceError::RateLimited(delay) => AppError {
+                retry_after_s: Some(delay.as_secs_f64()),
+                ..AppError::new("place_rate_limited", "Local place recently requested", true)
+            },
+            PlaceError::Network(error) => AppError::new(error.code(), "Local place request failed", true),
+            PlaceError::Status(status) => AppError::new("place_http", format!("Local place returned HTTP {status}"), true),
+            PlaceError::InvalidResponse => AppError::new("place_invalid", "Invalid local place response", false),
+        }),
+    }
+}
+
+pub(super) async fn monitor(
+    session: Arc<tunnel::Session>,
+    local: Arc<LocalPlace>,
+    mut changes: watch::Receiver<()>,
+) {
+    let mut state = session.subscribe_state();
+    let _ = session.refresh().await;
+    loop {
+        if state
+            .wait_for(|state| state.phase == Phase::Idle)
+            .await
+            .is_err()
+        {
+            return;
+        }
+        changes.borrow_and_update();
+        if let Err(error) = refresh(&local, state.clone()).await
+            && let Some(delay) = error.retry_after_s
+        {
+            tokio::time::sleep(std::time::Duration::from_secs_f64(delay)).await;
+            continue;
+        }
+        if changes.changed().await.is_err() {
+            return;
+        }
+    }
+}

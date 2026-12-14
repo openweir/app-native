@@ -78,6 +78,15 @@ preferences! {
     local per_app_mode: String = "off".into(), check |value: &str| matches!(value, "off" | "include" | "exclude");
     local per_app_packages: Vec<String> = Vec::new(), check |packages: &[String]| packages.iter().all(|name| !name.trim().is_empty());
     local notifications: bool = true;
+    local tunnel_settings: String = "{}".into(), check document;
+    local network_settings: String = "{}".into(), check document;
+}
+
+/// A document the app keeps in a setting as it is (the tunnel's options, the networks and exits,
+/// D152): a JSON object of at most 256 KiB. Device-specific, it stays out of backups.
+fn document(value: &str) -> bool {
+    value.len() <= 256 * 1024
+        && serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(value).is_ok()
 }
 
 fn read(connection: &Connection) -> Result<Settings, StoreError> {

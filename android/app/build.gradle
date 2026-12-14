@@ -1,0 +1,96 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+    id 'org.jetbrains.kotlin.android' version '2.1.21'
+}
+
+def generated = layout.buildDirectory.dir('generated/host').get().asFile
+def embed = new File(generated, 'nsh-embed-android')
+def runtime = tasks.register('embedRuntime') {
+    outputs.files(new File(embed, 'nsh.aar'), new File(embed, 'nsh-dev.aar'))
+    doLast {
+        def archive = new File(generated, 'embed.zip')
+        def url = 'https://github.com/longbridge/nsh/releases/download/v0.9.0/nsh-embed-android.zip'
+        new URL(url).withInputStream { input -> archive.withOutputStream { it << input } }
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        archive.eachByte(65536) { bytes, size -> digest.update(bytes, 0, size) }
+        if (digest.digest().encodeHex().toString() != 'aee36e3f63a01d04aee601e3437a744e6c2cc01aa27a85eaaf7c224f50f1e818') {
+            throw new GradleException('NSH archive checksum mismatch')
+        }
+        copy { from zipTree(archive); into generated }
+    }
+}
+
+android {
+    namespace 'org.openweir.app'
+    compileSdk 35
+    buildToolsVersion '35.0.1'
+    ndkVersion '28.2.13676358'
+    defaultConfig {
+        applicationId 'org.openweir.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig true }
+    buildTypes {
+        debug { buildConfigField 'boolean', 'NSH_DEV', providers.gradleProperty('nshDev').getOrElse('false').toBoolean().toString() }
+        release { buildConfigField 'boolean', 'NSH_DEV', 'false' }
+    }
+    sourceSets.main {
+        java.srcDir new File(generated, 'proto')
+        assets.srcDir new File(generated, 'assets')
+        jniLibs.srcDir layout.buildDirectory.dir('core')
+    }
+}
+
+dependencies {
+    debugImplementation files(new File(embed, 'nsh-dev.aar')).builtBy(runtime)
+    releaseImplementation files(new File(embed, 'nsh.aar')).builtBy(runtime)
+    implementation 'com.google.protobuf:protobuf-javalite:4.33.4'
+}
+
+tasks.register('controlProto', Exec) {
+    workingDir '../../proto'
+    inputs.file '../../proto/openweir/protocol/control.proto'
+    def output = new File(generated, 'proto')
+    outputs.dir output
+    commandLine 'protoc', "--java_out=lite:$output", 'openweir/protocol/control.proto'
+}
+
+tasks.register('phoneBundle', Exec) {
+    inputs.files fileTree('../../app') { exclude '**/.nsh/**', '**/target/**' }
+    def output = new File(generated, 'assets/nsh')
+    outputs.dir output
+    doFirst { delete output }
+    commandLine 'nsh', 'build', '../../app/android/App.tsx', '--release', '--out', output
+}
+
+tasks.register('goCore', Exec) {
+    inputs.files fileTree('../../core'), file('../build-core.sh')
+    outputs.dir layout.buildDirectory.dir('core')
+    commandLine '../build-core.sh'
+}
+
+preBuild.dependsOn runtime, 'controlProto', 'phoneBundle', 'goCore'
+
+tasks.register('verifyReleaseLicenses') {
+    dependsOn runtime
+    doLast {
+        def reviewed = ['com.google.protobuf:protobuf-javalite:4.33.4',
+                        'org.jetbrains.kotlin:kotlin-stdlib:2.1.21',
+                        'org.jetbrains:annotations:13.0'] as Set
+        def graph = configurations.releaseRuntimeClasspath
+        def artifacts = graph.resolvedConfiguration.resolvedArtifacts
+        def unreviewed = artifacts.collect { it.moduleVersion.id.toString() } - reviewed
+        def local = graph.files - artifacts.collect { it.file } - [new File(embed, 'nsh.aar')]
+        if (unreviewed || local) {
+            throw new GradleException("Review release licenses before shipping: $unreviewed $local")
+        }
+    }
+}

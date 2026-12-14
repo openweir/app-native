@@ -1,0 +1,4 @@
+module OpenWeirCore {
+  header "libopenweir.h"
+  export *
+}

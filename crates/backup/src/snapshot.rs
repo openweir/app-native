@@ -15,7 +15,7 @@ mod tests;
 
 const FORMAT: &str = "openweir-backup";
 const VERSION: u64 = 3;
-const LIMIT: usize = 64 * 1024 * 1024;
+pub(crate) const LIMIT: usize = 64 * 1024 * 1024;
 const SYNCED: &[(&str, &[&str])] = &[
     ("language", &["system", "zh", "en"]),
     ("appearance", &["system", "light", "dark"]),
@@ -137,7 +137,6 @@ impl Snapshot {
     }
 }
 
-#[allow(dead_code, reason = "Used by the upcoming cloud metadata writer")]
 pub(crate) fn fit<'a>(key: &str, text: &'a str) -> &'a str {
     let budget = 124usize.saturating_sub(key.len());
     let end = text

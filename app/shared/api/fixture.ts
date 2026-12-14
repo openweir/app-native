@@ -20,7 +20,7 @@ export function createFixture(): Api.OpenWeir {
     language: "system", appearance: "system", closeAction: "hide", launchAtLogin: false,
     tun: false, systemProxy: true, mixedPort: 7890, allowLan: false, tunStack: "profile",
     includeAllNetworks: false, warpProtocol: "auto", delayTest: "http", perAppMode: "off",
-    perAppPackages: [], notifications: true,
+    perAppPackages: [], notifications: true, tunnelSettings: "{}", networkSettings: "{}",
   });
   const Settings: Api.Settings = {
     async settings() { return preferences; },

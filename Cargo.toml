@@ -20,7 +20,7 @@ backup = { path = "crates/backup" }
 platform = { path = "crates/platform" }
 i18n = { path = "crates/i18n" }
 app = { path = "crates/app", default-features = false }
-ffi = { path = "crates/ffi" }
+ffi = { path = "crates/ffi", default-features = false }
 nsh-bindings = { path = "crates/nsh-bindings" }
 testkit = { path = "crates/testkit" }
 prost = "0.14"

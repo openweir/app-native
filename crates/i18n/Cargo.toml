@@ -8,3 +8,5 @@ publish = false
 
 [dependencies]
 chrono-tz.workspace = true
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
+regex = "1"

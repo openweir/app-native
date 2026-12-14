@@ -4,7 +4,9 @@ import { signal } from "nsh";
 import { cities, nodes, regions, type Node } from "../fixtures/home";
 import { accountStore } from "../state/account";
 import { planStore } from "../state/plans";
-import { subscriptionStore } from "../state/subscriptions";
+import { profileView, subscriptionStore } from "../state/subscriptions";
+import { business, call } from "../live";
+import { businessHome } from "./business";
 import { shown } from "../strings/feedback";
 import { accountStrings } from "../strings/account";
 import { subscriptionStrings } from "../strings/subscriptions";
@@ -21,7 +23,26 @@ export interface Profile {
 }
 
 
+/** On the business layer (D144): its profiles in its order, a provider's under the account that
+ * holds a plan of that name (the list names no account), the others as imported subscriptions. */
+function liveProfiles(): Profile[] {
+  const words = subscriptionStrings[shown()];
+  const accounts = accountStore.listAccounts();
+  return profileView().rows.map(row => {
+    const nodes = row.proxyCount ?? 0;
+    if (row.kind !== "provider") return { key: `source:${row.id}`, rules: true, traffic: row.usage ?? undefined, title: row.name, detail: words.nodes(nodes), nodes };
+    const account = accounts.find(item => item.subscriptions.some(plan => plan.name === row.name)) ?? accounts[0];
+    const usage = row.usage ?? undefined;
+    return { key: `provider:${row.id}`, rules: true, host: account?.provider.host, provider: account?.provider.name, traffic: usage, nodes,
+      usage: usage ? `${(usage.upload + usage.download) / 1024 ** 3 | 0} / ${usage.total ? `${usage.total / 1024 ** 3 | 0} GB` : unlimited}` : undefined,
+      expires: usage?.expire ? new Date(usage.expire * 1000).toISOString().slice(0, 10) : undefined,
+      title: row.name, detail: [account?.provider.name, zh.count(nodes)].filter(Boolean).join(" · ") };
+  });
+}
+const idOf = (key: string) => key.slice(key.indexOf(":") + 1);
+
 export function profiles(): Profile[] {
+  if (business()) return liveProfiles();
   const words = subscriptionStrings[shown()];
   const plans = accountStrings[shown()].names;
   return [
@@ -52,6 +73,12 @@ export const combine = signal(false);
 const combined = signal<string[]>([]);
 /** The subscriptions in use, in the list's order: the chosen one, or while combining, each one switched on. */
 export function usedProfiles(): Profile[] {
+  // The business layer routes through its active profile, one at a time.
+  if (business()) {
+    const active = profileView().active;
+    const found = profiles().find(item => idOf(item.key) === active);
+    return found ? [found] : [];
+  }
   const single = singleProfile();
   if (!combine()) return single ? [single] : [];
   const used = profiles().filter(item => combined().includes(item.key));
@@ -66,11 +93,19 @@ export const isUsed = (key: string) => usedProfiles().some(item => item.key === 
 export function useProfile(key: string) {
   const index = profiles().findIndex(item => item.key === key);
   if (index < 0) return;
+  const api = business();
+  if (api) {
+    activationError.set("");
+    return void call(() => api.Profiles.activate(idOf(key))).catch(error => activationError.set(String((error as Error).message)));
+  }
   if (!combine()) { profile.set(index); return; }
   combined.update(list => list.includes(key) ? (list.length > 1 ? list.filter(item => item !== key) : list) : [...list, key]);
 }
 /** Turns combining on (starting from the subscription in use) or off (keeping the first in use). */
+/** Why the business layer refused the subscription chosen last (cleared by the next choice). */
+export const activationError = signal("");
 export function setCombine(on: boolean) {
+  if (business()) return;
   if (on) combined.set(usedProfiles().map(item => item.key));
   else {
     const first = usedProfiles()[0];
@@ -87,6 +122,8 @@ planStore.follow(() => chosenProfile());
  * business layer reads its nodes, as many made-up ones as it says it holds (at most 40). */
 const made = new Map<string, Node[]>();
 export function nodesOf(key: string, count: number): Node[] {
+  // The business layer lists nodes only for the profile the kernel runs, while it runs.
+  if (business()) return isUsed(key) ? businessHome().nodes() : [];
   if (key.startsWith("provider:")) return nodes;
   if (key === "source:manual") return subscriptionStore.manualNodes();
   const cached = made.get(`${key}:${count}`);

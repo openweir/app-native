@@ -24,7 +24,72 @@ pub fn install_services(services: Services) -> Result<(), String> {
 }
 
 pub(super) fn services() -> Result<&'static Services, String> {
-    SERVICES.get().ok_or_else(|| "unavailable".into())
+    if let Some(host) = SERVICES.get() {
+        return Ok(host);
+    }
+    let app = app::App::try_global().ok_or("unavailable")?;
+    Ok(SERVICES.get_or_init(|| {
+        let (runtime, library) = app.binding_handles();
+        let deps = library.dependencies();
+        Services {
+            runtime,
+            backend: deps.backend.clone(),
+            db: deps.db.clone(),
+            settings: deps.settings.clone(),
+            provider: deps.provider_api.clone(),
+            library,
+        }
+    }))
+}
+
+impl From<&app::TunnelState> for TunnelState {
+    fn from(state: &app::TunnelState) -> Self {
+        Self {
+            phase: match state.phase {
+                app::Phase::Idle => Phase::Idle,
+                app::Phase::Connecting => Phase::Connecting,
+                app::Phase::Connected => Phase::Connected,
+                app::Phase::Disconnecting => Phase::Disconnecting,
+                app::Phase::Recovering => Phase::Recovering,
+                app::Phase::RecoveryFailed => Phase::RecoveryFailed,
+                app::Phase::OtherUser => Phase::OtherUser,
+                app::Phase::Unavailable => Phase::Unavailable,
+                app::Phase::NeedsApproval => Phase::NeedsApproval,
+                app::Phase::NeedsReboot => Phase::NeedsReboot,
+            },
+            mode: match state.mode {
+                app::Mode::Rule => Mode::Rule,
+                app::Mode::Global => Mode::Global,
+                app::Mode::Direct => Mode::Direct,
+            },
+            takeover: match state.takeover {
+                app::Takeover::Settings => Takeover::Settings,
+                app::Takeover::Tun => Takeover::Tun,
+                app::Takeover::None => Takeover::None,
+            },
+            started_at_ms: state.started_at_ms as f64,
+            tun_enabled: state.tun_enabled,
+            system_proxy_enabled: state.system_proxy_enabled,
+            can_take_over: state.can_take_over,
+            core_available: state.core_available,
+            traffic: Traffic {
+                up: state.traffic.up as f64,
+                down: state.traffic.down as f64,
+                up_total: state.traffic.up_total as f64,
+                down_total: state.traffic.down_total as f64,
+            },
+            history: History {
+                up: state.history.up.map(|sample| sample as f64).into(),
+                down: state.history.down.map(|sample| sample as f64).into(),
+            },
+            last_error: state.last_error.as_ref().map(|error| AppError {
+                code: error.code.clone(),
+                message: error.code.clone(),
+                retryable: error.retryable,
+                retry_after_s: error.retry_after_s,
+            }),
+        }
+    }
 }
 
 pub(super) async fn run<
@@ -226,6 +291,28 @@ impl Services {
 }
 
 pub(super) async fn tunnel(command: Command) -> Result<(), String> {
+    if let Some(app) = app::App::try_global() {
+        let tunnel = &app.tunnel;
+        return match command {
+            Command::Start => tunnel.connect().await,
+            Command::Stop => tunnel.disconnect().await,
+            Command::Toggle => tunnel.toggle().await,
+            Command::Mode(mode) => {
+                tunnel
+                    .set_mode(match mode {
+                        Mode::Rule => app::Mode::Rule,
+                        Mode::Global => app::Mode::Global,
+                        Mode::Direct => app::Mode::Direct,
+                    })
+                    .await
+            }
+            Command::Tun(on) => tunnel.set_tun(on).await,
+            Command::Proxy(on) => tunnel.set_system_proxy(on).await,
+            Command::Deactivate => tunnel.deactivate_extension().await,
+            Command::Refresh => tunnel.refresh().await,
+        }
+        .map_err(|error| error.code);
+    }
     static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     run(|host| async move {
         let _guard = LOCK.lock().await;
@@ -241,7 +328,11 @@ pub(super) async fn tunnel(command: Command) -> Result<(), String> {
                 };
                 state.last_error = Some(AppError {
                     code: error.code.clone(),
-                    message: error.code.clone(),
+                    message: if error.code == "invalid_config" {
+                        error.message.clone()
+                    } else {
+                        error.code.clone()
+                    },
                     retryable: error.retryable,
                     retry_after_s: error.retry_after_s,
                 })

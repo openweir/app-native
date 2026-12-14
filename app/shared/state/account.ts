@@ -1,13 +1,73 @@
 import { samples } from "../samples";
-import { openUrl, signal } from "nsh";
+import { computed, openUrl, signal } from "nsh";
+import type * as Api from "../api/types";
 import { entitlements, exampleAccount, providers, type AccountData, type Entitlement, type Provider } from "../fixtures/account";
+import { business, call, watched } from "../live";
+import { profileView } from "./subscriptions";
+
+// On the business layer (D145) the accounts are its provider accounts, and signing in is its
+// sign-in flow: probe the site, then a password or an emailed code, a second factor when asked,
+// then commit (replacing an account already signed in to the same provider when it says so).
+
+const GB = 1024 ** 3;
+const gigabytes = (value: number) => Number((value / GB).toFixed(2));
+const day = (seconds: number) => seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : "";
+const hostOf = (origin: string) => origin.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+const statusOf: Record<Api.Condition, Entitlement["status"]> = {
+  active: "valid", notStarted: "valid", expiring: "expiring", trafficLow: "high", expired: "expired", trafficUsedUp: "expired",
+  disabled: "disabled", unusable: "disabled",
+};
+
+/** A provider account as the pages show it. The business layer counts no devices (limit 0: not shown). */
+function accountOf(row: Api.AccountRow, names: Map<number, string>, profiles: Api.ProfileRow[]): AccountData {
+  const provider: Provider = { name: row.name, host: hostOf(row.origin), mode: "standard" };
+  return {
+    provider, email: row.account, current: row.active ?? null, online: 0, limit: 0,
+    subscriptions: row.subscriptions.map(sub => ({
+      id: sub.id, name: sub.name, localName: names.get(sub.id),
+      used: gigabytes(sub.usage.upload + sub.usage.download), upload: gigabytes(sub.usage.upload), total: gigabytes(sub.usage.total),
+      expires: day(sub.usage.expire), reset: "",
+      nodes: profiles.find(profile => profile.kind === "provider" && profile.name === sub.name)?.proxyCount ?? 0,
+      status: row.state === "signInRequired" ? "reauth" : statusOf[sub.condition],
+    })),
+  };
+}
 
 export function usable(item: Entitlement) {
   return item.status === "valid" || item.status === "high" || item.status === "expiring";
 }
 
 export function createAccounts(initial: AccountData[] = samples ? [exampleAccount] : [], failDirectory = false) {
-  const accounts = signal(initial);
+  const sampleAccounts = signal(initial);
+  const view = watched(api => api.Accounts.view(), { rows: [] } satisfies Api.AccountsView);
+  // Names given here to a provider's plans (the business layer keeps the provider's).
+  const localNames = signal(new Map<string, Map<number, string>>());
+  const liveAccounts = computed(() => view().rows.map(row => accountOf(row, localNames().get(row.id) ?? new Map(), profileView().rows)));
+  const accounts = Object.assign(() => business() ? liveAccounts() : sampleAccounts(), { update: sampleAccounts.update });
+  const idOf = (host: string) => view().rows.find(row => hostOf(row.origin) === host)?.id ?? "";
+  // The sign-in in progress: its flow and the site it probed.
+  let flow: Api.SignInFlow | null = null;
+  let probed = "";
+  async function flowFor(host: string) {
+    const api = business()!;
+    if (!flow || probed !== host) {
+      flow?.dispose();
+      flow = new api.Accounts.SignInFlow();
+      probed = "";
+      await call(() => flow!.probe(`https://${host}`));
+      probed = host;
+    }
+    return flow;
+  }
+  /** After a step: a second factor to ask for (null), or the account, committed. */
+  async function afterStep(step: Api.Step) {
+    if (step.kind === "twoFactor") return null;
+    const signed = await call(() => flow!.complete(step.kind === "replace"));
+    flow?.dispose();
+    flow = null;
+    probed = "";
+    return accountOf(signed.provider, new Map(), signed.profiles.rows);
+  }
   const remainingAttempts = signal<number | null>(null);
   const wait = () => new Promise<void>(resolve => setTimeout(resolve, 400));
   let challenge: AccountData | undefined;
@@ -15,6 +75,8 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
   let expires = 0;
 
   async function listProviders() {
+    const api = business();
+    if (api) return (await call(() => api.Accounts.directory())).map(item => ({ name: item.name, host: hostOf(item.origin), mode: "standard" as const }));
     await wait();
     if (failDirectory) {
       failDirectory = false;
@@ -24,6 +86,16 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
   }
 
   async function verifyProvider(address: string) {
+    const api = business();
+    if (api) {
+      const host = hostOf(address.trim());
+      if (accounts().some(account => account.provider.host === host.toLowerCase())) throw new Error("added");
+      flow?.dispose();
+      flow = new api.Accounts.SignInFlow();
+      const probe = await call(() => flow!.probe(address.trim().includes("://") ? address.trim() : `https://${host}`));
+      probed = hostOf(probe.origin);
+      return { name: probe.name, host: probed, mode: "standard" as const };
+    }
     await wait();
     const host = address.trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/$/, "");
     if (accounts().some(account => account.provider.host === host)) throw new Error("added");
@@ -38,6 +110,11 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
 
   async function sendCode(provider: Provider, email: string) {
     checkEmail(email);
+    if (business()) {
+      const current = await flowFor(provider.host);
+      await call(() => current.sendEmailCode(email));
+      return 60;
+    }
     await wait();
     if (email === "fail@example.com") throw new Error("sendFailed");
     recipient = `${provider.host}:${email}`;
@@ -55,6 +132,10 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
 
   async function signIn(provider: Provider, email: string, method: "password" | "emailCode", secret: string) {
     checkEmail(email);
+    if (business()) {
+      const current = await flowFor(provider.host);
+      return afterStep(await call(() => method === "password" ? current.signInPassword(email, secret) : current.signInEmailCode(email, secret)));
+    }
     await wait();
     if (method === "password" && secret !== "example") {
       remainingAttempts.update(count => Math.max(0, (count ?? 5) - 1));
@@ -72,18 +153,31 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
   }
 
   async function verifyFactor(value: string, recovery: boolean) {
+    if (business() && flow) {
+      const account = await afterStep(await call(() => flow!.verifyTwoFactor(value)));
+      if (!account) throw new Error(recovery ? "badRecovery" : "badCode");
+      return account;
+    }
     await wait();
     if (!challenge || value !== (recovery ? "example-recovery" : "482913")) throw new Error(recovery ? "badRecovery" : "badCode");
     return finish(challenge);
   }
 
   function choose(host: string, id: number) {
+    const api = business();
+    if (api) return void call(() => api.Accounts.use(idOf(host), id)).catch(error => console.error(String(error)));
     accounts.update(items => items.map(item => item.provider.host === host && item.subscriptions.some(sub => sub.id === id && usable(sub))
       ? { ...item, current: id, subscriptions: item.subscriptions.map(sub => sub.id === id ? { ...sub, hidden: false } : sub) } : item));
   }
 
   function editSource(host: string, id: number, changes: Pick<Entitlement, "localName" | "hidden" | "updating">) {
     if (changes.localName === "") throw new Error("required");
+    if (business()) {
+      if (changes.localName === undefined) return;
+      const account = idOf(host);
+      localNames.update(all => new Map(all).set(account, new Map(all.get(account) ?? []).set(id, changes.localName!)));
+      return;
+    }
     accounts.update(items => items.map(item => item.provider.host !== host ? item : {
       ...item, current: changes.hidden && item.current === id ? null : item.current,
       subscriptions: item.subscriptions.map(sub => sub.id === id ? { ...sub, ...changes } : sub),
@@ -97,22 +191,31 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
   }
 
   async function refresh(host: string) {
+    const api = business();
+    if (api) return call(() => api.Accounts.sync(idOf(host)));
     await wait();
     const account = accounts().find(item => item.provider.host === host);
     if (account && !account.subscriptions.length) finish({ ...account, subscriptions: [{ ...entitlements[0], url: `https://${host}/s/pro` }] });
   }
 
   async function openProvider(provider: Provider, section: "profile" | "passwordSettings" | "sessions" | "forgot") {
-    const result = await openUrl(`https://${provider.host}/${section}`).catch(() => ({ opened: false }));
+    const api = business();
+    const id = idOf(provider.host);
+    // The business layer knows the provider's own pages; the site itself for the rest.
+    const url = api && id ? section === "sessions" ? api.Accounts.devicesUrl(id) : section === "passwordSettings" ? api.Accounts.securityUrl(id) : `https://${provider.host}`
+      : api ? `https://${provider.host}` : `https://${provider.host}/${section}`;
+    const result = await openUrl(url).catch(() => ({ opened: false }));
     if (!result.opened) throw new Error("openFailed");
   }
 
   function signOut(host: string) {
+    const api = business();
+    if (api) return void call(() => api.Accounts.signOut(idOf(host))).catch(error => console.error(String(error)));
     accounts.update(items => items.filter(account => account.provider.host !== host));
   }
 
   return { listAccounts: () => accounts(), listProviders, verifyProvider, sendCode, signIn, verifyFactor, choose, refresh, openProvider, signOut, editSource, updateSource,
-    remainingAttempts, cancelChallenge: () => { challenge = undefined; recipient = ""; remainingAttempts.set(null); } };
+    remainingAttempts, cancelChallenge: () => { challenge = undefined; recipient = ""; remainingAttempts.set(null); flow?.dispose(); flow = null; probed = ""; } };
 }
 
 export const accountStore = createAccounts();

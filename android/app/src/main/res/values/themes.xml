@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The activity's own widgets (text fields' hints, cursors, selection handles, system dialogs it opens)
+         follow the day/night setting with the page; NSH draws the page itself. -->
+    <style name="OpenWeir" parent="@android:style/Theme.Material.Light.NoActionBar" />
+</resources>
