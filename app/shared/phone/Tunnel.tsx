@@ -132,8 +132,6 @@ export function onDemandTitle(rule: Pick<OnDemandRule, "network" | "ssids">) {
   if (rule.network !== "wifi") return t.networks[rule.network];
   return rule.ssids.length ? t.wifiNamed(rule.ssids) : t.anyWifi;
 }
-/** The on-demand mode, for a row's value. */
-export const onDemandLabel = (mode: OnDemandMode) => t.modes[mode];
 
 export type TunnelRoute = "on-demand" | "tunnel-options" | "tunnel-proxy" | "tunnel-tcp" | "tunnel-udp";
 /** What 设置's entries say: the on-demand mode, the proxy's mode, UDP on or off. */

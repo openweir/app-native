@@ -68,19 +68,6 @@ export function Status(props: { label: string; tone: string; skin: Skin; busy: b
   </View>;
 }
 
-export function ConnectButton(props: {
-  skin: Skin; label: string; status: string; busy: boolean; disabled: boolean; connected: boolean; onPress: () => void;
-}) {
-  return <Button testID="connect" accessibilityLabel={`${props.status}，${props.label}`} accessibilityLiveRegion="polite"
-    disabled={props.disabled} onPress={props.onPress} android={{ ripple: {}, elevation: 2 }}
-    class={`items-center justify-center focus-visible:ring-2 focus-visible:ring-ring hover:opacity-90 active:opacity-75 ${props.connected ? "bg-foreground/10" : "bg-primary"}`}
-    style={{ height: props.skin.action, borderRadius: props.skin.control }}>
-    <Text class={props.connected ? "text-destructive font-semibold" : "text-primary-foreground font-semibold"}>
-      {props.busy && !props.disabled ? `${props.status} · ${props.label}` : props.label}
-    </Text>
-  </Button>;
-}
-
 export function Segments<Value extends string>(props: {
   skin: Skin; label: string; options: Record<Value, string>; value: Value; disabled: boolean; choose: (value: Value) => void;
 }) {

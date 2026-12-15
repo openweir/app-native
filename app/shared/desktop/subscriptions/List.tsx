@@ -32,9 +32,6 @@ const pa = bilingual(phoneAccountStrings);
 /** Opens `items` where a right click (or Shift+F10) asked, or under the pointer's row. */
 export const popup = (items: (MenuItem | false)[], event?: ContextMenuEvent) => void Menu.popup(items, event?.pagePosition);
 
-/** A protocol's name for the add menu and the form's title. */
-export const protocolLabel = (id: string) => protocols.find(item => item.id === id)?.label ?? id;
-
 /** The add menu (D53): sign in, the three imports, and a node of any protocol by hand. */
 export function addMenu(ui: SubscriptionsUi): MenuItem[] {
   const keys = os === "macos" ? { link: "mod+n", file: "mod+o", text: "mod+shift+v" } : { link: "ctrl+l", file: "ctrl+o", text: "ctrl+shift+v" };
