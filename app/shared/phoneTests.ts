@@ -1,13 +1,15 @@
 import { expect, open, test } from "nsh/test";
-import { cities } from "./fixtures/home";
+import { cities, nodes } from "./fixtures/home";
+import { phoneSubscriptionStrings } from "./strings/subscriptions";
 import { homeStrings } from "./zh";
 
 export function phoneTests(platform: "ios" | "android") {
   const zh = homeStrings.zh;
   const en = homeStrings.en;
-  const launch = (locale = "zh-CN") => open("./App.tsx", { platform, width: platform === "ios" ? 390 : 412, height: 844,
+  const sub = phoneSubscriptionStrings.zh;
+  const launch = (locale = "zh-CN", params: Record<string, unknown> = {}) => open("./App.tsx", { platform, width: platform === "ios" ? 390 : 412, height: 844,
     safeArea: { top: platform === "ios" ? 54 : 24, bottom: platform === "ios" ? 34 : 24, left: 0, right: 0 },
-    locale, clock: {}, colorScheme: "light", host: { params: { samples: true } } });
+    locale, clock: {}, colorScheme: "light", host: { params: { samples: true, ...params } } });
 
   test("globe pushes nodes; back and a global node return to the same home", async () => {
     const app = await launch();
@@ -63,6 +65,40 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor(`text:${en.action.off}`);
     expect(app.texts()).toContain(en.title.off);
     expect(app.texts()).not.toContain(zh.action.off);
+  });
+
+  test("a subscription's node opens read-only, its password hidden until shown", async () => {
+    const app = await launch("zh-CN", { tab: 4 });
+    await app.press(`label:${sub.expand} >> nth=0`);
+    await app.press(`label:${nodes[0].name} ${zh.details} >> nth=0`);
+    await app.waitFor("text:hk-01.example.net");
+    expect(app.count("id:save-node")).toBe(0);
+    expect(app.shows(`label:${zh.deleteNode}`)).toBe(false);
+    expect(app.shows("text:example-password")).toBe(false);
+    await app.press("label:显示密码");
+    await app.waitFor("text:example-password");
+  });
+
+  test("a node added by hand by its protocol opens for editing, saves and deletes after asking", async () => {
+    const app = await launch("zh-CN", { tab: 4 });
+    await app.press(`label:${sub.add}`);
+    await app.press("text:Trojan");
+    await app.type(`label:${zh.nameRow}`, "家里");
+    await app.type(`label:${zh.serverRow}`, "home.example.net");
+    await app.type("label:密码", "example-password");
+    await app.press("id:save-node");
+    await app.waitFor(`label:${zh.manualSource}`);
+    await app.press(`label:${zh.manualSource} >> label:${sub.expand}`);
+    await app.press(`label:家里 ${zh.details}`);
+    await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "home.example.net");
+    expect(app.enabled("id:save-node")).toBe(false);
+    await app.clear(`label:${zh.nameRow}`);
+    await app.type(`label:${zh.nameRow}`, "家里 2");
+    await app.press("id:save-node");
+    await app.press(`label:家里 2 ${zh.details}`);
+    await app.press(`label:${zh.deleteNode}`);
+    await app.press(`label:${zh.deleteNodeTitle("家里 2")} >> label:${zh.deleteNode}`);
+    await app.waitFor(`label:${zh.manualSource}`, { state: "gone" });
   });
 
   test("without the samples the app starts empty and offers a way in", async () => {
