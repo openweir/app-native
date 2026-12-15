@@ -4,7 +4,11 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outbound"
@@ -66,8 +70,6 @@ func configureIPStack(cfg *config.Config, version C.DNSPrefer) {
 		BasicOption: outbound.BasicOption{IPVersion: version},
 	})
 	if version == C.IPv4Only {
-		cfg.General.Tun.DisableICMPForwarding = true
-		cfg.DNS.UseSystemHosts = false
 		hosts := trie.New[resolver.HostValue]()
 		cfg.Hosts.Foreach(func(domain string, value resolver.HostValue) bool {
 			value.IPs = slices.DeleteFunc(value.IPs, netip.Addr.Is6)
@@ -76,6 +78,7 @@ func configureIPStack(cfg *config.Config, version C.DNSPrefer) {
 			}
 			return true
 		})
+		pinDualStackHosts(cfg.Hosts, hosts)
 		hosts.Optimize()
 		cfg.Hosts = hosts
 	} else {
@@ -84,5 +87,45 @@ func configureIPStack(cfg *config.Config, version C.DNSPrefer) {
 	}
 	for _, name := range []string{"DIRECT", "GLOBAL"} {
 		cfg.Proxies[name] = &guardedProxy{cfg.Proxies[name], cfg.Rules[0], cfg.Proxies["REJECT"]}
+	}
+}
+
+var hostsPath = func() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(os.Getenv("SystemRoot"), "System32", "drivers", "etc", "hosts")
+	}
+	return "/etc/hosts"
+}()
+
+func pinDualStackHosts(configured, hosts *trie.DomainTrie[resolver.HostValue]) {
+	data, err := os.ReadFile(hostsPath)
+	if err != nil {
+		return
+	}
+	ipv4 := make(map[string][]netip.Addr)
+	ipv6 := make(map[string]bool)
+	for line := range strings.SplitSeq(string(data), "\n") {
+		entry, _, _ := strings.Cut(line, "#")
+		fields := strings.Fields(entry)
+		if len(fields) < 2 {
+			continue
+		}
+		ip, err := netip.ParseAddr(fields[0])
+		if err != nil {
+			continue
+		}
+		for _, alias := range fields[1:] {
+			name := strings.ToLower(alias)
+			if ip.Is4() {
+				ipv4[name] = append(ipv4[name], ip)
+			} else {
+				ipv6[name] = true
+			}
+		}
+	}
+	for name, ips := range ipv4 {
+		if ipv6[name] && configured.Search(name) == nil {
+			_ = hosts.Insert(name, resolver.HostValue{IPs: ips})
+		}
 	}
 }

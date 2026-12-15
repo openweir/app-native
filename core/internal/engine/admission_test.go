@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -507,8 +509,8 @@ tun:
 				len(tun.Inet6RouteExcludeAddress) != 0 || !slices.Equal(tun.RouteExcludeAddress, []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16")}) {
 				t.Fatalf("TUN = %+v", tun)
 			}
-			if version == "ipv4" && !tun.DisableICMPForwarding {
-				t.Fatal("ICMP bypasses rules")
+			if version == "ipv4" && (tun.DisableICMPForwarding || !cfg.DNS.UseSystemHosts) {
+				t.Fatal("expected ICMP forwarding and system hosts")
 			}
 			if cfg.DNS.IPv6 != (version != "ipv4") || version == "ipv4" &&
 				(cfg.DNS.FakeIPRange6.IsValid() || len(cfg.Hosts.Search("example.org").Data().IPs) != 1) {
@@ -578,5 +580,31 @@ func TestIPStackReloadRestoresDualStackResolution(t *testing.T) {
 	}
 	if resolver.DisableIPv6.Load() {
 		t.Fatal("IPv6 resolution stayed disabled in auto")
+	}
+}
+
+func TestIPv4SystemHosts(t *testing.T) {
+	original := hostsPath
+	t.Cleanup(func() { hostsPath = original })
+	hostsPath = filepath.Join(t.TempDir(), "hosts")
+	for _, present := range []bool{false, true} {
+		if present {
+			if err := os.WriteFile(hostsPath, []byte("127.0.0.1 dual single configured # comment\n127.0.0.2 dual\n::1 DUAL configured only6\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		profile := profileOf("hosts: {configured: 192.0.2.1}\nproxies: [{name: local, type: direct}]\nrules: ['MATCH,DIRECT']")
+		profile.Overrides = [][]byte{[]byte("openweir-ip-version: ipv4")}
+		cfg, err := admit(profile, admission.TunOwned)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Hosts.Search("single") != nil || cfg.Hosts.Search("only6") != nil || cfg.Hosts.Search("configured").Data().IPs[0].String() != "192.0.2.1" {
+			t.Fatal("unexpected hosts override")
+		}
+		dual := cfg.Hosts.Search("dual")
+		if (dual != nil) != present || present && !slices.Equal(dual.Data().IPs, []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("127.0.0.2")}) {
+			t.Fatalf("dual = %v", dual)
+		}
 	}
 }
