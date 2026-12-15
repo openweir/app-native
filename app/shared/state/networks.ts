@@ -1,6 +1,7 @@
-import { effect, host, platform, signal, untracked } from "nsh";
-import { business, codeOf, keepInSettings, secretKeeper, watched, whenLive } from "../live";
-import type { MeshNetwork, NetworksModule, TunnelState } from "../api/types";
+import { effect, host, lifecycle, platform, signal, untracked } from "nsh";
+import { business, codeOf, keepInSettings, secretKeeper, whenLive } from "../live";
+import type { MeshNetwork, NetworksModule } from "../api/types";
+import { businessHome } from "../home/business";
 import { samples } from "../samples";
 
 // 组网 and 链式出口 (D28, D105), one store for all five platforms: networks that reach the user's own
@@ -157,7 +158,8 @@ function meshOf(entry: MeshNetwork, kind: string): NetworkReport {
     devices: kind === "tailscale" && entry.peerCount ? entry.peerCount : undefined };
 }
 
-const tunnel = watched(api => api.Tunnel.state(), null as TunnelState | null);
+const home = businessHome();
+const tunnelConnected = () => business() !== null && home.tunnelPhase() === "connected";
 
 export function createNetworks() {
   const networks = signal<Network[]>(samples ? sampleNetworks : []);
@@ -216,15 +218,19 @@ export function createNetworks() {
     const none = () => { unreported = true; report([]); };
     if (!mesh.status) { none(); return; }
     const tick = async () => {
-      if (tunnel()?.phase === "connected") {
-        try {
-          const list = await mesh.status!();
-          report(list.map(entry => meshOf(entry, networks().find(item => item.name === entry.name)?.kind ?? "")));
-        } catch (error) {
-          if (codeOf(error) === "unsupported_method") { none(); return; }
-          console.error(`mesh: ${codeOf(error)}`);
+      if (!tunnelConnected()) report([]);
+      else if (lifecycle() !== "background") {
+        if (!networks().some(item => item.enabled)) report([]);
+        else {
+          try {
+            const list = await mesh.status!();
+            report(list.map(entry => meshOf(entry, networks().find(item => item.name === entry.name)?.kind ?? "")));
+          } catch (error) {
+            if (codeOf(error) === "unsupported_method") { none(); return; }
+            console.error(`mesh: ${codeOf(error)}`);
+          }
         }
-      } else report([]);
+      }
       if (!stopped) later(() => void tick(), 5000);
     };
     void tick();
@@ -290,7 +296,7 @@ export function createNetworks() {
   }
   let connected = false;
   effect(() => {
-    const online = restored() && tunnel()?.phase === "connected";
+    const online = restored() && tunnelConnected();
     if (online === connected) return;
     connected = online;
     if (online) untracked(() => {
@@ -362,7 +368,7 @@ export function createNetworks() {
      * null once it did or before it was asked (D176). */
     failure: (exit: "warp" | "gate") => failures()[exit],
     /** Whether the tunnel is connected: WARP registers and VPN Gate lists through it (D172). */
-    online: () => tunnel()?.phase === "connected",
+    online: tunnelConnected,
     /** The first Tailscale network in the shape D68's tunnel settings carried it, for a host that still
      * reads it there (iOS, until it reads `network-settings`). */
     legacyTailscale() {

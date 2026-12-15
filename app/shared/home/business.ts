@@ -290,7 +290,7 @@ export function createBusinessHome() {
 
   /** Where the groups come from: the next connection's configuration, or the running kernel (D156). */
   const source = () => panel().source;
-  return { tunnel, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, lastTest, selectIn,
+  return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, lastTest, selectIn,
     chooseRegion, regionChosen, regionsChosen, traffic, source };
 }
 
