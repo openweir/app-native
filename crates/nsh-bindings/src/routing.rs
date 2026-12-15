@@ -232,7 +232,7 @@ impl Plans {
     pub async fn get(id: String) -> Result<String, String> {
         run(move |host| async move { Ok(host.library.profiles.get_plan(&id).await?) }).await
     }
-    /// Create from template or duplicate a source.
+    /// Create from the template with an empty source, use ":blank" for just the catch-all, or copy a plan by id.
     pub async fn create(name: String, source: String) -> Result<String, String> {
         run(move |host| async move { Ok(host.library.profiles.create_plan(&name, &source).await?) })
             .await

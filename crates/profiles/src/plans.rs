@@ -20,6 +20,32 @@ fn builtin(id: &str, group_type: &str) -> PlanGroup {
     }
 }
 
+pub(crate) fn blank(mut plan: Plan) -> Plan {
+    let mut needed = std::collections::BTreeSet::from([plan.fallback.clone()]);
+    loop {
+        let count = needed.len();
+        for group in &plan.groups {
+            if needed.contains(&group.id) {
+                needed.extend(
+                    group.conditions["others"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned),
+                );
+            }
+        }
+        if count == needed.len() {
+            break;
+        }
+    }
+    plan.groups.retain(|group| needed.contains(&group.id));
+    plan.rules.clear();
+    plan.rule_providers.clear();
+    plan
+}
+
 pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
     plan.id = new_id("p");
     plan.source_id = None;

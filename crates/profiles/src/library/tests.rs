@@ -948,3 +948,33 @@ async fn node_reads_all_fields_and_reports_missing_names() {
         ProfileCode::UnknownProfile
     );
 }
+
+#[tokio::test]
+async fn blank_plan_keeps_only_the_catch_all_and_reachable_groups() {
+    let scene = Scene::new(NODES, "en");
+    let profiles = &scene.library.profiles;
+    let id = profiles.create_plan("Empty", ":blank").await.unwrap();
+    let copy = profiles.create_plan("Template", "").await.unwrap();
+    let mut blank: serde_json::Value =
+        serde_json::from_str(&profiles.get_plan(&id).await.unwrap()).unwrap();
+    let template: serde_json::Value =
+        serde_json::from_str(&profiles.get_plan(&copy).await.unwrap()).unwrap();
+    let rules = template["rules"].as_array().unwrap();
+    assert!(rules.len() > 1);
+    assert_eq!(blank["rules"], serde_json::json!([rules.last().unwrap()]));
+    assert_eq!(blank["rules"][0]["kind"], "MATCH");
+    assert_eq!(
+        blank["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["name"].as_str().unwrap())
+            .collect::<std::collections::BTreeSet<_>>(),
+        std::collections::BTreeSet::from(["🚀 Proxy", "🎯 Domestic", "🐟 Others", "♻️ Auto"])
+    );
+    blank["rules"][0]["target"] = serde_json::json!("DIRECT");
+    profiles.update_plan(&id, &blank.to_string()).await.unwrap();
+    let updated: serde_json::Value =
+        serde_json::from_str(&profiles.get_plan(&id).await.unwrap()).unwrap();
+    assert_eq!(updated["rules"][0]["target"], "DIRECT");
+}

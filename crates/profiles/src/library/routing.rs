@@ -328,10 +328,10 @@ impl Profiles {
         if name.trim().is_empty() {
             return Err(invalid());
         }
-        let seed = if source.is_empty() {
-            core.base_plan()?
-        } else {
-            core.find_plan(source)?
+        let seed = match source {
+            "" => core.base_plan()?,
+            ":blank" => plans::blank(core.base_plan()?),
+            _ => core.find_plan(source)?,
         };
         let plan = plans::copy_plan(seed, name);
         let id = plan.id.clone();

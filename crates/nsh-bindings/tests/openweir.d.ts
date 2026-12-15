@@ -759,7 +759,7 @@ export interface PlansModule {
   list(): Promise<string>;
   /** Read a plan. */
   get(id: string): Promise<string>;
-  /** Create from template or duplicate a source. */
+  /** Create from the template with an empty source, use ":blank" for just the catch-all, or copy a plan by id. */
   create(name: string, source: string): Promise<string>;
   /** Save plan edits. */
   update(id: string, document: string): Promise<void>;
