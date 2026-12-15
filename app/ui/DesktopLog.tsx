@@ -1,5 +1,6 @@
 import { List, Text, View, type JSX } from "nsh";
 import { Badge, os } from "./Desktop";
+import { spoken } from "../shared/strings/feedback";
 
 // The desktops' log view (D120's `ui` layer), on nsh's virtualised `List`: a line per event, its time in
 // figures of one width, its level as a badge, its message wrapping as long as it needs. macOS draws it as a
@@ -37,7 +38,7 @@ export function LogView(props: {
     <List testID={props.id} accessibilityLabel={props.label} each={props.lines} keyExtractor={line => line.key} estimatedItemSize={look.row}
       initialScrollAtEnd maintainVisibleContentPosition={{ autoscrollToBottomThreshold: look.row }} class="flex-1" empty={props.empty}>
       {(line, index) =>
-        <View accessibilityLabel={`${line().time}，${line().level}，${line().message}`}
+        <View accessibilityLabel={spoken(line().time, line().level, line().message)}
           onContextMenu={event => props.onContextMenu?.(line(), event.pagePosition)}
           class="flex-row items-start"
           classList={{ "bg-foreground/3": os === "macos" && index() % 2 === 1, "border-t border-foreground/5": os !== "macos" && index() > 0 }}

@@ -5,6 +5,7 @@ import { Glyph } from "./Controls";
 import type { createFeedback } from "./Feedback";
 import { paths, type IconName } from "./icons";
 import { look, type Look } from "./look";
+import { spoken } from "../shared/strings/feedback";
 
 // The desktops' `ui` layer (D120): one set of controls that each desktop draws in its own system's look —
 // macOS's grouped forms and small bordered buttons, Windows 11's Fluent cards and 32-point controls,
@@ -502,7 +503,7 @@ export function ActionRow(props: { title: string; subtitle?: string; icon?: Icon
   return <Row title={props.title} subtitle={props.subtitle} icon={props.icon}>
     {props.children}
     <Button id={props.id} label={props.label} variant={props.variant} disabled={props.disabled} onPress={props.onPress} size={os === "macos" ? "small" : "medium"}
-      describe={props.label === props.title ? props.label : `${props.title}，${props.label}`} />
+      describe={props.label === props.title ? props.label : spoken(props.title, props.label)} />
   </Row>;
 }
 

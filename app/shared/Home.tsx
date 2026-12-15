@@ -10,6 +10,7 @@ import { ExitMap, type MapRoom } from "./Map";
 import { besideFolds, contentEdges, firstRow } from "../ui/span";
 import { Servers } from "./Servers";
 import type { HomeState, Mode } from "./state";
+import { spoken } from "./strings/feedback";
 import { zh } from "./zh";
 
 // The desktop home (D122): the node panel beside the map, as the boards draw it, with the decisions
@@ -313,7 +314,7 @@ function Strip(props: { tone: "warn" | "info"; title: string; body?: string; act
 function ConnectButton(props: { testID: string; label: string; status: string; busy?: boolean; disabled?: boolean; danger?: boolean; primary?: boolean; onPress: () => void }) {
   return <View accessibilityLiveRegion="polite">
     <Button id={props.testID} size="large" wide variant={props.primary ? "primary" : props.danger ? "stop" : "secondary"} icon={props.busy ? "refresh" : "power"}
-      describe={`${props.status}，${props.label}`} label={props.label} disabled={props.disabled} onPress={props.onPress}
+      describe={spoken(props.status, props.label)} label={props.label} disabled={props.disabled} onPress={props.onPress}
       caption={props.label} />
   </View>;
 }

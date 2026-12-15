@@ -5,6 +5,7 @@ import { mapFocus, placed, standing } from "./geo";
 import { land } from "./fixtures/land";
 import { knownPlace, localPoint } from "./state/place";
 import type { HomeState } from "./state";
+import { say, spoken } from "./strings/feedback";
 import { zh } from "./zh";
 
 // The desktop home's map (D81, D122): connected, the exit in use sits in the middle of the map between
@@ -45,7 +46,7 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
     .filter(region => placed(region.point));
   const count = (region: Region) => home.nodes().filter(server => server.region === region).length;
   const label = () => {
-    if (!carrying()) { const city = knownPlace()?.city[0]; return city ? `${zh.map}，${city}` : zh.map; }
+    if (!carrying()) { const place = knownPlace(); return place?.city[0] ? spoken(zh.map, say(place.city)) : zh.map; }
     return lit().map(region => zh.mapRegion(region.name, count(region))).join("；") || zh.map;
   };
   return <Canvas class="absolute inset-0 bg-sea" accessibilityLabel={label()}

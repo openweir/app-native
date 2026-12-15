@@ -1,5 +1,6 @@
 import { createMotion, Scroll, Text, View, type JSX } from "nsh";
 import { IconButton, Label, os } from "./Desktop";
+import { spoken } from "../shared/strings/feedback";
 
 // A pane beside a list that shows the selected item's fields (D120's `ui` layer): macOS's inspector (the
 // board's connection popover, docked), Windows' detail card of a list / details layout, GNOME's
@@ -45,14 +46,14 @@ export function Facts(props: { children: JSX.Element; boxed?: boolean }) {
 /** A field: its name and its value (selectable, for copying an address); `mono` for addresses. */
 export function Fact(props: { label: string; value: string; mono?: boolean }) {
   return <If when={os === "windows"} else={
-    <View accessibilityLabel={`${props.label}，${props.value}`} class="border-t border-foreground/10"
+    <View accessibilityLabel={spoken(props.label, props.value)} class="border-t border-foreground/10"
       classList={{ "flex-row items-center justify-between gap-3": os === "macos" }}
       style={{ minHeight: look.row, paddingHorizontal: os === "macos" ? 12 : 12, paddingVertical: os === "macos" ? 8 : 6, gap: os === "linux" ? 1 : 12 }}>
       <Text class="text-muted-foreground" style={{ fontSize: look.label }}>{props.label}</Text>
       <Text class={`text-foreground ${props.mono ? "tabular-nums" : ""}`} style={{ fontSize: look.value, userSelect: "text", textAlign: os === "macos" ? "right" : "left", flexShrink: 1 }}>{props.value}</Text>
     </View>
   }>
-    <View accessibilityLabel={`${props.label}，${props.value}`} class="flex-row items-start" style={{ minHeight: look.row, paddingVertical: 5, gap: 12 }}>
+    <View accessibilityLabel={spoken(props.label, props.value)} class="flex-row items-start" style={{ minHeight: look.row, paddingVertical: 5, gap: 12 }}>
       <Text class="text-muted-foreground" style={{ fontSize: look.label, width: 56, lineHeight: 18 }}>{props.label}</Text>
       <Text class={`flex-1 text-foreground ${props.mono ? "tabular-nums" : ""}`} style={{ fontSize: look.value, lineHeight: 18, userSelect: "text" }}>{props.value}</Text>
     </View>

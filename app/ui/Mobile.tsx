@@ -1,7 +1,7 @@
 import { AnimatedValue, Canvas, cleanup, context, createMotion, effect, nativeComponent, PanResponder, Path2D, platform, reduceMotion, safeArea, Scroll, signal, Text, token, View, windowSize, type ViewStyle } from "nsh";
 import { Button, Dialog, Input, Progress, Radio, RadioGroup, Switch, Tab, Tabs, type MenuButtonItem } from "nsh/base";
 import type { JSX, ScrollRef, TouchProps } from "nsh/types";
-import { say } from "../shared/strings/feedback";
+import { say, spoken } from "../shared/strings/feedback";
 import { Chip, type ChipTone } from "./Chip";
 import { Glyph } from "./Controls";
 import { feel } from "./feel";
@@ -271,7 +271,7 @@ export function ListRow(props: {
   const slot = () => props.compact ? 30 : 32;
   const textStart = () => props.inset + (accessory() !== "none" ? 22 : 0) + (props.radio ? slot() + 8 : 0) + (props.leading ? slot() + 8 : 0);
   return <Button onPress={() => props.onPress?.()} disabled={props.disabled || !props.onPress}
-    accessibilityLabel={props.label ?? [props.title, props.detail].filter(Boolean).join("，")}
+    accessibilityLabel={props.label ?? spoken(...[props.title, props.detail].filter((part): part is string => !!part))}
     expanded={props.expanded} selected={props.selected} android={ripple}
     class={`${android ? "min-h-14 py-1" : props.compact ? "min-h-12 py-1" : "min-h-12 py-1"} flex-row items-center gap-2 ${tint}transition-colors duration-150 motion-reduce:transition-none ${rowSurface()}`}
     style={{ paddingLeft: props.inset, paddingRight: right() }}>
@@ -687,7 +687,7 @@ export function CardRow(props: {
   /** No chevron column (D66): the flag or icon at the 16 pt margin, titles 48 pt in, for a page of choices. */ flat?: boolean;
 }) {
   const textAt = () => (props.flat ? 16 : cardLayout.text) + (props.leading || props.indent ? 32 : 0);
-  return <Button accessibilityLabel={[props.title, props.detail].filter(Boolean).join("，")} selected={!!props.chosen}
+  return <Button accessibilityLabel={spoken(...[props.title, props.detail].filter((part): part is string => !!part))} selected={!!props.chosen}
     expanded={props.toggle ? !!props.opened : undefined} disabled={props.disabled || !props.onPress} onPress={() => props.onPress?.()} android={ripple}
     class={`${android ? "min-h-14" : "min-h-12"} py-1 flex-row items-center ${android ? "" : "active:bg-foreground/5 "}transition-colors duration-150 motion-reduce:transition-none ${rowSurface()}`}
     style={{ paddingLeft: props.flat ? 16 : cardLayout.front, paddingRight: 16 }}>

@@ -27,6 +27,10 @@ export function say(pair: readonly [string, string]) {
   return pair[shown() === "zh" ? 0 : 1];
 }
 
+export function spoken(...parts: string[]) {
+  return parts.join(say(["，", ", "]));
+}
+
 /** A table in both languages as one table in the language the app shows: `t.title` reads the
  * Chinese or the English entry each time, so a binding that reads it follows the language. */
 export function bilingual<T extends object>(tables: { zh: T; en: T }): T {
