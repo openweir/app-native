@@ -217,7 +217,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
     }, importFromLink, importFile, importFileText, importText, edit, update, copy,
     async editNode(id: string, name: string, settings: NodeSettings) {
       if (id === "manual") checkName(settings.name, name);
-      else if (settings.name !== name) throw new Error("invalid");
+      else if (settings.name.trim() !== name.trim()) throw new Error("invalid");
       const api = business();
       if (api) return changeNodes(api, id, id === "manual"
         ? () => api.Profiles.editManualNode(name, documentOf(settings))

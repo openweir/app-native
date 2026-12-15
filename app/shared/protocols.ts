@@ -15,6 +15,7 @@ export interface Field {
   labels?: Record<string, readonly [string, string]>;
   label?: readonly [string, string];
   initial?: Value;
+  missing?: Value;
   when?: (values: Values) => boolean;
   required?: boolean | ((values: Values) => boolean);
   presence?: string;
@@ -517,28 +518,44 @@ export function documentOf(settings: NodeSettings) {
   const protocol = protocolOf(settings.protocol);
   const saved = settings.saved?.document.type === settings.protocol ? settings.saved : undefined;
   const proxy: Proxy = saved ? JSON.parse(JSON.stringify(saved.document)) as Proxy : {};
-  proxy.name = settings.name.trim();
+  const name = settings.name.trim();
+  if (!saved || name !== String(saved.document.name ?? "").trim()) proxy.name = name;
   proxy.type = settings.protocol;
   if (protocol.address !== false) {
     if (!saved || settings.server !== saved.server) proxy.server = settings.server.trim();
     if (!saved || settings.port !== saved.port) proxy.port = Number(settings.port);
   }
+  const before = saved ? visibleFields(protocol, saved.values) : [];
   const shown = visibleFields(protocol, settings.values);
   for (const field of protocol.fields) {
     const value = settings.values[field.key];
-    if (saved && value === saved.values[field.key]) continue;
+    const was = before.includes(field);
     if (field.presence) {
+      if (saved && value === saved.values[field.key]) continue;
       if (value === true) put(proxy, field.presence, objectAt(proxy, field.presence.split("."), false) ?? {});
       else drop(proxy, field.presence);
-    } else if (!shown.includes(field)) continue;
+    } else if (!shown.includes(field)) {
+      if (was && !shown.some(other => other.key === field.key)) drop(proxy, field.key);
+    } else if (saved && was && value === saved.values[field.key]) continue;
     else if (value === undefined || value === "") drop(proxy, field.key);
     else put(proxy, field.key, stored(field, value));
   }
   return JSON.stringify(proxy);
 }
 
-const absent = (field: Field): Value =>
-  field.kind === "toggle" ? false : field.kind === "choice" && !field.options?.includes("") ? field.options?.[0] ?? "" : "";
+export function settled(protocol: Protocol, before: Values | null, after: Values): Values {
+  const was = before ? visibleFields(protocol, before) : [];
+  const values = { ...after };
+  for (const field of visibleFields(protocol, after)) {
+    if (was.includes(field) || field.kind !== "choice" || !field.options) continue;
+    const value = values[field.key];
+    if (typeof value !== "string" || !field.options.includes(value)) values[field.key] = field.initial ?? field.missing ?? field.options[0];
+  }
+  return values;
+}
+
+const absent = (field: Field): Value => field.missing
+  ?? (field.kind === "toggle" ? false : field.kind === "choice" && !field.options?.includes("") ? field.options?.[0] ?? "" : "");
 
 export function settingsFromDocument(text: string): NodeSettings {
   const document = JSON.parse(text) as Proxy;

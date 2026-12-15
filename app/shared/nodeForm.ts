@@ -1,7 +1,7 @@
 import { cleanup, signal } from "nsh";
 import type { Node } from "./fixtures/home";
 import { BusinessError } from "./live";
-import { fieldNames, initialValues, isRequired, protocolOf, visibleFields, type Field, type NodeSettings, type Section, type Value } from "./protocols";
+import { fieldNames, initialValues, isRequired, protocolOf, settled, visibleFields, type Field, type NodeSettings, type Section, type Value } from "./protocols";
 import { subscriptionStore } from "./state/subscriptions";
 import { common, say } from "./strings/feedback";
 import { zh } from "./zh";
@@ -55,15 +55,16 @@ export function createNodeDraft(node: Node | null, profile: string, protocolId: 
     trimmed: (): NodeSettings => ({ ...draft(), name: draft().name.trim(), server: draft().server.trim() }),
     setValue(key: string, value: Value) {
       draft.update(current => {
+        const protocol = protocolOf(current.protocol);
         const values = { ...current.values, [key]: value };
-        const field = protocolOf(current.protocol).fields.find(item => item.key === key);
-        return { ...current, values: { ...values, ...field?.implies?.(values) } };
+        const field = protocol.fields.find(item => item.key === key);
+        return { ...current, values: settled(protocol, current.values, { ...values, ...field?.implies?.(values) }) };
       });
     },
     switchTo(id: string) {
       const values = initialValues(protocolOf(id));
       for (const key of Object.keys(values)) if (key in draft().values) values[key] = draft().values[key];
-      set({ protocol: id, values });
+      set({ protocol: id, values: settled(protocolOf(id), null, values) });
     },
   };
 }
