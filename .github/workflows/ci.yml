@@ -1,6 +1,20 @@
 name: CI
-# Every push and pull request; workflow_dispatch reruns it by hand.
-on: [push, pull_request, workflow_dispatch]
+# Develop pushes and PRs into develop/main skip docs-only changes. Also manual and callable by Release.
+on:
+  push:
+    branches: [develop]
+    paths-ignore: ['**/*.md', 'docs/**', 'LICENSE*']
+  pull_request:
+    branches: [develop, main]
+    paths-ignore: ['**/*.md', 'docs/**', 'LICENSE*']
+  workflow_dispatch:
+  workflow_call:
+
+# A release call inherits the caller's workflow name. Keep it separate from manual CI.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -13,7 +27,7 @@ env:
 jobs:
   platform:
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.app == 'macos' && 90 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,7 +50,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-${{ matrix.app }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock', 'crates/**/Cargo.toml') }}
+          key: cargo-${{ matrix.app }}-${{ runner.os }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock', 'crates/**/Cargo.toml') }}
+          restore-keys: cargo-${{ matrix.app }}-${{ runner.os }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -55,7 +70,6 @@ jobs:
           done
       - if: matrix.app != 'android'
         run: |
-          cargo build --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
       - if: matrix.app != 'android'
@@ -83,6 +97,7 @@ jobs:
             rustup target add "$target"
             clang=${target/armv7-/armv7a-}26-clang
             export "CC_${target//-/_}=$bin/$clang" "AR_${target//-/_}=$bin/llvm-ar"
+            # The app build alone does not cover bindings, FFI or workspace tools.
             cargo check --locked --workspace --target "$target"
             cargo build --locked -p app --target "$target"
           done
@@ -90,6 +105,32 @@ jobs:
       - if: matrix.app == 'android'
         working-directory: android
         run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:verifyReleaseLicenses
+      # Exercise foreign bindings, the real service and Swift on the same macOS runner.
+      - if: matrix.app == 'macos'
+        run: mise exec -- cargo test -p client --features foreign --locked
+      - if: matrix.app == 'macos'
+        name: Exercise the Unix-socket service
+        run: |
+          export OPENWEIR_DEV_SERVICE="$RUNNER_TEMP/service"
+          (cd core && mise exec -- go build -o "$OPENWEIR_DEV_SERVICE" ./service)
+          OPENWEIR_E2E=1 mise exec -- cargo test -p app dev_service --locked
+      - if: matrix.app == 'macos'
+        name: Check NSH registration and UniFFI in one downstream library
+        run: |
+          mise exec -- cargo build -p nsh-bindings --example native --features foreign,apple-manager --locked
+          nm -gU target/debug/examples/libnative.dylib > target/native-symbols.txt
+          grep ' _openweir_native_registration_check$' target/native-symbols.txt
+          grep ' _uniffi_ffi_fn_func_open_app$' target/native-symbols.txt
+          mise exec -- cargo run --manifest-path tools/bindgen/Cargo.toml --locked --target-dir target/bindgen -- \
+            generate --library target/debug/examples/libnative.dylib --language swift --language kotlin --out-dir target/native --no-format
+      - if: matrix.app == 'macos'
+        name: Compile the Swift binding
+        run: |
+          swiftc -parse-as-library -emit-library -module-name OpenWeir -Xcc -fmodule-map-file="$PWD/target/native/OpenWeirFFI.modulemap" \
+            target/native/OpenWeir.swift -Ltarget/debug/examples -lnative -o target/native/libOpenWeir.dylib
+      - if: matrix.app == 'macos'
+        run: mise exec -- cargo check -p nsh-bindings --no-default-features --locked
+
   go-licenses:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
@@ -97,7 +138,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-26, core: ./apple}
+          - {runner: ubuntu-24.04, core: ./apple}
           - {runner: windows-2025, core: ./service}
           - {runner: ubuntu-24.04, core: ./service}
           - {runner: ubuntu-24.04, core: ./android}
@@ -127,6 +168,9 @@ jobs:
             export GOOS=android CGO_ENABLED=1 GOFLAGS=-tags=with_gvisor
             GOARCH=arm64 CC="$bin/aarch64-linux-android26-clang" check
             GOARCH=amd64 CC="$bin/x86_64-linux-android26-clang" check
+          elif [[ '${{ matrix.core }}' == ./apple ]]; then
+            # packages.Load inherits the target. Match the arm64 Mac, including cgo files.
+            GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 check
           else
             check
             if [[ '${{ matrix.core }}' == ./service ]]; then
@@ -145,33 +189,3 @@ jobs:
         with:
           install_args: rust
       - run: mise exec cargo-deny@0.22.3 -- cargo deny --locked check
-
-  ffi:
-    # UniFFI beside the TSX bindings in one native library, and the end-to-end run against the real Go service.
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: mise exec -- cargo test -p client --features foreign --locked
-      - name: Exercise the Unix-socket service
-        run: |
-          export OPENWEIR_DEV_SERVICE="$RUNNER_TEMP/service"
-          (cd core && mise exec -- go build -o "$OPENWEIR_DEV_SERVICE" ./service)
-          OPENWEIR_E2E=1 mise exec -- cargo test -p app dev_service --locked
-      - name: Check NSH registration and UniFFI in one downstream library
-        run: |
-          mise exec -- cargo build -p nsh-bindings --example native --features foreign,apple-manager --locked
-          nm -gU target/debug/examples/libnative.dylib > target/native-symbols.txt
-          grep ' _openweir_native_registration_check$' target/native-symbols.txt
-          grep ' _uniffi_ffi_fn_func_open_app$' target/native-symbols.txt
-          mise exec -- cargo run --manifest-path tools/bindgen/Cargo.toml --locked --target-dir target/bindgen -- \
-            generate --library target/debug/examples/libnative.dylib --language swift --language kotlin --out-dir target/native --no-format
-      - name: Compile the Swift binding
-        run: |
-          swiftc -parse-as-library -emit-library -module-name OpenWeir -Xcc -fmodule-map-file="$PWD/target/native/OpenWeirFFI.modulemap" \
-            target/native/OpenWeir.swift -Ltarget/debug/examples -lnative -o target/native/libOpenWeir.dylib
-      - run: mise exec -- cargo check -p nsh-bindings --no-default-features --locked

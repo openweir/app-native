@@ -58,9 +58,19 @@ archives and installer scripts are not the distribution artifacts.
 
 Keep `main` as the default branch; daily work and PRs go to `develop`. Protect `main`
 and release tags, restrict pushes to trusted maintainers, and allow the Actions
-`GITHUB_TOKEN` to write contents and create `v*` tags and releases. CI runs on
-every push and PR. Merge or push tested commits to `main` to release; the
-release workflow does not wait for CI. This repository versions independently
+`GITHUB_TOKEN` to write contents and create `v*` tags and releases. Merge `develop` into `main` to release.
+
+CI runs on pushes to `develop` and PRs into `develop` or `main`. Changes confined to Markdown,
+`docs/` and root `LICENSE*` files skip automatic CI. New runs cancel older runs on the same branch
+or PR. CI can also run manually.
+
+A push to `main` or a manual release starts the release workflow. With Actions read access,
+`GITHUB_TOKEN` looks up the latest push run of `ci.yml` for the exact SHA on any branch.
+A successful run clears the gate immediately. Pending runs are polled every 30 seconds for up
+to three hours. Failure, cancellation or timeout blocks tagging. If no run exists (for example,
+a docs-only tip or a new merge commit), the release calls CI and requires it to pass.
+
+This repository versions independently
 of iOS; releases started at `v1.0.0`.
 
 Use English Conventional Commit subjects and breaking-change descriptions
