@@ -12,6 +12,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   const running = () => state().phase === "connected";
   const route = () => panel().groups[0];
   const signedIn = signal(params.meshLogin !== true);
+  let nodesFail = params.nodesFailOnce === true;
   const mesh = (): MeshNetwork[] => !running() ? [] : signedIn()
     ? [{ name: "家里", id: "home", kind: "Tailscale", state: "online", loginUrl: "", addresses: ["100.101.102.103"], peerCount: 3, nodeId: "", networkName: "", error: "" }]
     : [{ name: "家里", id: "home", kind: "Tailscale", state: "needsLogin", loginUrl: "https://login.example.org/a", addresses: [], peerCount: 0, nodeId: "", networkName: "", error: "" }];
@@ -42,6 +43,14 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
         const index = /(^|\.)example\.org$/.test(host) ? 0 : /^10\./.test(host) ? 1 : 2;
         return { matched: index < 2, index, kind: ["DomainSuffix", "IPCIDR", "Match"][index], payload: "", target: index === 1 ? "DIRECT" : target,
           chain: index === 1 ? ["DIRECT"] : [target, route()?.now ?? ""], resolvedIp: "" };
+      },
+    },
+    Profiles: {
+      ...base.Profiles,
+      async nodes(id) {
+        if (!nodesFail) return base.Profiles.nodes(id);
+        nodesFail = false;
+        throw { code: "io", message: "profile unreadable", retryable: true };
       },
     },
     Networks: {

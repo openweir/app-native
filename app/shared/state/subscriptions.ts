@@ -106,7 +106,10 @@ export function createSubscriptions(initial = samples ? sources : []) {
     listed.set(id, stamp);
     void api.Profiles.nodes(id).then(list => {
       if (listed.get(id) === stamp) savedNodes.update(all => ({ ...all, [id]: list.map(savedNode) }));
-    }).catch(reason => console.error(String(reason)));
+    }).catch(reason => {
+      if (listed.get(id) === stamp) listed.delete(id);
+      console.error(String(reason));
+    });
   }
   async function changeNodes(api: NonNullable<ReturnType<typeof business>>, id: string, change: () => Promise<void>) {
     try { await call(change); }

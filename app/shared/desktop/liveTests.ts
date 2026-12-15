@@ -5,6 +5,7 @@ const launch = (platform: Platform, params: Record<string, unknown> = {}) => ope
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "light", host: { params },
 });
 const label = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.label ?? "";
+const nameOf = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.name ?? "";
 
 export function liveTests(platform: Platform) {
   test("live: the home connects through the business layer and 规则 lists the subscription's plan beside 默认 (D189)", async () => {
@@ -90,6 +91,54 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(400);
     expect(app.texts().some(text => text.includes("Connected"))).toBe(true);
     expect(app.texts()).not.toContain(activityWords.zh.offTitle);
+  });
+
+  test("live: a subscription's node lists disconnected, keeps its edit through connecting and an update, and restores", async () => {
+    const app = await launch(platform);
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:subscriptions-page");
+    await app.press("id:plan-example.org-1-nodes");
+    const row = "id:node-provider:demo-0";
+    await app.waitFor(row);
+    expect(app.count("id:node-provider:demo-1")).toBe(1);
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "jp-1.example.net");
+    await app.clear("id:node-server");
+    await app.type("id:node-server", "jp-edit.example.net");
+    await app.press("id:save-node");
+    await app.waitUntil(() => nameOf(app, row).includes("已修改"));
+    await app.press("label:首页 >> nth=0");
+    await app.press("id:connect");
+    await app.clock!.runFor(1200);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:subscriptions-page");
+    await app.press("id:update-all");
+    await app.clock!.runFor(1200);
+    await app.waitFor(row);
+    expect(nameOf(app, row)).toContain("已修改");
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "jp-edit.example.net");
+    app.onDialog(() => "还原");
+    await app.press("id:restore-node");
+    await app.waitFor("text:已还原为订阅中的设置");
+    await app.waitUntil(() => !nameOf(app, row).includes("已修改"));
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "jp-1.example.net");
+  });
+
+  test("live: a subscription's nodes that could not be read are read again when the subscriptions change", async () => {
+    const app = await launch(platform, { nodesFailOnce: true });
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:subscriptions-page");
+    await app.press("id:plan-example.org-1-nodes");
+    await app.clock!.runFor(300);
+    expect(app.count("id:node-provider:demo-0")).toBe(0);
+    await app.press("id:combine");
+    await app.clock!.runFor(300);
+    await app.press("id:combine");
+    await app.waitFor("id:node-provider:demo-0");
   });
 
   test("live: 设置 keeps the close behaviour in the business layer and says what the desktop can't do yet", async () => {
