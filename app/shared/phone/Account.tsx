@@ -1,18 +1,17 @@
 import { effect, Image, platform, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { BackButton, BarIcon, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, PageInsets, UsageBar, RadioMark } from "../../ui/Mobile";
+import { BackButton, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageInsets, RadioMark } from "../../ui/Mobile";
 import type { AccountData, Entitlement, Provider } from "../fixtures/account";
 import { accountStore, usable } from "../state/account";
 import { accountStrings, phoneAccountStrings } from "../strings/account";
 import { business, BusinessError } from "../live";
 import { bilingual } from "../strings/feedback";
 
-// The phone 账号 tab (iOS 账号与登录 board): one section per provider account — its current plan
-// (usage, reset, expiry, devices), its subscriptions, account and security links on the provider's
-// site, signing out — and, with no account, the provider directory and the sign-in flow. Nothing
-// is bought in the app (D10). Every text is read through the bilingual tables in a binding, so it
-// follows the app's language.
+// The phone's provider screens (iOS 账号与登录 board): the sign-in prompt at the top of 订阅, the
+// provider directory, the sign-in flow and a provider's own page. Nothing is bought in the app
+// (D10). Every text is read through the bilingual tables in a binding, so it follows the app's
+// language.
 
 const w = bilingual(accountStrings);
 const t = bilingual(phoneAccountStrings);
@@ -22,8 +21,6 @@ const used = (sub: Entitlement) => t.used(sub.used, sub.total, sub.expires);
 const planName = (sub: Entitlement) => sub.localName ?? sub.name ?? w.names[sub.id] ?? w.names[0];
 /** Expired subscriptions are not listed: nothing can be done with them in the app (D10). */
 const listed = (account: AccountData) => account.subscriptions.filter(sub => sub.status !== "expired");
-// The samples are dated against a fixed day; the business layer's against today.
-const daysLeft = (date: string) => Math.max(0, Math.round((Date.parse(date) - (business() ? Date.now() : Date.parse("2026-12-11"))) / 86400000));
 /** A refusal's text: the business layer's own words (D142), or the form's for a sample check. */
 const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
@@ -108,149 +105,16 @@ function Header(props: { title?: string; subtitle?: string; back?: () => void; s
   </View>;
 }
 
-export function PhoneAccount(props: { bottom: number; push: (route: AccountRoute) => void; subscriptions: () => void }) {
-  const accounts = () => accountStore.listAccounts();
-  const open = signal<string | null>(accounts().length === 1 ? accounts()[0].provider.host : null);
-  const actions = <GlassGroup>
-    <BarIcon label={t.add} path={glyphs.plus} weight={2.2} onPress={() => props.push("providers")} />
-    <BarIcon label={t.settings} path={glyphs.gear} weight={2} onPress={() => props.push("settings")} />
-  </GlassGroup>;
-  return <If when={accounts().length > 0} else={<Directory root bottom={props.bottom} push={props.push} subscriptions={props.subscriptions} />}>
-    <CollapsingPage title={w.title} bottom={props.bottom} actions={actions}>
-      <Each of={accounts()}>{account =>
-        <ProviderCard account={account()} open={open() === account().provider.host}
-          toggle={() => open.set(open() === account().provider.host ? null : account().provider.host)}
-          signInAgain={() => { signInFlow.provider.set(account().provider); signInFlow.email.set(account().email); props.push("signin"); }} />
-      }</Each>
-    </CollapsingPage>
-  </If>;
-}
-
-/** The provider accounts at the top of 订阅: one card each, or a prompt to sign in to one. */
+/** The prompt at the top of 订阅 while no provider account is signed in (the accounts themselves are
+ * listed by 订阅). */
 export function ProviderAccounts(props: { add: () => void }) {
-  const accounts = () => accountStore.listAccounts();
-  const open = signal<string | null>(accounts().length === 1 ? accounts()[0].provider.host : null);
-  return <If when={accounts().length > 0} else={
-    <Button accessibilityLabel={t.login} onPress={props.add} class="mx-4 mb-5 rounded-2xl bg-list px-4 py-3.5 flex-row items-center gap-3 active:bg-foreground/5">
-      <IconTile path={glyphs.person} tint={token("primary")} size={40} />
-      <View class="flex-1">
-        <Text class="text-foreground text-[17px] font-semibold">{t.login}</Text>
-        <Text class="text-muted-foreground text-[13px]">{w.intro}</Text>
-      </View>
-      <Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} />
-    </Button>
-  }>
-    <Text class="text-muted-foreground text-[13px] mx-8 mb-1.5">{t.providers}</Text>
-    <Each of={accounts()}>{account =>
-      <ProviderCard account={account()} open={open() === account().provider.host}
-        toggle={() => open.set(open() === account().provider.host ? null : account().provider.host)} />
-    }</Each>
-    <View class="h-2" />
-  </If>;
-}
-
-/** One card per provider account. Closed: who it is and the plan in use with its usage. Open: the
- * plan's reset, expiry and devices as three tiles, the other subscriptions to switch to, then the
- * provider's user centre (password, two-step and devices live there), refresh and sign out. */
-export function ProviderCard(props: { account: AccountData; open: boolean; toggle: () => void; /** An expired sign-in's way back in (D178). */ signInAgain?: () => void }) {
-  const account = () => props.account;
-  const current = () => account().subscriptions.find(sub => sub.id === account().current) ?? null;
-  const busy = signal(false);
-  // Signing out is asked in a bottom sheet.
-  const leaving = signal(false);
-  function signOut() {
-    leaving.set(true);
-  }
-  async function refresh() {
-    busy.set(true);
-    try { await accountStore.refresh(account().provider.host); } finally { busy.set(false); }
-  }
-  const site = (section: "profile") => void accountStore.openProvider(account().provider, section).catch(() => {});
-  const short = (date: string) => date.length === 10 ? date.slice(5) : date;
-  return <View class="mx-4 mb-3 rounded-2xl overflow-hidden bg-list">
-    <ConfirmSheet open={leaving()} icon={glyphs.logout} destructive confirm={t.logout} cancel={w.cancel}
-      title={w.confirm(account().provider.name)} message={w.remove(account().email, account().subscriptions.length)}
-      onClose={() => leaving.set(false)} onConfirm={() => { leaving.set(false); accountStore.signOut(account().provider.host); }} />
-    <Button accessibilityLabel={t.pair(account().provider.name, account().email)} expanded={props.open} onPress={props.toggle}
-      class="px-4 pt-3.5 pb-3.5 gap-3 active:bg-foreground/5">
-      <View class="flex-row items-center gap-3">
-        <ProviderLogo provider={account().provider} size={40} />
-        <View class="flex-1">
-          <Text class="text-foreground text-[17px] font-semibold">{account().provider.name}</Text>
-          <Text class="text-muted-foreground text-[13px] line-clamp-1">{busy() ? w.refreshing : account().email}</Text>
-        </View>
-        <Glyph path={props.open ? glyphs.up : glyphs.down} size={14} weight={2.6} color={token("faint")} />
-      </View>
-      <If when={current()} else={<Text class="text-muted-foreground text-[13px]">{account().subscriptions.length ? w.choose : w.empty}</Text>}>
-        <View class="gap-2">
-          <View class="flex-row items-center gap-2">
-            <Text class="text-foreground text-[15px] font-semibold">{planName(current()!)}</Text>
-            <Chip label={status(current()!)} tone={tones[current()!.status]} />
-            <Text class="text-[13px] ml-auto">
-              <Text class="text-foreground font-semibold">{`${current()!.used}`}</Text>
-              <Text class="text-muted-foreground">{` / ${current()!.total} GB`}</Text>
-            </Text>
-          </View>
-          <UsageBar value={current()!.total ? current()!.used / current()!.total * 100 : 0} label={w.usage} />
-        </View>
-      </If>
-    </Button>
-    <If when={account().reauth && props.signInAgain}>
-      <View class="px-4 pb-3.5"><CardAction variant="tinted" label={t.signInAgain} onPress={() => props.signInAgain?.()} /></View>
-    </If>
-
-    <If when={props.open}>
-      <View class="px-4 pb-4 gap-4">
-        <If when={current()}>
-          <View class="flex-row gap-2">
-            {/* What the provider doesn't say (a reset day, the devices online) has no tile (D145). */}
-            <If when={current()!.reset}><Stat label={w.reset} value={short(current()!.reset)} note={t.days(daysLeft(current()!.reset))} /></If>
-            <Stat label={w.expiry} value={current()!.expires ? short(current()!.expires) : "∞"} note={current()!.expires ? t.days(daysLeft(current()!.expires)) : undefined} />
-            <If when={account().limit}><Stat label={w.devices} value={`${account().online} / ${account().limit}`} note={w.online} /></If>
-          </View>
-        </If>
-        <If when={listed(account()).length > 1}>
-          <View class="gap-1">
-            <Text class="text-muted-foreground text-[13px] font-medium mb-1">{t.allCount(listed(account()).length)}</Text>
-            <Each of={listed(account())}>{sub => {
-              const chosen = () => account().current === sub().id;
-              return <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen()} disabled={!usable(sub())}
-                onPress={() => accountStore.choose(account().provider.host, sub().id)}
-                class="flex-row items-center gap-3 py-2 rounded-xl active:bg-foreground/5 disabled:opacity-50">
-                <View class="flex-1">
-                  <Text class="text-foreground text-[15px]" style={{ fontWeight: chosen() ? "600" : "400" }}>{planName(sub())}</Text>
-                  <Text class="text-muted-foreground text-[12px]">{sub().total ? used(sub()) : t.trial(sub().expires)}</Text>
-                </View>
-                <Chip label={chosen() ? w.active : status(sub())} tone={chosen() ? "ok" : tones[sub().status]} />
-                <RadioMark checked={chosen()} />
-              </Button>;
-            }}</Each>
-          </View>
-        </If>
-        <View class="flex-row gap-2">
-          <SmallAction label={t.profile} icon={glyphs.external} onPress={() => site("profile")} />
-          <SmallAction label={busy() ? w.refreshing : w.refresh} icon={glyphs.refresh} onPress={() => void refresh()} />
-          <SmallAction label={t.logout} icon={glyphs.logout} destructive onPress={() => void signOut()} />
-        </View>
-      </View>
-    </If>
-  </View>;
-}
-
-/** A small figure with its label, for the three facts of a plan. */
-function Stat(props: { label: string; value: string; note?: string }) {
-  return <View class="flex-1 rounded-xl bg-field px-3 py-2 gap-0.5">
-    <Text class="text-muted-foreground text-[12px]">{props.label}</Text>
-    <Text class="text-foreground text-[16px] font-semibold">{props.value}</Text>
-    <If when={props.note}><Text class="text-muted-foreground text-[11px]">{props.note!}</Text></If>
-  </View>;
-}
-
-function SmallAction(props: { label: string; icon: string; onPress: () => void; destructive?: boolean }) {
-  return <Button accessibilityLabel={props.label} onPress={props.onPress}
-    class="flex-1 h-10 rounded-xl bg-field flex-row items-center justify-center gap-1.5 active:opacity-70">
-    <Glyph path={props.icon} size={16} weight={2.2} color={token(props.destructive ? "destructive" : "foreground")} />
-    <Text class={props.destructive ? "text-destructive text-[15px] font-medium" : "text-foreground text-[15px] font-medium"}>{props.label}</Text>
+  return <Button accessibilityLabel={t.login} onPress={props.add} class="mx-4 mb-5 rounded-2xl bg-list px-4 py-3.5 flex-row items-center gap-3 active:bg-foreground/5">
+    <IconTile path={glyphs.person} tint={token("primary")} size={40} />
+    <View class="flex-1">
+      <Text class="text-foreground text-[17px] font-semibold">{t.login}</Text>
+      <Text class="text-muted-foreground text-[13px]">{w.intro}</Text>
+    </View>
+    <Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} />
   </Button>;
 }
 
