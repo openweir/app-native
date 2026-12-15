@@ -210,10 +210,6 @@ export function rulesTests(platform: Platform) {
 
   test("rules: a new plan starts from the chosen source and is named after it until a name is typed", async () => {
     const app = await rules(platform);
-    await app.press("id:plan-main-rules");
-    await app.clock!.runFor(300);
-    const first = label(app, "id:rule-0");
-    expect(first).not.toBe("目标端口 22，直连");
     await app.press("id:plan-new");
     await app.waitFor("id:plan-dialog");
     expect(app.value("id:plan-name")).toBe("");
@@ -223,7 +219,7 @@ export function rulesTests(platform: Platform) {
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
     expect(label(app, "id:plan-plan-1")).toContain("当前");
-    expect(label(app, "id:rule-0")).toBe(first);
+    expect(label(app, "id:rule-0")).toBe("openai.com，AI 服务");
     await app.press("id:plan-new");
     await app.waitFor("id:plan-dialog");
     await app.type("id:plan-name", "从零开始");

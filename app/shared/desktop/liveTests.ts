@@ -97,7 +97,7 @@ export function liveTests(platform: Platform) {
     const app = await launch(platform);
     await app.clock!.runFor(600);
     await app.press("label:订阅 >> nth=0");
-    await app.waitFor("id:subscriptions-page");
+    await app.waitFor("id:plan-example.org-1-nodes");
     await app.press("id:plan-example.org-1-nodes");
     const row = "id:node-provider:demo-0";
     await app.waitFor(row);
@@ -131,7 +131,7 @@ export function liveTests(platform: Platform) {
     const app = await launch(platform, { nodesFailOnce: true });
     await app.clock!.runFor(600);
     await app.press("label:订阅 >> nth=0");
-    await app.waitFor("id:subscriptions-page");
+    await app.waitFor("id:plan-example.org-1-nodes");
     await app.press("id:plan-example.org-1-nodes");
     await app.clock!.runFor(300);
     expect(app.count("id:node-provider:demo-0")).toBe(0);
