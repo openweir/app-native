@@ -580,6 +580,7 @@ impl App {
             home: HomeService::new(tunnel.clone()),
             settings: SettingsService::new(tunnel.clone(), tray.subscribe()),
             desktop: DesktopService::new(tunnel.clone(), tray),
+            activity: ActivityService::new(shared.clone(), tunnel.session.subscribe_state()),
             tunnel,
             profiles: ProfilesService {
                 _shared: shared.clone(),
@@ -587,7 +588,6 @@ impl App {
             accounts: AccountsService {
                 _shared: shared.clone(),
             },
-            activity: ActivityService::new(shared.clone()),
             backup: BackupService::new(shared.clone()),
             about: AboutService::new(shared.clone()),
             i18n: I18nService {

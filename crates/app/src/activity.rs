@@ -1,7 +1,7 @@
 use super::*;
 #[cfg(test)]
 mod tests;
-use client::{Connection, LogEntry, RunState};
+use client::{Connection, LogEntry};
 use jiff::{Timestamp, tz::TimeZone};
 use std::{
     collections::{HashMap, VecDeque},
@@ -138,6 +138,7 @@ impl Connections {
         self: Arc<Self>,
         backend: Arc<dyn KernelBackend>,
         mut visible: watch::Receiver<bool>,
+        state: watch::Receiver<TunnelState>,
     ) {
         let mut rates = Rates::default();
         loop {
@@ -149,16 +150,20 @@ impl Connections {
                 }
                 continue;
             }
-            let running = backend
-                .get_status()
-                .await
-                .is_ok_and(|status| status.state == RunState::Running);
-            let flows = if running && self.rows.receiver_count() > 0 && *visible.borrow() {
+            let running = state.borrow().phase == Phase::Connected;
+            let flows = if running {
                 backend.poll_connections().await.unwrap_or_default()
             } else {
                 vec![]
             };
-            self.rows.send_replace(rates.track(flows, Instant::now()));
+            let rows = rates.track(flows, Instant::now());
+            self.rows.send_if_modified(|current| {
+                if *current == rows {
+                    return false;
+                }
+                *current = rows;
+                true
+            });
             tokio::select! {
                 _ = sleep(Duration::from_secs(1)) => (),
                 _ = self.rows.closed() => (),
@@ -254,7 +259,9 @@ fn subscription(level: LogLevel) -> LogLevel {
     }
 }
 fn log_interval(visible: bool, page: Page) -> Duration {
-    if visible && page == Page::Activity {
+    if !visible {
+        Duration::from_secs(60)
+    } else if page == Page::Activity {
         Duration::from_millis(500)
     } else {
         Duration::from_secs(10)
@@ -297,7 +304,7 @@ impl Logs {
                     continue;
                 }
                 interval = next;
-                if interval == Duration::from_secs(10) {
+                if interval >= Duration::from_secs(10) {
                     deadline = Instant::now() + interval;
                     continue;
                 }
@@ -321,7 +328,7 @@ pub struct ActivityService {
 }
 
 impl ActivityService {
-    pub(super) fn new(shared: Arc<Shared>) -> Self {
+    pub(super) fn new(shared: Arc<Shared>, state: watch::Receiver<TunnelState>) -> Self {
         let connections = Arc::new(Connections {
             rows: watch::Sender::new(vec![]),
             wake: Notify::new(),
@@ -334,11 +341,11 @@ impl ActivityService {
             }),
         });
         let level = watch::Sender::new(LogLevel::Info);
-        shared.handle.spawn(
-            connections
-                .clone()
-                .monitor(shared.backend.clone(), shared.foreground.subscribe()),
-        );
+        shared.handle.spawn(connections.clone().monitor(
+            shared.backend.clone(),
+            shared.foreground.subscribe(),
+            state,
+        ));
         shared.handle.spawn(logs.clone().monitor(
             shared.backend.clone(),
             shared.foreground.subscribe(),

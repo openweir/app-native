@@ -74,7 +74,7 @@ fn pace(visible: bool, phase: Phase, login: bool) -> Duration {
         {
             1
         } else {
-            5
+            30
         },
     )
 }
