@@ -25,7 +25,7 @@ env:
 jobs:
   platform:
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.app == 'macos' && 90 || 60 }}
+    timeout-minutes: ${{ (matrix.app == 'macos' || matrix.app == 'linux') && 90 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -96,6 +96,9 @@ jobs:
           else
             go build -tags with_gvisor -o "$RUNNER_TEMP/core" ./service
           fi
+      - if: matrix.app == 'windows'
+        name: Link the bindings into one Windows library
+        run: cargo build -p nsh-bindings --example native --locked
       - if: matrix.app == 'linux' || matrix.app == 'macos'
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/nsh-target
@@ -179,6 +182,7 @@ jobs:
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 check ./service
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOFLAGS=-tags=with_gvisor,with_naive,with_purego check ./service
           GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 check ./apple
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 GOFLAGS=-tags=with_gvisor check ./apple
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358'
           bin="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export GOOS=android CGO_ENABLED=1 GOFLAGS=-tags=with_gvisor
