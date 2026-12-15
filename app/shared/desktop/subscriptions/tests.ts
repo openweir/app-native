@@ -203,8 +203,7 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:edit-global");
     await app.waitFor("id:override-dialog");
     await app.type("id:override-text", "dns: {}\nproxies [香港 01]");
-    // The editor reports its text after the keys: wait for it before saving.
-    // The editor reports its text off the main thread: give it longer than the default under a loaded machine.
+    // The editor reports its text late, off the main thread: wait for it before saving, longer on a loaded machine.
     await app.waitFor("text:proxies [香港 01]", { timeout: 15000 });
     await app.press("id:dialog-submit");
     await app.waitFor("text:第 2 行：缺少「:」，应写成「键: 值」");
