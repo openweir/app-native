@@ -141,6 +141,22 @@ export function liveTests(platform: Platform) {
     await app.waitFor("id:node-provider:demo-0");
   });
 
+  test("live: an IP stack the business layer refuses goes back to the saved choice", async () => {
+    const app = await launch(platform, { settingsFailOnce: true });
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.press("label:连接");
+    await app.waitFor("id:settings-ip-stack");
+    await app.press("id:settings-ip-stack");
+    await app.press("仅 IPv4");
+    await app.clock!.runFor(300);
+    expect(app.count("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝")).toBe(0);
+    expect(app.count("text:网络支持 IPv6 时才用 IPv6，两者都能用时优先 IPv4")).toBe(1);
+    await app.press("id:settings-ip-stack");
+    await app.press("仅 IPv4");
+    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
+  });
+
   test("live: a provider's plan downloads again on its update, and keeps its automatic updates in the business layer", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);

@@ -45,10 +45,18 @@ export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "de
     const text = JSON.stringify(current());
     const api = business();
     if (!api || saved === null || text === saved) return;
+    const before = saved;
     saved = text;
     pending++;
     api.Settings.update({ [field]: text })
-      .catch(error => console.error(`${field}: ${codeOf(error)}`))
+      .catch(error => {
+        console.error(`${field}: ${codeOf(error)}`);
+        if (saved !== text) return;
+        saved = before;
+        let stored: unknown;
+        try { stored = JSON.parse(before); } catch { return; }
+        if (stored && typeof stored === "object" && !Array.isArray(stored)) untracked(() => restore(stored as Record<string, unknown>));
+      })
       .finally(() => { pending--; });
   });
 }
