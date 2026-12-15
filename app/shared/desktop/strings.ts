@@ -5,7 +5,7 @@ export const shell = bilingual({
   zh: {
     about: `关于 ${desktopName}`, settings: "设置…", hide: `隐藏 ${desktopName}`, quit: `退出 ${desktopName}`, edit: "编辑", view: "显示",
     connection: "连接", window: "窗口", help: "帮助", connect: "快速连接", disconnect: "断开", cancel: "取消连接", retry: "重试",
-    testAll: "全部测速", showWindow: "显示主窗口", back: "返回", releaseNotes: "发布说明", shortcuts: "键盘快捷键",
+    showWindow: "显示主窗口", back: "返回", releaseNotes: "发布说明",
     mainMenu: "主菜单", appearance: "外观", system: "跟随系统", light: "浅色", dark: "深色", toggleSidebar: "打开或关闭导航",
     byRules: "按规则分流", direct: "直连 · 不经过代理", groups: (count: number) => `智能分流 · ${count} 个策略组`,
     trayTitle: (status: string, detail: string) => `${status} · ${detail}`, switchWords: ["开", "关"] as [string, string],
@@ -13,7 +13,7 @@ export const shell = bilingual({
   en: {
     about: `About ${desktopName}`, settings: "Settings…", hide: `Hide ${desktopName}`, quit: `Quit ${desktopName}`, edit: "Edit", view: "View",
     connection: "Connection", window: "Window", help: "Help", connect: "Quick Connect", disconnect: "Disconnect", cancel: "Cancel Connecting", retry: "Retry",
-    testAll: "Test All", showWindow: "Show Main Window", back: "Back", releaseNotes: "Release Notes", shortcuts: "Keyboard Shortcuts",
+    showWindow: "Show Main Window", back: "Back", releaseNotes: "Release Notes",
     mainMenu: "Main Menu", appearance: "Appearance", system: "System", light: "Light", dark: "Dark", toggleSidebar: "Open or Close Navigation",
     byRules: "Routing by rules", direct: "Direct · Bypasses the proxy", groups: (count: number) => `Smart Routing · ${count} policy groups`,
     trayTitle: (status: string, detail: string) => `${status} · ${detail}`, switchWords: ["On", "Off"] as [string, string],
@@ -42,7 +42,6 @@ export const home = bilingual({
     steps: [["打开「登录项与扩展」", "系统设置 › 通用 › 登录项与扩展"], ["允许 OpenWeir", "在「网络扩展」右侧点击信息按钮，打开 OpenWeir，并按系统提示确认。"],
       ["返回这里继续连接", "点击「继续连接」。如果 macOS 询问是否允许添加 VPN 配置，请选择「允许」。"]] as [string, string][],
     manage: "管理订阅…", useIn: (group: string) => `在「${group}」里使用`, measure: "测速", copyName: "复制节点名", copied: "已复制节点名",
-    switchSubscription: "切换订阅",
   },
   en: {
     authorizing: "Waiting for Permission", get authBody() { return authorization[look].body[1]; }, get authHint() { return authorization[look].hint[1]; },
@@ -54,6 +53,5 @@ export const home = bilingual({
     steps: [["Open Login Items & Extensions", "System Settings › General › Login Items & Extensions"], ["Allow OpenWeir", "Click the info button beside Network Extensions, turn on OpenWeir and confirm."],
       ["Come back and connect", "Click Continue. If macOS asks to add VPN configurations, choose Allow."]] as [string, string][],
     manage: "Manage Subscriptions…", useIn: (group: string) => `Use in “${group}”`, measure: "Test Latency", copyName: "Copy Node Name", copied: "Node name copied",
-    switchSubscription: "Switch Subscription",
   },
 });

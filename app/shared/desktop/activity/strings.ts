@@ -3,7 +3,7 @@ import { bilingual } from "../../strings/feedback";
 const zh = {
   title: "活动", sections: "连接与日志", connections: "连接", logs: "日志", connectionsCount: (count: number) => `连接 · ${count}`,
   search: "搜索主机、进程或规则", searchLogs: "搜索日志", clearSearch: "清除搜索",
-  network: "网络", all: "全部", policy: "策略组", allPolicies: "全部策略组", policyCaption: (name: string) => `策略组：${name}`,
+  network: "网络", all: "全部", policy: "策略组", allPolicies: "全部策略组",
   host: "主机", hostRule: "主机 · 规则", rule: "规则", route: "链路", process: "进程", rate: "速率", volume: "流量", duration: "时长",
   source: "来源", target: "目标", down: "下载", up: "上传", started: "开始时间",
   detail: "连接详情", closeDetail: "关闭详情", table: "连接列表",
@@ -37,7 +37,7 @@ const zh = {
 const en: typeof zh = {
   title: "Activity", sections: "Connections and logs", connections: "Connections", logs: "Logs", connectionsCount: (count: number) => `Connections · ${count}`,
   search: "Search host, process or rule", searchLogs: "Search logs", clearSearch: "Clear Search",
-  network: "Network", all: "All", policy: "Group", allPolicies: "All Groups", policyCaption: (name: string) => `Group: ${name}`,
+  network: "Network", all: "All", policy: "Group", allPolicies: "All Groups",
   host: "Host", hostRule: "Host · Rule", rule: "Rule", route: "Route", process: "Process", rate: "Rate", volume: "Traffic", duration: "Duration",
   source: "Source", target: "Destination", down: "Download", up: "Upload", started: "Started",
   detail: "Connection details", closeDetail: "Close Details", table: "Connections",
