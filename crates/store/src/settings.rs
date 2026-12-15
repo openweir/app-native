@@ -139,6 +139,10 @@ impl SettingsStore {
         self.0.current.borrow().clone()
     }
 
+    pub fn with<T>(&self, read: impl FnOnce(&Settings) -> T) -> T {
+        read(&self.0.current.borrow())
+    }
+
     fn change(
         &self,
         operation: impl FnOnce(&Database) -> Result<Settings, StoreError>,

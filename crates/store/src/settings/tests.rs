@@ -435,3 +435,20 @@ fn documents_are_kept_as_written_and_survive_reopening() {
     );
     assert_eq!(persisted(&store).tunnel_settings, "{}");
 }
+
+#[test]
+fn repeated_settings_reads() {
+    let (_dir, store) = fixture();
+    store
+        .update(SettingsPatch {
+            network_settings: Some(format!(r#"{{"data":"{}"}}"#, "x".repeat(250000))),
+            ..Default::default()
+        })
+        .unwrap();
+    let start = std::time::Instant::now();
+    let expected = store.current().tun;
+    for _ in 0..10000 {
+        assert_eq!(std::hint::black_box(store.with(|s| s.tun)), expected);
+    }
+    println!("settings {:?}", start.elapsed());
+}

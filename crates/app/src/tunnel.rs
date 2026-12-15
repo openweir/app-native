@@ -122,7 +122,9 @@ impl Session {
         let status = self.backend.get_status().await?;
         let mut state = self.state.borrow().clone();
         let was_connected = state.phase == Phase::Connected;
-        let settings = self.settings.current();
+        let (tun, system_proxy, saved) = self
+            .settings
+            .with(|s| (s.tun, s.system_proxy, saved_mode(s)));
         let running = status.state == RunState::Running;
         if !matches!(state.phase, Phase::NeedsApproval | Phase::NeedsReboot)
             || phase(&status) != Phase::Idle
@@ -151,21 +153,16 @@ impl Session {
         }
         state.can_take_over = false;
         state.core_available = self.backend.core_available();
-        state.tun_enabled = if running {
-            status.tun_enabled
-        } else {
-            settings.tun
-        };
+        state.tun_enabled = if running { status.tun_enabled } else { tun };
         state.system_proxy_enabled = if running {
             status.system_proxy_enabled
         } else {
-            settings.system_proxy
+            system_proxy
         };
         let started = state.started_at_ms != status.started_at_unix_ms;
         let mode = if state.phase == Phase::Connected && was_connected && !started {
             status.mode
         } else {
-            let saved = saved_mode(&settings);
             if state.phase == Phase::Connected && status.mode != saved {
                 self.backend.set_mode(saved).await?;
             }
@@ -209,7 +206,7 @@ impl Session {
             };
             state.can_take_over = other && self.helper && self.backend.capabilities().can_take_over;
             state.core_available = false;
-            state.mode = saved_mode(&self.settings.current());
+            state.mode = self.settings.with(saved_mode);
             state.started_at_ms = 0;
             state.last_error = Some(error.clone());
             state.traffic = EMPTY;
