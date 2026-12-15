@@ -1,17 +1,35 @@
-import { mount, signal, View } from "nsh";
+import { appInfo, mount, signal, Text, View } from "nsh";
 import type { JSX } from "nsh/types";
+import { Action } from "../ui/Controls";
 import type { OpenWeir } from "./api/types";
 import { useBusinessLayer } from "./live";
 import { samples } from "./samples";
+import { say } from "./strings/feedback";
 
-/** Mounts a phone app (D140). With `open`, the stores first get the business layer it opens, and the
- * page is drawn once they hold the user's own data (a host's launch cover stays until then). Without
- * it, when it fails (a host built without the module, headless tests), or with the sample data on,
- * the stores keep their fixtures. */
+const words = {
+  title: ["OpenWeir 无法启动", "OpenWeir couldn't start"],
+  retry: ["重试", "Try Again"],
+} as const;
+
 export function mountOnBusinessLayer(App: () => JSX.Element, open?: () => Promise<OpenWeir>) {
   const ready = signal(samples || !open);
-  if (!ready()) open!().then(useBusinessLayer)
-    .catch(error => console.warn(`business layer unavailable: ${String(error)}`))
-    .finally(() => ready.set(true));
-  mount(() => <If when={ready()} else={<View class="flex-1 bg-background" />}><App /></If>);
+  const failure = signal<string | null>(null);
+  function start() {
+    failure.set(null);
+    open!().then(useBusinessLayer).then(() => ready.set(true), error => {
+      console.warn(`business layer unavailable: ${String(error)}`);
+      if (appInfo().development) ready.set(true);
+      else failure.set(error && typeof error === "object" && "message" in error ? String(error.message) : String(error));
+    });
+  }
+  if (!ready()) start();
+  mount(() => <If when={ready()} else={
+    <View class="flex-1 bg-background items-center justify-center gap-3 p-8">
+      <If when={failure() !== null}>
+        <Text class="text-foreground text-lg font-semibold text-center" role="header">{say(words.title)}</Text>
+        <Text class="text-muted-foreground text-center">{failure()!}</Text>
+        <Action label={say(words.retry)} onPress={start} />
+      </If>
+    </View>
+  }><App /></If>);
 }
