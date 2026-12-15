@@ -16,7 +16,8 @@ import { zh } from "../zh";
 // pages draw theirs (MobileNodes.tsx): one row per group saying what it uses, a group's page with
 // its other choices (its automatic member, the groups it names, DIRECT) and its nodes by region.
 // Disconnected, the groups preview the next connection's configuration and a delay test dials the
-// servers over TCP (D156); connected, they are the kernel's.
+// servers over TCP (D156); connected, they are the kernel's. Global mode lists GLOBAL's nodes on this
+// page, flat, each chosen with a tap (D188): no GLOBAL row to open, no groups or DIRECT, no regions.
 
 const best = (members: Node[]) => {
   const known = members.map(server => server.latency).filter((value): value is number => value !== null);
@@ -45,13 +46,34 @@ function uses(group: LiveGroup) {
   return group.node.name === group.now ? group.now : `${group.now} · ${group.node.name}`;
 }
 
+/** The group global mode routes through, as the kernel and the configuration name it. */
+const GLOBAL = "GLOBAL";
+
 export function LiveNodes(props: { home: HomeState; back: () => void; bottom: number; openGroup: (name: string) => void }) {
   const home = props.home;
   const groups = () => home.groups();
-  const listed = () => groups().length > 0;
+  const global = () => home.mode() === "global";
+  // GLOBAL's own nodes, in region order: the region groups it also names only show what they pick from.
+  const globalGroup = () => groups().find(group => group.name === GLOBAL);
+  const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
+  const listed = () => global() ? globalNodes().length > 0 : groups().length > 0;
   const available = () => home.mode() !== "direct" && listed();
   const summary = () => [chosenProfile()?.title, home.previewing() ? zh.notConnected : "",
-    home.testing() ? zh.measuring : `${zh.modes[home.mode()]} · ${zh.groupCount(groups().length)} · ${zh.count(home.nodes().length)}`].filter(Boolean).join(" · ");
+    home.testing() ? zh.measuring : global() ? `${zh.modes.global} · ${zh.count(globalNodes().length)}`
+      : `${zh.modes[home.mode()]} · ${zh.groupCount(groups().length)} · ${zh.count(home.nodes().length)}`].filter(Boolean).join(" · ");
+  const query = signal("");
+  const failed = signal("");
+  const shown = () => {
+    const text = query().trim().toLowerCase();
+    return globalNodes().filter(server => `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text));
+  };
+  const choose = (name: string) => {
+    const group = globalGroup();
+    if (!group?.selectable || group.now === name) return;
+    feel.select();
+    failed.set("");
+    home.selectIn(group.name, name).catch(error => failed.set(errorText(error)));
+  };
   // A test the business layer ran over TCP instead of the method chosen in 测速 says so (D156).
   const methodNames: Record<string, string> = { url: "URL", connect: "Connect", icmp: "ICMP", tcp: "TCP" };
   const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(methodNames[latencyStore.value().method] ?? latencyStore.value().method) : "";
@@ -61,15 +83,38 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
       <If when={home.mode() !== "direct"} else={
         <Empty title={zh.directTitle} body={zh.directBody} />
       }>
-        <If when={listed()} else={hasProfile() ? <Empty title={zh.noGroupsTitle} body={zh.noGroupsBody} /> : <Empty title={zh.noProfileTitle} body={zh.noProfileBody} />}>
+        <If when={listed()} else={!hasProfile() ? <Empty title={zh.noProfileTitle} body={zh.noProfileBody} />
+          : global() ? <Empty title={zh.noNodesTitle} body={zh.noNodesBody} /> : <Empty title={zh.noGroupsTitle} body={zh.noGroupsBody} />}>
           <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-1" accessibilityLiveRegion="polite">{summary()}</Text>
           <If when={fallback()}><Text class="text-muted-foreground text-[13px] px-8 pb-1.5">{fallback()}</Text></If>
-          <Group>
-            <Each of={groups()} key={group => group.name}>{(group, index) =>
-              <Cell title={group().name} note={uses(group())} divider={index() > 0} chevron onPress={() => props.openGroup(group().name)}
-                trailing={group().node ? <Latency value={group().node!.latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} /> : undefined} />
-            }</Each>
-          </Group>
+          <If when={global()} else={
+            <Group>
+              <Each of={groups()} key={group => group.name}>{(group, index) =>
+                <Cell title={group().name} note={uses(group())} divider={index() > 0} chevron onPress={() => props.openGroup(group().name)}
+                  trailing={group().node ? <Latency value={group().node!.latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} /> : undefined} />
+              }</Each>
+            </Group>
+          }>
+            <View class="mx-4 mb-3 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
+              <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
+              <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
+                value={query()} onChange={({ value }) => query.set(value)} />
+            </View>
+            <If when={failed()}>
+              <Text class="text-destructive text-[13px] px-8 pb-2" accessibilityLiveRegion="assertive">{failed()}</Text>
+            </If>
+            <If when={shown().length > 0} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
+              <Group>
+                <Each of={shown()} key={server => server.name}>{(server, index) =>
+                  <CardRow flat title={server().name} detail={server().protocol} divider={index() > 0}
+                    leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
+                    chosen={globalGroup()?.now === server().name} chosenLabel={zh.inUse} disabled={!globalGroup()?.selectable}
+                    onPress={() => choose(server().name)}
+                    trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
+                }</Each>
+              </Group>
+            </If>
+          </If>
         </If>
       </If>
     </CollapsingPage>

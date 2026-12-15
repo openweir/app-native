@@ -17,8 +17,8 @@ import { zh } from "../zh";
 
 // 分流, the page behind the home's top-right button (D33, D34): what routes the traffic in one place.
 // 方案 on top, then 节点 · 规则 · 策略组. 节点 picks what each group uses: search and region chips, then
-// one grouped list (smart mode: the strategy groups as an accordion; global mode: the GLOBAL choices
-// flat; direct mode says why there is nothing to pick). 规则 and 策略组 are the plan's, each opening
+// one grouped list (smart mode: the strategy groups as an accordion; global mode: the nodes flat, each
+// chosen right there, D188; direct mode says why there is nothing to pick). 规则 and 策略组 are the plan's, each opening
 // its editor one level below; the bar's button follows the segment (测速, or + to add).
 
 const best = (members: Node[]) => {
@@ -107,15 +107,6 @@ function routes(home: HomeState) {
       const region = home.chosenRegion(group);
       return region === null ? selectedIn(group).name : `${regions[region].name} · ${selectedIn(group).name}`;
     },
-    /** What GLOBAL goes through now. */
-    globalStats() {
-      const via = home.globalVia();
-      if (via === "auto") return `${zh.groups[1]} · ${nodes[0].name}`;
-      if (via === "group") return zh.groupCurrent(home.selections()[0].name);
-      if (via === "direct") return "DIRECT";
-      const region = home.chosenRegion();
-      return region === null ? home.node().name : `${regions[region].name} · ${home.node().name}`;
-    },
     choose(server: Node, group: number) {
       if (home.mode() === "global") home.select(server);
       else if (group === 0) {
@@ -165,7 +156,7 @@ export function MobileNodes(props: {
     if (home.mode() === "direct") return `${zh.modes.direct} · ${zh.count(pool().length)}`;
     if (home.phase() === "off" && !testing()) return `${zh.notConnected} · ${zh.modes[home.mode()]} · ${zh.count(pool().length)}`;
     if (testing()) return `${zh.modes[home.mode()]} · ${zh.testingAll(done(), run().length)}`;
-    if (home.mode() === "global") return `${zh.modes.global} · GLOBAL · ${zh.count(pool().length)}`;
+    if (home.mode() === "global") return `${zh.modes.global} · ${zh.count(pool().length)}`;
     return `${zh.modes.smart} · ${zh.policies} · ${zh.count(pool().length)}`;
   }
   /** A policy group's row: what it uses now, its latency, and its page behind the chevron. */
@@ -188,20 +179,46 @@ export function MobileNodes(props: {
       }>
         {/* No line under the title (D31): what the list is (subscription, state, mode, count) heads it. */}
         <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-1" accessibilityLiveRegion="polite">{named(summary())}</Text>
-        <Group>
-          <If when={smart()} else={
-            <Row title="GLOBAL" note={route.globalStats()} server={home.bypass() ? null : home.node()} open={() => props.openGroup(9)} />
-          }>
+        <If when={smart()} else={<GlobalNodes home={home} />}>
+          <Group>
             <Each of={[0, 1, 2, 3]}>{(group, index) =>
               <Row title={zh.groups[group()]} note={route.groupStats(group())} server={route.selectedIn(group())} divider={index() > 0}
                 open={() => props.openGroup(group())} />
             }</Each>
             <Row title={zh.groups[4]} note={zh.modes.direct} value="DIRECT" divider />
-          </If>
-        </Group>
+          </Group>
+        </If>
       </If>
     </CollapsingPage>
   </View>;
+}
+
+/** Global mode's nodes (D188): every one the subscriptions in use have, flat, each chosen with a tap;
+ * search narrows them. No GLOBAL row to open, no groups or DIRECT, no regions. */
+function GlobalNodes(props: { home: HomeState }) {
+  const home = props.home;
+  const route = routes(home);
+  const query = () => home.query().trim().toLowerCase();
+  const shown = () => pool().filter(server => `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(query()));
+  return <>
+    <View class="mx-4 mb-3 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
+      <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
+      <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
+        value={home.query()} onChange={({ value }) => home.query.set(value)} />
+    </View>
+    <If when={shown().length > 0} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
+      <Group>
+        <Each of={shown()}>{(server, index) => {
+          // With several subscriptions in use, a node says whose it is (D61).
+          const detail = () => [protocolText(settingsOf(server())), usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
+          return <CardRow flat title={nodeName(server())} detail={detail()} divider={index() > 0}
+            leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
+            chosen={route.selected(server(), 0)} chosenLabel={zh.inUse} onPress={() => { feel.select(); route.choose(server(), 0); }}
+            trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={pending(server()) ? zh.measuring : undefined} size={12} />} />;
+        }}</Each>
+      </Group>
+    </If>
+  </>;
 }
 
 /** A policy group's page (D66): search and the region chips, the ways to route that aren't a node,

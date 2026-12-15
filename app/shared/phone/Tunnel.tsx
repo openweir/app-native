@@ -29,10 +29,10 @@ const t = bilingual({
     includeLocal: "包括本地网络", includeLocalNote: "开启「包括所有网络」或「强制路由」时才有效。关闭时，本地网络的连接不经过隧道；与「强制路由」一起开启时，隧道的路由也用于本地网络。",
     includeAPNs: "包括 APNs", includeAPNsNote: "开启后，苹果推送通知服务（APNs）的流量也经过隧道。",
     includeCellular: "包括蜂窝服务", includeCellularNote: "开启后，蜂窝服务的可路由流量（VoLTE、Wi-Fi 通话、IMS、彩信、可视语音信箱等）也经过隧道。",
-    fakeIp: "Fake IP 范围", fakeIpNote: "改动后重新连接隧道才生效。", cidrInvalid: "填 CIDR 网段，例如 198.18.0.0/16。", other: "其他",
+    fakeIp: "Fake IP 范围", fakeIpNote: "改动后重新连接隧道才生效。", cidrInvalid: "填 CIDR 网段，例如 198.18.0.0/16。",
     scope: "接管范围", includeAll: "包括所有网络", includeAllNote: "开启后，所有网络流量都经过隧道（少数系统流量除外），重连时也不绕过。",
     excludeLocal: "局域网直连", excludeAPNs: "推送通知不经过隧道", excludeCellular: "电话与短信不经过隧道",
-    scopeNote: "局域网直连：打印机、投屏等局域网设备不经过隧道。", excludeLocalNote: "打印机、投屏等局域网设备不经过隧道。", ipv6: "IPv6", ipv6Note: "关闭后只用 IPv4，IPv6 的地址不再解析。",
+    scopeNote: "局域网直连：打印机、投屏等局域网设备不经过隧道。", excludeLocalNote: "打印机、投屏等局域网设备不经过隧道。",
     sleep: "睡眠时断开", sleepNote: "锁屏睡眠时断开，唤醒后按「按需连接」重新连接。",
     compat: "兼容模式", compatNote: "开启后，隧道不设为默认路由，应用经系统代理使用它，可改善与个别应用的兼容问题。",
     front: "前置代理", frontNote: "开启后，连接每个节点都先经过这个代理。",
@@ -80,11 +80,11 @@ const t = bilingual({
     includeLocal: "Include Local Network", includeLocalNote: "Applies with Include All Networks or Enforce Routes on. When off, local network connections stay outside the tunnel; with Enforce Routes, on applies the tunnel's routes to the local network too.",
     includeAPNs: "Include APNs", includeAPNsNote: "When on, Apple Push Notification service traffic goes through the tunnel too.",
     includeCellular: "Include Cellular Services", includeCellularNote: "When on, cellular services' routable traffic (VoLTE, Wi-Fi Calling, IMS, MMS, visual voicemail and more) goes through the tunnel too.",
-    fakeIp: "Fake IP Range", fakeIpNote: "A change applies once the tunnel reconnects.", cidrInvalid: "A CIDR range, such as 198.18.0.0/16.", other: "Other",
+    fakeIp: "Fake IP Range", fakeIpNote: "A change applies once the tunnel reconnects.", cidrInvalid: "A CIDR range, such as 198.18.0.0/16.",
     scope: "Coverage", includeAll: "Include All Networks", includeAllNote: "When on, all network traffic goes through the tunnel (bar a few system exceptions), even while it reconnects.",
     excludeLocal: "Direct Local Network", excludeAPNs: "Push Notifications Bypass", excludeCellular: "Calls and Texts Bypass",
     scopeNote: "Direct Local Network: printers, casting and other local devices stay outside the tunnel.",
-    excludeLocalNote: "Printers, casting and other local devices stay outside the tunnel.", ipv6: "IPv6", ipv6Note: "When off, only IPv4 is used and IPv6 addresses aren't resolved.",
+    excludeLocalNote: "Printers, casting and other local devices stay outside the tunnel.",
     sleep: "Disconnect on Sleep", sleepNote: "Disconnects while the device sleeps; Connect On Demand reconnects it when it wakes.",
     compat: "Compatibility Mode", compatNote: "When on, the tunnel isn't the default route; apps use it through the system proxy, which helps a few apps that don't work otherwise.",
     front: "Front Proxy", frontNote: "When on, every node is reached through this proxy first.",
@@ -143,7 +143,8 @@ export const tunnelSummary = {
 };
 
 /** 隧道 › 隧道 (D68): the system's routing options, each on its own with what it does: 强制路由, 包括所有
- * 网络, 包括本地网络, 包括 APNs, 包括蜂窝服务; the Fake IP range; then IPv6 and 睡眠时断开. */
+ * 网络, 包括本地网络, 包括 APNs, 包括蜂窝服务; then the Fake IP range. IPv6 is on 设置's first level and
+ * 睡眠时断开 on 按需连接's page (D188). */
 export function TunnelOptionsPage(props: { back: () => void; bottom: number; editFakeIp: () => void }) {
   const store = tunnelStore;
   const value = () => store.value();
@@ -151,7 +152,7 @@ export function TunnelOptionsPage(props: { back: () => void; bottom: number; edi
   const routed = () => value().includeAll || value().enforceRoutes;
   // Android's VpnService has none of the Network Extension's routing options (强制路由, 包括所有网络,
   // 包括本地网络, APNs, 蜂窝服务, 睡眠时断开): its tunnel leaves the local network out or not, and keeps
-  // the Fake IP range and IPv6 (D103).
+  // the Fake IP range (D103).
   if (platform.os === "android") return <View class="flex-1 bg-background">
     <CollapsingPage title={t.tunnel} back={props.back} bottom={props.bottom}>
       <Group note={t.excludeLocalNote}>
@@ -159,9 +160,6 @@ export function TunnelOptionsPage(props: { back: () => void; bottom: number; edi
       </Group>
       <Group title="Fake IP" note={t.fakeIpNote}>
         <Cell title={t.fakeIp} value={value().fakeIpRange} chevron onPress={props.editFakeIp} />
-      </Group>
-      <Group title={t.other} note={t.ipv6Note}>
-        <Switch title={t.ipv6} on={value().ipv6} set={on => store.set({ ipv6: on })} />
       </Group>
     </CollapsingPage>
   </View>;
@@ -185,10 +183,6 @@ export function TunnelOptionsPage(props: { back: () => void; bottom: number; edi
       </Group>
       <Group title="Fake IP" note={t.fakeIpNote}>
         <Cell title={t.fakeIp} value={value().fakeIpRange} chevron onPress={props.editFakeIp} />
-      </Group>
-      <Group title={t.other}>
-        <Switch title={t.ipv6} on={value().ipv6} set={on => store.set({ ipv6: on })} />
-        <Switch title={t.sleep} on={value().disconnectOnSleep} set={on => store.set({ disconnectOnSleep: on })} divider />
       </Group>
     </CollapsingPage>
   </View>;
@@ -376,7 +370,8 @@ export function UdpPage(props: { back: () => void; bottom: number; choose: (requ
   </View>;
 }
 
-/** 按需连接: the mode, each with what it does under it; with 按规则连接, its rules. */
+/** 按需连接: the mode, each with what it does under it; with 按规则连接, its rules; then 睡眠时断开, which
+ * 按需连接 undoes on waking (D188). iOS alone: Android connects by itself through always-on VPN (D103). */
 export function OnDemandPage(props: { back: () => void; bottom: number; editRule: (index: number | null) => void }) {
   const store = tunnelStore;
   const value = () => store.value();
@@ -399,6 +394,9 @@ export function OnDemandPage(props: { back: () => void; bottom: number; editRule
           <Cell title={t.addRule} accent divider={value().rules.length > 0} onPress={() => props.editRule(null)} />
         </Group>
       </If>
+      <Group note={t.sleepNote}>
+        <Switch title={t.sleep} on={value().disconnectOnSleep} set={on => store.set({ disconnectOnSleep: on })} />
+      </Group>
     </CollapsingPage>
   </View>;
 }

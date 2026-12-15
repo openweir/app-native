@@ -66,8 +66,8 @@ export interface TunnelSettings {
   /** The local network stays outside it. */ excludeLocal: boolean;
   /** With includeAll: push notifications stay outside it, so they arrive. */ excludeAPNs: boolean;
   /** With includeAll: calls, texts and voicemail stay outside it. */ excludeCellular: boolean;
-  ipv6: boolean;
-  disconnectOnSleep: boolean;
+  /** IPv6 through the tunnel; off by default, so only IPv4 is used and AAAA isn't resolved. */ ipv6: boolean;
+  /** iOS: the tunnel drops while the device sleeps; on-demand brings it back on waking. */ disconnectOnSleep: boolean;
   /** A notification says when the tunnel drops by itself, and why. */ notifyDisconnect: boolean;
   proxy: ProxySettings;
   tcp: TcpSettings;
@@ -87,7 +87,7 @@ export const tunnelDefaults: TunnelSettings = {
   excludeLocal: true,
   excludeAPNs: true,
   excludeCellular: true,
-  ipv6: true,
+  ipv6: false,
   disconnectOnSleep: false,
   notifyDisconnect: true,
   proxy: { compat: false, localType: "http", localPort: 1082, localAddress: "127.0.0.1",

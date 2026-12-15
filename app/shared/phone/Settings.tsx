@@ -25,16 +25,16 @@ import { settings } from "../strings/settings";
 // Strings of the shared settings table ([Chinese, English]) in the language the app shows.
 const text = (key: keyof typeof settings) => say(settings[key]);
 
-// The phone 设置 tab (D23, D70): a menu of entries, each opening its page: 隧道, DNS and 测速; appearance
-// and language, notifications; subscription updates, backups (file and iCloud on Apple, Google Drive
-// elsewhere: D18); 诊断 and 关于.
+// The phone 设置 tab (D23, D70): a menu of entries, each opening its page: 隧道, DNS and 测速; then 通用's
+// own switches on the first level (appearance, language, the Live Activity, the notice on dropping: D188);
+// subscription updates, backups (file and iCloud on Apple, Google Drive elsewhere: D18); 诊断 and 关于.
 
 const t = bilingual({
   zh: {
     general: "通用", vpn: "隧道与 DNS", tunnel: "隧道", diagnostics: "诊断", profile: "VPN 配置", allowed: "已允许",
     onDemand: "按需连接：", includeAll: "包含所有网络", vpnNote: "按需连接：网络变化时自动连接。包含所有网络：断开时阻止联网。",
     lan: "局域网直连", realIp: "真实 IP", tests: "测速", activity: "活动", logging: "记录连接与日志", activityOpen: "查看连接与日志", activityNote: "默认关闭。开启后记录每个连接和运行日志，可从这里查看；关闭时不记录。", latency: "延迟测试方式", tcp: "TCP 握手", latencyNote: "HTTP 测完整的请求往返；TCP 握手只测连上服务器的时间。",
-    live: "实时活动", liveTitle: "在锁屏和灵动岛显示", liveNote: "连接后显示状态和「断开」",
+    live: "实时活动", liveTitle: "在锁屏和灵动岛显示",
     updates: "更新", syncNote: "每 6 小时 · 只在有网络时", version: "版本",
     backups: "备份与同步", exportFile: "导出到文件…", fromFile: "从文件恢复…", cloud: "iCloud 备份", cloudNote: "上次备份：2 小时前 · 成功",
     backupNow: "立即备份", restoreCloud: "从 iCloud 恢复…", about: "关于", aboutNote: "诊断信息含内核日志，其中有访问过的网站。",
@@ -50,7 +50,7 @@ const t = bilingual({
     vpnNote: "Connect On Demand connects again when the network changes. Include All Networks blocks traffic while disconnected.",
     lan: "Direct Local Network", realIp: "Real IP", tests: "Latency", activity: "Activity", logging: "Record Connections & Logs", activityOpen: "View Connections & Logs", activityNote: "Off by default. When on, each connection and the log are recorded and can be read here; when off, nothing is.", latency: "Latency Test", tcp: "TCP Handshake",
     latencyNote: "HTTP measures a whole request; TCP Handshake measures only reaching the server.",
-    live: "Live Activity", liveTitle: "Show on Lock Screen and Dynamic Island", liveNote: "Shows the status and Disconnect while connected.",
+    live: "Live Activity", liveTitle: "Show on Lock Screen and Dynamic Island",
     updates: "Updates", syncNote: "Every 6 hours, only when online.", version: "Version",
     backups: "Backup and Sync", exportFile: "Export to File…", fromFile: "Restore from File…", cloud: "iCloud Backup", cloudNote: "Last backup: 2 hours ago. Succeeded.",
     backupNow: "Back Up Now", restoreCloud: "Restore from iCloud…", about: "About", aboutNote: "Diagnostics include the core's logs, which list the websites visited.",
@@ -67,7 +67,7 @@ const t = bilingual({
 export type SettingsState = ReturnType<typeof createSettings>;
 
 /** Where a settings entry leads (D70): a page of its own, or 隧道, DNS and 诊断 (their own files). */
-export type SettingsRoute = TunnelRoute | NetworkRoute | "per-app" | "settings-reset" | "settings-latency" | "settings-general" | "settings-notifications" | "settings-updates" | "settings-backup" | "settings-about"
+export type SettingsRoute = TunnelRoute | NetworkRoute | "per-app" | "settings-reset" | "settings-latency" | "settings-updates" | "settings-backup" | "settings-about"
   | "tunnel" | "dns" | "diagnostics";
 
 const more = bilingual({
@@ -95,7 +95,7 @@ const more = bilingual({
     profile: "VPN 配置", profiles: { installed: "已安装", installing: "安装中…", missing: "未安装" } as Record<string, string>,
     profileNote: "系统设置 › VPN 里的配置。点一下可以重新安装。",
     reinstallTitle: "重新安装 VPN 配置？", reinstallNote: "删除系统里的 VPN 配置并重新添加，系统会再次询问是否允许。", reinstall: "重新安装",
-    network: "网络", protocols: "协议", onDemand: "按需连接", proxy: "代理", general: "通用", data: "数据", look: "外观与语言", notifications: "通知与实时活动", updates: "自动更新",
+    network: "网络", protocols: "协议", onDemand: "按需连接", proxy: "代理", general: "通用", data: "数据", updates: "自动更新",
     auto: "自动更新", interval: "更新间隔", subscriptions: "订阅", rules: "规则",
     every: (hours: number) => hours % 24 ? `每 ${hours} 小时` : hours === 24 ? "每天" : hours === 168 ? "每周" : hours === 720 ? "每月" : `每 ${hours / 24} 天`,
     subscriptionsNote: "链接订阅与服务商账号。订阅自己要求的间隔更短时，按订阅的来。",
@@ -103,6 +103,8 @@ const more = bilingual({
     wifiOnly: "只在 Wi-Fi 下更新", wifiOnlyNote: "用蜂窝网络时不自动更新；手动更新不受影响。",
     tunnel: "隧道", diagnostics: "诊断", on: "开启", off: "关闭", latencyTitle: "延迟测试方式",
     notify: "断开时通知", notifyNote: "隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
+    ipv6Note: "IPv6 默认关闭：关闭时只用 IPv4，IPv6 的地址不再解析。",
+    generalNote: "实时活动：连接后在锁屏和灵动岛显示状态和「断开」。断开时通知：隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
   },
   en: {
     method: "Method", urlTest: "Test URL", url: "URL", timeout: "Timeout", concurrency: "Concurrent Tests",
@@ -128,7 +130,7 @@ const more = bilingual({
     profile: "VPN Configuration", profiles: { installed: "Installed", installing: "Installing…", missing: "Not Installed" },
     profileNote: "The configuration in Settings › VPN. Tap it to reinstall.",
     reinstallTitle: "Reinstall the VPN configuration?", reinstallNote: "Deletes the VPN configuration from the system and adds it again; the system asks to allow it once more.", reinstall: "Reinstall",
-    network: "Network", protocols: "Protocols", onDemand: "Connect On Demand", proxy: "Proxy", general: "General", data: "Data", look: "Appearance and Language", notifications: "Notifications and Live Activity",
+    network: "Network", protocols: "Protocols", onDemand: "Connect On Demand", proxy: "Proxy", general: "General", data: "Data",
     updates: "Automatic Updates", tunnel: "Tunnel",
     auto: "Update Automatically", interval: "Interval", subscriptions: "Subscriptions", rules: "Rules",
     every: (hours: number) => hours % 24 ? `Every ${hours} hours` : hours === 24 ? "Daily" : hours === 168 ? "Weekly" : hours === 720 ? "Monthly" : `Every ${hours / 24} days`,
@@ -136,6 +138,8 @@ const more = bilingual({
     rulesNote: "The routing template, rule sets and GeoIP / GeoSite data.",
     wifiOnly: "Update Only on Wi-Fi", wifiOnlyNote: "Nothing updates by itself over cellular; updating by hand still works.", diagnostics: "Diagnostics", on: "On", off: "Off", latencyTitle: "Latency Test",
     notify: "Notify on Disconnect", notifyNote: "When the tunnel drops by itself (no network, a node not answering), a notification says why.",
+    ipv6Note: "IPv6 is off by default: only IPv4 is used and IPv6 addresses aren't resolved.",
+    generalNote: "Live Activity: while connected, the Lock Screen and Dynamic Island show the status and Disconnect. Notify on Disconnect: when the tunnel drops by itself (no network, a node not answering), a notification says why.",
   },
 });
 
@@ -146,16 +150,17 @@ const droid = bilingual({
   zh: {
     permission: "VPN 权限", permissions: { installed: "已允许", installing: "正在请求…", missing: "未允许" } as Record<string, string>,
     alwaysOn: "始终开启的 VPN", alwaysOnValue: "在系统设置中开启", perApp: "分应用代理",
-    notifications: "通知与快捷设置", status: "连接状态", statusTitle: "在通知栏显示连接状态", statusNote: "连接时显示状态和「断开」，也显示在锁屏上。",
+    status: "连接状态", statusTitle: "在通知栏显示连接状态",
     tile: "快捷设置", addTile: "添加快捷设置图块", tileNote: "下拉通知栏即可连接或断开。",
+    generalNote: "连接状态：连接时在通知栏和锁屏显示状态和「断开」。断开时通知：隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
     cloud: "Google Drive 备份", restoreCloud: "从 Google Drive 恢复…",
   },
   en: {
     permission: "VPN Permission", permissions: { installed: "Allowed", installing: "Asking…", missing: "Not Allowed" },
     alwaysOn: "Always-On VPN", alwaysOnValue: "Turned on in system settings", perApp: "Per-App Proxy",
-    notifications: "Notifications and Quick Settings", status: "Connection Status", statusTitle: "Show Status in Notifications",
-    statusNote: "While connected, shows the status and Disconnect, on the lock screen too.",
+    status: "Connection Status", statusTitle: "Show Status in Notifications",
     tile: "Quick Settings", addTile: "Add Quick Settings Tile", tileNote: "Connect or disconnect from the notification shade.",
+    generalNote: "Connection Status: while connected, the notifications and the lock screen show the status and Disconnect. Notify on Disconnect: when the tunnel drops by itself (no network, a node not answering), a notification says why.",
     cloud: "Google Drive Backup", restoreCloud: "Restore from Google Drive…",
   },
 });
@@ -203,16 +208,37 @@ export function PhoneSettings(props: {
         <Entry title={networkSummary.networksTitle()} value={networkSummary.networks()} route="tunnel-networks" path={glyphs.mesh} tint="tile-green" divider />
         <Entry title={networkSummary.exitsTitle()} value={networkSummary.exits()} route="tunnel-exits" path={glyphs.link} tint="tile-indigo" divider />
       </Group>
-      <Group title={more.protocols}>
+      <Group title={more.protocols} note={more.ipv6Note}>
         <Entry title="TCP" route="tunnel-tcp" path={glyphs.tcp} tint="tile-indigo" />
         <Entry title="UDP" value={tunnelSummary.udp()} route="tunnel-udp" path={glyphs.udp} tint="tile-cyan" divider />
         <Entry title="DNS" value={dnsStore.value().mode === "fake-ip" ? "Fake-IP" : t.realIp} route="dns" path={glyphs.globe} tint="tile-indigo" divider />
         <Entry title={t.tests} value={more.methods[latencyStore.value().method]} route="settings-latency" path={glyphs.gauge} tint="tile-red" divider />
+        {/* IPv6 on the first level, off by default (D188). */}
+        <Cell title="IPv6" divider tile={<IconTile path={glyphs.route} tint={token("tile-green")} />}
+          trailing={<Toggle checked={tunnelStore.value().ipv6} label="IPv6" onChange={on => tunnelStore.set({ ipv6: on })} />} />
       </Group>
-      <Group title={more.general}>
-        <Entry title={more.look} route="settings-general" path={glyphs.moon} tint="tile-blue" />
-        <Entry title={android ? droid.notifications : more.notifications} route="settings-notifications" path={glyphs.bell} tint="tile-red" divider />
+      {/* 通用 (D188): what were two pages, 外观与语言 and 通知与实时活动, as four rows here. On Android the
+          ongoing notification stands for the Live Activity (D103), and its Quick Settings tile follows. */}
+      <Group title={more.general} note={android ? droid.generalNote : more.generalNote}>
+        <Cell title={text("appearance")} value={appearanceNames()[prefs().appearance]} chevron tile={<IconTile path={glyphs.moon} tint={token("tile-blue")} />}
+          onPress={() => props.choose({ title: text("appearance"), value: () => prefs().appearance,
+            options: (["system", "light", "dark"] as const).map(id => ({ id, label: appearanceNames()[id] })),
+            choose: id => state.save({ appearance: id as "system" | "light" | "dark" }) })} />
+        <Cell title={text("language")} value={languageNames()[language()]} chevron divider tile={<IconTile path={glyphs.globe} tint={token("tile-gray")} />}
+          onPress={() => props.choose({ title: text("language"), value: () => language(),
+            options: Object.entries(languageNames()).map(([id, label]) => ({ id, label })),
+            choose: id => { state.save({ language: id as Language }); chooseLanguage(id as Language); } })} />
+        <Cell title={android ? droid.status : t.live} divider tile={<IconTile path={glyphs.phone} tint={token("tile-indigo")} />}
+          trailing={<Toggle checked={prefs().notifications} label={android ? droid.statusTitle : t.liveTitle} onChange={value => state.save({ notifications: value })} />} />
+        <Cell title={more.notify} divider tile={<IconTile path={glyphs.bell} tint={token("tile-red")} />}
+          trailing={<Toggle checked={tunnelStore.value().notifyDisconnect} label={more.notify} onChange={value => tunnelStore.set({ notifyDisconnect: value })} />} />
       </Group>
+      {/* Android's Quick Settings tile (D103): the host asks the system to add it (Android 13 and later). */}
+      <If when={android}>
+        <Group title={droid.tile} note={droid.tileNote}>
+          <Cell title={droid.addTile} accent tile={<IconTile path={glyphs.tiles} />} onPress={() => { if (host.available()) host.post("qs-tile"); }} />
+        </Group>
+      </If>
       <Group title={more.data}>
         <Entry title={more.updates} value={updateStore.value().subscriptions.auto || updateStore.value().rules.auto ? more.on : more.off}
           route="settings-updates" path={glyphs.refresh} tint="tile-green" />
@@ -304,58 +330,6 @@ export function ResetPage(props: { state: SettingsState; back: () => void; botto
     <ConfirmSheet open={asking() === "all"} title={more.eraseAllTitle} message={more.eraseAllNote} icon={glyphs.trash} destructive
       confirm={more.eraseConfirm} cancel={t.cancel} onClose={() => asking.set(null)}
       onConfirm={() => { asking.set(null); eraseAll(); props.back(); }} />
-  </View>;
-}
-
-/** 设置 › 外观与语言. */
-export function LookPage(props: { state: SettingsState; back: () => void; bottom: number; choose: (request: Choice) => void }) {
-  const state = props.state;
-  const prefs = () => state.prefs();
-  return <View class="flex-1 bg-background">
-    <CollapsingPage title={more.look} back={props.back} bottom={props.bottom}>
-      <Group>
-        <Cell title={text("appearance")} tile={<IconTile path={glyphs.moon} tint={token("tile-blue")} />} value={appearanceNames()[prefs().appearance]} chevron
-          onPress={() => props.choose({ title: text("appearance"), value: () => prefs().appearance,
-            options: (["system", "light", "dark"] as const).map(id => ({ id, label: appearanceNames()[id] })),
-            choose: id => state.save({ appearance: id as "system" | "light" | "dark" }) })} />
-        <Cell title={text("language")} value={languageNames()[language()]} chevron divider tile={<IconTile path={glyphs.globe} tint={token("tile-gray")} />}
-          onPress={() => props.choose({ title: text("language"), value: () => language(),
-            options: Object.entries(languageNames()).map(([id, label]) => ({ id, label })),
-            choose: id => { state.save({ language: id as Language }); chooseLanguage(id as Language); } })} />
-      </Group>
-    </CollapsingPage>
-  </View>;
-}
-
-/** 设置 › 通知与实时活动: the Live Activity, and the notice when the tunnel drops by itself. */
-export function NotificationsPage(props: { state: SettingsState; back: () => void; bottom: number }) {
-  const state = props.state;
-  const prefs = () => state.prefs();
-  return <View class="flex-1 bg-background">
-    <CollapsingPage title={android ? droid.notifications : more.notifications} back={props.back} bottom={props.bottom}>
-      {/* iOS's Live Activity; on Android the tunnel's ongoing notification (D103), the same setting. */}
-      <If when={android} else={
-        <Group title={t.live}>
-          <Cell title={t.liveTitle} tile={<IconTile path={glyphs.phone} tint={token("tile-indigo")} />}
-            trailing={<Toggle checked={prefs().notifications} label={t.liveTitle} onChange={value => state.save({ notifications: value })} />} />
-        </Group>
-      }>
-        <Group title={droid.status} note={droid.statusNote}>
-          <Cell title={droid.statusTitle} tile={<IconTile path={glyphs.phone} />}
-            trailing={<Toggle checked={prefs().notifications} label={droid.statusTitle} onChange={value => state.save({ notifications: value })} />} />
-        </Group>
-      </If>
-      <Group>
-        <Cell title={more.notify} tile={<IconTile path={glyphs.bell} tint={token("tile-red")} />}
-          trailing={<Toggle checked={tunnelStore.value().notifyDisconnect} label={more.notify} onChange={value => tunnelStore.set({ notifyDisconnect: value })} />} />
-      </Group>
-      {/* Android's Quick Settings tile (D103): the host asks the system to add it (Android 13 and later). */}
-      <If when={android}>
-        <Group title={droid.tile} note={droid.tileNote}>
-          <Cell title={droid.addTile} accent tile={<IconTile path={glyphs.tiles} />} onPress={() => { if (host.available()) host.post("qs-tile"); }} />
-        </Group>
-      </If>
-    </CollapsingPage>
   </View>;
 }
 

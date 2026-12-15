@@ -3,7 +3,7 @@ import { unlimited, usageOf } from "../traffic";
 import { effect, signal } from "nsh";
 import { cities, nodes, regions, type Node } from "../fixtures/home";
 import { accountStore } from "../state/account";
-import { planStore } from "../state/plans";
+import { planStore, SUBSCRIPTION } from "../state/plans";
 import { profileView, subscriptionStore } from "../state/subscriptions";
 import { business, call } from "../live";
 import { businessHome } from "./business";
@@ -132,6 +132,9 @@ export function setCombine(on: boolean) {
   }
   combine.set(on);
   if (!on && business() && first) planStore.use(planStore.current(), [idOf(first.key)]);
+  // A pool is routed by one plan (D173): a subscription's own rules can't route several, so combining
+  // starts from 默认 when they were in use; until then a tap would pool a subscription the list leaves out.
+  if (on && business() && planStore.current() === SUBSCRIPTION) planStore.use("default", usedProfiles().map(item => idOf(item.key)));
 }
 
 // 分流规则 is remembered per subscription (D43): the plan store follows the one chosen here.

@@ -18,13 +18,13 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.texts()).toContain(zh.groups[0]);
     await app.back();
     await app.clock!.runFor(500);
-    // Global mode routes through one node, chosen on GLOBAL's page (D20, D33, D66).
+    // Global mode routes through one node, chosen right in the flat list (D20, D33, D188): no GLOBAL row.
     await app.press(`label:${zh.modes.global}`);
     await app.press(`id:nodes`);
     await app.clock!.runFor(500);
-    await app.press("text:GLOBAL");
-    await app.clock!.runFor(500);
-    await app.press(`label:${zh.filterBy(zh.regions[0])}`);
+    expect(app.texts()).not.toContain("GLOBAL");
+    expect(app.texts()).not.toContain(zh.groups[0]);
+    await app.type(`label:${zh.search}`, cities[0]);
     await app.press(`text:${cities[0]} 01 >> nth=0`);
     await app.clock!.runFor(500);
     await app.back();
@@ -52,11 +52,9 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press(`label:${zh.modes.global}`);
     await app.press(`id:nodes`);
     await app.clock!.runFor(500);
-    await app.press("text:GLOBAL");
-    await app.clock!.runFor(500);
-    await app.press(`label:${zh.filterBy(zh.regions[3])}`);
+    await app.type(`label:${zh.search}`, cities[3]);
     await app.press(`text:${cities[3]} 01`);
-    // A choice returns to the groups (D51), then back goes home.
+    // The choice is made in the list itself (D188); back goes home.
     await app.clock!.runFor(500);
     await app.back();
     await app.clock!.runFor(1000);

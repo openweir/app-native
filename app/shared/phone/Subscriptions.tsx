@@ -198,9 +198,9 @@ export function PhoneSubscriptions(props: {
       <If when={activationError()}>
         <Text class="text-destructive text-[13px] px-8 pb-3" accessibilityLiveRegion="assertive">{activationError()}</Text>
       </If>
-      {/* Several at once (D61): with two or more, a switch at the top lets taps switch each on or off.
-          The business layer runs one profile at a time, so there it isn't offered (D144). */}
-      <If when={count() > 1 && !business()}>
+      {/* Several at once (D61): with two or more, a switch at the top lets taps switch each on or off. The
+          business layer pools them and routes them with one plan (D173, D175), as the desktop offers it. */}
+      <If when={count() > 1}>
         <Group class="mb-4">
           {/* The row flips it too: a larger target than the switch alone. */}
           <Cell title={t.combine} tile={<IconTile path={glyphs.layers} tint={token("tile-indigo")} />} onPress={() => { feel.select(); setCombine(!combine()); }}
