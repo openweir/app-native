@@ -459,3 +459,34 @@ fn local_city_falls_back_through_region_country_and_original() {
     place.city = None;
     assert_eq!(HomeService::place_names_zh(&place).city, None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn local_place_retries_failures_and_refreshes_on_return_to_idle() {
+    use tokio::time::{Duration, Instant};
+    let (_dir, _, app) = fixture().await;
+    let (state, receiver) = watch::channel(app.tunnel.state().borrow().clone());
+    let (_network, changes) = watch::channel(());
+    let (attempts, mut calls) = tokio::sync::mpsc::unbounded_channel();
+    let mut count = 0;
+    tokio::spawn(local::monitor_idle(receiver, changes, move |_| {
+        count += 1;
+        attempts.send(Instant::now()).unwrap();
+        async move {
+            if count < 3 {
+                Err(AppError::new("network", "offline", true))
+            } else {
+                Ok(Place::default())
+            }
+        }
+    }));
+    let first = calls.recv().await.unwrap();
+    assert_eq!(calls.recv().await.unwrap() - first, Duration::from_secs(30));
+    assert_eq!(calls.recv().await.unwrap() - first, Duration::from_secs(90));
+    state.send_modify(|s| s.phase = Phase::Connected);
+    tokio::time::advance(Duration::from_secs(3600)).await;
+    tokio::task::yield_now().await;
+    assert!(calls.try_recv().is_err());
+    state.send_modify(|s| s.phase = Phase::Idle);
+    let now = Instant::now();
+    assert_eq!(calls.recv().await.unwrap(), now);
+}
