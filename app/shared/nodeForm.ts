@@ -19,7 +19,10 @@ export function shownValue(field: Field, value: Value) {
 }
 
 export const editable = (node: Node | null) => node === null || node.source === "manual";
-export const failureText = (failure: unknown) => failure instanceof BusinessError ? failure.message : say(common.duplicateNode);
+export function failureText(failure: unknown) {
+  if (failure instanceof BusinessError) return failure.message;
+  return say(failure instanceof Error && failure.message === "duplicate_node" ? common.duplicateNode : common.failed);
+}
 
 export function createNodeDraft(node: Node | null, protocolId: string, failed: (message: string) => void) {
   const blank = (id: string): NodeSettings => ({ name: "", protocol: protocolOf(id).id, server: "", port: "443", values: initialValues(protocolOf(id)) });

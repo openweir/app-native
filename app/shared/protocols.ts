@@ -460,7 +460,7 @@ export const protocols: Protocol[] = [
   ] },
 ];
 
-export const protocolOf = (id: string) => protocols.find(protocol => protocol.id === id) ?? protocols[0];
+export const protocolOf = (id: string): Protocol => protocols.find(protocol => protocol.id === id) ?? (id ? { id, label: id, fields: [] } : protocols[0]);
 export const visibleFields = (protocol: Protocol, values: Values) => protocol.fields.filter(field => !field.when || field.when(values));
 export const isRequired = (field: Field, values: Values) => typeof field.required === "function" ? field.required(values) : !!field.required;
 export function initialValues(protocol: Protocol): Values {
@@ -472,41 +472,83 @@ export function initialValues(protocol: Protocol): Values {
   return values;
 }
 
-export interface NodeSettings { name: string; protocol: string; server: string; port: string; values: Values }
+type Proxy = Record<string, unknown>;
+export interface NodeSettings {
+  name: string; protocol: string; server: string; port: string; values: Values;
+  saved?: { document: Proxy; server: string; port: string; values: Values };
+}
 
 export const knownProtocol = (id: string) => protocols.some(protocol => protocol.id === id);
 export const protocolText = (settings: NodeSettings) => `${protocolOf(settings.protocol).label}${settings.values.reality === true ? " Reality" : ""}`;
 export const protocolLabel = (id: string) => knownProtocol(id) ? protocolOf(id).label : id;
 
+const objectAt = (proxy: Proxy, path: string[], create: boolean) => {
+  let target: Proxy | undefined = proxy;
+  for (const part of path) {
+    if (target && create && (target[part] === null || typeof target[part] !== "object")) target[part] = {};
+    target = target?.[part] as Proxy | undefined;
+  }
+  return target;
+};
+function put(proxy: Proxy, key: string, value: unknown) {
+  const path = key.split(".");
+  const last = path.pop()!;
+  objectAt(proxy, path, true)![last] = value;
+}
+function drop(proxy: Proxy, key: string) {
+  const path = key.split(".");
+  const last = path.pop()!;
+  delete objectAt(proxy, path, false)?.[last];
+  while (path.length) {
+    const parent = objectAt(proxy, path, false);
+    if (!parent || Object.keys(parent).length) return;
+    delete objectAt(proxy, path.slice(0, -1), false)?.[path[path.length - 1]];
+    path.pop();
+  }
+}
+const stored = (field: Field, value: Value) =>
+  field.kind === "number" ? Number(value) : field.kind === "list" ? String(value).split(",").map(item => item.trim()).filter(Boolean) : value;
+
 export function documentOf(settings: NodeSettings) {
   const protocol = protocolOf(settings.protocol);
-  const proxy: Record<string, unknown> = { name: settings.name.trim(), type: settings.protocol };
-  if (protocol.address !== false) { proxy.server = settings.server.trim(); proxy.port = Number(settings.port); }
-  for (const field of visibleFields(protocol, settings.values)) {
+  const saved = settings.saved?.document.type === settings.protocol ? settings.saved : undefined;
+  const proxy: Proxy = saved ? JSON.parse(JSON.stringify(saved.document)) as Proxy : {};
+  proxy.name = settings.name.trim();
+  proxy.type = settings.protocol;
+  if (protocol.address !== false) {
+    if (!saved || settings.server !== saved.server) proxy.server = settings.server.trim();
+    if (!saved || settings.port !== saved.port) proxy.port = Number(settings.port);
+  }
+  const shown = visibleFields(protocol, settings.values);
+  for (const field of protocol.fields) {
     const value = settings.values[field.key];
-    if (field.presence || value === undefined || value === "") continue;
-    const path = field.key.split(".");
-    const key = path.pop()!;
-    let target = proxy;
-    for (const part of path) target = (target[part] ??= {}) as Record<string, unknown>;
-    target[key] = field.kind === "number" ? Number(value) : field.kind === "list" ? String(value).split(",").map(item => item.trim()).filter(Boolean) : value;
+    if (saved && value === saved.values[field.key]) continue;
+    if (field.presence) {
+      if (value === true) put(proxy, field.presence, objectAt(proxy, field.presence.split("."), false) ?? {});
+      else drop(proxy, field.presence);
+    } else if (!shown.includes(field)) continue;
+    else if (value === undefined || value === "") drop(proxy, field.key);
+    else put(proxy, field.key, stored(field, value));
   }
   return JSON.stringify(proxy);
 }
 
+const absent = (field: Field): Value =>
+  field.kind === "toggle" ? false : field.kind === "choice" && !field.options?.includes("") ? field.options?.[0] ?? "" : "";
+
 export function settingsFromDocument(text: string): NodeSettings {
-  const proxy = JSON.parse(text) as Record<string, unknown>;
-  const type = String(proxy.type ?? "");
-  const protocol = protocolOf(type);
-  const at = (path: string) => path.split(".").reduce<unknown>((value, part) =>
-    value !== null && typeof value === "object" ? (value as Record<string, unknown>)[part] : undefined, proxy);
-  const values = initialValues(protocol);
+  const document = JSON.parse(text) as Proxy;
+  const protocol = protocolOf(String(document.type ?? ""));
+  const at = (path: string) => objectAt(document, path.split("."), false);
+  const values: Values = {};
   for (const field of protocol.fields) {
+    if (field.key in values) continue;
     if (field.presence) { values[field.key] = at(field.presence) !== undefined; continue; }
-    const value = at(field.key);
-    if (value === undefined || value === null) continue;
-    values[field.key] = field.kind === "toggle" ? value === true : Array.isArray(value) ? value.join(", ") : String(value);
+    const value = at(field.key) as unknown;
+    values[field.key] = value === undefined || value === null ? absent(field)
+      : field.kind === "toggle" ? value === true : Array.isArray(value) ? value.join(", ") : String(value);
   }
-  return { name: String(proxy.name ?? ""), protocol: knownProtocol(type) ? protocol.id : type,
-    server: String(proxy.server ?? ""), port: proxy.port === undefined ? "" : String(proxy.port), values };
+  const server = String(document.server ?? "");
+  const port = document.port === undefined ? "" : String(document.port);
+  return { name: String(document.name ?? ""), protocol: protocol.id, server, port, values, saved: { document, server, port, values } };
 }
