@@ -151,6 +151,26 @@ export function createFixture(): Api.OpenWeir {
     async restore() { saved[0] = template; },
   };
   let manual: Record<string, unknown>[] = [];
+  const edits = new Map<string, Map<string, Record<string, unknown>>>();
+  const subscribed = (row: Api.ProfileRow) => Array.from({ length: row.proxyCount ?? 0 }, (_, index) => {
+    const region = regions[index % regions.length];
+    const name = `${region.name} ${String(Math.floor(index / regions.length) + 1).padStart(2, "0")}`;
+    return index % 2
+      ? { name, type: "trojan", server: `${region.code.toLowerCase()}-${index + 1}.example.net`, port: 443, password: "fixture-password", sni: `${region.code.toLowerCase()}.example.net` }
+      : { name, type: "vless", server: `${region.code.toLowerCase()}-${index + 1}.example.net`, port: 443, uuid: "00000000-0000-4000-8000-000000000000", tls: true };
+  });
+  function proxiesOf(id: string): Record<string, unknown>[] {
+    if (id === "manual") return manual;
+    const row = profiles().rows.find(item => item.id === id);
+    if (!row) throw { code: "not_found", message: "Profile not found", retryable: false };
+    const edited = edits.get(id);
+    return subscribed(row).map(node => edited?.get(node.name) ?? node);
+  }
+  function proxyNamed(id: string, name: string) {
+    const found = proxiesOf(id).find(node => node.name === name);
+    if (!found) throw { code: "not_found", message: "Node not found", retryable: false };
+    return found;
+  }
   function changeManual(name?: string, document?: string) {
     const rows = profiles().rows.filter(row => row.id !== "manual");
     const next = manual.filter(node => node.name !== name);
@@ -168,11 +188,20 @@ export function createFixture(): Api.OpenWeir {
       if (!ids.length) throw new Error("no_profile");
       await Plans.usePlan(current, ids);
     },
-    async nodes(id) { return id === "manual" ? manual.map(node => ({ name: String(node.name), protocol: String(node.type), region: "" })) : []; },
-    async node(id, name) {
-      const found = id === "manual" ? manual.find(node => node.name === name) : undefined;
-      if (!found) throw new Error("not_found");
-      return JSON.stringify(found);
+    async nodes(id) {
+      return proxiesOf(id).map(node => ({ name: String(node.name), protocol: String(node.type), edited: !!edits.get(id)?.has(String(node.name)),
+        region: regions.find(region => String(node.name).startsWith(region.name))?.code ?? "" }));
+    },
+    async node(id, name) { return JSON.stringify(proxyNamed(id, name)); },
+    async editNode(id, name, document) {
+      proxyNamed(id, name);
+      const edited = JSON.parse(document) as Record<string, unknown>;
+      if (id === "manual" || edited.name !== name) throw { code: "invalid_config", message: "invalid node", retryable: false };
+      edits.set(id, new Map(edits.get(id)).set(name, edited));
+    },
+    async restoreNode(id, name) {
+      proxyNamed(id, name);
+      edits.get(id)?.delete(name);
     },
     async addManualNode(document) { changeManual(undefined, document); },
     async editManualNode(name, document) { changeManual(name, document); },
@@ -193,7 +222,7 @@ export function createFixture(): Api.OpenWeir {
       if (!profile) throw { code: "not_found", message: "Profile not found", retryable: false };
       return { profile, active: profile.active, successor: profiles().rows.find(row => row.id !== id) };
     },
-    async remove(id) { unlink(id); publish(profiles().rows.filter(row => row.id !== id)); },
+    async remove(id) { unlink(id); edits.delete(id); publish(profiles().rows.filter(row => row.id !== id)); },
   };
   class SignInFlow implements Api.SignInFlow {
     private disposed = false;

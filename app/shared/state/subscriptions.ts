@@ -43,7 +43,7 @@ export function sourceOf(row: Api.ProfileRow, updating: boolean): Source {
     usage: usage && (usage.upload || usage.download || usage.total)
       ? `${gigabytes(usage.upload + usage.download)} / ${usage.total ? `${gigabytes(usage.total)} GB` : "∞"}` : undefined,
     expires: usage?.expire ? day(usage.expire) : undefined,
-    updated: 0, updatedAt: row.updatedAt, hours: row.hours,
+    updated: 0, updatedAt: row.updatedAt, hours: row.hours, droppedEdits: row.droppedEdits || undefined,
     state: updating ? "updating" : broken.has(row.status) ? "broken" : row.updateFailed || row.status === "update_failed" ? "warning" : "ready",
   };
 }
@@ -64,11 +64,31 @@ export function createSubscriptions(initial = samples ? sources : []) {
   }
   const sampleManual = signal<{ node: Node; settings: NodeSettings }[]>([]);
   const sampleNode = (settings: NodeSettings): Node =>
-    ({ name: settings.name, protocol: protocolText(settings), region: regionNamed(settings.name), source: "manual" });
+    ({ name: settings.name, protocol: protocolText(settings), region: regionNamed(settings.name) });
   const savedNodes = signal<Record<string, Node[]>>({});
   const listed = new Map<string, string>();
-  const savedNode = (id: string) => (entry: Api.ProfileNode): Node =>
-    ({ name: entry.name, protocol: protocolLabel(entry.protocol), region: businessHome().regionOf(entry.region), source: id });
+  const savedNode = (entry: Api.ProfileNode): Node =>
+    ({ name: entry.name, protocol: protocolLabel(entry.protocol), region: businessHome().regionOf(entry.region), edited: entry.edited });
+  const sampleEdits = signal<Record<string, Record<string, NodeSettings>>>({});
+  const editedLists = new Map<string, { base: Node[]; edits: Record<string, NodeSettings>; list: Node[] }>();
+  function withSampleEdits(id: string, base: Node[]): Node[] {
+    const edits = sampleEdits()[id];
+    if (!edits) return base;
+    const last = editedLists.get(id);
+    if (last && last.base === base && last.edits === edits) return last.list;
+    const list = base.map(node => edits[node.name] ? { ...node, protocol: protocolText(edits[node.name]), edited: true } : node);
+    editedLists.set(id, { base, edits, list });
+    return list;
+  }
+  const dropSampleEdits = (id: string) => sampleEdits.update(({ [id]: _, ...others }) => others);
+  function setSampleEdit(id: string, name: string, settings?: NodeSettings) {
+    sampleEdits.update(all => {
+      const { [name]: _, ...rest } = all[id] ?? {};
+      const next = settings ? { ...rest, [name]: settings } : rest;
+      const { [id]: __, ...others } = all;
+      return Object.keys(next).length ? { ...others, [id]: next } : others;
+    });
+  }
   effect(() => {
     const api = business();
     if (!api) return;
@@ -81,15 +101,16 @@ export function createSubscriptions(initial = samples ? sources : []) {
       if (listed.get(row.id) !== stamp) relist(api, row.id, stamp);
     }
   });
-  function relist(api: NonNullable<ReturnType<typeof business>>, id: string, stamp = `${Date.now()}`) {
+  let changes = 0;
+  function relist(api: NonNullable<ReturnType<typeof business>>, id: string, stamp = `change:${++changes}`) {
     listed.set(id, stamp);
     void api.Profiles.nodes(id).then(list => {
-      if (listed.get(id) === stamp) savedNodes.update(all => ({ ...all, [id]: list.map(savedNode(id)) }));
+      if (listed.get(id) === stamp) savedNodes.update(all => ({ ...all, [id]: list.map(savedNode) }));
     }).catch(reason => console.error(String(reason)));
   }
-  async function changeManual(api: NonNullable<ReturnType<typeof business>>, change: () => Promise<void>) {
+  async function changeNodes(api: NonNullable<ReturnType<typeof business>>, id: string, change: () => Promise<void>) {
     try { await call(change); }
-    finally { relist(api, "manual"); }
+    finally { relist(api, id); }
   }
   const manualList = () => business() ? savedNodes().manual ?? [] : sampleManual().map(item => item.node);
   function checkName(name: string, previous?: string) {
@@ -98,7 +119,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
   async function addManualNode(settings: NodeSettings, rowName: string) {
     checkName(settings.name);
     const api = business();
-    if (api) return changeManual(api, () => api.Profiles.addManualNode(documentOf(settings)));
+    if (api) return changeNodes(api, "manual", () => api.Profiles.addManualNode(documentOf(settings)));
     sampleManual.update(list => [...list, { node: sampleNode(settings), settings }]);
     if (rows().some(item => item.id === "manual")) patch("manual", { nodes: sampleManual().length, updated: -1 });
     else rows.update(items => [...items, { id: "manual", name: rowName, kind: "text", nodes: 1, updated: -1, state: "ready" } as Source]);
@@ -184,21 +205,32 @@ export function createSubscriptions(initial = samples ? sources : []) {
   return { listSubscriptions: () => rows(), addManualNode,
     manualNodes: manualList,
     savedNodes: (id: string): Node[] | undefined => savedNodes()[id],
-    async nodeSettings(node: Node): Promise<NodeSettings> {
+    withSampleEdits,
+    async nodeSettings(id: string, node: Node): Promise<NodeSettings> {
       const api = business();
-      const source = node.source;
-      if (api && source !== undefined) return settingsFromDocument(await call(() => api.Profiles.node(source, node.name)));
-      return sampleManual().find(item => item.node === node)?.settings ?? sampleSettings(node);
+      if (api) return settingsFromDocument(await call(() => api.Profiles.node(id, node.name)));
+      const kept = id === "manual" ? sampleManual().find(item => item.node.name === node.name)?.settings : sampleEdits()[id]?.[node.name];
+      return kept ?? sampleSettings(node);
     }, importFromLink, importFile, importFileText, importText, edit, update, copy,
-    async editManualNode(name: string, settings: NodeSettings) {
-      checkName(settings.name, name);
+    async editNode(id: string, name: string, settings: NodeSettings) {
+      if (id === "manual") checkName(settings.name, name);
+      else if (settings.name !== name) throw new Error("invalid");
       const api = business();
-      if (api) return changeManual(api, () => api.Profiles.editManualNode(name, documentOf(settings)));
-      sampleManual.update(list => list.map(item => item.node.name === name ? { node: sampleNode(settings), settings } : item));
+      if (api) return changeNodes(api, id, id === "manual"
+        ? () => api.Profiles.editManualNode(name, documentOf(settings))
+        : () => api.Profiles.editNode(id, name, documentOf(settings)));
+      if (id === "manual") sampleManual.update(list => list.map(item => item.node.name === name ? { node: sampleNode(settings), settings } : item));
+      else setSampleEdit(id, name, settings);
+    },
+    async restoreNode(id: string, name: string) {
+      if (id === "manual") throw new Error("invalid");
+      const api = business();
+      if (api) return changeNodes(api, id, () => api.Profiles.restoreNode(id, name));
+      setSampleEdit(id, name);
     },
     async removeManualNode(name: string) {
       const api = business();
-      if (api) return changeManual(api, () => api.Profiles.removeManualNode(name));
+      if (api) return changeNodes(api, "manual", () => api.Profiles.removeManualNode(name));
       sampleManual.update(list => list.filter(item => item.node.name !== name));
       if (sampleManual().length) patch("manual", { nodes: sampleManual().length });
       else rows.update(items => items.filter(item => item.id !== "manual"));
@@ -216,6 +248,8 @@ export function createSubscriptions(initial = samples ? sources : []) {
     remove: (id: string) => {
       const api = business();
       if (api) return call(() => api.Profiles.remove(id));
+      if (id === "manual") sampleManual.set([]);
+      dropSampleEdits(id);
       rows.update(items => items.filter(item => item.id !== id));
     },
     paste: () => Clipboard.readText(), scan: (nodes: boolean) => nodes ? "vless://sample@hk.example:443#HK" : "https://sub.example.com/s/qr" };

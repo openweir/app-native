@@ -32,7 +32,7 @@ function liveProfiles(): Profile[] {
       title: row.name, detail: [account?.provider.name, zh.count(nodes)].filter(Boolean).join(" · ") };
   });
 }
-const idOf = (key: string) => key.slice(key.indexOf(":") + 1);
+export const idOf = (key: string) => key.slice(key.indexOf(":") + 1);
 
 export function profiles(): Profile[] {
   if (business()) return liveProfiles();
@@ -140,13 +140,12 @@ function withLatency(key: string, saved: Node[]): Node[] {
 }
 export function nodesOf(key: string, count: number): Node[] {
   if (business()) return withLatency(key, subscriptionStore.savedNodes(idOf(key)) ?? []);
-  if (key.startsWith("provider:")) return nodes;
+  if (key.startsWith("provider:")) return subscriptionStore.withSampleEdits(idOf(key), nodes);
   if (key === "source:manual") return subscriptionStore.manualNodes();
-  const cached = made.get(`${key}:${count}`);
-  if (cached) return cached;
-  const list = makeNodes(key, count);
-  made.set(`${key}:${count}`, list);
-  return list;
+  const id = `${key}:${count}`;
+  const list = made.get(id) ?? makeNodes(key, count);
+  made.set(id, list);
+  return subscriptionStore.withSampleEdits(idOf(key), list);
 }
 function makeNodes(key: string, count: number): Node[] {
   const kinds = ["Hysteria2", "Trojan", "VLESS Reality", "Shadowsocks"];

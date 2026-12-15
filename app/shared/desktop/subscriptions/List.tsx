@@ -48,7 +48,8 @@ export function Latency(props: { value: number | null | undefined }) {
 export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; count: number }) {
   return <Each of={nodesOf(props.subscription, props.count)}>{(node, index) =>
     <ItemRow nested lane strong={false} title={node().name} lines={[{ text: node().protocol }]} id={`node-${props.subscription}-${index()}`}
-      describe={s.join([node().name, node().region.name, node().protocol, node().latency === undefined ? "" : node().latency === null ? home.timeout : s.latency(node().latency!)].filter(Boolean))}
+      badges={<If when={node().edited}><Badge label={home.editedNode} tone="info" /></If>}
+      describe={s.join([node().name, node().edited ? home.editedNode : "", node().region.name, node().protocol, node().latency === undefined ? "" : node().latency === null ? home.timeout : s.latency(node().latency!)])}
       leading={<Flag code={node().region.code} size={18} />} trailing={<Latency value={node().latency} />} chevron
       onPress={() => props.ui.nav.push("node", `${props.subscription}#${index()}`)} />
   }</Each>;

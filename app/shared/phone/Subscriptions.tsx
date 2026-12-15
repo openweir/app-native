@@ -72,7 +72,7 @@ export function PhoneSubscriptions(props: {
 
   function Nodes(props: { key: string; count: number }) {
     return <Each of={nodesOf(props.key, props.count)}>{server =>
-      <ListRow title={server().name} detail={server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={() => inspect(server(), props.key)}
+      <ListRow title={server().name} detail={server().edited ? `${server().protocol} · ${home.editedNode}` : server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={() => inspect(server(), props.key)}
         leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
         trailing={<View class="flex-row items-center gap-1">
           <Latency value={server().latency} timeout={home.timeout} size={12} />
@@ -218,7 +218,8 @@ export function SourcePage(props: { id: string; back: () => void; bottom: number
   return <View class="flex-1 bg-background">
     <CollapsingPage title={title()} back={props.back} bottom={props.bottom}>
       <If when={row()}>
-        <Group note={row()!.state === "broken" ? words.broken : row()!.state === "warning" ? words.warning : undefined}>
+        <Group note={[row()!.state === "broken" ? words.broken : row()!.state === "warning" ? words.warning : "",
+          row()!.droppedEdits ? home.droppedEdits(row()!.droppedEdits!) : ""].filter(Boolean).join(say(["", " "])) || undefined}>
           <If when={row()!.usage}>
             <View class="px-4 py-3 gap-2">
               <If when={used() !== null}><UsageBar value={used()!} label={row()!.usage!} class="w-full" /></If>

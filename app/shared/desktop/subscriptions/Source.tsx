@@ -9,6 +9,7 @@ import { phoneSubscriptionStrings, subscriptionStrings } from "../../strings/sub
 import { bytes, day, unlimited } from "../../traffic";
 import { chooseInterval, intervalOf, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
 import { NodeRows } from "./List";
+import { zh as home } from "../../zh";
 import { s, type Interval } from "./strings";
 
 const words = bilingual(subscriptionStrings);
@@ -37,6 +38,9 @@ export function SourcePage(props: { ui: SubscriptionsUi; id: string }) {
       </If>
       <If when={row()!.state === "warning"}>
         <Banner id="source-warning" tone="warn" title={s.updateFailed} action={{ label: s.retry, onPress: () => void store.update(row()!) }} />
+      </If>
+      <If when={row()!.droppedEdits}>
+        <Banner id="source-dropped-edits" tone="info" title={home.droppedEdits(row()!.droppedEdits!)} />
       </If>
       <Section list id="source-facts">
         <If when={usage()}>

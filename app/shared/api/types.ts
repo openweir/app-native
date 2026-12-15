@@ -147,6 +147,7 @@ export interface ProfileRow {
   condition?: Condition | null
   notice?: string | null
   updateFailed: boolean
+  droppedEdits?: number | null
 }
 
 export interface ProfilesView {
@@ -420,6 +421,7 @@ export interface ProfileNode {
   name: string
   protocol: string
   region: string
+  edited: boolean
 }
 
 export interface Profiles {
@@ -430,6 +432,8 @@ export interface Profiles {
   removeManualNode(name: string): Promise<void>
   nodes(id: string): Promise<ProfileNode[]>
   node(id: string, name: string): Promise<string>
+  editNode(id: string, name: string, document: string): Promise<void>
+  restoreNode(id: string, name: string): Promise<void>
   checkTemplate(apply: boolean): Promise<string>
   view(): Promise<Accessor<ProfilesView>>
   importUrl(url: string, name?: string | null, autoUpdate?: boolean | null, hours?: number | null, inPool?: boolean | null): Promise<void>

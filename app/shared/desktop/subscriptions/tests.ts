@@ -154,18 +154,34 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:node-page");
   });
 
-  test("subscriptions: a subscription's node opens read-only, its secrets hidden until shown", async () => {
+  test("subscriptions: a subscription's node keeps its edits on this device, is marked, and restores the subscription's settings", async () => {
     const app = await launch(platform);
     await show(app);
     await app.press("id:plan-cloud.example-0-nodes");
-    await app.press("id:node-provider:Example Cloud:0-0");
+    const row = "id:node-provider:Example Cloud:0-0";
+    await app.press(row);
     await app.waitFor("id:node-page");
-    await app.waitFor("id:node-server >> text:hk-01.example.net");
-    expect(app.count("id:save-node")).toBe(0);
+    await app.waitUntil(() => app.value("id:node-server") === "hk-01.example.net");
+    expect(app.texts().some(text => /^这个节点来自订阅「.+」。修改保存在本机，订阅更新后仍然有效。$/.test(text))).toBe(true);
+    expect(app.count("id:node-name >> role:textbox")).toBe(0);
     expect(app.count("id:delete-node")).toBe(0);
-    expect(app.shows("text:example-password")).toBe(false);
+    expect(app.count("id:restore-node")).toBe(0);
+    expect(app.enabled("id:save-node")).toBe(false);
     await app.press("label:显示密码");
-    await app.waitFor("id:node-field-password >> text:example-password");
+    await app.waitFor("label:隐藏密码");
+    await app.clear("id:node-server");
+    await app.type("id:node-server", "hk-edit.example.net");
+    await app.press("id:save-node");
+    await app.waitFor(row);
+    expect(name(app, row)).toContain("已修改");
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "hk-edit.example.net");
+    await app.press("id:restore-node");
+    await app.waitFor("text:已还原为订阅中的设置");
+    expect(name(app, row)).not.toContain("已修改");
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "hk-01.example.net");
+    expect(app.count("id:restore-node")).toBe(0);
   });
 
   test("subscriptions: the node form keeps shared fields when the protocol changes, and checks the port", async () => {

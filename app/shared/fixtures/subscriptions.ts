@@ -17,6 +17,7 @@ export interface Source {
   updated: number;
   updatedAt?: number;
   hours?: number;
+  droppedEdits?: number;
   state: "ready" | "updating" | "warning" | "broken";
 }
 
