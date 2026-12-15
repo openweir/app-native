@@ -18,6 +18,9 @@ profiles.workspace = true
 store.workspace = true
 tokio = { workspace = true, features = ["rt", "fs", "io-util", "macros"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+rusqlite = { workspace = true, features = ["bundled"] }
+
 [dev-dependencies]
 testkit.workspace = true
 tempfile = "3"
