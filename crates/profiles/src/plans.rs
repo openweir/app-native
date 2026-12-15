@@ -32,7 +32,6 @@ pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
 
 mod editor;
 pub(crate) use editor::{extract, from_view, parse_template, view};
-/// Build a plan from the same resource that generates preview fixtures.
 pub fn default_plan(name: &str) -> Plan {
     editor::template(name)
 }
@@ -165,7 +164,6 @@ fn project_egress(stored: &Value) -> serde_json::Map<String, Value> {
     result
 }
 
-/// Serialize a plan with localized built-in names.
 pub fn plan_json(plan: &Plan, locale: &str) -> String {
     let mut document = json!({"version": 1, "locale": locale, "fallback": plan.fallback});
     document["groups"] = Value::Array(plan.groups.iter().map(group_entry).collect());

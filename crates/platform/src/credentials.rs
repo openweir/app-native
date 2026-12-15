@@ -1,4 +1,3 @@
-//! Credential storage never falls back to a file or an in-memory store.
 use CredentialError::{Failed, Unavailable};
 pub use store::secrets::{CredentialError, CredentialStore, MemoryCredentials, Secret};
 
@@ -7,14 +6,12 @@ mod linux;
 #[cfg(windows)]
 mod windows;
 
-/// Host-provided Android Keystore operations.
 pub trait ForeignKeystore: Send + Sync {
     fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError>;
     fn write(&self, key: &str, s: &str) -> Result<(), CredentialError>;
     fn delete(&self, key: &str) -> Result<(), CredentialError>;
 }
 
-/// Adapt a host vault for injection through AppConfig.
 pub struct AndroidCredentials(pub std::sync::Arc<dyn ForeignKeystore>);
 impl CredentialStore for AndroidCredentials {
     fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError> {
@@ -68,7 +65,6 @@ fn native(key: &str, operation: Operation<'_>) -> Reply {
     Err(Unavailable)
 }
 
-/// Localization key for an unavailable native vault.
 pub fn unavailable_key() -> &'static str {
     if cfg!(target_os = "linux") {
         "secret_service"

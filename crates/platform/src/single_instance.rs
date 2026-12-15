@@ -1,4 +1,3 @@
-//! NSH owns process exclusion and activation. Files and URLs have dedicated open events.
 #[derive(PartialEq, Eq)]
 pub enum Handoff {
     Show,
@@ -7,7 +6,6 @@ pub enum Handoff {
     Activation(String),
 }
 
-/// Decode untrusted launch arguments, excluding the program name. Never log them.
 pub fn from_args(args: &[String]) -> Handoff {
     if args == ["--quit"] {
         return Handoff::Quit;

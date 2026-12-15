@@ -1,6 +1,5 @@
 use super::*;
 
-/// Window policy and the live status menu.
 pub struct DesktopService {
     tunnel: TunnelService,
     available: watch::Sender<bool>,
@@ -16,7 +15,6 @@ fn menu(state: &TunnelState, zh: bool) -> TrayModel {
     TrayModel::new(state.phase == Phase::Connected, toggle, zh)
 }
 impl DesktopService {
-    /// Control the installed host, not the tunnel or a development socket.
     pub async fn service(&self, action: String) -> Result<bool, AppError> {
         let shared = &self.tunnel._shared;
         let backend = shared.backend.clone();
@@ -61,12 +59,10 @@ impl DesktopService {
     pub(super) fn new(tunnel: TunnelService, available: watch::Sender<bool>) -> Self {
         Self { tunnel, available }
     }
-    /// Report whether the host has a usable tray, including changes at runtime.
     pub fn set_tray_available(&self, available: bool) {
         self.available
             .send_if_modified(|old| std::mem::replace(old, available) != available);
     }
-    /// Watch tray state.
     pub fn tray(&self) -> watch::Receiver<TrayModel> {
         let shared = &self.tunnel._shared;
         let mut state = self.tunnel.state();
@@ -95,7 +91,6 @@ impl DesktopService {
         });
         receiver
     }
-    /// Never hide a window the user cannot reopen.
     pub fn close_requested(&self) -> CloseAction {
         if *self.available.borrow()
             && self.tunnel._shared._settings.current().close_action == "tray"
@@ -105,7 +100,6 @@ impl DesktopService {
             CloseAction::Quit
         }
     }
-    /// Whether this process was started at login.
     pub fn launched_at_login(&self) -> bool {
         self.tunnel._shared.config.launched_at_login
     }

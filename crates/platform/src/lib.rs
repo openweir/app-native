@@ -1,4 +1,3 @@
-//! System integration behind injectable interfaces.
 #![allow(
     unused_variables,
     reason = "Contract parameters are consumed by the implementing tasks"
@@ -36,7 +35,6 @@ fn installed_package(exe: &Path) -> bool {
             .and_then(|dir| std::fs::read_to_string(dir.join("package-format")).ok())
             .is_some_and(|marker| matches!(marker.trim(), "deb" | "rpm"))
 }
-/// Platform service failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlatformError {
     Unsupported,
@@ -46,7 +44,6 @@ pub enum PlatformError {
     Failed(String),
 }
 impl PlatformError {
-    /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
         match self {
             Self::Unsupported => "unsupported_method",
@@ -58,7 +55,6 @@ impl PlatformError {
     }
 }
 
-/// Process termination intent.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum QuitReason {
     User,
@@ -69,7 +65,6 @@ pub enum QuitReason {
 }
 
 pub mod credentials;
-/// Launch at login.
 pub mod autostart {
     use super::*;
     #[cfg(any(target_os = "linux", all(test, unix)))]
@@ -101,26 +96,19 @@ pub mod autostart {
         }
         fn open_settings(&self) {}
     }
-    /// Effective registration and approval state.
     #[derive(Clone)]
     pub struct LoginItemStatus {
         pub enabled: bool,
         pub needs_approval: bool,
     }
 
-    /// Native launch-at-login integration.
     pub trait LoginItem: Send + Sync {
-        /// Whether login items can be configured.
         fn available(&self) -> bool;
-        /// Query the effective login item state.
         fn status(&self) -> Result<LoginItemStatus, PlatformError>;
-        /// Request a change and return effective state.
         fn set_enabled(&self, on: bool) -> Result<LoginItemStatus, PlatformError>;
-        /// Open system approval settings.
         fn open_settings(&self);
     }
 
-    /// Get the current platform implementation.
     pub fn system() -> Box<dyn LoginItem> {
         if let Ok(exe) = std::env::current_exe() {
             #[cfg(target_os = "linux")]
@@ -139,7 +127,6 @@ pub mod autostart {
         Box::new(Unavailable)
     }
 
-    /// Check for a background launch argument.
     pub fn launched_at_login(args: &[String]) -> bool {
         args.iter().any(|arg| arg == BACKGROUND)
     }
@@ -159,17 +146,11 @@ pub mod associations;
 pub mod elevation;
 pub mod single_instance;
 pub mod tray;
-/// Platform environment.
 pub mod system {
     use std::path::PathBuf;
 
-    /// Environment override of the data directory (development runs and review builds keep
-    /// their data apart from an installed app's).
     pub const DATA_DIR: &str = "OPENWEIR_DATA_DIR";
 
-    /// Resolve the platform application data directory: `OPENWEIR_DATA_DIR` when set, else
-    /// macOS's Application Support folder under the bundle id, Windows' local application data
-    /// under the product name, and the XDG data home under the product id on Linux.
     pub fn data_dir() -> PathBuf {
         resolve_data_dir(|key| std::env::var_os(key).filter(|value| !value.is_empty()))
     }
@@ -203,9 +184,6 @@ pub mod system {
         }
     }
 
-    /// Return system languages in priority order, as POSIX locale variables name them
-    /// (`LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`), as BCP 47 tags. Hosts that know the
-    /// user's languages better (the UI toolkit) pass their own list instead.
     pub fn ui_languages() -> Vec<String> {
         languages_from(|key| std::env::var(key).ok())
     }
@@ -230,12 +208,10 @@ pub mod system {
         found
     }
 
-    /// Return the user-visible device name.
     pub fn device_name() -> String {
         todo!()
     }
     #[cfg(target_os = "macos")]
-    /// Read the system termination reason.
     pub fn quit_reason() -> super::QuitReason {
         todo!()
     }
@@ -272,7 +248,6 @@ pub mod system {
                     resolve_data_dir(env(&[("HOME", "/home/a"), ("XDG_DATA_HOME", "/d")])),
                     PathBuf::from("/d/openweir")
                 );
-                // A relative XDG_DATA_HOME is invalid by the specification: the default stands.
                 assert_eq!(
                     resolve_data_dir(env(&[("HOME", "/home/a"), ("XDG_DATA_HOME", "d")])),
                     PathBuf::from("/home/a/.local/share/openweir")

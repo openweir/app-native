@@ -1,9 +1,7 @@
-//! Validate untrusted artwork before handing it to a renderer.
 use std::collections::HashMap;
 
 const MAX_DRAWN: usize = 2000;
 
-/// Count every use of a referenced shape, including references in paint and masks.
 pub fn drawable(body: &[u8], max_bytes: usize) -> bool {
     if body.is_empty() || body.len() > max_bytes {
         return false;

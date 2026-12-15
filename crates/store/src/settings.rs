@@ -11,7 +11,6 @@ type Changes = Vec<(&'static str, String)>;
 
 macro_rules! preferences {
     ($($scope:ident $field:ident: $kind:ty = $default:expr $(, check $check:expr)?;)*) => {
-        /// Validated preferences including platform capture and notification options.
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Settings {
             $(#[doc = concat!("Backup scope: ", stringify!($scope), ".")]
@@ -24,7 +23,6 @@ macro_rules! preferences {
             }
         }
 
-        /// Only supplied settings are changed.
         #[derive(Clone, Default)]
         pub struct SettingsPatch {
             $(pub $field: Option<$kind>,)*
@@ -84,8 +82,6 @@ preferences! {
     local desktop_settings: String = "{}".into(), check document;
 }
 
-/// A document the app keeps in a setting as it is (the tunnel's options, the networks and exits,
-/// D152): a JSON object of at most 256 KiB. Device-specific, it stays out of backups.
 fn document(value: &str) -> bool {
     value.len() <= 256 * 1024
         && serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(value).is_ok()
@@ -126,12 +122,10 @@ struct Inner {
     current: watch::Sender<Settings>,
 }
 
-/// Shared settings cache and change publisher.
 #[derive(Clone)]
 pub struct SettingsStore(Arc<Inner>);
 
 impl SettingsStore {
-    /// Read persisted preferences and initialize the watch channel.
     pub fn new(db: Arc<Database>) -> Result<Self, StoreError> {
         let current = watch::Sender::new(db.read(read)?);
         Ok(Self(Arc::new(Inner {
@@ -141,7 +135,6 @@ impl SettingsStore {
         })))
     }
 
-    /// Snapshot without database access.
     pub fn current(&self) -> Settings {
         self.0.current.borrow().clone()
     }
@@ -162,7 +155,6 @@ impl SettingsStore {
         Ok(after)
     }
 
-    /// Persist a patch before notifying subscribers.
     pub fn update(&self, patch: SettingsPatch) -> Result<Settings, StoreError> {
         self.change(|db| {
             let mut after = self.current();
@@ -178,17 +170,14 @@ impl SettingsStore {
         })
     }
 
-    /// Watch the latest validated settings.
     pub fn subscribe(&self) -> watch::Receiver<Settings> {
         self.0.current.subscribe()
     }
 
-    /// Re-read preferences after restore.
     pub fn reload(&self) -> Result<Settings, StoreError> {
         self.change(|db| db.read(read))
     }
 
-    /// Best-effort first-install defaults; never replace an existing choice.
     pub fn seed_new_install(&self, platform: ClientPlatform) {
         match platform {
             ClientPlatform::MacOs => return,

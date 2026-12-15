@@ -77,7 +77,6 @@ fn validate(node: &Value) -> Result<(), ProfileError> {
 }
 
 impl Profiles {
-    /// Only display metadata leaves the library; credentials stay in the config.
     pub async fn manual_nodes(&self) -> Result<String, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -94,7 +93,6 @@ impl Profiles {
         Ok(Value::Array(nodes.iter().map(|node| json!({"name":node["name"],"protocol":node["type"],"code":crate::regions::region_of(node["name"].as_str().unwrap_or_default())})).collect()).to_string())
     }
 
-    /// Insert, replace by original name, or remove a manual proxy.
     pub async fn change_manual_node(
         &self,
         original: Option<&str>,

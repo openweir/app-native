@@ -429,7 +429,6 @@ fn documents_are_kept_as_written_and_survive_reopening() {
         reopened.desktop_settings,
         r#"{"tray":false,"frequency":"weekly"}"#
     );
-    // A stored row that isn't an object reads as the default.
     execute(
         &store,
         "UPDATE settings SET value='\"[1]\"' WHERE key='tunnel_settings'",

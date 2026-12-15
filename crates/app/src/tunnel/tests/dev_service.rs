@@ -183,7 +183,6 @@ async fn connected() -> (DevService, TempDir, Arc<App>, u16) {
         .unwrap();
     app.tunnel.connect().await.unwrap();
     wait(&app, |state| state.phase == Phase::Connected).await;
-    // The extracted Route group also contains REJECT. Choose a working node explicitly.
     select_route(&service, &app, "first").await;
     (service, dir, app, port)
 }
@@ -512,7 +511,6 @@ async fn the_kernel_answers_the_rule_tester_and_lists_its_rules() {
     .await
     .unwrap()
     .unwrap();
-    // The profile's only rule is MATCH,Route: the destination meets it, through Route's choice.
     assert!(found.matched);
     assert_eq!(found.index, 0);
     assert_eq!(found.chain.first().map(String::as_str), Some("Route"));
@@ -522,7 +520,6 @@ async fn the_kernel_answers_the_rule_tester_and_lists_its_rules() {
     assert!(library.tunnel.mesh_status().await.unwrap().is_empty());
     app.tunnel.disconnect().await.unwrap();
     wait(&app, |state| state.phase == Phase::Idle).await;
-    // Stopped: no rules to list, and the tester still answers from the configuration.
     assert!(library.tunnel.rules().await.unwrap().is_empty());
     assert!(
         library

@@ -635,11 +635,9 @@ fn configured(config: &TunnelConfig) -> Result<(Option<CompositionReport>, Vec<P
     Ok((report, groups))
 }
 
-/// Recorded kernel requests.
 #[derive(Default)]
 pub struct Recorder(Mutex<Vec<String>>);
 impl Recorder {
-    /// Return operation names in call order.
     pub fn calls(&self) -> Vec<String> {
         lock(&self.0).clone()
     }
@@ -652,7 +650,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
-/// Scriptable kernel for deterministic service tests.
 pub struct FakeKernel {
     recorder: Recorder,
     state: Mutex<State>,
@@ -681,11 +678,9 @@ impl Default for FakeKernel {
     }
 }
 impl FakeKernel {
-    /// Create a disconnected, scriptable backend.
     pub fn new() -> Self {
         Self::seeded(1)
     }
-    /// Use deterministic traffic and connection data.
     pub fn seeded(seed: u64) -> Self {
         Self {
             recorder: Recorder::default(),
@@ -717,21 +712,17 @@ impl FakeKernel {
             }),
         }
     }
-    /// Inspect calls made by services.
     pub fn recorder(&self) -> &Recorder {
         &self.recorder
     }
-    /// Queue a failure for the next fallible operation.
     pub fn fail_next(&self, error: KernelError) {
         lock(&self.state).failures.push_back(error);
     }
-    /// Control whether the core is available without preparing a tunnel.
     pub fn set_core_available(&self, available: bool) {
         let mut state = lock(&self.state);
         state.available = available;
         state.prepared = false;
     }
-    /// Choose the capture policy applied on start and reload.
     pub fn set_takeover(&self, takeover: Takeover) {
         lock(&self.state).takeover = takeover;
     }

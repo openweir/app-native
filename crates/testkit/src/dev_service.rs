@@ -9,7 +9,6 @@ use std::{
 use tempfile::TempDir;
 use tokio::time::{Instant, sleep};
 
-/// An isolated, unprivileged Go service. No system service or proxy settings are used.
 pub struct DevService {
     child: Option<Child>,
     directory: TempDir,

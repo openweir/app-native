@@ -1,19 +1,16 @@
 use super::*;
 
 impl Accounts {
-    /// Temporarily poll a provider at one-minute intervals.
     pub async fn watch(&self, provider: &str) {
         if let Some(run) = self.core.lock.lock().await.runs.get_mut(provider) {
             run.watch_until = self.core.deps.clock.now() + 600.0;
         }
     }
 
-    /// Refresh one provider, respecting server rate limits.
     pub async fn sync(&self, provider: &str) -> Result<Updated, ProfileError> {
         self.sync_if_due(provider, None).await
     }
 
-    /// Refresh eligible providers independently in display order.
     pub async fn sync_all(&self, max_age: Duration) -> Updated {
         let mut changed = false;
         let mut applied = false;

@@ -1,4 +1,3 @@
-/// Lifecycle reported by the host.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum RunState {
     Unspecified,
@@ -9,7 +8,6 @@ pub enum RunState {
     Failed,
 }
 
-/// Ownership of the shared service.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Ownership {
     Unspecified,
@@ -18,7 +16,6 @@ pub enum Ownership {
     Other,
 }
 
-/// Active proxy selection policy.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Mode {
     Rule,
@@ -26,14 +23,12 @@ pub enum Mode {
     Direct,
 }
 
-/// Independent latency measurements.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum DelayTest {
     Http,
     Tcp,
 }
 
-/// Minimum log severity.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum LogLevel {
     Debug,
@@ -42,7 +37,6 @@ pub enum LogLevel {
     Error,
 }
 
-/// Automatic recovery after a network or power transition.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum RecoveryState {
     None,
@@ -52,7 +46,6 @@ pub enum RecoveryState {
     Failed,
 }
 
-/// TUN implementation; Profile preserves the source value.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum TunStack {
     Profile,
@@ -62,7 +55,6 @@ pub enum TunStack {
     Mixed,
 }
 
-/// How the backend overrides capture preferences.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Takeover {
     Settings,
@@ -70,7 +62,6 @@ pub enum Takeover {
     None,
 }
 
-/// Current mesh connection state.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum MeshState {
     Starting,
@@ -80,7 +71,6 @@ pub enum MeshState {
     Failed,
 }
 
-/// Protocol chosen for an exit.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 #[cfg_attr(
     feature = "composition-json",
@@ -104,28 +94,24 @@ pub enum WarpProtocol {
     Wireguard,
 }
 
-/// Portable or expanded configuration output.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum ExportFormat {
     Share,
     Generated,
 }
 
-/// Android package allowlist or bypass list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PerAppProxy {
     Include(Vec<String>),
     Exclude(Vec<String>),
 }
 
-/// Native controller options, never part of wire RunOptions.
 #[derive(Clone)]
 pub struct PlatformTunnelOptions {
     pub include_all_networks: bool,
     pub per_app: Option<PerAppProxy>,
 }
 
-/// Capture policy and listeners for this run.
 #[derive(Clone)]
 pub struct RunOptions {
     pub tun_enabled: bool,
@@ -136,7 +122,6 @@ pub struct RunOptions {
     pub platform: PlatformTunnelOptions,
 }
 
-/// Apply backend capture policy without mutating saved preferences.
 pub fn taken_over(options: &RunOptions, takeover: Takeover) -> RunOptions {
     let mut effective = options.clone();
     if takeover != Takeover::Settings {
@@ -146,7 +131,6 @@ pub fn taken_over(options: &RunOptions, takeover: Takeover) -> RunOptions {
     effective
 }
 
-/// Operations supported by this backend.
 #[derive(Clone)]
 pub struct Capabilities {
     pub takeover: Takeover,
@@ -156,14 +140,12 @@ pub struct Capabilities {
     pub core_always_available: bool,
 }
 
-/// One source of tunnel configuration.
 #[derive(Clone)]
 #[allow(clippy::large_enum_variant)]
 pub enum ConfigSource {
     Yaml(String),
     Composition(Composition),
 }
-/// Source with ordered overrides and effective run options.
 #[derive(Clone)]
 pub struct TunnelConfig {
     pub source: ConfigSource,
@@ -171,14 +153,12 @@ pub struct TunnelConfig {
     pub options: RunOptions,
 }
 
-/// Imported network-specific settings.
 #[derive(Clone)]
 pub enum MeshSettings {
     Tailscale(TailscaleSettings),
     ZeroTier(ZeroTierSettings),
     EasyTier(EasyTierSettings),
 }
-/// Transport-independent composition source.
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Serialize))]
 pub struct CompositionSource {
@@ -187,7 +167,6 @@ pub struct CompositionSource {
     pub yaml: String,
 }
 
-/// Transport-independent warp account.
 #[derive(Clone)]
 #[cfg_attr(
     feature = "composition-json",
@@ -206,7 +185,6 @@ pub struct WarpAccount {
     pub registered_at_unix_ms: i64,
 }
 
-/// Transport-independent open vpn options.
 #[derive(Clone, Default)]
 pub struct OpenVpnOptions {
     pub server: String,
@@ -223,7 +201,6 @@ pub struct OpenVpnOptions {
     pub key_direction: String,
 }
 
-/// Transport-independent vpn gate server.
 #[derive(Clone, Default)]
 pub struct VpnGateServer {
     pub host_name: String,
@@ -238,14 +215,12 @@ pub struct VpnGateServer {
     pub openvpn: OpenVpnOptions,
 }
 
-/// Transport-independent egress.
 #[derive(Clone)]
 pub struct Egress {
     pub warp: Option<WarpAccount>,
     pub vpngate: Vec<VpnGateServer>,
 }
 
-/// Transport-independent tailscale settings.
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Serialize))]
 pub struct TailscaleSettings {
@@ -258,14 +233,12 @@ pub struct TailscaleSettings {
     pub hostname: String,
 }
 
-/// Transport-independent zero tier settings.
 #[derive(Clone)]
 pub struct ZeroTierSettings {
     pub network: String,
     pub identity_secret: String,
 }
 
-/// Transport-independent easy tier settings.
 #[derive(Clone)]
 pub struct EasyTierSettings {
     pub network_name: String,
@@ -275,7 +248,6 @@ pub struct EasyTierSettings {
     pub hostname: String,
 }
 
-/// Transport-independent mesh network.
 #[derive(Clone)]
 pub struct MeshNetwork {
     pub id: String,
@@ -284,7 +256,6 @@ pub struct MeshNetwork {
     pub via: String,
 }
 
-/// Ordered pool inputs and localized plan, including imported exits and networks.
 #[derive(Clone)]
 pub struct Composition {
     pub sources: Vec<CompositionSource>,
@@ -294,7 +265,6 @@ pub struct Composition {
     pub mesh: Vec<MeshNetwork>,
 }
 
-/// Transport-independent composition warning.
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct CompositionWarning {
@@ -303,7 +273,6 @@ pub struct CompositionWarning {
     pub target: String,
 }
 
-/// Transport-independent composed group.
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct ComposedGroup {
@@ -314,7 +283,6 @@ pub struct ComposedGroup {
     pub node_count: u32,
 }
 
-/// Transport-independent rule.
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct Rule {
@@ -325,7 +293,6 @@ pub struct Rule {
     pub entry_id: String,
 }
 
-/// Transport-independent pool node.
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct PoolNode {
@@ -337,7 +304,6 @@ pub struct PoolNode {
     pub region: String,
 }
 
-/// Transport-independent mesh outbound.
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct MeshOutbound {
@@ -348,7 +314,6 @@ pub struct MeshOutbound {
     pub source_id: String,
 }
 
-/// Effective groups, rules, nodes and warnings after composition.
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct CompositionReport {
@@ -359,14 +324,12 @@ pub struct CompositionReport {
     pub mesh: Vec<MeshOutbound>,
 }
 
-/// Transport-independent group preview.
 #[derive(Clone)]
 pub struct GroupPreview {
     pub nodes: Vec<PoolNode>,
     pub others: Vec<String>,
 }
 
-/// Transport-independent rule match.
 #[derive(Clone)]
 pub struct RuleMatch {
     pub matched: bool,
@@ -376,14 +339,12 @@ pub struct RuleMatch {
     pub resolved_ip: String,
 }
 
-/// Transport-independent skipped rule.
 #[derive(Clone)]
 pub struct SkippedRule {
     pub rule: String,
     pub reason: String,
 }
 
-/// Transport-independent plan conversion.
 #[derive(Clone)]
 pub struct PlanConversion {
     pub plan_json: String,
@@ -395,7 +356,6 @@ pub struct PlanConversion {
     pub skipped: Vec<SkippedRule>,
 }
 
-/// Transport-independent source node.
 #[derive(Clone)]
 pub struct SourceNode {
     pub name: String,
@@ -405,14 +365,12 @@ pub struct SourceNode {
     pub mesh: bool,
 }
 
-/// Transport-independent source warning.
 #[derive(Clone)]
 pub struct SourceWarning {
     pub code: String,
     pub detail: String,
 }
 
-/// Counts and warnings before applying a source.
 #[derive(Clone)]
 pub struct SourceInspection {
     pub nodes: Vec<SourceNode>,
@@ -423,7 +381,6 @@ pub struct SourceInspection {
     pub warnings: Vec<SourceWarning>,
 }
 
-/// Transport-independent geo dataset.
 #[derive(Clone)]
 pub struct GeoDataset {
     pub names: Vec<String>,
@@ -432,14 +389,12 @@ pub struct GeoDataset {
     pub bundled: bool,
 }
 
-/// Transport-independent geo categories.
 #[derive(Clone)]
 pub struct GeoCategories {
     pub geosite: GeoDataset,
     pub geoip: GeoDataset,
 }
 
-/// Transport-independent host info.
 #[derive(Clone)]
 pub struct HostInfo {
     pub protocol_version: u32,
@@ -449,7 +404,6 @@ pub struct HostInfo {
     pub ownership: Ownership,
 }
 
-/// Running state; start time is zero when stopped.
 #[derive(Clone)]
 pub struct HostStatus {
     pub state: RunState,
@@ -463,7 +417,6 @@ pub struct HostStatus {
     pub recovery_error: String,
 }
 
-/// Map configuration protocol and policy types to kernel adapter names.
 pub fn adapter(kind: &str) -> &str {
     match kind {
         "ss" => "Shadowsocks",
@@ -485,7 +438,6 @@ pub fn adapter(kind: &str) -> &str {
     }
 }
 
-/// Delay is absent until measured; zero indicates failure.
 #[derive(Clone)]
 pub struct Proxy {
     pub name: String,
@@ -494,7 +446,6 @@ pub struct Proxy {
     pub tcp_delay_ms: Option<u32>,
 }
 
-/// Transport-independent proxy group.
 #[derive(Clone)]
 pub struct ProxyGroup {
     pub name: String,
@@ -503,7 +454,6 @@ pub struct ProxyGroup {
     pub proxies: Vec<Proxy>,
 }
 
-/// Live flow with TYPE,payload rule and outermost-first chain.
 #[derive(Clone)]
 pub struct Connection {
     pub id: String,
@@ -520,7 +470,6 @@ pub struct Connection {
     pub rule_entry_id: String,
 }
 
-/// Transport-independent mesh status.
 #[derive(Clone)]
 pub struct MeshStatus {
     pub name: String,
@@ -535,7 +484,6 @@ pub struct MeshStatus {
     pub error: String,
 }
 
-/// Transport-independent log entry.
 #[derive(Clone)]
 pub struct LogEntry {
     pub level: LogLevel,
@@ -543,7 +491,6 @@ pub struct LogEntry {
     pub time_unix_ms: u64,
 }
 
-/// Byte rates per second and cumulative byte counters.
 #[derive(Clone)]
 pub struct TrafficSample {
     pub up_bps: u64,
@@ -552,7 +499,6 @@ pub struct TrafficSample {
     pub down_total: u64,
 }
 impl SourceInspection {
-    /// Count usable nodes, excluding information and mesh outbounds.
     pub fn node_count(&self) -> usize {
         self.nodes
             .iter()
@@ -560,14 +506,12 @@ impl SourceInspection {
             .count()
     }
 
-    /// Whether the source supplies routing through the template.
     pub fn template(&self) -> bool {
         self.warnings
             .iter()
             .any(|warning| warning.code == "template_applied")
     }
 
-    /// Count nodes excluded from the pool.
     pub fn nodes_left_out(&self) -> usize {
         self.warnings
             .iter()
@@ -583,7 +527,6 @@ impl SourceInspection {
             .count()
     }
 
-    /// Count unsupported rules unless the template replaced the source rules.
     pub fn rules_left_out(&self) -> usize {
         if self.template() {
             return 0;
@@ -595,13 +538,11 @@ impl SourceInspection {
     }
 }
 impl ProxyGroup {
-    /// Whether users can select a member manually.
     pub fn selectable(&self) -> bool {
         self.kind == "Selector"
     }
 }
 impl Proxy {
-    /// Read the selected measurement without falling back to another test.
     pub fn delay(&self, test: DelayTest) -> Option<u32> {
         match test {
             DelayTest::Http => self.delay_ms,

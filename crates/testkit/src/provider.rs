@@ -52,15 +52,12 @@ fn token() -> std::io::Result<String> {
     Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
 }
 
-/// Loopback provider seeded with user@example.com (user1) and other@example.com.
-/// Both use `correct horse battery`; the emailed test code is `123456`.
 pub struct FakeProvider {
     server: Shared,
     _shutdown: oneshot::Sender<()>,
 }
 
 impl FakeProvider {
-    /// Start a loopback server on an ephemeral port.
     pub async fn start() -> std::io::Result<Self> {
         Self::with_config(YAML).await
     }
@@ -111,12 +108,10 @@ impl FakeProvider {
         })
     }
 
-    /// Return the origin to probe.
     pub fn address(&self) -> String {
         self.server.origin.clone()
     }
 
-    /// Choose `app`, `link` or `both`. Unknown modes leave the setting unchanged.
     pub fn set_access(&self, mode: &str) {
         self.server.data().access = match mode {
             "app" => "app",
@@ -126,7 +121,6 @@ impl FakeProvider {
         };
     }
 
-    /// Queue a one-shot response. Invalid status or location yields a local 500.
     pub fn respond_next(&self, status: u16, redirect: Option<String>) {
         let status = StatusCode::from_u16(status)
             .ok()
@@ -146,17 +140,14 @@ impl FakeProvider {
         self.server.data().answers.push_back(answer);
     }
 
-    /// Require captcha in the named scenes.
     pub fn set_captcha(&self, scenes: Vec<String>) {
         self.server.data().scenes = scenes;
     }
 
-    /// Require the test authenticator code `246810` for user1's password login.
     pub fn set_two_factor(&self, enabled: bool) {
         self.server.data().two_factor = enabled;
     }
 
-    /// HTTP method and route template only, in arrival order.
     pub fn requests(&self) -> Vec<String> {
         self.server.data().requests.clone()
     }

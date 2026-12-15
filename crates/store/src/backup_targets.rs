@@ -10,7 +10,6 @@ fn clear_digest(connection: &rusqlite::Connection, id: &str) -> Result<(), Store
 }
 
 impl BackupTargets<'_> {
-    /// Atomically record an attempt and its digest only for the still-enabled account.
     pub fn record(&self, target: &Target, digest: Option<&str>) -> Result<u64, StoreError> {
         self.0.transaction(|transaction| {
             let before = transaction.total_changes();
@@ -43,7 +42,6 @@ impl BackupTargets<'_> {
         })
     }
 
-    /// List enabled destinations in creation order.
     pub fn list(&self) -> Result<Vec<Target>, StoreError> {
         self.0.read(|connection| {
             let mut statement = connection.prepare(
@@ -63,8 +61,6 @@ impl BackupTargets<'_> {
         })
     }
 
-    /// Save a destination or attempt. A late attempt cannot reactivate a disabled target.
-    /// Clearing both result fields also forgets the last uploaded digest.
     pub fn put(&self, target: &Target) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             let changed = transaction.execute(
@@ -86,7 +82,6 @@ impl BackupTargets<'_> {
         })
     }
 
-    /// Disable a destination without deleting backups.
     pub fn delete(&self, id: &str) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             transaction.execute(

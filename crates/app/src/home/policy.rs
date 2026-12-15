@@ -3,14 +3,12 @@ use configuration::Configuration;
 use std::{collections::HashSet, time::Duration};
 use tokio::{sync::Mutex, task::JoinSet};
 
-/// Latency preferences supplied by the settings page.
 pub struct DelayOptions {
     pub method: String,
     pub timeout: u64,
     pub concurrency: usize,
 }
 
-/// Actual measurement method and whether the requested method was substituted.
 pub struct DelayResult {
     pub method: String,
     pub fallback: bool,
@@ -23,7 +21,6 @@ struct Snapshot {
     delays: HashMap<String, u32>,
 }
 
-/// Shared policy operations for the application and library-only hosts.
 pub struct PolicyPanel {
     library: Arc<profiles::Library>,
     current: Mutex<Snapshot>,
@@ -32,7 +29,6 @@ pub struct PolicyPanel {
 }
 
 impl PolicyPanel {
-    /// Attach to the same library used by tunnel startup.
     pub fn new(library: Arc<profiles::Library>) -> Self {
         let mode = crate::saved_mode(&library.dependencies().settings.current());
         Self {
@@ -47,7 +43,6 @@ impl PolicyPanel {
         }
     }
 
-    /// Watch the mode-filtered panel.
     pub fn subscribe(&self) -> watch::Receiver<HomePanel> {
         self.output.subscribe()
     }
@@ -79,7 +74,6 @@ impl PolicyPanel {
             .send_if_modified(|current| std::mem::replace(current, panel) != *current);
     }
 
-    /// Refilter the cached groups without consulting the kernel.
     pub(crate) async fn show_mode(&self, mode: Mode) {
         let snapshot = self.current.lock().await;
         let source = self.output.borrow().source;
@@ -102,7 +96,6 @@ impl PolicyPanel {
         Ok(())
     }
 
-    /// Refresh on host, profile or preference changes. Hidden hosts can skip kernel reads.
     pub async fn refresh(&self, mode: Mode, live: bool, fetch: bool) -> Result<(), AppError> {
         let mut snapshot = self.current.lock().await;
         self.library.tunnel.prepare_routing().await?;
@@ -157,7 +150,6 @@ impl PolicyPanel {
         Ok(())
     }
 
-    /// Only apply a choice offered by the current manual group.
     pub async fn select(&self, group: &str, proxy: &str) -> Result<(), AppError> {
         let mut snapshot = self.current.lock().await;
         let Some(key) = &snapshot.key else {
@@ -187,7 +179,6 @@ impl PolicyPanel {
         Ok(())
     }
 
-    /// Schedule kernel checks or directly probe each distinct configured node.
     pub async fn measure(
         &self,
         group: Option<String>,

@@ -97,17 +97,14 @@ pub(super) fn account_row(
 }
 
 impl AccountsService {
-    /// Start an isolated sign-in with no secret values in the UI.
     pub fn sign_in_flow(&self, address: Option<String>) -> SignInFlow {
         SignInFlow::new(self._shared.clone(), address)
     }
 
-    /// Watch provider summaries.
     pub fn view(&self) -> watch::Receiver<AccountsView> {
         self._shared.views.accounts.subscribe()
     }
 
-    /// Load public providers.
     pub async fn directory(&self) -> Result<Vec<ListedProvider>, AppError> {
         let directory = self._shared.directory.clone();
         self._shared
@@ -131,7 +128,6 @@ impl AccountsService {
             .await
     }
 
-    /// Get a validated logo as a data URL.
     pub async fn logo(&self, url: String) -> Result<Option<String>, AppError> {
         let directory = self._shared.directory.clone();
         self._shared
@@ -144,7 +140,6 @@ impl AccountsService {
             .await
     }
 
-    /// Refresh one account.
     pub async fn sync(&self, id: String) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -154,7 +149,6 @@ impl AccountsService {
             .await
     }
 
-    /// Refresh stale accounts.
     pub async fn sync_all(&self, max_age_s: Option<f64>) -> Result<(), AppError> {
         let age = Duration::try_from_secs_f64(max_age_s.unwrap_or(1800.0))
             .map_err(|_| AppError::new("invalid_update_interval", "Invalid maximum age", false))?;
@@ -166,7 +160,6 @@ impl AccountsService {
             .await
     }
 
-    /// Preview sign-out consequences.
     pub async fn sign_out_removal(&self, id: String) -> Result<ProviderRemoval, AppError> {
         let clock = self._shared.clock.clone();
         self._shared
@@ -186,7 +179,6 @@ impl AccountsService {
             .await
     }
 
-    /// Forget an account and its managed profiles.
     pub async fn sign_out(&self, id: String) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -196,7 +188,6 @@ impl AccountsService {
             .await
     }
 
-    /// Select the specified remote subscription.
     pub async fn r#use(&self, id: String, remote_id: i64) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -217,14 +208,12 @@ impl AccountsService {
             .and_then(|account| accounts::origin(&account.provider.origin).ok())
     }
 
-    /// Return the account security destination.
     pub fn security_url(&self, id: String) -> String {
         self.origin(id)
             .map(|origin| accounts::web::security(&origin).into())
             .unwrap_or_default()
     }
 
-    /// Return the device management destination.
     pub fn devices_url(&self, id: String) -> String {
         self.origin(id)
             .map(|origin| accounts::web::devices(&origin).into())

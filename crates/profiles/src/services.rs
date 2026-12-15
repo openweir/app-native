@@ -1,6 +1,5 @@
 use std::sync::LazyLock;
 
-/// One service match clause.
 #[derive(Clone)]
 pub struct Match {
     pub kind: String,
@@ -8,7 +7,6 @@ pub struct Match {
     pub no_resolve: bool,
 }
 
-/// Localized built-in service definition.
 #[derive(Clone)]
 pub struct Service {
     pub id: String,
@@ -346,7 +344,6 @@ static SERVICES: LazyLock<Vec<Service>> = LazyLock::new(|| {
     ]
 });
 
-/// Look up a built-in service by stable id.
 pub fn service(id: &str) -> Option<&'static Service> {
     SERVICES.iter().find(|entry| entry.id == id)
 }

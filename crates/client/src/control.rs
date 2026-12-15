@@ -90,7 +90,6 @@ fn budget(request: &pb::Request) -> Result<Duration, KernelError> {
         .ok_or_else(unexpected)
 }
 
-/// Shared service connection, claims and subscriptions.
 pub struct ControlBackend {
     connection: FramedConnection,
     takeover: Takeover,
@@ -99,7 +98,6 @@ pub struct ControlBackend {
     logs: Mutex<Logs>,
 }
 impl ControlBackend {
-    /// Configure a stream backend and capture policy.
     pub fn new(transport: Arc<dyn StreamTransport>, takeover: Takeover) -> Self {
         Self {
             connection: FramedConnection::new(transport),
@@ -491,8 +489,6 @@ pub(crate) fn unsupported(what: &str) -> KernelError {
     }
 }
 
-/// The routing calls the app makes today: the running core's rules and the rule a destination
-/// meets (the desktop's rule tester, D163). Both only read; neither needs the core claimed.
 #[async_trait::async_trait]
 impl RoutingBackend for ControlBackend {
     async fn list_rules(&self) -> Result<Vec<Rule>, KernelError> {
@@ -594,7 +590,6 @@ impl ExitsBackend for ControlBackend {
     }
 }
 
-/// The mesh networks of the running configuration and their sign-in (D163).
 #[async_trait::async_trait]
 impl MeshBackend for ControlBackend {
     async fn get_mesh_status(&self) -> Result<Vec<MeshStatus>, KernelError> {

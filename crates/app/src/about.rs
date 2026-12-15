@@ -6,7 +6,6 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-/// Component identity and local-only support information.
 pub struct AboutService(Arc<Shared>);
 
 fn version(text: &str) -> String {
@@ -111,7 +110,6 @@ impl AboutService {
     pub(super) fn new(shared: Arc<Shared>) -> Self {
         Self(shared)
     }
-    /// Read versions on the business runtime, even from a different async runtime.
     pub fn versions(&self) -> Versions {
         let (send, receive) = std::sync::mpsc::sync_channel(1);
         let backend = self.0.backend.clone();
@@ -126,7 +124,6 @@ impl AboutService {
                 service: version(""),
             })
     }
-    /// List the application license and any packaged component notices.
     pub fn licenses(&self) -> Vec<License> {
         let mut licenses = vec![License {
             name: product::DISPLAY_NAME.into(),
@@ -146,7 +143,6 @@ impl AboutService {
         }
         licenses
     }
-    /// Export only allowlisted metadata, never configuration, paths, logs or identities.
     pub async fn export_diagnostics(&self, path: String) -> Result<(), AppError> {
         let backend = self.0.backend.clone();
         let platform = self.0.config.platform;
@@ -179,7 +175,6 @@ impl AboutService {
             })
             .await
     }
-    /// Remove only files recognized by the report listing.
     pub async fn clear_crash_reports(&self) -> Result<(), AppError> {
         let directory = self.0.config.data_dir.join("crashes");
         for report in self.crash_reports().await? {
@@ -195,7 +190,6 @@ impl AboutService {
         }
         Ok(())
     }
-    /// List nonempty local service reports without opening their contents.
     pub async fn crash_reports(&self) -> Result<Vec<CrashReport>, AppError> {
         let directory = self.0.config.data_dir.join("crashes");
         self.0

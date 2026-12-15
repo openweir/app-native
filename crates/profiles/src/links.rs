@@ -10,13 +10,11 @@ const SCHEMES: [&str; 4] = [OWN_SCHEME, "clash", "mihomo", "clashmeta"];
 const MAX_LINK: usize = 8192;
 const MAX_NAME: usize = 100;
 
-/// Validated incoming action, never logged.
 pub enum Link {
     Install { url: Url, name: String },
     Provider { origin: Origin },
 }
 
-/// Recognize a supported scheme without validating the action.
 pub fn is_link(text: &str) -> bool {
     text.split_once(':').is_some_and(|(scheme, _)| {
         SCHEMES
@@ -29,7 +27,6 @@ fn within_limit(text: &str) -> bool {
     text.chars().nth(MAX_LINK).is_none()
 }
 
-/// Parse a supported install or provider link.
 pub fn parse(text: &str) -> Option<Link> {
     if !within_limit(text) || !is_link(text) {
         return None;
@@ -80,7 +77,6 @@ pub fn parse(text: &str) -> Option<Link> {
         .map(|origin| Link::Provider { origin })
 }
 
-/// Find the first link in launch arguments.
 pub fn from_arguments(arguments: &[String]) -> Option<String> {
     arguments
         .iter()

@@ -22,7 +22,6 @@ const BLANK: History = History {
     down: [0; 40],
 };
 
-/// The routing preference, independent of the selected profile or plan.
 pub fn saved_mode(settings: &store::Settings) -> Mode {
     match settings.mode.as_str() {
         "global" => Mode::Global,
@@ -31,7 +30,6 @@ pub fn saved_mode(settings: &store::Settings) -> Mode {
     }
 }
 
-/// Save a preference only after any running kernel accepts it.
 pub async fn change_mode(
     settings: &store::SettingsStore,
     running: Option<&dyn KernelBackend>,
@@ -222,7 +220,6 @@ impl Session {
         result
     }
 
-    /// Re-read host status.
     pub async fn refresh(&self) -> Result<(), AppError> {
         let before = self.generation.load(Ordering::Acquire);
         let mut last = self.reads.lock().await;
@@ -305,7 +302,6 @@ enum Action {
     Login,
 }
 
-/// Tunnel commands and the shared status and traffic stream.
 #[derive(Clone)]
 pub struct TunnelService {
     pub(super) _shared: Arc<Shared>,
@@ -413,7 +409,6 @@ impl TunnelService {
         }
         session.login.store(false, Ordering::Release);
     }
-    /// Watch the latest tunnel and traffic snapshot.
     pub fn state(&self) -> watch::Receiver<TunnelState> {
         let receiver = self.session.state.subscribe();
         if !*self.session.visible.borrow() {
@@ -422,7 +417,6 @@ impl TunnelService {
         receiver
     }
 
-    /// Re-read host status.
     pub async fn refresh(&self) -> Result<(), AppError> {
         let session = self.session.clone();
         self._shared
@@ -574,35 +568,27 @@ impl TunnelService {
         result
     }
 
-    /// Start the active configuration.
     pub async fn connect(&self) -> Result<(), AppError> {
         self.command(Action::Connect).await
     }
-    /// Stop the tunnel.
     pub async fn disconnect(&self) -> Result<(), AppError> {
         self.command(Action::Disconnect).await
     }
-    /// Connect or disconnect according to the current phase.
     pub async fn toggle(&self) -> Result<(), AppError> {
         self.command(Action::Toggle).await
     }
-    /// Change routing mode.
     pub async fn set_mode(&self, mode: Mode) -> Result<(), AppError> {
         self.command(Action::Mode(mode)).await
     }
-    /// Change TUN capture.
     pub async fn set_tun(&self, on: bool) -> Result<(), AppError> {
         self.command(Action::Tun(on)).await
     }
-    /// Change system proxy capture.
     pub async fn set_system_proxy(&self, on: bool) -> Result<(), AppError> {
         self.command(Action::Proxy(on)).await
     }
-    /// Request ownership with user authorization.
     pub async fn take_over(&self) -> Result<(), AppError> {
         self.command(Action::TakeOver).await
     }
-    /// Request system extension deactivation.
     pub async fn deactivate_extension(&self) -> Result<(), AppError> {
         self.command(Action::Deactivate).await
     }

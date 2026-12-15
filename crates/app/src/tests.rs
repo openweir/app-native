@@ -231,7 +231,6 @@ fn errors_and_formats_read_in_the_chosen_language() {
         retryable: false,
         retry_after_s: None,
     };
-    // "system" follows the host's UI languages (en-US here).
     assert_eq!(*app.i18n.language().borrow(), Language::En);
     assert_eq!(
         app.i18n
@@ -251,7 +250,6 @@ fn errors_and_formats_read_in_the_chosen_language() {
             .error_text(error("download_failed", "download_failed")),
         "下载失败"
     );
-    // A refused configuration keeps the kernel's words: which node, which option.
     assert_eq!(
         app.i18n.error_text(error(
             "invalid_config",

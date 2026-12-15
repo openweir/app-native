@@ -1,4 +1,3 @@
-//! Desktop status menu and panel probes. The host renders the model.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrayItem {
     pub id: String,

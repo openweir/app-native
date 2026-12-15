@@ -153,12 +153,10 @@ impl Bindings {
     }
 }
 
-/// Dynamically loaded macOS manager.
 pub struct ManagerLibrary {
     bindings: Arc<Bindings>,
 }
 impl ManagerLibrary {
-    /// Load the trusted manager from the application bundle.
     pub fn load(path: &Path) -> ResultOf<Self> {
         let path = CString::new(path.as_os_str().as_bytes())
             .map_err(|_| invalid("invalid manager path"))?;
@@ -188,7 +186,6 @@ impl ManagerLibrary {
         })
         .await
     }
-    /// Read the available cloud account.
     pub async fn icloud_status(&self) -> ResultOf<Option<String>> {
         self.run(|api| {
             let mut status = 0;
@@ -207,12 +204,10 @@ impl ManagerLibrary {
         })
         .await
     }
-    /// Save an encoded snapshot.
     pub async fn icloud_save(&self, data: Vec<u8>) -> ResultOf<String> {
         let info = format!(r#"{{"size":{}}}"#, data.len());
         self.icloud_save_with_info(data, info).await
     }
-    /// Save snapshot bytes and their preview together.
     pub async fn icloud_save_with_info(&self, data: Vec<u8>, info: String) -> ResultOf<String> {
         self.run(move |api| {
             let mut uuid = [0; 16];
@@ -234,7 +229,6 @@ impl ManagerLibrary {
         })
         .await
     }
-    /// List cloud file identifiers.
     pub async fn icloud_list(&self) -> ResultOf<Vec<String>> {
         Ok(self
             .icloud_records()
@@ -243,7 +237,6 @@ impl ManagerLibrary {
             .map(|(id, _)| id)
             .collect())
     }
-    /// Read names and previews without downloading assets.
     pub async fn icloud_records(&self) -> ResultOf<Vec<(String, String)>> {
         self.run(|api| {
             let mut list = api.output();
@@ -254,7 +247,6 @@ impl ManagerLibrary {
         })
         .await
     }
-    /// Retrieve one cloud file.
     pub async fn icloud_download(&self, id: &str) -> ResultOf<Vec<u8>> {
         let record = name(id)?;
         self.run(move |api| {
@@ -264,7 +256,6 @@ impl ManagerLibrary {
         })
         .await
     }
-    /// Delete one cloud file.
     pub async fn icloud_delete(&self, id: &str) -> ResultOf<()> {
         let record = name(id)?;
         self.run(move |api| {

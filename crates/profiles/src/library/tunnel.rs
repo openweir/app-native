@@ -98,7 +98,6 @@ fn choice_key(state: &LibraryState) -> Option<String> {
 }
 
 impl Tunnel {
-    /// Resolve a legacy selection before reading a stopped tunnel's groups or rules.
     pub async fn prepare_routing(&self) -> Result<(), ProfileError> {
         if self.core.state.borrow().routing.mode.as_deref() == Some("profile") {
             let _guard = self.core.lock.lock().await;
@@ -107,12 +106,10 @@ impl Tunnel {
         Ok(())
     }
 
-    /// Identity of the global plan for policy selections.
     pub fn choice_key(&self) -> Option<String> {
         choice_key(&self.core.state.borrow())
     }
 
-    /// Snapshot the next start without marking sources as read.
     pub fn preview_config(&self) -> Result<TunnelConfig, ProfileError> {
         let mut state = self.core.state.borrow().clone();
         for profile in &mut state.list.profiles {
@@ -121,7 +118,6 @@ impl Tunnel {
         self.core.current_config(&state)
     }
 
-    /// Serialize a validated manual choice with profile switches and startup.
     pub async fn choose(&self, key: &str, group: &str, member: &str) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
         if self.choice_key().as_deref() != Some(key) {
@@ -155,7 +151,6 @@ impl Tunnel {
         ProfileError::new(code, error.message)
     }
 
-    /// Start the active configuration.
     pub async fn start(&self) -> Result<(), ProfileError> {
         let core = &self.core;
         let guard = core.lock.clone().lock_owned().await;
@@ -219,18 +214,15 @@ impl Tunnel {
         Ok(())
     }
 
-    /// Stop the running tunnel.
     pub async fn stop(&self) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
         Ok(self.core.deps.backend.stop().await?)
     }
 
-    /// Change capture mode.
     pub async fn set_tun(&self, on: bool) -> Result<(), ProfileError> {
         self.reload(Some(on), None).await
     }
 
-    /// Change system proxy preference.
     pub async fn set_system_proxy(&self, on: bool) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
         let backend = &self.core.deps.backend;
@@ -243,12 +235,10 @@ impl Tunnel {
         Ok(())
     }
 
-    /// Apply validated options to the running kernel before storing them.
     pub async fn apply_settings(&self, settings: &Settings) -> Result<(), ProfileError> {
         self.reload(None, Some(settings)).await
     }
 
-    /// Recompose a running plan after a network or exit change.
     pub async fn refresh_networks(&self) -> Result<(), ProfileError> {
         if self.core.state.borrow().routing.mode.as_deref() == Some("plan") {
             self.reload(None, None).await?;
@@ -287,7 +277,6 @@ impl Tunnel {
         Ok(())
     }
 
-    /// Deactivate the system extension within a queue-inclusive deadline.
     pub async fn deactivate_extension(&self) -> Result<(), ProfileError> {
         let deadline = Instant::now() + Duration::from_secs(90);
         let expired = || {
@@ -314,7 +303,6 @@ impl Tunnel {
         .map_err(|_| expired())?
     }
 
-    /// Observe permanent system proxy failures.
     pub fn system_proxy_unavailable(&self) -> watch::Receiver<bool> {
         self.proxy_unavailable.subscribe()
     }
@@ -323,8 +311,6 @@ impl Tunnel {
         ProfileError::new(ProfileCode::UnsupportedMethod, "routing calls unavailable")
     }
 
-    /// The rule the active configuration sends a destination to, as the kernel answers it for
-    /// the configuration the next start would use (the rule tester, D163): no running core needed.
     pub async fn match_rule(
         &self,
         host: &str,
@@ -346,7 +332,6 @@ impl Tunnel {
         Ok(routing.match_rule(&config, host, port, network).await?)
     }
 
-    /// The running core's rules, in order; none while it is stopped.
     pub async fn rules(&self) -> Result<Vec<client::Rule>, ProfileError> {
         let backend = self.core.deps.backend.clone();
         let Some(routing) = backend.routing() else {
@@ -359,7 +344,6 @@ impl Tunnel {
         }
     }
 
-    /// The running configuration's mesh networks and where each stands; none while stopped.
     pub async fn mesh_status(&self) -> Result<Vec<client::MeshStatus>, ProfileError> {
         let backend = self.core.deps.backend.clone();
         let mesh = backend.mesh().ok_or_else(Self::routing_unavailable)?;
@@ -369,7 +353,6 @@ impl Tunnel {
         }
     }
 
-    /// The sign-in page of a mesh network that asks for one.
     pub async fn login_mesh(&self, name: &str) -> Result<String, ProfileError> {
         let backend = self.core.deps.backend.clone();
         let mesh = backend.mesh().ok_or_else(Self::routing_unavailable)?;

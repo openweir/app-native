@@ -238,7 +238,6 @@ impl Core {
 }
 
 impl Tunnel {
-    /// Reuse the device unless explicitly reset or switching transports.
     pub async fn register_warp(
         &self,
         via: &str,
@@ -273,7 +272,6 @@ impl Tunnel {
         Ok((account.device_id, account.registered_at_unix_ms))
     }
 
-    /// Forget the local device and cached volunteer configurations.
     pub async fn forget_exits(&self) -> Result<(), ProfileError> {
         let _guard = self.core.exits.registration.lock().await;
         self.core.exits.servers.write().unwrap().clear();
@@ -284,7 +282,6 @@ impl Tunnel {
             .map_err(credentials)
     }
 
-    /// Retain full OpenVPN options locally; expose only server summaries.
     pub async fn list_vpn_gate(
         &self,
         via: &str,

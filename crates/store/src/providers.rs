@@ -32,7 +32,6 @@ fn billing_record(mut value: Value) -> Option<Value> {
 }
 
 impl Providers<'_> {
-    /// List signed-in accounts in display order.
     pub fn providers(&self) -> Result<Vec<ProviderRecord>, StoreError> {
         self.0.read(|connection| {
             let mut statement = connection.prepare(
@@ -58,7 +57,6 @@ impl Providers<'_> {
         })
     }
 
-    /// Append a caller-identified account, assigning its position and timestamps.
     pub fn add(&self, provider: &ProviderRecord) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             if transaction
@@ -79,7 +77,6 @@ impl Providers<'_> {
         })
     }
 
-    /// Update mutable metadata only while the account is signed in.
     pub fn update(&self, provider: &ProviderRecord) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             let position = i64::try_from(provider.position)
@@ -102,7 +99,6 @@ impl Providers<'_> {
         })
     }
 
-    /// Tombstone the account and discard its billing cache.
     pub fn delete(&self, id: &str) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             transaction.execute(
@@ -113,7 +109,6 @@ impl Providers<'_> {
         })
     }
 
-    /// Read link-free billing records in remote ID order, skipping unreadable rows.
     pub fn subscriptions(&self, id: &str) -> Result<Vec<Value>, StoreError> {
         self.0.read(|connection| {
             let mut statement = connection.prepare(
@@ -137,7 +132,6 @@ impl Providers<'_> {
         })
     }
 
-    /// Upsert by provider and remote ID. An optional `profile_id` further restricts the match.
     pub fn save_subscriptions(&self, id: &str, records: &[Value]) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             let now = self.0.clock.now();
@@ -163,7 +157,6 @@ impl Providers<'_> {
         })
     }
 
-    /// Forget billing for one profile that has left its account.
     pub fn forget(&self, id: &str) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             transaction.execute(

@@ -119,8 +119,6 @@ pub(super) fn forward_events(cb: Callback<Event>) -> Stop {
     })
 }
 
-// The home panel converts in views.rs (it carries the panel's source, D156).
-
 static VERSIONS: std::sync::Mutex<Option<Versions>> = std::sync::Mutex::new(None);
 
 /// The versions read last (`read_versions`), if any.

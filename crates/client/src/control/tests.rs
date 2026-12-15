@@ -784,7 +784,6 @@ async fn service_host_reads_rules_matches_and_mesh_networks() {
         (rules[0].payload.as_str(), rules[0].proxy.as_str()),
         ("example.com", "Media")
     );
-    // Not claimed: no running core of this client, so no rules rather than an error.
     assert!(routing.list_rules().await.unwrap().is_empty());
     let found = routing
         .match_rule(&config(), "www.example.com", 443, "tcp")

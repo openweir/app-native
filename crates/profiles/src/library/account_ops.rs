@@ -396,12 +396,10 @@ impl Accounts {
         }
     }
 
-    /// Read cached summaries without opening the credential store.
     pub fn summaries(&self) -> Vec<AccountSummary> {
         self.core.state.borrow().accounts.clone()
     }
 
-    /// Validate an address and discover authentication options.
     pub async fn probe(&self, address: &str) -> Result<Probe, ProviderError> {
         let origin = origin(address)?;
         let api = &self.core.deps.provider_api;
@@ -430,7 +428,6 @@ impl Accounts {
         })
     }
 
-    /// Start password authentication.
     pub async fn sign_in_password(
         &self,
         p: &Probe,
@@ -450,7 +447,6 @@ impl Accounts {
             .await
     }
 
-    /// Request an email code.
     pub async fn send_email_code(&self, p: &Probe, email: &str) -> Result<(), ProviderError> {
         check_code(p)?;
         self.core
@@ -460,7 +456,6 @@ impl Accounts {
             .await
     }
 
-    /// Exchange an email code.
     pub async fn sign_in_email_code(
         &self,
         p: &Probe,
@@ -475,7 +470,6 @@ impl Accounts {
             .await
     }
 
-    /// Verify an authenticator challenge.
     pub async fn verify_two_factor(
         &self,
         c: &TwoFactorChallenge,
@@ -487,7 +481,6 @@ impl Accounts {
         self.core.deps.provider_api.verify_totp(c, code).await
     }
 
-    /// Validate billing before persisting a session or replacing an account.
     pub async fn complete(
         &self,
         p: &Probe,
@@ -594,7 +587,6 @@ impl Accounts {
         })
     }
 
-    /// Download if needed and activate a usable subscription.
     pub async fn use_subscription(
         &self,
         provider: &str,
@@ -634,7 +626,6 @@ impl Accounts {
         profiles.activate(&profile_id).await
     }
 
-    /// Reload restored accounts and retire obsolete sessions.
     pub async fn reload(&self) -> Result<(), ProfileError> {
         let core = &self.core;
         let mut refresh = core.lock.lock().await;
@@ -649,7 +640,6 @@ impl Accounts {
         Ok(())
     }
 
-    /// Preview the managed profiles and active replacement.
     pub async fn sign_out_removal(&self, provider: &str) -> Result<ProviderRemoval, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -673,7 +663,6 @@ impl Accounts {
         })
     }
 
-    /// End the remote session best-effort and discard its profiles together.
     pub async fn sign_out(&self, provider: &str) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let (record, token) = {

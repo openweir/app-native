@@ -431,7 +431,6 @@ async fn automatic_updates_follow_the_interval() {
         .profiles
         .remove(1)
         .id;
-    // Adding the second subscription changes the running pool.
     let after_import = scene.reloads();
     assert_eq!(after_import, 1);
     scene.fetch.body(OTHER);

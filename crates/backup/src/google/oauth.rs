@@ -8,7 +8,6 @@ use url::Url;
 
 #[async_trait::async_trait]
 pub trait OAuthRedirect: Send + Sync {
-    /// Open the system browser, validate the callback URI and state, and return only the code.
     async fn authorize(&self, url: Url, state: &str) -> Result<String, BackupError>;
     fn redirect_uri(&self) -> String {
         "openweir:/oauth2redirect".into()

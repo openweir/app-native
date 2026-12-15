@@ -61,7 +61,6 @@ impl Rates {
 }
 
 impl ConnectionRow {
-    /// Show the oldest connections first for duration and equal rates or byte counts.
     pub fn arrange<'a>(
         rows: &'a [Self],
         query: &str,
@@ -314,7 +313,6 @@ impl Logs {
     }
 }
 
-/// Subscriber-paced connections and independent log collection.
 pub struct ActivityService {
     shared: Arc<Shared>,
     connections: Arc<Connections>,
@@ -354,7 +352,6 @@ impl ActivityService {
             level,
         }
     }
-    /// Poll only while at least one listener is active.
     pub fn connections(&self) -> watch::Receiver<Vec<ConnectionRow>> {
         let receiver = self.connections.rows.subscribe();
         if self.connections.rows.receiver_count() == 1 {
@@ -376,15 +373,12 @@ impl ActivityService {
             })
             .await
     }
-    /// Close the named connection.
     pub async fn close_connection(&self, id: String) -> Result<(), AppError> {
         self.close(Some(id)).await
     }
-    /// Close every connection.
     pub async fn close_all(&self) -> Result<(), AppError> {
         self.close(None).await
     }
-    /// Read matching lines after the cursor.
     pub fn logs(&self, since_seq: u64, level: LogLevel, query: String) -> LogPage {
         self.logs
             .buffer
@@ -392,18 +386,15 @@ impl ActivityService {
             .unwrap_or_else(|error| error.into_inner())
             .page(since_seq, level, &query)
     }
-    /// Subscribe to cursor changes without stopping collection.
     pub fn logs_cursor(&self) -> watch::Receiver<LogsCursor> {
         self.logs.cursor.subscribe()
     }
-    /// Change the minimum collected level.
     pub async fn set_log_level(&self, level: LogLevel) -> Result<(), AppError> {
         let threshold = subscription(level);
         self.level
             .send_if_modified(|current| std::mem::replace(current, threshold) != threshold);
         Ok(())
     }
-    /// Pause presentation, not collection.
     pub fn pause_logs(&self, paused: bool) {
         self.logs.update(|buffer| {
             if paused {
@@ -413,7 +404,6 @@ impl ActivityService {
             }
         });
     }
-    /// Clear buffered entries.
     pub fn clear_logs(&self) {
         self.logs.update(|buffer| {
             buffer.lines.clear();
@@ -422,7 +412,6 @@ impl ActivityService {
             }
         });
     }
-    /// Format matching lines for export.
     pub fn export_logs(&self, level: LogLevel, query: String) -> String {
         export(&self.logs(0, level, query).rows, TimeZone::system())
     }

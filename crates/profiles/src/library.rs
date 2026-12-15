@@ -40,7 +40,6 @@ impl From<KernelError> for ProfileError {
     }
 }
 
-/// Only desktop builds own the kernel IPv6 override.
 pub fn desktop_ipv6(document: &str) -> Option<bool> {
     if !cfg!(any(
         target_os = "macos",
@@ -65,7 +64,6 @@ fn apply_ipv6(config: &mut TunnelConfig, settings: &Settings) {
     }
 }
 
-/// Project settings into platform-neutral kernel options.
 pub fn run_options(settings: &Settings) -> RunOptions {
     RunOptions {
         tun_enabled: settings.tun,
@@ -102,7 +100,6 @@ impl Library {
         &self.profiles.core.deps
     }
 
-    /// Open and reconcile stored state.
     pub fn new(deps: LibraryDeps) -> Result<Self, ProfileError> {
         let list = store::Profiles(&deps.db).load()?;
         let mut routing = Routing(&deps.db).state()?;
@@ -144,7 +141,6 @@ impl Library {
         })
     }
 
-    /// Subscribe to coherent library snapshots.
     pub fn state(&self) -> watch::Receiver<LibraryState> {
         self.profiles.core.state.subscribe()
     }

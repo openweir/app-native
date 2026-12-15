@@ -10,7 +10,6 @@ async fn offline(app: &App) -> HomePanel {
     offline_group(app, |_| true).await
 }
 
-// Import can publish the default plan before the extracted plan reaches the panel.
 async fn offline_group(app: &App, matches: impl Fn(&str) -> bool) -> HomePanel {
     let mut panel = app.home.panel();
     tokio::time::timeout(std::time::Duration::from_secs(5), async {

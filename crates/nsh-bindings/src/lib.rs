@@ -702,8 +702,6 @@ pub struct Tunnel;
 impl Tunnel {
     /// Watch the latest tunnel and traffic snapshot.
     pub async fn state() -> Signal<TunnelState> {
-        // Every entry reads the tunnel first: the subscriptions' pump starts here (or at
-        // `Desktop.open`), in a task, where it can start theirs.
         live::pump();
         if let Some(app) = app::App::try_global() {
             return bridge(app.tunnel.state(), |state| state.into());
@@ -1278,8 +1276,6 @@ impl Settings {
 
     /// Persist changed fields only.
     pub async fn update(patch: SettingsPatch) -> Result<(), String> {
-        // On a desktop with the application open, a change applies to the running tunnel, the
-        // login item and the system proxy before it is kept (D160); otherwise it is only kept.
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(app) = live::app() {
             return app
@@ -1627,8 +1623,6 @@ impl About {
         if let Some(versions) = BUNDLED.get() {
             return versions.clone();
         }
-        // Never waits on the service here (a synchronous call holds the engine): the versions
-        // `Desktop.versions` read last, else the app's own with the others unknown.
         if let Some(versions) = live::cached_versions() {
             return versions;
         }

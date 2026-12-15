@@ -1,4 +1,3 @@
-//! Bounded network requests, mirror selection and asset validation.
 use bytes::Bytes;
 use reqwest::{Method, header};
 pub use reqwest::{
@@ -8,7 +7,6 @@ pub use reqwest::{
 use std::time::Duration;
 use url::Url;
 
-/// Time DNS and a direct TCP handshake, reserving zero for a failed probe.
 pub async fn tcp_delay(server: &str, port: u16, timeout: Duration) -> u32 {
     let start = tokio::time::Instant::now();
     match tokio::time::timeout(timeout, tokio::net::TcpStream::connect((server, port))).await {
@@ -21,21 +19,18 @@ type PendingReply =
     std::pin::Pin<Box<dyn Future<Output = Result<reqwest::Response, NetError>> + Send>>;
 #[cfg(any(test, feature = "testing"))]
 type Mock = dyn Fn(Request) -> PendingReply + Send + Sync;
-/// Shared HTTP transport with no persistent cookies.
 #[derive(Clone)]
 pub struct HttpClient {
     client: Option<reqwest::Client>,
     #[cfg(any(test, feature = "testing"))]
     mock: Option<std::sync::Arc<Mock>>,
 }
-/// Forbid redirects or restrict hops to HTTP(S).
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Redirects {
     Never,
     HttpOnly,
 }
 
-/// Per-request bounds, headers and values to redact from failures.
 pub struct Policy {
     pub user_agent: String,
     pub timeout: Duration,
@@ -45,7 +40,6 @@ pub struct Policy {
     pub scrub: Vec<String>,
 }
 
-/// Bounded response; truncated distinguishes a partial body from a complete one.
 pub struct Response {
     pub status: u16,
     pub headers: HeaderMap,
@@ -54,7 +48,6 @@ pub struct Response {
     pub truncated: bool,
 }
 
-/// Sanitized transport failure; HTTP status is returned separately.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NetError {
     InvalidRequest,
@@ -64,7 +57,6 @@ pub enum NetError {
     Body(String),
 }
 impl NetError {
-    /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
         match self {
             Self::InvalidRequest => "invalid_request",
@@ -83,7 +75,6 @@ impl HttpClient {
             mock: Some(std::sync::Arc::new(handler)),
         }
     }
-    /// Create a client using system proxy configuration.
     pub fn new() -> Self {
         Self {
             client: reqwest::Client::builder()
@@ -97,7 +88,6 @@ impl HttpClient {
         }
     }
 
-    /// Apply the request policy and cap the response body.
     pub async fn send(&self, mut req: Request, policy: &Policy) -> Result<Response, NetError> {
         if !http_url(req.url()) {
             return Err(NetError::InvalidRequest);

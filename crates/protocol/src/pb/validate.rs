@@ -4,8 +4,6 @@ use prost::{
     encoding::{DecodeContext, WireType, skip_field, string},
 };
 
-/// Prost sorts a oneof by its lowest tag (1), but the shared wire vectors
-/// order the active source tag (1 or 4) relative to overrides (2).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ValidateRequest {
     pub overrides: Vec<String>,

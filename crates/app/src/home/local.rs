@@ -2,7 +2,6 @@ use super::*;
 use net::place::{LocalPlace, PlaceError};
 
 impl HomeService {
-    /// Last successful lookup, or None until the first success.
     pub fn local_place(&self) -> Option<Place> {
         self.local.subscribe().borrow().clone()
     }
@@ -15,7 +14,6 @@ impl HomeService {
         self.local.subscribe()
     }
 
-    /// Shells call this when the underlying network changes.
     pub fn network_changed(&self) {
         self.network.send_replace(());
     }
@@ -80,7 +78,6 @@ pub(super) async fn monitor(
     }
 }
 
-/// Chinese display fields alongside the unchanged provider data (D187).
 pub struct PlaceNamesZh {
     pub city: Option<String>,
     pub region: Option<String>,

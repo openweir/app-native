@@ -3,7 +3,6 @@ use store::EntityTag;
 use subscription::{Download, Fetched, check_url, decode_config, read_config_file};
 
 impl Profiles {
-    /// Preview removal impact.
     pub async fn removal(&self, id: &ProfileId) -> Result<Removal, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -37,7 +36,6 @@ impl Profiles {
         })
     }
 
-    /// Remove only after a replacement configuration has been accepted.
     pub async fn remove(&self, id: &ProfileId) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let mut refresh = core.lock.lock().await;
@@ -117,7 +115,6 @@ impl Core {
 }
 
 impl Profiles {
-    /// Serialize restore writes, then refresh the restored sources outside the lock.
     pub async fn restore(
         &self,
         write: Box<dyn FnOnce() -> Result<(), StoreError> + Send>,
@@ -245,7 +242,6 @@ pub(super) fn successor<'a>(
 }
 
 impl Profiles {
-    /// Apply an edit after validation.
     pub async fn edit(
         &self,
         id: &ProfileId,
@@ -326,7 +322,6 @@ impl Profiles {
         Ok(list)
     }
 
-    /// Change scheduled refresh without losing the chosen interval.
     pub async fn set_auto_update(
         &self,
         id: &ProfileId,
@@ -342,7 +337,6 @@ impl Profiles {
         .await
     }
 
-    /// Refresh one profile.
     pub async fn update(&self, id: &ProfileId) -> Result<Updated, ProfileError> {
         let request = {
             let mut refresh = self.core.lock.lock().await;
@@ -367,7 +361,6 @@ impl Profiles {
         }
     }
 
-    /// Refresh due profiles, rechecking eligibility after each download.
     pub async fn update_due(&self) -> Updated {
         let core = &self.core;
         let synced = Accounts { core: core.clone() }
@@ -416,7 +409,6 @@ impl Profiles {
         let id = &request.profile.id;
         let result = self.fetch_content(&request).await;
         let mut refresh = core.lock.lock().await;
-        // Restored subscriptions may not have cached content until this batch completes.
         if !request.restoring {
             core.migrate().await?;
         }

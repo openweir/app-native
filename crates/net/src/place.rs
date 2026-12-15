@@ -1,4 +1,3 @@
-//! Public IP geolocation. Disabling HTTP proxies does not bypass OS-level VPN routes.
 use super::{HttpClient, Method, NetError, Policy, Redirects, Request, Url};
 use serde::Deserialize;
 use std::{
@@ -15,7 +14,6 @@ const ENDPOINT: &str = "https://free.freeipapi.com/api/v1/json";
 #[cfg(test)]
 mod tests;
 
-/// Provider names are untranslated; absent information stays unknown.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Place {
@@ -40,7 +38,6 @@ pub enum PlaceError {
     InvalidResponse,
 }
 
-/// In-memory, per-application cache. Failed and cancelled attempts count toward the limit.
 pub struct LocalPlace {
     next: Mutex<Option<Instant>>,
     current: watch::Sender<Option<Place>>,
@@ -68,7 +65,6 @@ impl LocalPlace {
         *self.updated.borrow()
     }
 
-    /// The caller must ensure the underlying network is not captured by a tunnel.
     pub async fn refresh(&self) -> Result<Place, PlaceError> {
         let mut next = self.next.lock().await;
         let now = Instant::now();

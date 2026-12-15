@@ -7,11 +7,9 @@ const KUALA_LUMPUR: (f64, f64) = (101.69, 3.14);
 
 macro_rules! regions {
     ($(($code:literal, $place:expr, $pattern:literal)),+ $(,)?) => {
-        /// Supported region codes in display order.
         pub const CODES: &[&str] = &[$($code,)+ OTHER];
         const PATTERNS: &[(&str, &str)] = &[$(($code, $pattern)),+];
 
-        /// Return longitude and latitude when known.
         pub fn place(code: &str) -> Option<(f64, f64)> {
             match code {
                 $($code => Some($place),)+
@@ -61,7 +59,6 @@ static COMPILED: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
         .collect()
 });
 
-/// Infer a region from a node name, taking the first matching table row.
 pub fn region_of(name: &str) -> &'static str {
     COMPILED
         .iter()

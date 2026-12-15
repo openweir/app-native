@@ -18,7 +18,6 @@ use tokio::{
 const VERSION: u32 = product::PROTOCOL_VERSION as u32;
 const MAX_IN_FLIGHT: usize = 16;
 
-/// Multiplexed requests matched by id.
 pub struct FramedConnection {
     transport: Arc<dyn StreamTransport>,
     session: Mutex<Option<Arc<Session>>>,
@@ -26,7 +25,6 @@ pub struct FramedConnection {
 }
 
 impl FramedConnection {
-    /// Create a lazy connection.
     pub fn new(transport: Arc<dyn StreamTransport>) -> Self {
         Self {
             transport,
@@ -45,7 +43,6 @@ impl FramedConnection {
         Ok(session)
     }
 
-    /// Include opening, send lock and response in one budget.
     pub async fn call(
         &self,
         request: pb::Request,

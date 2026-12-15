@@ -21,10 +21,8 @@ fn error(code: ProfileCode, message: impl Into<String>) -> ProfileError {
         message: message.into(),
     }
 }
-/// Injectable subscription transport.
 #[async_trait::async_trait]
 pub trait Fetcher: Send + Sync {
-    /// Fetch an exact product resource without following redirects.
     async fn resource(
         &self,
         url: &Url,
@@ -33,13 +31,10 @@ pub trait Fetcher: Send + Sync {
     ) -> Result<Vec<u8>, ProfileError> {
         Ok(self.fetch(url).await?.body)
     }
-    /// Download bounded subscription data.
     async fn fetch(&self, url: &Url) -> Result<Download, ProfileError>;
-    /// Perform a conditional request for this resource.
     async fn fetch_if_changed(&self, url: &Url, tag: &EntityTag) -> Result<Fetched, ProfileError>;
 }
 
-/// HTTP subscription transport.
 pub struct UrlFetcher {
     client: net::HttpClient,
     policy: Policy,
@@ -47,7 +42,6 @@ pub struct UrlFetcher {
     mock: Option<Box<tests::Mock>>,
 }
 impl UrlFetcher {
-    /// Select the platform configuration user agent.
     pub fn new(client: net::HttpClient, user_agent: String) -> Self {
         Self {
             client,
@@ -172,7 +166,6 @@ impl Fetcher for UrlFetcher {
     }
 }
 
-/// Bounded bytes with subscription response metadata.
 #[derive(Clone)]
 pub struct Download {
     pub body: Vec<u8>,
@@ -185,7 +178,6 @@ pub struct Download {
     pub etag: Option<EntityTag>,
 }
 
-/// Metadata returned without changed content.
 #[derive(Clone)]
 pub struct NotModified {
     pub usage: Option<Usage>,
@@ -193,12 +185,10 @@ pub struct NotModified {
     pub support: Option<String>,
 }
 
-/// Conditional response with or without new bytes.
 pub enum Fetched {
     Download(Download),
     NotModified(NotModified),
 }
-/// Read metadata and bytes from a bounded response.
 pub fn read_download(response: &Response) -> Download {
     let headers = &response.headers;
     let interval = headers
@@ -352,7 +342,6 @@ fn usage_from_headers(headers: &HeaderMap) -> Option<Usage> {
     .and_then(|value| parse_userinfo(&header_text(value)))
 }
 
-/// Parse subscription traffic and expiry counters.
 pub fn parse_userinfo(header: &str) -> Option<Usage> {
     let mut usage = Usage {
         upload: 0,
@@ -383,7 +372,6 @@ pub fn parse_userinfo(header: &str) -> Option<Usage> {
     found.then_some(usage)
 }
 
-/// Decode configuration bytes or reject invalid data.
 pub fn decode_config(body: &[u8]) -> Result<String, ProfileError> {
     if body.len() > MAX_CONFIG_BYTES {
         return Err(error(
@@ -421,7 +409,6 @@ fn http_url(url: &Url) -> bool {
         && url.password().is_none()
 }
 
-/// Validate an HTTP(S) subscription address.
 pub fn check_url(input: &str) -> Result<Url, ProfileError> {
     let input = input.trim();
     input
@@ -436,7 +423,6 @@ pub fn check_url(input: &str) -> Result<Url, ProfileError> {
         .ok_or_else(|| error(ProfileCode::InvalidUrl, "invalid subscription URL"))
 }
 
-/// Convert node links into configuration text.
 pub fn node_links(text: &str) -> Result<String, ProfileError> {
     let text = decode_config(text.as_bytes())?;
     let mut seen = HashSet::new();

@@ -1,12 +1,10 @@
 use super::*;
 use std::fmt;
 
-/// Validated provider origin with no credentials or request-specific components.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Origin(Url);
 
 impl Origin {
-    /// Canonical origin for requests and identity comparisons.
     pub fn as_str(&self) -> &str {
         &self.0[..url::Position::BeforePath]
     }
@@ -18,7 +16,6 @@ impl Origin {
     }
 }
 
-/// Normalize a provider address, allowing plain HTTP only on local development hosts.
 pub fn origin(address: &str) -> Result<Origin, ProviderError> {
     let invalid = || ProviderError {
         code: ProviderCode::InvalidAddress,
@@ -59,7 +56,6 @@ pub fn origin(address: &str) -> Result<Origin, ProviderError> {
     }
     Ok(Origin(url))
 }
-/// Subscription eligibility and usage warning state.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Condition {
     Active,
@@ -72,7 +68,6 @@ pub enum Condition {
     Unusable,
 }
 
-/// Authentication state independent of connectivity.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum ProviderState {
     SignedIn,
@@ -81,7 +76,6 @@ pub enum ProviderState {
     CredentialsUnavailable,
 }
 
-/// Stable provider failure categories.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum ProviderCode {
     InvalidAddress,
@@ -108,14 +102,12 @@ pub enum ProviderCode {
     Unknown,
 }
 
-/// Sanitized failure with optional retry delay in seconds.
 #[derive(Clone, Debug)]
 pub struct ProviderError {
     pub code: ProviderCode,
     pub message: String,
     pub retry_after: Option<f64>,
 }
-/// Display currency and minor-unit precision.
 #[derive(Clone)]
 pub struct Currency {
     pub code: String,
@@ -123,7 +115,6 @@ pub struct Currency {
     pub digits: u64,
 }
 
-/// Public provider branding and locale.
 #[derive(Clone)]
 pub struct Site {
     pub name: String,
@@ -132,7 +123,6 @@ pub struct Site {
     pub default_locale: String,
 }
 
-/// Supported authentication methods and captcha requirements.
 #[derive(Clone)]
 pub struct SignInOptions {
     pub methods: Vec<String>,
@@ -140,7 +130,6 @@ pub struct SignInOptions {
     pub code_length: u64,
 }
 
-/// Authenticated user identity.
 #[derive(Clone, Debug)]
 pub struct Account {
     pub id: String,
@@ -149,7 +138,6 @@ pub struct Account {
     pub username: String,
 }
 
-/// Authenticated account and token; stays in Rust.
 #[derive(Clone, Debug)]
 pub struct Session {
     pub origin: Origin,
@@ -157,7 +145,6 @@ pub struct Session {
     pub account: Account,
 }
 
-/// Expiring challenge with in-memory cookies only.
 #[derive(Clone)]
 pub struct TwoFactorChallenge {
     pub origin: Origin,
@@ -167,7 +154,6 @@ pub struct TwoFactorChallenge {
     pub cookies: Vec<(String, Secret)>,
 }
 
-/// Resolved site, authentication policy and existing identity.
 #[derive(Clone)]
 pub struct Probe {
     pub origin: Origin,
@@ -176,7 +162,6 @@ pub struct Probe {
     pub provider: Option<ProviderRecord>,
 }
 
-/// Billing record. Download links are never serialized.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct RemoteSubscription {
     pub id: i64,
@@ -222,7 +207,6 @@ pub struct RemoteSubscription {
     pub urls: Vec<Secret>,
 }
 
-/// Last known subscription and sign-in state.
 #[derive(Clone)]
 pub struct AccountSummary {
     pub provider: ProviderRecord,
@@ -235,7 +219,6 @@ pub struct AccountSummary {
     pub notices: BTreeMap<i64, String>,
 }
 
-/// Newly persisted identity and reconciled library.
 #[derive(Clone)]
 pub struct SignedIn {
     pub provider: ProviderRecord,
@@ -243,7 +226,6 @@ pub struct SignedIn {
     pub profiles: ProfileList,
 }
 
-/// Profiles and selection affected by sign-out.
 #[derive(Clone)]
 pub struct ProviderRemoval {
     pub provider: ProviderRecord,
@@ -252,7 +234,6 @@ pub struct ProviderRemoval {
     pub successor: Option<Profile>,
 }
 
-/// A session or a challenge requiring another factor.
 pub enum SignInOutcome {
     Session(Session),
     TwoFactor(TwoFactorChallenge),
@@ -338,7 +319,6 @@ impl ProviderState {
 }
 
 impl ProviderError {
-    /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
         use ProviderCode::*;
         match self.code {
@@ -375,7 +355,6 @@ impl fmt::Display for ProviderError {
 impl std::error::Error for ProviderError {}
 
 impl RemoteSubscription {
-    /// Evaluate eligibility at the given epoch seconds.
     pub fn condition(&self, now: f64) -> Condition {
         let used = self.upload.saturating_add(self.download);
         match sync::blocked(self, now) {
@@ -397,7 +376,6 @@ impl RemoteSubscription {
         }
     }
 
-    /// Project local usage counters.
     pub fn usage(&self) -> store::Usage {
         store::Usage {
             upload: self.upload,
@@ -407,12 +385,10 @@ impl RemoteSubscription {
         }
     }
 
-    /// Build a cache record excluding secret links.
     pub fn record(&self) -> serde_json::Value {
         serde_json::to_value(self).unwrap_or_default()
     }
 
-    /// Decode cached metadata without restoring credentials.
     pub fn from_record(value: &serde_json::Value) -> Option<Self> {
         serde::Deserialize::deserialize(value).ok()
     }

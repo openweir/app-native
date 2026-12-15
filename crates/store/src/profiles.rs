@@ -113,7 +113,6 @@ fn record(position: usize, profile: &Profile) -> Result<Vec<Value>, StoreError> 
 }
 
 impl Profiles<'_> {
-    /// Load the library, its override flags and the live selection in one snapshot.
     pub fn load(&self) -> Result<ProfileList, StoreError> {
         self.0.read(|connection| {
             let snapshot = connection.unchecked_transaction()?;
@@ -148,7 +147,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Persist order and selection together; fetched metadata belongs only to cached YAML.
     pub fn save(&self, list: &ProfileList) -> Result<(), StoreError> {
         let rows = list
             .profiles
@@ -219,7 +217,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Read current YAML or report ConfigMissing.
     pub fn read_config(&self, id: &ProfileId) -> Result<String, StoreError> {
         self.0.read(|connection| {
             connection
@@ -233,7 +230,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Retain the last inspected version across consecutive unread updates when requested.
     pub fn write_config(
         &self,
         id: &ProfileId,
@@ -252,7 +248,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Restore the previous version if one exists.
     pub fn fall_back(&self, id: &ProfileId) -> Result<bool, StoreError> {
         self.0.transaction(|transaction| {
             Ok(transaction.execute(
@@ -263,7 +258,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Remove cached content, provider data and the profile's own override.
     pub fn delete_config(&self, id: &ProfileId) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             transaction.execute(
@@ -278,7 +272,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Only inspected, nonempty content from this subscription can be revalidated.
     pub fn cached_etag(&self, id: &ProfileId, url: &str) -> Result<Option<EntityTag>, StoreError> {
         self.0.read(|connection| {
             Ok(connection
@@ -299,7 +292,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Ignore late validators if the source or accepted body has changed.
     pub fn accept_etag(
         &self,
         id: &ProfileId,
@@ -318,7 +310,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Read a per-profile or global override.
     pub fn read_override(&self, id: Option<&ProfileId>) -> Result<String, StoreError> {
         self.0.read(|connection| {
             Ok(connection
@@ -332,7 +323,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Blank text marks an override deleted.
     pub fn write_override(&self, id: Option<&ProfileId>, text: &str) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             write_override(

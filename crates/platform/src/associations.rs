@@ -1,4 +1,3 @@
-//! Packaging registers handlers. Only remove user overrides known to be stale.
 use super::PlatformError;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod linux;

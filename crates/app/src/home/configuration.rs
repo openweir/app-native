@@ -22,7 +22,6 @@ fn yaml(input: &str) -> Value {
     serde_yaml_ng::from_str(input).unwrap_or_default()
 }
 
-// Without a core preview, use the plan's conditions against the available pool.
 fn members(plan: &Value, entry: &Value, nodes: &[Value]) -> Vec<String> {
     let conditions = &entry["members"];
     let mut names: Vec<_> = list(&conditions["others"])

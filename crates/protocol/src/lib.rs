@@ -1,6 +1,3 @@
-//! Control wire types, framing and request budgets.
-
-/// Generated control v1 messages.
 #[allow(
     clippy::large_enum_variant,
     reason = "Preserve prost's generated oneof layout"
@@ -12,17 +9,12 @@ pub mod pb {
     include!(concat!(env!("OUT_DIR"), "/openweir.control.v1.rs"));
 }
 
-/// Stream envelope; message transports use bare protobuf.
 pub mod frame {
     use product::{FRAME_MAGIC, PROTOCOL_VERSION};
 
-    /// Size in bytes of the little-endian envelope.
     pub const HEADER_SIZE: usize = 12;
-    /// Maximum request payload, excluding the header.
     pub const MAX_REQUEST: usize = 16 << 20;
-    /// Maximum response payload, excluding the header.
     pub const MAX_RESPONSE: usize = 8 << 20;
-    /// Framing failure before protobuf decoding.
     #[derive(Debug)]
     pub enum FrameError {
         BadMagic,
@@ -32,7 +24,6 @@ pub mod frame {
         Io(std::io::Error),
     }
     impl FrameError {
-        /// Stable, untranslated error identifier for feedback and diagnostics.
         pub fn code(&self) -> &str {
             match self {
                 Self::BadMagic => "bad_magic",
@@ -44,7 +35,6 @@ pub mod frame {
         }
     }
 
-    /// Expected direction of a frame.
     #[derive(Debug, Clone, PartialEq, Eq, Copy)]
     pub enum Kind {
         Request = 1,
@@ -65,7 +55,6 @@ pub mod frame {
         }
     }
 
-    /// Prefix a nonempty, bounded payload with its protocol header.
     pub fn encode(kind: Kind, payload: &[u8]) -> Result<Vec<u8>, FrameError> {
         let length = kind.check_length(payload.len())?;
         let mut frame = Vec::with_capacity(HEADER_SIZE + length);
@@ -77,7 +66,6 @@ pub mod frame {
         Ok(frame)
     }
 
-    /// Check magic, version, direction and size before allocating a payload.
     pub fn parse_header(header: &[u8; HEADER_SIZE], want: Kind) -> Result<usize, FrameError> {
         if header[..4] != FRAME_MAGIC {
             return Err(FrameError::BadMagic);
@@ -94,7 +82,6 @@ pub mod frame {
         want.check_length(length as usize)
     }
     #[cfg(feature = "tokio")]
-    /// Read exactly one validated frame, returning only its payload.
     pub async fn read_frame<R: tokio::io::AsyncRead + Unpin>(
         reader: &mut R,
         want: Kind,
@@ -116,7 +103,6 @@ pub mod frame {
     }
 }
 
-/// One variant per Request method, including legacy wire operations.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Method {
     GetInfo,
@@ -159,7 +145,6 @@ pub enum Method {
     UploadGeo,
 }
 
-/// Return None when the oneof is unset.
 pub fn method_of(request: &pb::Request) -> Option<Method> {
     use pb::request::Method as Wire;
 
@@ -205,21 +190,17 @@ pub fn method_of(request: &pb::Request) -> Option<Method> {
     })
 }
 
-/// End-to-end deadline accounting.
 pub mod budget {
     use super::{Method, pb};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
-    /// The caller exhausted its budget before sending.
     #[derive(Debug)]
     pub struct Expired;
     impl Expired {
-        /// Stable, untranslated error identifier for feedback and diagnostics.
         pub fn code(&self) -> &str {
             "timeout"
         }
     }
 
-    /// Total method budget, including transport setup and queueing.
     pub fn request_timeout(method: Method) -> Duration {
         use Method::*;
         Duration::from_secs(match method {
@@ -235,7 +216,6 @@ pub mod budget {
         })
     }
 
-    /// Set relative and absolute deadlines, reserving the lesser of 2 seconds and one fifth.
     pub fn stamp_deadline(request: &mut pb::Request, remaining: Duration) -> Result<(), Expired> {
         stamp_at(request, remaining, SystemTime::now())
     }
@@ -280,9 +260,7 @@ pub mod budget {
     }
 }
 
-/// Wire failure vocabulary.
 pub mod codes {
-    /// Host codes; preserve unrecognized identifiers.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum ErrorCode {
         InvalidRequest,

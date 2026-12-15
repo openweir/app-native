@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 use store::ProfileKind;
 use uuid::Uuid;
 
-/// Updated library, cached records and the refresh worklist.
 #[derive(Clone)]
 pub struct Reconciliation {
     pub profiles: ProfileList,
@@ -16,7 +15,6 @@ pub struct Reconciliation {
     pub refresh: Vec<ProfileId>,
 }
 
-/// Validate ownership and return records in id order.
 pub fn checked(
     subscriptions: &[RemoteSubscription],
     user_id: &str,
@@ -43,7 +41,6 @@ pub fn checked(
     Ok(ordered)
 }
 
-/// Disambiguate duplicate plan names with stable ids.
 pub fn names(subscriptions: &[RemoteSubscription]) -> BTreeMap<i64, String> {
     let mut titles = BTreeMap::new();
     for sub in subscriptions {
@@ -68,7 +65,6 @@ pub fn names(subscriptions: &[RemoteSubscription]) -> BTreeMap<i64, String> {
     titles
 }
 
-/// Explain why a download must retain its last good content.
 pub fn blocked(subscription: &RemoteSubscription, now: f64) -> Option<ProviderCode> {
     match subscription.status.as_str() {
         "disabled" => Some(ProviderCode::SubscriptionDisabled),
@@ -81,7 +77,6 @@ pub fn blocked(subscription: &RemoteSubscription, now: f64) -> Option<ProviderCo
     }
 }
 
-/// Suggest an eligible subscription by remaining traffic, then duration.
 pub fn most_left(subscriptions: &[RemoteSubscription], now: f64) -> Option<&RemoteSubscription> {
     let rank = |sub: &RemoteSubscription| {
         let remaining = sub.total.map(|total| {
@@ -130,7 +125,6 @@ fn config_key(sub: &RemoteSubscription) -> (&str, &str, bool, f64, &str) {
     )
 }
 
-/// Reconcile a checked list without a prior cache. Every listed record is considered changed.
 pub fn reconcile(
     list: &ProfileList,
     provider: &ProviderRecord,
@@ -140,7 +134,6 @@ pub fn reconcile(
     reconcile_with_stored(list, provider, subs, &[], now)
 }
 
-/// Compare checked subscriptions with this provider's previous billing records.
 pub fn reconcile_with_stored(
     list: &ProfileList,
     provider: &ProviderRecord,
@@ -233,7 +226,6 @@ fn date(seconds: f64) -> Option<Timestamp> {
     Timestamp::from_microsecond((seconds * 1_000_000.0).round() as i64).ok()
 }
 
-/// Purchase anniversaries use UTC; first-of-month resets use site-local midnight.
 pub fn next_reset(subscription: &RemoteSubscription, tz: chrono_tz::Tz) -> Option<f64> {
     let period = date(subscription.period_start)?;
     match subscription.reset_mode.as_str() {

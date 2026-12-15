@@ -24,7 +24,6 @@ const SOFT_DELETED: &[&str] = &[
     "providers",
 ];
 
-/// Synchronous SQLite store. Async callers must use a blocking worker.
 pub struct Database {
     pub(crate) policy_changes: tokio::sync::watch::Sender<()>,
     connection: Mutex<Connection>,
@@ -32,17 +31,14 @@ pub struct Database {
 }
 
 impl Database {
-    /// Observe committed plan and override edits outside the profile catalogue.
     pub fn policy_changes(&self) -> tokio::sync::watch::Receiver<()> {
         self.policy_changes.subscribe()
     }
 
-    /// Current Unix timestamp from the same clock used for repository writes.
     pub fn now(&self) -> f64 {
         self.clock.now()
     }
 
-    /// Open the native database, validating schema ownership without touching older databases.
     pub fn open(dir: &Path, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
         fs::create_dir_all(dir).map_err(unwritable)?;
         let path = dir.join(NAME);
@@ -74,7 +70,6 @@ impl Database {
             .unwrap_or_else(|poison| poison.into_inner())
     }
 
-    /// Commit only if the callback succeeds. Do not reenter this database from the callback.
     pub fn transaction<T>(
         &self,
         f: impl FnOnce(&Transaction) -> Result<T, StoreError>,
@@ -88,7 +83,6 @@ impl Database {
         Ok(value)
     }
 
-    /// Run a read against the current connection without reentering the database.
     pub fn read<T>(
         &self,
         f: impl FnOnce(&Connection) -> Result<T, StoreError>,
@@ -96,7 +90,6 @@ impl Database {
         f(&self.lock())
     }
 
-    /// SQLite's external-write indicator, or zero if the query failed.
     pub fn data_version(&self) -> u64 {
         self.lock()
             .query_row("PRAGMA data_version", [], |row| row.get::<_, u32>(0))
@@ -104,7 +97,6 @@ impl Database {
             .unwrap_or_default()
     }
 
-    /// Count expired tombstones and orphan cache rows, excluding cascading deletes.
     pub fn purge(&self) -> Result<usize, StoreError> {
         self.transaction(|transaction| {
             let cutoff = self.clock.now() - RETENTION;
@@ -222,7 +214,6 @@ fn migrate(connection: &mut Connection, migrations: &[&str]) -> rusqlite::Result
     }
 }
 
-/// Synchronize one list using repository-defined identifiers and bound row values.
 #[allow(dead_code, reason = "Shared by the forthcoming list repositories")]
 pub(crate) fn sync_rows(
     transaction: &Transaction,

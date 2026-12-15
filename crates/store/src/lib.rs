@@ -1,11 +1,8 @@
-//! Synchronous persistence and credential boundaries.
 #[cfg(test)]
 use std::sync::Arc;
 use std::{collections::BTreeSet, path::PathBuf};
 
-/// Injectable wall clock for expiry and timestamps.
 pub trait Clock: Send + Sync {
-    /// Seconds since Unix epoch.
     fn now(&self) -> f64;
 }
 
@@ -21,15 +18,12 @@ mod tests;
 pub use db::Database;
 pub use settings::{Settings, SettingsPatch, SettingsStore};
 
-/// Validated stable profile key, never a filesystem path.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProfileId(String);
 impl Profile {
-    /// Local node collection, distinct from pasted links and filesystem imports.
     pub fn is_manual(&self) -> bool {
         self.id.as_str() == "manual" && matches!(self.kind, ProfileKind::File { path: None })
     }
-    /// Stable identifiers independent of display names.
     pub fn provider_identity(&self) -> Option<(&str, i64)> {
         match &self.kind {
             ProfileKind::Provider {
@@ -41,7 +35,6 @@ impl Profile {
     }
 }
 impl ProfileId {
-    /// Validate a persisted profile identifier.
     pub fn new(value: String) -> Result<Self, StoreError> {
         if value.trim().is_empty()
             || matches!(value.as_str(), "." | ".." | "global")
@@ -53,13 +46,11 @@ impl ProfileId {
         Ok(Self(value))
     }
 
-    /// Borrow the exact storage key.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
-/// Source of a profile. Subscription URLs are sensitive and must not be logged.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub enum ProfileKind {
@@ -68,7 +59,6 @@ pub enum ProfileKind {
     Provider { provider_id: String, remote_id: i64 },
 }
 
-/// Persisted metadata, excluding configuration text.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Profile {
@@ -87,7 +77,6 @@ pub struct Profile {
     pub support: String,
 }
 
-/// Traffic byte counters and Unix expiry seconds.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Usage {
@@ -97,25 +86,21 @@ pub struct Usage {
     pub expire: u64,
 }
 
-/// Ordered library and active selection from one read.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct ProfileList {
     pub profiles: Vec<Profile>,
     pub active: Option<ProfileId>,
-    /// In-memory update failures; not part of the persisted library.
     pub update_failed: BTreeSet<ProfileId>,
     pub has_global_override: bool,
 }
 
-/// Validator bound to the original resource.
 #[derive(Clone)]
 pub struct EntityTag {
     pub value: String,
     pub resource: String,
 }
 
-/// Provider identity and order, never a token.
 #[derive(Clone)]
 pub struct ProviderRecord {
     pub id: String,
@@ -128,7 +113,6 @@ pub struct ProviderRecord {
     pub updated_at: f64,
 }
 
-/// Saved routing selection.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct RoutingState {
@@ -138,7 +122,6 @@ pub struct RoutingState {
     pub info_pattern: Option<String>,
 }
 
-/// Stored plan, including read-only imported entries.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Plan {
@@ -152,7 +135,6 @@ pub struct Plan {
     pub rule_providers: serde_json::Map<String, serde_json::Value>,
 }
 
-/// Plan group and matching conditions.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct PlanGroup {
@@ -165,7 +147,6 @@ pub struct PlanGroup {
     pub hidden: bool,
 }
 
-/// Ordered rule with a stable target.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct PlanRule {
@@ -176,7 +157,6 @@ pub struct PlanRule {
     pub enabled: bool,
 }
 
-/// Backup destination and last attempt.
 #[derive(Clone)]
 pub struct Target {
     pub id: String,
@@ -186,7 +166,6 @@ pub struct Target {
     pub last_error: Option<String>,
 }
 
-/// Outer None preserves a field; inner None clears it.
 #[derive(Default, Clone)]
 pub struct RoutingPatch {
     pub mode: Option<Option<String>>,
@@ -195,22 +174,15 @@ pub struct RoutingPatch {
     pub info_pattern: Option<Option<String>>,
 }
 
-/// Borrowed database access for profiles.
 pub struct Profiles<'d>(pub &'d Database);
 
-/// Borrowed database access for routing.
 pub struct Routing<'d>(pub &'d Database);
 
-/// Borrowed database access for providers.
 pub struct Providers<'d>(pub &'d Database);
-/// Borrowed database access for backup targets.
 pub struct BackupTargets<'d>(pub &'d Database);
-/// Borrowed database access for state.
 pub struct State<'d>(pub &'d Database);
 
-/// Credential handling isolated from SQLite.
 pub mod secrets;
-/// Database and content failures; never include configuration text.
 #[derive(Debug)]
 pub enum StoreError {
     Unusable(String),
@@ -228,7 +200,6 @@ impl From<rusqlite::Error> for StoreError {
 }
 
 impl StoreError {
-    /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
         match self {
             Self::ConfigMissing => "config_missing",

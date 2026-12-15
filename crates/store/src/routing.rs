@@ -22,12 +22,10 @@ fn state(connection: &Connection) -> Result<RoutingState, StoreError> {
 }
 
 impl Routing<'_> {
-    /// Read the current selection.
     pub fn state(&self) -> Result<RoutingState, StoreError> {
         self.0.read(state)
     }
 
-    /// Apply only supplied routing fields.
     pub fn update_state(&self, patch: RoutingPatch) -> Result<RoutingState, StoreError> {
         if let Some(Some(mode)) = &patch.mode
             && !matches!(mode.as_str(), "plan" | "profile")
@@ -59,7 +57,6 @@ impl Routing<'_> {
         })
     }
 
-    /// Read live plans and their ordered children from one snapshot.
     pub fn plans(&self) -> Result<Vec<Plan>, StoreError> {
         self.0.read(|connection| {
             let snapshot = connection.unchecked_transaction()?;
@@ -118,7 +115,6 @@ impl Routing<'_> {
         })
     }
 
-    /// Append new plans, restoring existing plans in their original positions.
     pub fn put_plan(&self, plan: &Plan) -> Result<(), StoreError> {
         let mut groups: Vec<Vec<Value>> = Vec::new();
         for (position, group) in plan.groups.iter().enumerate() {
@@ -199,7 +195,6 @@ impl Routing<'_> {
         Ok(())
     }
 
-    /// Mark a plan deleted without discarding its children.
     pub fn delete_plan(&self, id: &str) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             transaction.execute(

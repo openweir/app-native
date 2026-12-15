@@ -38,7 +38,6 @@ const MAX_LOGO_BYTES: usize = 256 * 1024;
 const MAX_LOGO_URL: usize = 512;
 const MAX_PROVIDERS: usize = 64;
 
-/// Directory entry with optional artwork.
 #[derive(Clone)]
 pub struct Listed {
     pub name: String,
@@ -46,7 +45,6 @@ pub struct Listed {
     pub logo: Option<Url>,
 }
 
-/// Directory download or validation failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProviderListError {
     Unavailable,
@@ -54,7 +52,6 @@ pub enum ProviderListError {
 }
 
 impl ProviderListError {
-    /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
         match self {
             Self::Unavailable => "unavailable",
@@ -139,7 +136,6 @@ impl Get for HttpClient {
 
 type Logo = Arc<OnceCell<Option<PathBuf>>>;
 
-/// Mirrored public provider list and logo cache.
 pub struct ProviderDirectory {
     client: Box<dyn Get>,
     dir: PathBuf,
@@ -148,7 +144,6 @@ pub struct ProviderDirectory {
 }
 
 impl ProviderDirectory {
-    /// Bind a cache directory to the transport.
     pub fn new(client: HttpClient, dir: PathBuf) -> Self {
         Self::with_client(Box::new(client), dir)
     }
@@ -182,7 +177,6 @@ impl ProviderDirectory {
         (reply.status == 200 && !reply.truncated && reply.body.len() <= max_body).then_some(reply)
     }
 
-    /// Return validated provider listings.
     pub async fn providers(&self) -> Result<Vec<Listed>, ProviderListError> {
         let mut first = self.first.lock().await;
         let source = self.dir.join("source");
@@ -221,7 +215,6 @@ impl ProviderDirectory {
         Err(error)
     }
 
-    /// Return a validated logo as a data URL.
     pub async fn logo(&self, url: &Url) -> Option<String> {
         let path = self.logo_path(url).await?;
         spawn_blocking(move || logo_source(&path)).await.ok()?
