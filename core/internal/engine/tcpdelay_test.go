@@ -69,7 +69,7 @@ func startTCPProfile(t *testing.T, engine *Engine) (profile admission.Profile, t
 
 func tcpDelays(engine *Engine) map[string]*uint32 {
 	delays := map[string]*uint32{}
-	for _, group := range engine.ListGroups(controlpb.GroupSort_GROUP_SORT_UNSPECIFIED, false) {
+	for _, group := range mustQuery(engine.ListGroups(controlpb.GroupSort_GROUP_SORT_UNSPECIFIED, false)) {
 		for _, proxy := range group.GetProxies() {
 			delays[group.GetName()+"/"+proxy.GetName()] = proxy.TcpDelayMs
 		}

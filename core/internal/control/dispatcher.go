@@ -30,6 +30,7 @@ const (
 	CodeUnsupportedMethod    = "unsupported_method"
 	CodeNotImplemented       = "not_implemented"
 	CodeInvalidConfig        = "invalid_config"
+	CodeBusy                 = "busy"
 	CodeNotRunning           = "not_running"
 	CodeAlreadyRunning       = "already_running"
 	CodeApplyFailed          = "apply_failed"
@@ -67,14 +68,14 @@ type Engine interface {
 	Stop() error
 	Status() *controlpb.GetStatusResponse
 	SetMode(controlpb.Mode) error
-	ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) []*controlpb.ProxyGroup
+	ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) ([]*controlpb.ProxyGroup, error)
 	GetGroup(name string, sort controlpb.GroupSort) (*controlpb.ProxyGroup, error)
 	SelectProxy(group, proxy string) error
 	HealthCheck(ctx context.Context, group string, test controlpb.DelayTest) error
 	TestDelay(ctx context.Context, proxy, url string, timeout time.Duration, test controlpb.DelayTest) (uint32, error)
-	ListProviders() []*controlpb.Provider
+	ListProviders() ([]*controlpb.Provider, error)
 	UpdateProvider(kind controlpb.ProviderKind, name string) error
-	ListRules() []*controlpb.Rule
+	ListRules() ([]*controlpb.Rule, error)
 	CloseConnection(id string) error
 	CloseAllConnections() error
 	FlushFakeIP() error
@@ -517,7 +518,10 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		if !knownSort(sort) {
 			return failure(CodeInvalidRequest, "unknown group sort")
 		}
-		groups := d.engine.ListGroups(sort, method.ListGroups.GetExcludeNotSelectable())
+		groups, err := d.engine.ListGroups(sort, method.ListGroups.GetExcludeNotSelectable())
+		if err != nil {
+			return engineFailure(err)
+		}
 		return &controlpb.Response{Result: &controlpb.Response_ListGroups{ListGroups: &controlpb.ListGroupsResponse{Groups: groups}}}
 	case *controlpb.Request_GetGroup:
 		get := method.GetGroup
@@ -549,7 +553,10 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		}
 		return &controlpb.Response{Result: &controlpb.Response_TestDelay{TestDelay: &controlpb.TestDelayResponse{DelayMs: delay}}}
 	case *controlpb.Request_ListProviders:
-		providers := d.engine.ListProviders()
+		providers, err := d.engine.ListProviders()
+		if err != nil {
+			return engineFailure(err)
+		}
 		return &controlpb.Response{Result: &controlpb.Response_ListProviders{ListProviders: &controlpb.ListProvidersResponse{Providers: providers}}}
 	case *controlpb.Request_UpdateProvider:
 		update := method.UpdateProvider
@@ -558,7 +565,10 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		}
 		return d.result(coded(CodeProviderUpdateFailed, d.engine.UpdateProvider(update.GetKind(), update.GetName())))
 	case *controlpb.Request_ListRules:
-		rules := d.engine.ListRules()
+		rules, err := d.engine.ListRules()
+		if err != nil {
+			return engineFailure(err)
+		}
 		return &controlpb.Response{Result: &controlpb.Response_ListRules{ListRules: &controlpb.ListRulesResponse{Rules: rules}}}
 	case *controlpb.Request_CloseConnection:
 		if method.CloseConnection.GetId() == "" {
@@ -817,6 +827,7 @@ func engineFailure(err error) *controlpb.Response {
 		{context.Canceled, CodeCancelled, true},
 		{operation.ErrUnresponsive, CodeUnresponsive, true},
 		{engine.ErrInvalidConfig, CodeInvalidConfig, false},
+		{engine.ErrBusy, CodeBusy, true},
 		{engine.ErrNotRunning, CodeNotRunning, false},
 		{engine.ErrAlreadyRunning, CodeAlreadyRunning, false},
 		{engine.ErrUnsupported, CodeUnsupportedMethod, false},

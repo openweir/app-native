@@ -17,7 +17,7 @@ type manyRules struct{ unlinked }
 
 func (manyRules) State() controlpb.RunState { return controlpb.RunState_RUN_STATE_RUNNING }
 
-func (manyRules) ListRules() []*controlpb.Rule {
+func (manyRules) ListRules() ([]*controlpb.Rule, error) {
 	rules := make([]*controlpb.Rule, 100_000)
 	for i := range rules {
 		rules[i] = &controlpb.Rule{
@@ -27,7 +27,7 @@ func (manyRules) ListRules() []*controlpb.Rule {
 			EntryId: "6f1c1e3a-0000-4000-8000-000000000000",
 		}
 	}
-	return rules
+	return rules, nil
 }
 
 func TestOversizedAnswerBecomesAnError(t *testing.T) {

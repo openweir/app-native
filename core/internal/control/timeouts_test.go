@@ -12,6 +12,7 @@ import (
 
 	"github.com/openweir/app-native/core/internal/admission"
 	"github.com/openweir/app-native/core/internal/controlpb"
+	"github.com/openweir/app-native/core/internal/engine"
 	"github.com/openweir/app-native/core/internal/operation"
 	"github.com/openweir/app-native/core/internal/peer"
 )
@@ -336,9 +337,9 @@ func TestLateReadIsDroppedWithoutReplacingTheHost(t *testing.T) {
 
 type slowGroups struct{ unlinked }
 
-func (slowGroups) ListGroups(controlpb.GroupSort, bool) []*controlpb.ProxyGroup {
+func (slowGroups) ListGroups(controlpb.GroupSort, bool) ([]*controlpb.ProxyGroup, error) {
 	time.Sleep(100 * time.Millisecond)
-	return nil
+	return nil, nil
 }
 
 func TestAReadInAHurryDoesNotReplaceTheHost(t *testing.T) {
@@ -484,5 +485,32 @@ func TestALateTakeOverReplacesTheHost(t *testing.T) {
 	case <-hung:
 	case <-time.After(2 * time.Second):
 		t.Fatal("a late take-over left the host in place")
+	}
+}
+
+func (*lifecycleCore) Status() *controlpb.GetStatusResponse {
+	return &controlpb.GetStatusResponse{State: controlpb.RunState_RUN_STATE_STARTING}
+}
+
+func TestStatusDuringSlowStart(t *testing.T) {
+	slow := &lifecycleCore{entered: make(chan struct{}), release: make(chan struct{})}
+	d := New(Options{Engine: slow})
+	defer d.Close()
+	defer close(slow.release)
+	payload, _ := proto.Marshal(request(1, startRequest("proxies: []", nil)))
+	go d.Handle(t.Context(), peer.Identity{}, payload)
+	<-slow.entered
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	status := callAs(t, d, ctx, peer.Identity{}, request(2, getStatus)).GetGetStatus()
+	if status.GetState() != controlpb.RunState_RUN_STATE_STARTING || d.unresponsive.Load() {
+		t.Fatal("status unavailable during start")
+	}
+}
+
+func TestBusyIsRetryable(t *testing.T) {
+	failure := engineFailure(engine.ErrBusy).GetError()
+	if failure.Code != "busy" || !failure.Retryable {
+		t.Fatalf("busy: %v", failure)
 	}
 }

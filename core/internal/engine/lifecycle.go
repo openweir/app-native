@@ -66,6 +66,10 @@ func (e *Engine) settleTUN() {
 	if e.tun != nil {
 		e.tun.settle(listener.LastTunConf)
 	}
+	enabled := listener.GetTunConf().Enable
+	e.mu.Lock()
+	e.tunEnabled = enabled
+	e.mu.Unlock()
 }
 
 func (e *Engine) Start(profile admission.Profile) (*controlpb.CompositionReport, error) {

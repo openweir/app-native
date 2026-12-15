@@ -26,6 +26,7 @@ import (
 
 var (
 	ErrInvalidConfig   = admission.ErrInvalidConfig
+	ErrBusy            = errors.New("the core is applying a configuration")
 	ErrNotRunning      = errors.New("the core is not running")
 	ErrAlreadyRunning  = errors.New("the core is already running")
 	ErrUnsupported     = admission.ErrUnsupported
@@ -59,12 +60,13 @@ type Engine struct {
 	geoClient *http.Client
 	geoStatus map[string]geoStatus
 
-	mu        sync.RWMutex
-	state     controlpb.RunState
-	startedAt time.Time
-	lastError error
-	closed    bool
-	entries   *ruleEntries
+	mu         sync.RWMutex
+	state      controlpb.RunState
+	tunEnabled bool
+	startedAt  time.Time
+	lastError  error
+	closed     bool
+	entries    *ruleEntries
 
 	tcpMu     sync.Mutex
 	tcpDelays map[string]tcpResult
@@ -230,6 +232,7 @@ func (e *Engine) setState(state controlpb.RunState, err error) {
 		e.startedAt = time.Now()
 	}
 	if state != controlpb.RunState_RUN_STATE_RUNNING {
+		e.tunEnabled = false
 		e.startedAt = time.Time{}
 	}
 }

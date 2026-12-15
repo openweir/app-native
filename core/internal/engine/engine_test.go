@@ -136,7 +136,7 @@ func TestStartProxiesTrafficAndStopClosesThePort(t *testing.T) {
 	if _, err := engine.Reload(directProfile(port, server.URL)); !errors.Is(err, ErrNotRunning) {
 		t.Errorf("Reload while stopped = %v, want ErrNotRunning", err)
 	}
-	if groups := engine.ListGroups(0, false); groups != nil {
+	if groups := mustQuery(engine.ListGroups(0, false)); groups != nil {
 		t.Errorf("groups while stopped = %v", groups)
 	}
 }
@@ -245,7 +245,7 @@ rules:
 		t.Fatal(err)
 	}
 	delays := map[string]*uint32{}
-	for _, group := range engine.ListGroups(controlpb.GroupSort_GROUP_SORT_DELAY, false) {
+	for _, group := range mustQuery(engine.ListGroups(controlpb.GroupSort_GROUP_SORT_DELAY, false)) {
 		for _, proxy := range group.GetProxies() {
 			delays[group.GetName()+"/"+proxy.GetName()] = proxy.DelayMs
 		}
@@ -276,7 +276,7 @@ func TestQueriesAndOperations(t *testing.T) {
 	}
 	defer engine.Stop()
 
-	groups := engine.ListGroups(controlpb.GroupSort_GROUP_SORT_UNSPECIFIED, false)
+	groups := mustQuery(engine.ListGroups(controlpb.GroupSort_GROUP_SORT_UNSPECIFIED, false))
 	if len(groups) != 2 || groups[0].GetName() != "PROXY" || groups[1].GetName() != globalGroup {
 		t.Fatalf("groups = %v", groups)
 	}
@@ -337,11 +337,11 @@ func TestQueriesAndOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rules := engine.ListRules()
+	rules := mustQuery(engine.ListRules())
 	if len(rules) != 1 || rules[0].GetType() != "MATCH" || rules[0].GetProxy() != "PROXY" {
 		t.Errorf("rules = %v", rules)
 	}
-	if providers := engine.ListProviders(); len(providers) != 0 {
+	if providers := mustQuery(engine.ListProviders()); len(providers) != 0 {
 		t.Errorf("providers = %v; the inline group providers are internal", providers)
 	}
 	if err := engine.UpdateProvider(controlpb.ProviderKind_PROVIDER_KIND_PROXY, "PROXY"); !errors.Is(err, ErrInvalidArgument) {
@@ -489,5 +489,46 @@ func TestCheckAppliedNamesWhatDidNotOpen(t *testing.T) {
 	want := []string{fmt.Sprintf("mixed-port %d", cfg.General.MixedPort), "TUN"}
 	if !slices.Equal(inbound.Missing, want) || inbound.Err != nil {
 		t.Fatalf("missing %v, want %v", inbound.Missing, want)
+	}
+}
+
+func mustQuery[T any](result T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return result
+}
+
+func TestQueriesDuringApply(t *testing.T) {
+	e := &Engine{state: controlpb.RunState_RUN_STATE_RUNNING, tunEnabled: true}
+	e.lifecycle.Lock()
+	defer e.lifecycle.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		if !e.Status().TunEnabled {
+			done <- errors.New("missing cached TUN state")
+			return
+		}
+		_, groups := e.ListGroups(0, false)
+		_, group := e.GetGroup("PROXY", 0)
+		_, providers := e.ListProviders()
+		_, rules := e.ListRules()
+		_, delay := e.TestDelay(t.Context(), "proxy", "", 0, 0)
+		health := e.HealthCheck(t.Context(), "", 0)
+		for method, err := range map[string]error{"ListGroups": groups, "GetGroup": group, "ListProviders": providers, "ListRules": rules, "TestDelay": delay, "HealthCheck": health} {
+			if err != ErrBusy {
+				done <- fmt.Errorf("%s returned %v, want busy", method, err)
+				return
+			}
+		}
+		done <- nil
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("query waited for apply")
 	}
 }

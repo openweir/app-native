@@ -17,7 +17,7 @@ import (
 	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
 	P "github.com/metacubex/mihomo/constant/provider"
-	"github.com/metacubex/mihomo/listener"
+
 	T "github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 
@@ -32,12 +32,11 @@ const (
 )
 
 func (e *Engine) Status() *controlpb.GetStatusResponse {
-	e.lifecycle.RLock()
-	defer e.lifecycle.RUnlock()
 	e.mu.RLock()
 	status := &controlpb.GetStatusResponse{
-		State: e.state,
-		Mode:  modeToProto(T.Mode()),
+		State:      e.state,
+		TunEnabled: e.tunEnabled && e.state == controlpb.RunState_RUN_STATE_RUNNING,
+		Mode:       modeToProto(T.Mode()),
 	}
 	if !e.startedAt.IsZero() {
 		status.StartedAtUnixMs = uint64(e.startedAt.UnixMilli())
@@ -54,7 +53,6 @@ func (e *Engine) Status() *controlpb.GetStatusResponse {
 			status.ConnectionCount++
 			return true
 		})
-		status.TunEnabled = listener.GetTunConf().Enable
 	}
 	return status
 }
@@ -102,11 +100,13 @@ func selectable(proxy C.Proxy) bool {
 	return ok
 }
 
-func (e *Engine) ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) []*controlpb.ProxyGroup {
-	e.lifecycle.RLock()
+func (e *Engine) ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) ([]*controlpb.ProxyGroup, error) {
+	if !e.lifecycle.TryRLock() {
+		return nil, ErrBusy
+	}
 	defer e.lifecycle.RUnlock()
 	if !e.running() {
-		return nil
+		return nil, nil
 	}
 	proxies := T.Proxies()
 	var ordered []C.Proxy
@@ -131,11 +131,13 @@ func (e *Engine) ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool)
 		}
 		groups = append(groups, e.groupToProto(proxy, group, sort))
 	}
-	return groups
+	return groups, nil
 }
 
 func (e *Engine) GetGroup(name string, sort controlpb.GroupSort) (*controlpb.ProxyGroup, error) {
-	e.lifecycle.RLock()
+	if !e.lifecycle.TryRLock() {
+		return nil, ErrBusy
+	}
 	defer e.lifecycle.RUnlock()
 	if !e.running() {
 		return nil, ErrNotRunning
@@ -239,10 +241,13 @@ func (e *Engine) HealthCheck(ctx context.Context, name string, test controlpb.De
 	if err := checkDelayTest(test); err != nil {
 		return err
 	}
+	if !e.lifecycle.TryRLock() {
+		return ErrBusy
+	}
 	if !e.running() {
+		e.lifecycle.RUnlock()
 		return ErrNotRunning
 	}
-	e.lifecycle.RLock()
 	var targets []C.Proxy
 	if name == "" {
 		for _, proxy := range T.Proxies() {
@@ -290,10 +295,13 @@ func (e *Engine) TestDelay(ctx context.Context, name, url string, timeout time.D
 	if err := checkDelayTest(test); err != nil {
 		return 0, err
 	}
+	if !e.lifecycle.TryRLock() {
+		return 0, ErrBusy
+	}
 	if !e.running() {
+		e.lifecycle.RUnlock()
 		return 0, ErrNotRunning
 	}
-	e.lifecycle.RLock()
 	proxy, ok := findProxy(name)
 	e.lifecycle.RUnlock()
 	if !ok {
@@ -342,11 +350,13 @@ func findProxy(name string) (C.Proxy, bool) {
 	return nil, false
 }
 
-func (e *Engine) ListProviders() []*controlpb.Provider {
-	e.lifecycle.RLock()
+func (e *Engine) ListProviders() ([]*controlpb.Provider, error) {
+	if !e.lifecycle.TryRLock() {
+		return nil, ErrBusy
+	}
 	defer e.lifecycle.RUnlock()
 	if !e.running() {
-		return nil
+		return nil, nil
 	}
 	var out []*controlpb.Provider
 	for _, provider := range T.Providers() {
@@ -361,7 +371,7 @@ func (e *Engine) ListProviders() []*controlpb.Provider {
 	slices.SortFunc(out, func(a, b *controlpb.Provider) int {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), strings.Compare(a.Name, b.Name))
 	})
-	return out
+	return out, nil
 }
 
 func providerToProto(provider P.Provider, kind controlpb.ProviderKind) *controlpb.Provider {
@@ -459,11 +469,13 @@ func ruleKeyword(name string) string {
 	return cmp.Or(ruleKeywordsByName[name], name)
 }
 
-func (e *Engine) ListRules() []*controlpb.Rule {
-	e.lifecycle.RLock()
+func (e *Engine) ListRules() ([]*controlpb.Rule, error) {
+	if !e.lifecycle.TryRLock() {
+		return nil, ErrBusy
+	}
 	defer e.lifecycle.RUnlock()
 	if !e.running() {
-		return nil
+		return nil, nil
 	}
 	rules := T.Rules()
 	entries := e.ruleEntries()
@@ -476,7 +488,7 @@ func (e *Engine) ListRules() []*controlpb.Rule {
 			EntryId: entries.index(i),
 		})
 	}
-	return out
+	return out, nil
 }
 
 func (e *Engine) CloseConnection(id string) error {

@@ -217,7 +217,7 @@ func TestComposedRulesRouteAndNameTheirEntries(t *testing.T) {
 	}
 
 	var entries []string
-	for _, rule := range engine.ListRules() {
+	for _, rule := range mustQuery(engine.ListRules()) {
 		entries = append(entries, rule.GetEntryId())
 	}
 	if !slices.Equal(entries, []string{"", "web", "kr", compose.FallbackEntry}) {
@@ -260,7 +260,7 @@ func TestComposedRulesRouteAndNameTheirEntries(t *testing.T) {
 	if _, err := engine.Reload(directProfile(port, server.URL+"/generate_204")); err != nil {
 		t.Fatal(err)
 	}
-	for _, rule := range engine.ListRules() {
+	for _, rule := range mustQuery(engine.ListRules()) {
 		if rule.GetEntryId() != "" {
 			t.Fatalf("rule %v names an entry", rule)
 		}

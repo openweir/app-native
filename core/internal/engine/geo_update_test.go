@@ -17,6 +17,7 @@ import (
 	"github.com/metacubex/mihomo/tunnel"
 
 	"github.com/openweir/app-native/core/internal/admission"
+	"github.com/openweir/app-native/core/internal/controlpb"
 	"github.com/openweir/app-native/core/internal/geodata/geodatatest"
 )
 
@@ -92,18 +93,18 @@ rules:
 		t.Fatal(err)
 	}
 	started := engine.Status().StartedAtUnixMs
-	if rules := engine.ListRules(); len(rules) != 2 || rules[0].Payload != "other.test" {
+	if rules := mustQuery(engine.ListRules()); len(rules) != 2 || rules[0].Payload != "other.test" {
 		t.Fatalf("initial: %v", rules)
 	}
 	if fileStatus(t, engine, "GeoIP.dat").State != "pending" || fileStatus(t, engine, "GeoSite.dat").State != "pending" {
 		t.Fatal("expected pending")
 	}
 	close(releaseSite)
-	if !eventually(func() bool { return len(engine.ListRules()) == 3 }) {
+	if !eventually(func() bool { rules, err := engine.ListRules(); return err == nil && len(rules) == 3 }) {
 		t.Fatal(engine.Status())
 	}
 	close(releaseIP)
-	if !eventually(func() bool { return len(engine.ListRules()) == 4 }) {
+	if !eventually(func() bool { rules, err := engine.ListRules(); return err == nil && len(rules) == 4 }) {
 		t.Fatal(engine.Status())
 	}
 	for _, name := range []string{"GeoSite.dat", "GeoIP.dat"} {
@@ -177,9 +178,12 @@ func TestGeoMaintenance(t *testing.T) {
 				}
 				return
 			}
+			var listed []*controlpb.Rule
 			if !eventually(func() bool {
 				status := fileStatus(t, engine, "GeoSite.dat")
-				return status.State == test.state && (status.State != "ready" || status.Age != nil && *status.Age < 60)
+				var err error
+				listed, err = engine.ListRules()
+				return err == nil && status.State == test.state && (status.State != "ready" || status.Age != nil && *status.Age < 60)
 			}) {
 				t.Fatal(engine.Status())
 			}
@@ -188,13 +192,13 @@ func TestGeoMaintenance(t *testing.T) {
 				t.Fatal(status)
 			}
 			if test.stale {
-				if got, err := os.ReadFile(path); err != nil || string(got) != string(data) || len(engine.ListRules()) != 2 {
+				if got, err := os.ReadFile(path); err != nil || string(got) != string(data) || len(listed) != 2 {
 					t.Fatal("lost database or rules", err)
 				}
 				if test.state == "failed" && (status.Age == nil || *status.Age < 86400) {
 					t.Fatal(status)
 				}
-			} else if _, err := os.Stat(path); !os.IsNotExist(err) || len(engine.ListRules()) != 1 {
+			} else if _, err := os.Stat(path); !os.IsNotExist(err) || len(listed) != 1 {
 				t.Fatal("failed open incorrectly", err)
 			}
 		})
