@@ -18,6 +18,7 @@
       "light": {
         "destructive-fill": "#E01B24",
         "exit-land": "#AFC0FA",
+        "field": "#0000001A",
         "node-dot": "#8E8E93",
         "background": "#FAFAFB",
         "card": "#FFFFFF",
@@ -41,6 +42,7 @@
       "dark": {
         "destructive-fill": "#C01C28",
         "exit-land": "#24356F",
+        "field": "#FFFFFF1A",
         "node-dot": "#8E8E93",
         "background": "#222226",
         "card": "#343438",
