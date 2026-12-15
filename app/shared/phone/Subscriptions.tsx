@@ -35,7 +35,7 @@ export function PhoneSubscriptions(props: {
   openNodes: (prefill?: string) => void;
   openAddType: () => void;
   openProvider: (host: string) => void;
-  inspect: (server: Node) => void;
+  inspect: (server: Node, subscription: string) => void;
   editSource?: (id: string) => void;
 }) {
   const store = subscriptionStore;
@@ -72,11 +72,11 @@ export function PhoneSubscriptions(props: {
 
   function Nodes(props: { key: string; count: number }) {
     return <Each of={nodesOf(props.key, props.count)}>{server =>
-      <ListRow title={server().name} detail={server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={() => inspect(server())}
+      <ListRow title={server().name} detail={server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={() => inspect(server(), props.key)}
         leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
         trailing={<View class="flex-row items-center gap-1">
           <Latency value={server().latency} timeout={home.timeout} size={12} />
-          <InfoButton label={`${server().name} ${home.details}`} onPress={() => inspect(server())} />
+          <InfoButton label={`${server().name} ${home.details}`} onPress={() => inspect(server(), props.key)} />
         </View>} />
     }</Each>;
   }

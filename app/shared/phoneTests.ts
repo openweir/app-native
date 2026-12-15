@@ -72,6 +72,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press(`label:${sub.expand} >> nth=0`);
     await app.press(`label:${nodes[0].name} ${zh.details} >> nth=0`);
     await app.waitFor("text:hk-01.example.net");
+    expect(app.texts().some(text => text.startsWith("这个节点来自订阅「") && !text.startsWith("这个节点来自订阅「」"))).toBe(true);
     expect(app.count("id:save-node")).toBe(0);
     expect(app.shows(`label:${zh.deleteNode}`)).toBe(false);
     expect(app.shows("text:example-password")).toBe(false);

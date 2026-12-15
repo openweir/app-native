@@ -3,7 +3,7 @@ import { Button } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, TextBlockCell, Toggle } from "../../ui/Mobile";
 import type { Node } from "../fixtures/home";
-import { chosenProfile } from "../home/profiles";
+import { profiles } from "../home/profiles";
 import { createNodeDraft, editable, failureText, fieldLabel, formSections, optionLabel, shownValue } from "../nodeForm";
 import { isRequired, protocols, protocolText, unsupported, type Field } from "../protocols";
 import { subscriptionStore } from "../state/subscriptions";
@@ -11,7 +11,7 @@ import { common, say } from "../strings/feedback";
 import { zh } from "../zh";
 
 export function NodePage(props: { server: Node | null; back: () => void; bottom: number; choose: (request: Choice) => void;
-  protocol?: string; done?: () => void }) {
+  subscription?: string; protocol?: string; done?: () => void }) {
   const node = props.server;
   const creating = node === null;
   const canEdit = editable(node);
@@ -91,7 +91,7 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
               options: protocols.map(item => unsupported(item.id) ? { id: item.id, label: item.label, disabled: true, detail: say(common.unsupported) } : { id: item.id, label: item.label }),
             }) : undefined} />
         </Group>
-        <Group note={canEdit ? undefined : zh.fromSubscription(chosenProfile()?.title ?? zh.profile)}>
+        <Group note={canEdit ? undefined : zh.fromSubscription(profiles().find(item => item.key === props.subscription)?.title ?? "")}>
           <If when={canEdit} else={<>
             <Cell title={zh.nameRow} value={draft().name} />
             <Cell title={zh.regionRow} value={node!.region.name} divider />

@@ -77,6 +77,7 @@ export function PhoneShell(props: {
   const source = signal("");
   const provider = signal("");
   const node = signal<Node | null>(null);
+  const nodeSource = signal("");
   const newProtocol = signal("ss");
   const nodeGroup = signal(0);
   const liveGroup = signal("");
@@ -172,7 +173,7 @@ export function PhoneShell(props: {
     <If when={home.tab() !== 4} else={<PhoneSubscriptions bottom={bottom()} addProvider={() => fromList("providers")}
       openSource={id => { source.set(id); fromList("source"); }} openAdd={value => { prefill.set(value ?? ""); fromList("add"); }}
       openNodes={value => { prefill.set(value ?? ""); fromList("nodes-import"); }} openAddType={() => fromList("add-type")}
-      openProvider={host => { provider.set(host); fromList("provider"); }} inspect={server => { node.set(server); fromList("node"); }}
+      openProvider={host => { provider.set(host); fromList("provider"); }} inspect={(server, subscription) => { node.set(server); nodeSource.set(subscription); fromList("node"); }}
       editSource={id => { source.set(id); fromList("source-edit"); }} />}>
       <PhoneSettings skin={props.skin} state={settingsState} bottom={bottom()} choose={request => { choice.set(request); fromList("choice"); }} open={fromList} />
     </If>
@@ -240,7 +241,7 @@ export function PhoneShell(props: {
         openRule={openRule} openGroup={openGroup} namePlan={namePlan} /></NavPage>;
       if (route === "plan-name") return <NavPage headerVisible={false}><PlanNamePage mode={naming()} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "connection") return <NavPage headerVisible={false}><ConnectionPage detail={connection()!} back={() => nav.pop()} bottom={bottom()} addRule={ruleFor} /></NavPage>;
-      if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()} /></NavPage>;
+      if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} subscription={nodeSource()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()} /></NavPage>;
       if (route === "choice") return <NavPage headerVisible={false}><ChoicePage request={choice()!} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "rule") return <NavPage headerVisible={false}><RulePage index={rule()} prefill={rulePrefill()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "source") return <NavPage headerVisible={false}><SourcePage id={source()} back={() => nav.pop()} bottom={bottom()} openEdit={() => nav.push("source-edit")} /></NavPage>;
