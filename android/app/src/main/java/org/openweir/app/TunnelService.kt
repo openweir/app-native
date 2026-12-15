@@ -105,7 +105,7 @@ class TunnelService : VpnService() {
     private fun withNetworkSettings(request: Request): Request {
         if (!request.hasStart() && !request.hasReload()) return request
         val level = settings.getString("level", "info")
-        val ipv6 = settings.getBoolean("ipv6", true)
+        val ipv6 = settings.getBoolean("ipv6", false)
         val patch = buildString {
             appendLine("ipv6: $ipv6\ndns: {ipv6: $ipv6}\nlog-level: $level")
             appendLine("keep-alive-interval: ${settings.getInt("keepAlive", 30)}")
@@ -137,7 +137,7 @@ class TunnelService : VpnService() {
 
     private fun prepareTunnel(options: JSONObject) {
         check(prepare(this) == null) { "VPN permission required" }
-        val ipv6 = settings.getBoolean("ipv6", true)
+        val ipv6 = settings.getBoolean("ipv6", false)
         val all = options.getBoolean("includeAll") || settings.getBoolean("includeAll", false)
         val port = settings.getInt("localPort", 1082)
         val network = JSONObject(Core.network())

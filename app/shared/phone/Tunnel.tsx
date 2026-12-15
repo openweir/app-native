@@ -3,6 +3,7 @@ import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, 
 import { feel } from "../../ui/feel";
 import { type OnDemandAction, type OnDemandMode, type OnDemandNetwork, type OnDemandRule, tunnelStore } from "../state/tunnel";
 import { bilingual } from "../strings/feedback";
+import { business } from "../live";
 
 // 隧道 (D68), from 设置: a menu of what the VPN does: 按需连接, the tunnel itself, the proxy it shares,
 // TCP and UDP, each on a page of its own. Tailscale is a network in 组网 now (Networks.tsx, D105).
@@ -248,7 +249,9 @@ export function ProxySharePage(props: { back: () => void; bottom: number }) {
     <CollapsingPage title={t.share} back={props.back} bottom={props.bottom}>
       <Group note={t.shareNote}>
         <Switch title={t.share} on={proxy().share} set={on => store.setProxy({ share: on })} />
-        <If when={proxy().share}>
+        {/* The address other devices use: the samples' own. The business layer doesn't report this
+            device's local address yet, so there the row stays out rather than show a made-up one. */}
+        <If when={proxy().share && !business()}>
           <Cell title={t.address} value={`192.168.1.23:${proxy().httpPort}`} divider />
         </If>
       </Group>

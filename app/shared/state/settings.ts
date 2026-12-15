@@ -69,6 +69,8 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       local: { name: "OpenWeir", records: profileView().rows.map(row => row.name), settings, modified: Date.now() },
       cloud: entries().map(entry => backupOf(entry.id, entry.info, settings)),
       signedIn: !!cloud(), running: true, reports: false, version: versions.app, applications: [], licences,
+      // The cloud backup's last upload: when (Unix seconds), or why it failed.
+      lastBackupAt: cloud()?.lastBackupAt ?? null, lastBackupError: cloud()?.lastError ?? null,
     };
   };
   const documents = async (name: string) => {

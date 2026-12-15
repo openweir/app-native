@@ -71,7 +71,8 @@ export function homeTests(platform: Platform) {
       await app.press(`label:${zh.change}`);
       await app.clock!.runFor(500);
     }
-    await app.press(`label:${zh.filterBy(zh.regions[3])}`);
+    // Global mode lists the nodes flat, without region chips: the search finds one (D188).
+    await app.type(`label:${zh.search}`, cities[3]);
     await app.press(`text:${cities[3]} 01`);
     await app.clock!.runFor(1000);
     expect(app.texts()).toContain(zh.title.failed);

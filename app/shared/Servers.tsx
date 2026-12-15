@@ -15,8 +15,8 @@ import { zh } from "./zh";
 
 // The desktop home's node panel (D122): which subscription, a test of every node, search and region
 // filters, then what the mode routes through — Smart mode's policy groups (each a row saying what it
-// uses, opening its regions and nodes), Global mode's members (自动选择, the regions and their nodes,
-// 节点选择 and DIRECT), Direct mode a sentence. It lists the saved subscription's nodes, connected or
+// uses, opening its regions and nodes), Global mode's nodes flat, a click choosing one (D188: no regions,
+// groups or DIRECT, no region chips), Direct mode a sentence. It lists the saved subscription's nodes, connected or
 // not (D25); with no subscription it says where to add one.
 
 /** The subscription the panel lists, and the test of all its nodes: the panel's header (GNOME's header bar). */
@@ -41,9 +41,10 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
     const count = zh.count(live() ? props.home.nodes().length : nodes.length);
     if (props.home.mode() === "direct") return count;
     // Disconnected, the groups preview the next connection's configuration (D156).
+    const global = props.home.mode() === "global";
     if (live()) return [props.home.previewing() ? zh.notConnected : "",
-      props.home.testing() ? zh.measuring : `${zh.groupCount(props.home.groups().length)} · ${count}`].filter(Boolean).join(" · ");
-    const lead = props.home.mode() === "smart" ? `${zh.policies} · ` : "GLOBAL · ";
+      props.home.testing() ? zh.measuring : `${global ? zh.modes.global : zh.groupCount(props.home.groups().length)} · ${count}`].filter(Boolean).join(" · ");
+    const lead = global ? `${zh.modes.global} · ` : `${zh.policies} · `;
     return `${lead}${count} · ${testing() ? zh.measuring : tested() ? zh.tested : zh.previous}`;
   };
   function switchSubscription() {
@@ -95,7 +96,9 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
   }
   const matches = (server: Node) => (home.region() === -1 || home.region() === server.region.index)
     && `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(home.query().trim().toLowerCase());
-  const empty = () => !nodes.some(matches);
+  // Global mode lists every node flat and has no region chips: only the search narrows it (D188).
+  const named = (server: Node) => `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(home.query().trim().toLowerCase());
+  const empty = () => !nodes.some(global() ? named : matches);
   // A tablet's panel marks the one in use as the phone's lists do (D36, D182): the 已选 tag, no highlight.
   const tag = skin.mobile ? zh.inUse : undefined;
   function choose(server: Node, group: number) {
@@ -104,9 +107,8 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
   }
   // A node's menu (right-click or Shift-F10): use it in another group, test it, copy its name.
   function nodeMenu(server: Node, at: { x: number; y: number }) {
-    const groups: MenuItem[] = smart() ? [0, 2, 3].map(group => ({ label: words.useIn(zh.groups[group]), checked: home.selections()[group] === server, onSelect: () => home.select(server, group) }))
-      : [{ label: words.useIn("GLOBAL"), onSelect: () => home.select(server) }];
-    void Menu.popup([...groups, { type: "separator" }, { label: words.measure, onSelect: () => {} },
+    const groups: MenuItem[] = smart() ? [0, 2, 3].map(group => ({ label: words.useIn(zh.groups[group]), checked: home.selections()[group] === server, onSelect: () => home.select(server, group) })) : [];
+    void Menu.popup([...groups, ...groups.length ? [{ type: "separator" } as MenuItem] : [], { label: words.measure, onSelect: () => {} },
       { label: words.copyName, shortcut: "mod+c", onSelect: () => { void Clipboard.writeText(server.name); } }], at);
   }
   const available = () => home.mode() !== "direct";
@@ -128,7 +130,7 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
             <Input class="flex-1 text-foreground h-full" style={{ fontSize: skin.header ? 14 : 13 }} accessibilityLabel={zh.search}
               placeholder={zh.search} value={home.query()} onChange={({ value }) => home.query.set(value)} />
           </View>
-          <View class="flex-row flex-wrap gap-1.5">
+          <If when={!global()}><View class="flex-row flex-wrap gap-1.5">
             <Each of={[zh.all, ...zh.regions]}>{(name, index) =>
               <Pressable selected={home.region() === index() - 1} onPress={() => home.region.set(index() - 1)}
                 accessibilityLabel={zh.filterBy(name())} class={`px-2.5 justify-center ${home.region() === index() - 1 ? "bg-primary" : `bg-foreground/5 ${feedback}`}`}
@@ -136,15 +138,18 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
                 <Text class={home.region() === index() - 1 ? "text-primary-foreground font-medium" : "text-foreground"} style={{ fontSize: skin.header ? 13 : 12 }}>{name()}</Text>
               </Pressable>
             }</Each>
-          </View>
+          </View></If>
         </View>
         <Scroll class="flex-1 px-2">
           <If when={empty()}><Label tone="muted" class="p-3">{zh.empty}</Label></If>
-          <If when={global() && !filtered()}>
-            <NodeRow skin={skin} chosenLabel={tag} name={zh.groups[1]} detail={zh.lowest(nodes[0].name)} glyph={auto} latency={nodes[0].latency} timeout={zh.timeout} stacked
-              selected={home.globalVia() === "auto"} onPress={() => home.chooseGlobal("auto")} />
+          <If when={global()}>
+            <Each of={nodes.filter(named)}>{server =>
+              <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} flag={server().region.code} stacked timeout={zh.timeout}
+                latency={server().latency} selected={home.globalVia() === "node" && home.node() === server()}
+                onPress={() => choose(server(), 0)} onContextMenu={at => nodeMenu(server(), at)} />
+            }</Each>
           </If>
-          <Each of={smart() ? [0, 1, 2, 3] : [0]}>{group => {
+          <Each of={smart() ? [0, 1, 2, 3] : []}>{group => {
             const selected = () => group() === 0 ? home.node() : home.selections()[group()];
             const groupOpen = () => filtered() ? !collapsed().includes(group()) : openGroup() === group();
             const options = () => nodes.filter(server => matches(server) && (group() !== 3 || server.region.index === 4));
@@ -189,16 +194,9 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
               </If>
             </If>;
           }}</Each>
-          <If when={!filtered()}>
+          <If when={smart() && !filtered()}>
             <View class="h-px bg-foreground/10 mx-2 my-1.5" />
-            <If when={smart()} else={<>
-              <NodeRow skin={skin} chosenLabel={tag} name={zh.groups[0]} detail={zh.groupCurrent(home.selections()[0].name)} glyph={paths.layers} latency={home.selections()[0].latency} timeout={zh.timeout} stacked
-                selected={home.globalVia() === "group"} onPress={() => home.chooseGlobal("group")} />
-              <NodeRow skin={skin} chosenLabel={tag} name="DIRECT" detail={zh.modes.direct} glyph={paths.arrows} timeout={zh.timeout} stacked
-                selected={home.globalVia() === "direct"} onPress={() => home.chooseGlobal("direct")} />
-            </>}>
-              <NodeRow skin={skin} chosenLabel={tag} name={zh.groups[4]} trailing="DIRECT" timeout={zh.timeout} onPress={() => {}} disabled />
-            </If>
+            <NodeRow skin={skin} chosenLabel={tag} name={zh.groups[4]} trailing="DIRECT" timeout={zh.timeout} onPress={() => {}} disabled />
           </If>
         </Scroll>
         {/* The legend reads from the panel's leading edge, in line with the header and the rows. */}

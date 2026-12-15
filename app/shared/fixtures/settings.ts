@@ -28,7 +28,8 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
   let unavailable = scenario === "error";
   let backupError = scenario === "backupError";
   let selectedFile = file;
-  const snapshot = () => ({ local, cloud: signedIn ? cloud : [], signedIn, running, reports, version, applications, licences });
+  const snapshot = () => ({ local, cloud: signedIn ? cloud : [], signedIn, running, reports, version, applications, licences,
+    lastBackupAt: signedIn ? Math.floor(Date.now() / 1000) - 7200 : null as number | null, lastBackupError: null as string | null });
   return {
     snapshot,
     async loadSettings() {

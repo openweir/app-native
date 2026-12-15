@@ -17,7 +17,8 @@ import type { DesktopApp } from "./app";
 // The desktop home's node panel on the business layer (D165): the running kernel's own policy groups,
 // drawn as the sample panel (Servers.tsx) draws its four — a row per group saying what it uses, opening
 // its automatic member, its nodes by region and its other choices (groups, DIRECT, REJECT). Choosing
-// goes to the kernel (groups it lets the user choose in only). Global mode lists GLOBAL alone.
+// goes to the kernel (groups it lets the user choose in only). Global mode lists GLOBAL's nodes flat, a
+// click choosing one, with search but no region chips: no GLOBAL row, no groups or DIRECT (D188).
 // Disconnected, the groups preview the next connection's configuration and 全部测速 dials the servers
 // over TCP, which the panel says (D156); a configuration without groups says that instead. A region is a
 // choice of its own, as on the phone (D40): its region group, or its fastest node kept fastest; its chevron
@@ -49,6 +50,12 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
   // A test the business layer ran over TCP instead of the method chosen in 测速 says so (D156).
   const methodNames: Record<string, string> = { url: "URL", connect: "Connect", icmp: "ICMP", tcp: "TCP" };
   const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(methodNames[latencyStore.value().method] ?? latencyStore.value().method) : "";
+  // Global mode (D188): GLOBAL's own nodes, flat; the region groups it names only show what they pick from.
+  const global = () => home.mode() === "global";
+  const globalGroup = () => groups().find(group => group.name === "GLOBAL");
+  const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
+  const named = (server: Node) => `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(home.query().trim().toLowerCase());
+  const listed = () => global() ? globalNodes().length > 0 : groups().length > 0;
   function choose(group: LiveGroup, name: string) {
     if (!group.selectable || group.now === name) return;
     void home.selectIn(group.name, name);
@@ -71,7 +78,8 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
       </Empty></View>
     }>
       <If when={home.mode() !== "direct"} else={<View class="flex-1 justify-center px-6"><Label tone="muted" class="text-center">{zh.direct}</Label></View>}>
-        <If when={groups().length > 0} else={<View class="flex-1 justify-center"><Empty id="live-nodes-none" icon="layers" title={zh.noGroupsTitle} body={zh.noGroupsBody} /></View>}>
+        <If when={listed()} else={<View class="flex-1 justify-center"><Empty id="live-nodes-none" icon="layers"
+          title={global() ? zh.noNodesTitle : zh.noGroupsTitle} body={global() ? zh.noNodesBody : zh.noGroupsBody} /></View>}>
           <View class="px-3 gap-2.5 py-2">
             <View class="flex-row items-center gap-2 px-2.5 bg-foreground/5 border border-foreground/10"
               style={{ height: skin.header ? 34 : skin.fluent ? 32 : 28, borderRadius: skin.header ? 6 : skin.fluent ? 4 : 999 }}>
@@ -79,7 +87,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
               <Input class="flex-1 text-foreground h-full" style={{ fontSize: skin.header ? 14 : 13 }} accessibilityLabel={zh.search}
                 placeholder={zh.search} value={home.query()} onChange={({ value }) => home.query.set(value)} />
             </View>
-            <View class="flex-row flex-wrap gap-1.5">
+            <If when={!global()}><View class="flex-row flex-wrap gap-1.5">
               <Each of={[{ name: zh.all, index: -1 }, ...home.regions().map(region => ({ name: region.name, index: region.index }))]}>{chip =>
                 <Pressable selected={home.region() === chip().index} onPress={() => home.region.set(chip().index)}
                   accessibilityLabel={zh.filterBy(chip().name)} class={`px-2.5 justify-center ${home.region() === chip().index ? "bg-primary" : `bg-foreground/5 ${feedback}`}`}
@@ -87,10 +95,18 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                   <Text class={home.region() === chip().index ? "text-primary-foreground font-medium" : "text-foreground"} style={{ fontSize: skin.header ? 13 : 12 }}>{chip().name}</Text>
                 </Pressable>
               }</Each>
-            </View>
+            </View></If>
           </View>
           <If when={fallback()}><Label size="small" tone="muted" class="px-4 pb-1.5">{fallback()}</Label></If>
           <Scroll class="flex-1 px-2">
+            <If when={!global()} else={<>
+              <Each of={globalNodes().filter(named)} key={server => server.name}>{server =>
+                <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} flag={server().region.code} stacked timeout={zh.timeout}
+                  latency={server().latency} selected={globalGroup()?.now === server().name} disabled={!globalGroup()?.selectable}
+                  onPress={() => choose(globalGroup()!, server().name)} />
+              }</Each>
+              <If when={!globalNodes().some(named)}><Label tone="muted" class="p-3">{zh.empty}</Label></If>
+            </>}>
             <Each of={groups()} key={group => group.name}>{group => {
               const expanded = () => filtered() || open() === group().name;
               const rows = () => group().regions.map(row => ({ whole: row, region: row.region, nodes: row.nodes.filter(matches) })).filter(row => row.nodes.length);
@@ -133,6 +149,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
               </If>;
             }}</Each>
             <If when={filtered() && !groups().some(group => group.regions.some(row => row.nodes.some(matches)))}><Label tone="muted" class="p-3">{zh.empty}</Label></If>
+            </If>
           </Scroll>
           {/* The legend reads from the panel's leading edge, in line with the header and the rows. */}
           <View class="flex-row items-center justify-start gap-3 px-3.5 py-2.5 border-t border-foreground/10">

@@ -21,6 +21,7 @@ import { type LatencyMethod, latencyStore } from "../state/latency";
 import { ruleIntervals, subscriptionIntervals, type UpdateSchedule, updateStore } from "../state/updates";
 import { bilingual, chooseLanguage, language, type Language, say } from "../strings/feedback";
 import { settings } from "../strings/settings";
+import { ago } from "../live";
 
 // Strings of the shared settings table ([Chinese, English]) in the language the app shows.
 const text = (key: keyof typeof settings) => say(settings[key]);
@@ -36,7 +37,7 @@ const t = bilingual({
     lan: "局域网直连", realIp: "真实 IP", tests: "测速", activity: "活动", logging: "记录连接与日志", activityOpen: "查看连接与日志", activityNote: "默认关闭。开启后记录每个连接和运行日志，可从这里查看；关闭时不记录。", latency: "延迟测试方式", tcp: "TCP 握手", latencyNote: "HTTP 测完整的请求往返；TCP 握手只测连上服务器的时间。",
     live: "实时活动", liveTitle: "在锁屏和灵动岛显示",
     updates: "更新", syncNote: "每 6 小时 · 只在有网络时", version: "版本",
-    backups: "备份与同步", exportFile: "导出到文件…", fromFile: "从文件恢复…", cloud: "iCloud 备份", cloudNote: "上次备份：2 小时前 · 成功",
+    backups: "备份与同步", exportFile: "导出到文件…", fromFile: "从文件恢复…", cloud: "iCloud 备份", cloudLast: (when: string) => `上次备份：${when}`, cloudFailed: (why: string) => `上次备份失败：${why}`, cloudNever: "还没有备份",
     backupNow: "立即备份", restoreCloud: "从 iCloud 恢复…", about: "关于", aboutNote: "诊断信息含内核日志，其中有访问过的网站。",
     exportDiagnostics: "导出诊断信息…", exportCrashes: "导出崩溃报告…", none: "无",
     fileNote: "备份文件含订阅、方案和设置，不含登录信息。",
@@ -52,7 +53,7 @@ const t = bilingual({
     latencyNote: "HTTP measures a whole request; TCP Handshake measures only reaching the server.",
     live: "Live Activity", liveTitle: "Show on Lock Screen and Dynamic Island",
     updates: "Updates", syncNote: "Every 6 hours, only when online.", version: "Version",
-    backups: "Backup and Sync", exportFile: "Export to File…", fromFile: "Restore from File…", cloud: "iCloud Backup", cloudNote: "Last backup: 2 hours ago. Succeeded.",
+    backups: "Backup and Sync", exportFile: "Export to File…", fromFile: "Restore from File…", cloud: "iCloud Backup", cloudLast: (when: string) => `Last backup: ${when}`, cloudFailed: (why: string) => `Last backup failed: ${why}`, cloudNever: "No backup yet",
     backupNow: "Back Up Now", restoreCloud: "Restore from iCloud…", about: "About", aboutNote: "Diagnostics include the core's logs, which list the websites visited.",
     exportDiagnostics: "Export Diagnostics…", exportCrashes: "Export Crash Reports…", none: "None",
     fileNote: "A backup file holds your subscriptions, plans and settings, not your sign-ins.",
@@ -376,6 +377,13 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
     mode.set("merge");
     pending.set({ name: backup.name, records: backup.records.length, cloud: source === "cloud" });
   }
+  // The cloud backup's last upload as the business layer reports it: when, or why it failed.
+  const cloudNote = () => {
+    const now = state.snapshot();
+    if (!now.signedIn) return undefined;
+    if (now.lastBackupError) return t.cloudFailed(now.lastBackupError);
+    return now.lastBackupAt ? t.cloudLast(ago(now.lastBackupAt)) : t.cloudNever;
+  };
   async function confirmRestore() {
     state.mode.set(mode());
     pending.set(null);
@@ -387,7 +395,7 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
   }
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.backups} back={props.back} bottom={props.bottom}>
-      <Group note={state.snapshot().signedIn ? t.cloudNote : undefined}>
+      <Group note={cloudNote()}>
         <Cell title={android ? droid.cloud : t.cloud} tile={<IconTile path={glyphs.cloud24} tint={token("tile-cyan")} />}
           trailing={<Toggle checked={state.snapshot().signedIn} label={android ? droid.cloud : t.cloud} onChange={value => void state.session(value)} />} />
         <If when={state.snapshot().signedIn}>
