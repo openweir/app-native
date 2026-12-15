@@ -121,6 +121,21 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("text:网络支持 IPv6 时优先用 IPv6。");
   });
 
+  test("a new plan starts from the chosen source, named after it until a name is typed; a blank plan keeps one rule", async () => {
+    const app = await launch("zh-CN", { tab: 1 });
+    await app.press("text:分流规则");
+    await app.press("text:新建方案…");
+    await app.press("text:基于");
+    await app.press("text:Clash 配置");
+    await app.waitUntil(() => app.value("label:方案名称") === "Clash 配置 副本");
+    await app.press("text:基于");
+    await app.press("text:空白方案");
+    await app.waitUntil(() => app.value("label:方案名称") === "");
+    await app.type("label:方案名称", "从零开始");
+    await app.press("id:save-plan");
+    await app.waitFor("text:规则 · 1 条");
+  });
+
   test("without the samples the app starts empty and offers a way in", async () => {
     const app = await open("./App.tsx", { platform, width: 390, height: 844, locale: "zh-CN", clock: {} });
     await app.waitFor(`text:${zh.firstTitle}`);

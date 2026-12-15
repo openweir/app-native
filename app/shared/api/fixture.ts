@@ -1,4 +1,5 @@
 import type { Plan } from "../state/plans";
+import { blankOf, blankSource } from "../state/planSources";
 import { templateGroups, templateRules } from "../fixtures/template.generated";
 import { computed, signal } from "nsh";
 import type * as Api from "./types";
@@ -137,7 +138,8 @@ export function createFixture(): Api.OpenWeir {
     async get(id) { return JSON.stringify(saved.find(item => item.id === id)); },
     async create(name, source) {
       const id = `plan-${++made}`;
-      saved.push({ ...(saved.find(item => item.id === source) ?? template), id, name, builtin: false, source: null, readOnly: false });
+      const seed = source === blankSource ? blankOf(template) : saved.find(item => item.id === source) ?? template;
+      saved.push({ ...seed, id, name, builtin: false, source: null, readOnly: false });
       return id;
     },
     async update(id, document) { editable(id); saved = saved.map(item => item.id === id ? JSON.parse(document) as Plan : item); },

@@ -4,6 +4,7 @@ import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, createDragOrder, DragHandle, DragSlot, FieldCell, glyphs, Group, InfoButton, SwipeRow } from "../../ui/Mobile";
 import { baseGroups, groupDefault, groupName, matchHost, ruleDetail, ruleName } from "../fixtures/rules";
+import { blankSource, templateSource } from "../state/planSources";
 import { planStore, type Group as PlanGroup, type Plan, type Rule } from "../state/plans";
 import { bilingual } from "../strings/feedback";
 
@@ -12,7 +13,7 @@ const t = bilingual({
     title: "分流", routing: "分流", plan: "分流规则", planGroup: "分流方案", fromSubscription: "来自订阅", subscriptionTag: "订阅", file: { updated: "更新", size: "大小" }, inUse: "当前", use: "使用", plansHint: "点方案即改用它；点箭头展开它的规则，点 ⓘ 编辑。", mine: "我的方案", defaultPlan: "默认", rules: "规则", groups: "策略组",
     search: "搜索规则，或输入网址测试分流", hit: (host: string) => `${host} 会命中`, goes: (target: string) => `去往 ${target}`,
     order: "规则从上到下匹配，命中第一条就停止。按住前面的 ≡ 拖动可以调整顺序；点规则可以修改或删除。", grip: "拖动以调整顺序",
-    builtin: (date: string) => `内置模板 ${date}`, checkTemplate: "检查模板更新", checking: "正在检查…", templateNote: "默认方案基于内置分流模板，新建方案也从它开始。", templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。", templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。", edited: "已修改", custom: (rules: number) => `${rules} 条规则`, readOnly: "只读",
+    builtin: (date: string) => `内置模板 ${date}`, checkTemplate: "检查模板更新", checking: "正在检查…", templateNote: "默认方案基于内置分流模板。", templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。", templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。", edited: "已修改", custom: (rules: number) => `${rules} 条规则`, readOnly: "只读",
     base: "基础", services: "服务", groupsNote: "每组默认用第一项；在首页的节点页里切换。",
     groupCount: (count: number) => `策略组 · ${count} 个`, ruleCount: (count: number) => `规则 · ${count} 条`, more: (count: number) => `还有 ${count} 条`,
     fromSource: (name: string) => `来自订阅「${name}」，随订阅更新。要修改，请复制一份。`, noGroups: "这份配置没有策略组",
@@ -21,14 +22,14 @@ const t = bilingual({
     add: "添加", newRule: "新建规则", newGroup: "新建策略组", newPlan: "新建方案…", duplicate: "复制方案…", rename: "重命名…",
     reset: "恢复默认", remove: "删除方案", edit: "编辑", up: "上移", down: "下移", top: "移到最前", removeRule: "删除",
     planName: "方案名称", save: "完成", namePlaceholder: "比如：工作、出差", newTitle: "新建方案", duplicateTitle: "复制方案", renameTitle: "重命名方案",
-    newNote: "新方案从内置分流模板开始。", resetTitle: "恢复默认方案？", resetNote: "默认方案会回到内置分流模板，你做的修改会丢失。",
+    basedOn: "基于", template: "内置分流模板", blank: "空白方案", resetTitle: "恢复默认方案？", resetNote: "默认方案会回到内置分流模板，你做的修改会丢失。",
     removeTitle: (name: string) => `删除「${name}」？`, removeNote: "删除后改用默认方案。", cancel: "取消", copyName: (name: string) => `${name} 副本`,
   },
   en: {
     title: "Rules", routing: "Rules", plan: "Routing Rules", planGroup: "Routing Plans", fromSubscription: "From the subscription", subscriptionTag: "Subscription", file: { updated: "Updated", size: "Size" }, inUse: "Current", use: "Use", plansHint: "Tap a plan to use it, its arrow to see its rules, ⓘ to edit it.", mine: "My Plans", defaultPlan: "Default", rules: "Rules", groups: "Groups",
     search: "Search rules, or enter a website to test", hit: (host: string) => `${host} matches`, goes: (target: string) => `Goes to ${target}`,
     order: "Rules match from the top; the first one that matches wins. Drag the ≡ in front to reorder; tap a rule to change or delete it.", grip: "Drag to reorder",
-    builtin: (date: string) => `Built-in template ${date}`, checkTemplate: "Check for Template Update", checking: "Checking…", templateNote: "The default plan follows the built-in routing template; new plans start from it too.", templateChecking: "Checking for a newer routing template…", templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.", edited: "Edited", custom: (rules: number) => `${rules} rules`, readOnly: "Read only",
+    builtin: (date: string) => `Built-in template ${date}`, checkTemplate: "Check for Template Update", checking: "Checking…", templateNote: "The default plan follows the built-in routing template.", templateChecking: "Checking for a newer routing template…", templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.", edited: "Edited", custom: (rules: number) => `${rules} rules`, readOnly: "Read only",
     base: "Base", services: "Services", groupsNote: "Each group uses its first choice; switch it on the home screen's node page.",
     groupCount: (count: number) => `Groups · ${count}`, ruleCount: (count: number) => `Rules · ${count}`, more: (count: number) => `${count} more`,
     fromSource: (name: string) => `From the subscription “${name}”, updated with it. Copy it to make changes.`, noGroups: "This configuration has no policy groups",
@@ -37,7 +38,7 @@ const t = bilingual({
     add: "Add", newRule: "New Rule", newGroup: "New Group", newPlan: "New Plan…", duplicate: "Duplicate Plan…", rename: "Rename…",
     reset: "Restore Default", remove: "Delete Plan", edit: "Edit", up: "Move Up", down: "Move Down", top: "Move to Top", removeRule: "Delete",
     planName: "Plan Name", save: "Done", namePlaceholder: "For example, Work or Travel", newTitle: "New Plan", duplicateTitle: "Duplicate Plan", renameTitle: "Rename Plan",
-    newNote: "A new plan starts from the built-in routing template.", resetTitle: "Restore the Default Plan?", resetNote: "The default plan goes back to the built-in routing template and your changes are lost.",
+    basedOn: "Based On", template: "Built-in routing template", blank: "Blank plan", resetTitle: "Restore the Default Plan?", resetNote: "The default plan goes back to the built-in routing template and your changes are lost.",
     removeTitle: (name: string) => `Delete “${name}”?`, removeNote: "The default plan is used instead.", cancel: "Cancel", copyName: (name: string) => `${name} Copy`,
   },
 });
@@ -208,24 +209,37 @@ function GroupRow(props: { title: string; value: string; first: boolean; onPress
   </DragSlot>;
 }
 
-export function PlanNamePage(props: { mode: PlanNaming; back: () => void; bottom: number }) {
+export function PlanNamePage(props: { mode: PlanNaming; back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = planStore;
   const mode = props.mode;
-  const name = signal(untracked(() => mode === "rename" ? store.plan().name
-    : mode === "duplicate" ? t.copyName(planTitle(store.plan())) : ""));
+  const titleOf = (from: string) => from === templateSource ? t.template : from === blankSource ? t.blank
+    : planTitle(store.plans().find(plan => plan.id === from));
+  const suggested = (from: string) => from === templateSource || from === blankSource ? "" : t.copyName(titleOf(from));
+  const from = signal(untracked(() => mode === "duplicate" ? store.plan().id : templateSource));
+  const name = signal(untracked(() => mode === "rename" ? store.plan().name : suggested(from())));
+  let typed = false;
+  function chooseSource() {
+    props.choose({ title: t.basedOn, value: () => from(),
+      options: [{ id: templateSource, label: t.template },
+        ...store.plans().map(plan => ({ id: plan.id, label: planTitle(plan), detail: plan.readOnly ? t.subscriptionTag : undefined })),
+        { id: blankSource, label: t.blank }],
+      choose: id => { from.set(id); if (!typed) name.set(suggested(id)); } });
+  }
   function save() {
     const value = name().trim();
     if (!value) return;
-    if (mode === "new") store.newPlan(value);
-    else if (mode === "duplicate") store.duplicate(value);
-    else store.rename(value);
+    if (mode === "rename") store.rename(value);
+    else store.newPlan(value, from());
     props.back();
   }
   return <View class="flex-1 bg-background">
     <CollapsingPage title={mode === "duplicate" ? t.duplicateTitle : mode === "rename" ? t.renameTitle : t.newTitle} back={props.back} bottom={props.bottom}
       actions={<BarAction testID="save-plan" label={t.save} onPress={save} disabled={!name().trim()} />}>
-      <Group note={mode === "new" ? t.newNote : undefined}>
-        <FieldCell label={t.planName} value={name()} placeholder={t.namePlaceholder} onChange={value => name.set(value)} />
+      <Group>
+        <FieldCell label={t.planName} value={name()} placeholder={t.namePlaceholder} onChange={value => { typed = true; name.set(value); }} />
+        <If when={mode !== "rename"}>
+          <Cell title={t.basedOn} value={titleOf(from())} chevron field divider onPress={chooseSource} />
+        </If>
       </Group>
     </CollapsingPage>
   </View>;

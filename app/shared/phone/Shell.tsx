@@ -239,7 +239,7 @@ export function PhoneShell(props: {
         back={() => nav.pop()} openConnection={detail => { connection.set(detail); nav.push("connection"); }} /></NavPage>;
       if (route === "plan") return <NavPage headerVisible={false}><PlanPage id={planId()} back={() => nav.pop()} bottom={bottom()} choose={choose}
         openRule={openRule} openGroup={openGroup} namePlan={namePlan} /></NavPage>;
-      if (route === "plan-name") return <NavPage headerVisible={false}><PlanNamePage mode={naming()} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
+      if (route === "plan-name") return <NavPage headerVisible={false}><PlanNamePage mode={naming()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "connection") return <NavPage headerVisible={false}><ConnectionPage detail={connection()!} back={() => nav.pop()} bottom={bottom()} addRule={ruleFor} /></NavPage>;
       if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} subscription={nodeSource()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()} /></NavPage>;
       if (route === "choice") return <NavPage headerVisible={false}><ChoicePage request={choice()!} back={() => nav.pop()} bottom={bottom()} /></NavPage>;

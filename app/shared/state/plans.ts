@@ -9,6 +9,7 @@ import type { TemplateGroup, TemplateRule } from "../fixtures/template.generated
 import { shown } from "../strings/feedback";
 import { subscriptionStrings } from "../strings/subscriptions";
 import { profileView } from "./subscriptions";
+import { blankOf, blankSource, templateSource } from "./planSources";
 
 export type Group = TemplateGroup & {
   members?: { name?: { mode: string; pattern: string }; nodes?: { source: string; name: string }[]; node_order?: { name: string; after: number }[]; regions?: string[]; sources?: string[]; exclude?: { mode: string; pattern: string } };
@@ -191,16 +192,13 @@ export function createPlans() {
       edit(item => ({ ...item, groups: item.groups.filter(group => group.name !== name) }));
     },
 
-    newPlan(name: string) {
-      if (business()) return create(name, "");
+    newPlan(name: string, from = templateSource) {
+      viewing.set(null);
+      if (business()) return create(name, from === templateSource ? "" : from);
       const id = `plan-${++made}`;
-      plans.update(list => [...list, { ...fresh(), id, name, builtin: false, updated: now() }]);
-      setCurrent(id);
-    },
-    duplicate(name: string) {
-      if (business()) return create(name, plan().id);
-      const id = `plan-${++made}`;
-      plans.update(list => [...list, { ...copy(plan()), id, name, builtin: false, source: null, readOnly: false, updated: now() }]);
+      const seed = from === templateSource ? fresh() : from === blankSource ? blankOf(fresh())
+        : copy(plans().find(item => item.id === from) ?? fresh());
+      plans.update(list => [...list, { ...seed, id, name, builtin: false, source: null, readOnly: false, updated: now() }]);
       setCurrent(id);
     },
     rename(name: string) {

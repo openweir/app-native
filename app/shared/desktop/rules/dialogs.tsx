@@ -3,6 +3,7 @@ import { Badge, Button, Field, FormDialog, Label, Row, Section, Segmented, Selec
 import { Banner, BannerText, Checkbox, CheckList } from "../../../ui/DesktopInputs";
 import { confirmAction } from "../../../ui/Feedback";
 import { groupName, ruleName, templateRules } from "../../fixtures/rules";
+import { blankSource, templateSource } from "../../state/planSources";
 import { outbounds, type Rule } from "../../state/plans";
 import { language } from "../../strings/feedback";
 import { isIPv4, isIPv6 } from "./match";
@@ -197,13 +198,15 @@ export function GroupDialog(props: { page: RulesPage }) {
 export function PlanNameDialog(props: { page: RulesPage }) {
   const page = props.page;
   const store = page.store;
-  const form = useDraft(() => page.naming(), mode => ({
-    name: mode === "rename" ? page.nameOf(page.shown()) : mode === "duplicate" ? t.copyName(page.nameOf(page.shown())) : "",
-    from: mode === "duplicate" ? page.shown() : "template",
-  }));
+  const suggested = (from: string) => from === templateSource || from === blankSource ? "" : t.copyName(page.nameOf(from));
+  const form = useDraft(() => page.naming(), mode => {
+    const from = mode === "duplicate" ? page.shown() : templateSource;
+    return { name: mode === "rename" ? page.nameOf(page.shown()) : suggested(from), from, typed: false };
+  });
   const mode = () => form.last() ?? "new";
-  const sources = () => [{ value: "template", label: t.template }, ...store.plans().map(plan => ({ value: plan.id,
-    label: plan.readOnly ? t.tagged(page.nameOf(plan.id), t.subscriptionTag) : page.nameOf(plan.id) }))];
+  const sources = () => [{ value: templateSource, label: t.template }, ...store.plans().map(plan => ({ value: plan.id,
+    label: plan.readOnly ? t.tagged(page.nameOf(plan.id), t.subscriptionTag) : page.nameOf(plan.id) })), { value: blankSource, label: t.blank }];
+  const choose = (from: string) => form.set(form.draft().typed ? { from } : { from, name: suggested(from) });
   const problem = () => {
     const name = form.draft().name.trim();
     if (!name) return t.nameEmpty;
@@ -218,11 +221,7 @@ export function PlanNameDialog(props: { page: RulesPage }) {
     if (problem()) return;
     const name = form.draft().name.trim();
     if (mode() === "rename") store.rename(name);
-    else if (form.draft().from === "template") await store.newPlan(name);
-    else {
-      store.view(form.draft().from === store.current() ? null : form.draft().from);
-      await store.duplicate(name);
-    }
+    else await store.newPlan(name, form.draft().from);
     if (mode() !== "rename") page.show(store.current());
     close();
   }
@@ -232,11 +231,11 @@ export function PlanNameDialog(props: { page: RulesPage }) {
     <If when={form.draft()}>
       <Field label={t.name} error={shownProblem()}>
         <TextField id="plan-name" label={t.name} value={form.draft().name} invalid={!!shownProblem()} placeholder={t.namePlaceholder}
-          onChange={name => form.set({ name })} onSubmit={save} />
+          onChange={name => form.set({ name, typed: true })} onSubmit={save} />
       </Field>
       <If when={mode() !== "rename"}>
         <Field label={t.basedOn}>
-          <Select id="plan-from" label={t.basedOn} value={form.draft().from} options={sources()} onChange={from => form.set({ from })} />
+          <Select id="plan-from" label={t.basedOn} value={form.draft().from} options={sources()} onChange={choose} />
         </Field>
       </If>
     </If>
