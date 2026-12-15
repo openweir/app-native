@@ -129,6 +129,18 @@ jobs:
             cargo check --locked --workspace --exclude xtask --target "$target"
           done
           GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$bin/aarch64-linux-android26-clang" go -C core vet -tags with_gvisor ./android
+      - name: Link Android arm64 debug runtime
+        if: matrix.app == 'android'
+        run: |
+          bin="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          compiler="$bin/aarch64-linux-android26-clang"
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$bin/../sysroot --target=aarch64-linux-android26"
+          export CC_aarch64_linux_android="$compiler" CXX_aarch64_linux_android="$compiler++" AR_aarch64_linux_android="$bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$compiler"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+          CORE_VERSION=$(awk '$1 == "replace" && $2 == "github.com/metacubex/mihomo" {print $5}' core/go.mod)
+          export CORE_VERSION
+          cargo build --manifest-path android/runtime/Cargo.toml --locked --features dev --target aarch64-linux-android
       - if: matrix.app == 'android'
         working-directory: android
         run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:verifyReleaseLicenses
