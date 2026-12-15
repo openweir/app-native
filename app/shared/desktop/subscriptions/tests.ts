@@ -176,6 +176,14 @@ export function subscriptionsTests(platform: Platform) {
     expect(name(app, row)).toContain("已修改");
     await app.press(row);
     await app.waitUntil(() => app.value("id:node-server") === "hk-edit.example.net");
+    const asked: string[] = [];
+    let answer = "取消";
+    app.onDialog(dialog => { asked.push(`${dialog.title} ${dialog.message}`); return answer; });
+    await app.press("id:restore-node");
+    expect(asked[0]).toContain("还原为订阅中的设置？");
+    expect(asked[0]).toContain("你在本机做的修改会丢失。");
+    expect(app.value("id:node-server")).toBe("hk-edit.example.net");
+    answer = "还原";
     await app.press("id:restore-node");
     await app.waitFor("text:已还原为订阅中的设置");
     expect(name(app, row)).not.toContain("已修改");

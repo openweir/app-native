@@ -19,6 +19,7 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
   const draft = form.draft;
   const busy = signal(false);
   const removing = signal(false);
+  const restoring = signal(false);
 
   async function save() {
     if (!form.valid() || !form.changed() || busy()) return;
@@ -34,6 +35,7 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
     (creating ? props.done ?? props.back : props.back)();
   }
   async function restore() {
+    restoring.set(false);
     if (!node || busy()) return;
     busy.set(true);
     error.set("");
@@ -112,7 +114,7 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
             <Cell title={zh.copyInfo} accent onPress={() => void Clipboard.writeText(`${node!.name} · ${node!.region.name} · ${protocolText(draft())}`)} />
           </Group>
           <If when={fromSubscription && node!.edited}>
-            <Group><Cell title={zh.restoreNode} accent onPress={() => void restore()} /></Group>
+            <Group><Cell title={zh.restoreNode} destructive onPress={() => restoring.set(true)} /></Group>
           </If>
           <If when={!fromSubscription}>
             <Group><Cell title={zh.deleteNode} destructive onPress={() => removing.set(true)} /></Group>
@@ -123,5 +125,8 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
     <ConfirmSheet open={removing()} icon={glyphs.trash} destructive confirm={zh.deleteNode} cancel={say(common.cancel)}
       title={node ? zh.deleteNodeTitle(node.name) : ""} message={zh.deleteNodeNote}
       onClose={() => removing.set(false)} onConfirm={() => void remove()} />
+    <ConfirmSheet open={restoring()} icon={glyphs.refresh} destructive confirm={zh.restoreAction} cancel={say(common.cancel)}
+      title={node ? zh.restoreNodeTitle(node.name) : ""} message={zh.restoreNodeNote}
+      onClose={() => restoring.set(false)} onConfirm={() => void restore()} />
   </View>;
 }

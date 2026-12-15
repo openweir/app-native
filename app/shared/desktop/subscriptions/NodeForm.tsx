@@ -63,6 +63,7 @@ export function NodeForm(props: { ui: SubscriptionsUi; arg: string; parents: Cru
   }
   async function restore() {
     if (!node || busy()) return;
+    if (!await confirmAction(language(), zh.restoreNodeTitle(node.name), zh.restoreNodeNote, zh.restoreAction, true)) return;
     busy.set(true);
     try { await subscriptionStore.restoreNode(profile, node.name); }
     catch (failure) { ui.feedback.show({ message: failureText(failure), error: true }); return; }
@@ -146,7 +147,7 @@ export function NodeForm(props: { ui: SubscriptionsUi; arg: string; parents: Cru
         <Section>
           <ActionRow id="copy-node" title={s.copyInfo} icon="copy" label={s.copyShort} onPress={() => void copyInfo()} />
           <If when={fromSubscription && node!.edited}>
-            <ActionRow id="restore-node" title={zh.restoreNode} icon="undo" label={s.restoreShort} onPress={() => void restore()} />
+            <ActionRow id="restore-node" title={zh.restoreNode} icon="undo" label={s.restoreShort} variant="danger" onPress={() => void restore()} />
           </If>
           <If when={!fromSubscription}>
             <ActionRow id="delete-node" title={zh.deleteNode} icon="trash" label={s.deleteShort} variant="danger" onPress={() => void remove()} />

@@ -83,6 +83,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press(info);
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-edit.example.net");
     await app.press(`label:${zh.restoreNode}`);
+    await app.press(`label:${zh.restoreNodeTitle(nodes[0].name)} >> label:${zh.restoreAction}`);
     await app.waitFor(`text:${nodes[0].protocol} · ${zh.editedNode}`, { state: "gone" });
     await app.press(info);
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-01.example.net");
