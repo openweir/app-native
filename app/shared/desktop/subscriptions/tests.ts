@@ -206,6 +206,23 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:source-manual");
   });
 
+  test("subscriptions: a node's IP version is automatic until chosen, and the choice is kept", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:add-menu");
+    await app.chooseMenuItem("添加节点 > Trojan");
+    await app.waitFor("id:node-field-ip-version >> text:自动");
+    await app.type("id:node-name", "家里");
+    await app.type("id:node-server", "home.example.net");
+    await app.type("id:node-field-password", "example-password");
+    await app.press("id:node-field-ip-version");
+    await app.press("role:option[IPv4]");
+    await app.press("id:save-node");
+    await app.press("id:source-manual-nodes");
+    await app.press("id:node-source:manual-0");
+    await app.waitFor("id:node-field-ip-version >> text:IPv4");
+  });
+
   test("subscriptions: a hand-added node opens for editing, saves its changes and deletes after asking", async () => {
     const app = await launch(platform);
     await show(app);

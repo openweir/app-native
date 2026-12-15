@@ -3,7 +3,7 @@ import { ActionRow, Button, Field, FieldRow, IconButton, os, Page, Row, Section,
 import type { Node } from "../../fixtures/home";
 import { idOf, nodesOf, profiles } from "../../home/profiles";
 import { isRequired, knownProtocol, protocols, protocolText, type Field as FormField } from "../../protocols";
-import { createNodeDraft, failureText, fieldLabel, formSections, optionLabel } from "../../nodeForm";
+import { choicesOf, createNodeDraft, failureText, fieldLabel, formSections, optionLabel } from "../../nodeForm";
 import { subscriptionStore } from "../../state/subscriptions";
 import { language } from "../../strings/feedback";
 import { confirmAction } from "../../../ui/Feedback";
@@ -94,7 +94,7 @@ export function NodeForm(props: { ui: SubscriptionsUi; arg: string; parents: Cru
     const id = `node-field-${field.key}`;
     if (field.kind === "toggle") return <SwitchRow id={id} title={fieldLabel(field)} checked={value() === true} onChange={next => form.setValue(field.key, next)} />;
     if (field.kind === "choice") return <SelectRow id={id} title={fieldLabel(field)} value={String(value()) === "" ? NONE : String(value())}
-      options={(field.options ?? []).map(option => ({ value: option === "" ? NONE : option, label: optionLabel(field, option) }))}
+      options={choicesOf(field, value()).map(option => ({ value: option === "" ? NONE : option, label: optionLabel(field, option) }))}
       onChange={next => form.setValue(field.key, next === NONE ? "" : next)} />;
     const secret = () => field.kind === "secret";
     return <Row title={fieldLabel(field)}>

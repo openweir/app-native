@@ -56,7 +56,7 @@ export const fieldNames: Record<string, [string, string]> = {
   down: ["下行带宽 Mbps", "Download Mbps"], token: ["令牌（TUIC v4）", "Token (TUIC v4)"], "congestion-controller": ["拥塞控制", "Congestion control"],
   "udp-relay-mode": ["UDP 中继模式", "UDP relay mode"], "reduce-rtt": ["0-RTT", "0-RTT"], "heartbeat-interval": ["心跳间隔 ms", "Heartbeat ms"],
   "disable-sni": ["不发送 SNI", "Don't send SNI"], "private-key": ["私钥", "Private key"], "public-key": ["公钥", "Public key"],
-  "pre-shared-key": ["预共享密钥", "Pre-shared key"], ip: ["IPv4 地址", "IPv4 address"], ipv6: ["IPv6 地址", "IPv6 address"],
+  "pre-shared-key": ["预共享密钥", "Pre-shared key"], ip: ["IPv4 地址", "IPv4 address"], ipv6: ["IPv6 地址", "IPv6 address"], "ip-version": ["IP 版本", "IP version"],
   reserved: ["Reserved", "Reserved"], mtu: ["MTU", "MTU"], "persistent-keepalive": ["保活间隔 秒", "Keepalive seconds"], dns: ["DNS", "DNS"],
   "remote-dns-resolve": ["经隧道解析 DNS", "Resolve DNS through the tunnel"], amnezia: ["AmneziaWG", "AmneziaWG"],
   "idle-session-check-interval": ["空闲检查间隔 秒", "Idle check seconds"], "idle-session-timeout": ["空闲超时 秒", "Idle timeout seconds"],
@@ -151,6 +151,9 @@ function shadowTls(): Field[] {
 }
 
 const udp: Field = { key: "udp", kind: "toggle", section: "advanced", initial: true };
+const ipVersion: Field = { key: "ip-version", kind: "choice", section: "advanced", options: ["", "ipv4", "ipv6"], labels: {
+  "": ["自动", "Automatic"], ipv4: ["IPv4", "IPv4"], ipv6: ["IPv6", "IPv6"],
+  "ipv4-prefer": ["优先 IPv4", "Prefer IPv4"], "ipv6-prefer": ["优先 IPv6", "Prefer IPv6"], dual: ["双栈", "Dual stack"] } };
 const ssCiphers = [
   "aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
   "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305",
@@ -163,7 +166,7 @@ const ssCiphers = [
 const plugin = (values: Values, ...names: string[]) => names.includes(String(values.plugin));
 const http1 = (values: Values) => plugin(values, "v2ray-plugin", "gost-plugin");
 
-export const protocols: Protocol[] = [
+const declared: Protocol[] = [
   { id: "ss", label: "Shadowsocks", fields: [
     { key: "cipher", kind: "choice", section: "auth", options: ssCiphers, initial: "aes-256-gcm" },
     { key: "password", kind: "secret", section: "auth", required: values => values.cipher !== "none" },
@@ -459,6 +462,7 @@ export const protocols: Protocol[] = [
     udp,
   ] },
 ];
+export const protocols = declared.map(protocol => protocol.address === false ? protocol : { ...protocol, fields: [...protocol.fields, ipVersion] });
 
 export const protocolOf = (id: string): Protocol => protocols.find(protocol => protocol.id === id) ?? (id ? { id, label: id, fields: [] } : protocols[0]);
 export const visibleFields = (protocol: Protocol, values: Values) => protocol.fields.filter(field => !field.when || field.when(values));

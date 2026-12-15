@@ -12,6 +12,10 @@ export const formSections: { id: Section; title: () => string }[] = [
 
 export const fieldLabel = (field: Field) => say(field.label ?? fieldNames[field.key] ?? fieldNames[field.key.split(".").pop()!] ?? [field.key, field.key]);
 export const optionLabel = (field: Field, id: string) => field.labels?.[id] ? say(field.labels[id]) : id === "" ? zh.none : id;
+export const choicesOf = (field: Field, value: Value) => {
+  const options = field.options ?? [];
+  return typeof value !== "string" || options.includes(value) ? options : [...options, value];
+};
 export function shownValue(field: Field, value: Value) {
   if (field.kind === "toggle") return say(value === true ? common.on : common.off);
   if (field.kind === "choice") return optionLabel(field, String(value));

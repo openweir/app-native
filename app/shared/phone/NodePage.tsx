@@ -2,7 +2,7 @@ import { Clipboard, signal, Text, View } from "nsh";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, TextBlockCell, Toggle } from "../../ui/Mobile";
 import type { Node } from "../fixtures/home";
 import { idOf, profiles } from "../home/profiles";
-import { createNodeDraft, failureText, fieldLabel, formSections, optionLabel, shownValue } from "../nodeForm";
+import { choicesOf, createNodeDraft, failureText, fieldLabel, formSections, optionLabel, shownValue } from "../nodeForm";
 import { isRequired, protocols, protocolText, unsupported, type Field } from "../protocols";
 import { subscriptionStore } from "../state/subscriptions";
 import { common, say } from "../strings/feedback";
@@ -51,7 +51,7 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
   }
   function openChoice(field: Field) {
     props.choose({ title: fieldLabel(field), value: () => String(draft().values[field.key] ?? ""),
-      options: (field.options ?? []).map(id => field.key === "plugin" && unsupported(id, "plugins")
+      options: choicesOf(field, draft().values[field.key] ?? "").map(id => field.key === "plugin" && unsupported(id, "plugins")
         ? { id, label: optionLabel(field, id), disabled: true, detail: say(common.unsupported) } : { id, label: optionLabel(field, id) }),
       choose: id => form.setValue(field.key, id) });
   }
