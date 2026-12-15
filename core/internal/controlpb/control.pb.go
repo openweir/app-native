@@ -82,7 +82,7 @@ func (RunState) EnumDescriptor() ([]byte, []int) {
 type Ownership int32
 
 const (
-	Ownership_OWNERSHIP_UNSPECIFIED Ownership = 0 // macOS: the system restricts the session to this app.
+	Ownership_OWNERSHIP_UNSPECIFIED Ownership = 0
 	Ownership_OWNERSHIP_AVAILABLE   Ownership = 1
 	Ownership_OWNERSHIP_CALLER      Ownership = 2
 	Ownership_OWNERSHIP_OTHER       Ownership = 3
@@ -131,13 +131,10 @@ func (Ownership) EnumDescriptor() ([]byte, []int) {
 	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{1}
 }
 
-// mihomo's TUN stacks (docs/architecture.md §3.4). gVisor and mixed need a core built with
-// with_gvisor; the macOS extension replaces system and mixed with gVisor while its tunnel
-// includes all networks (D19).
 type TunStack int32
 
 const (
-	TunStack_TUN_STACK_UNSPECIFIED TunStack = 0 // the profile's own tun.stack
+	TunStack_TUN_STACK_UNSPECIFIED TunStack = 0
 	TunStack_TUN_STACK_SYSTEM      TunStack = 1
 	TunStack_TUN_STACK_MIPS        TunStack = 2
 	TunStack_TUN_STACK_GVISOR      TunStack = 3
@@ -192,7 +189,7 @@ func (TunStack) EnumDescriptor() ([]byte, []int) {
 type WarpProtocol int32
 
 const (
-	WarpProtocol_WARP_PROTOCOL_UNSPECIFIED WarpProtocol = 0 // MASQUE over HTTP/2
+	WarpProtocol_WARP_PROTOCOL_UNSPECIFIED WarpProtocol = 0
 	WarpProtocol_WARP_PROTOCOL_MASQUE_H2   WarpProtocol = 1
 	WarpProtocol_WARP_PROTOCOL_MASQUE_H3   WarpProtocol = 2
 	WarpProtocol_WARP_PROTOCOL_WIREGUARD   WarpProtocol = 3
@@ -403,7 +400,7 @@ func (RecoveryState) EnumDescriptor() ([]byte, []int) {
 type GroupSort int32
 
 const (
-	GroupSort_GROUP_SORT_UNSPECIFIED GroupSort = 0 // configuration order
+	GroupSort_GROUP_SORT_UNSPECIFIED GroupSort = 0
 	GroupSort_GROUP_SORT_NAME        GroupSort = 1
 	GroupSort_GROUP_SORT_DELAY       GroupSort = 2
 )
@@ -449,12 +446,11 @@ func (GroupSort) EnumDescriptor() ([]byte, []int) {
 	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{7}
 }
 
-// How a delay test measures a proxy.
 type DelayTest int32
 
 const (
-	DelayTest_DELAY_TEST_UNSPECIFIED DelayTest = 0 // HTTP: a request to the test URL through the proxy
-	DelayTest_DELAY_TEST_TCP         DelayTest = 1 // a TCP handshake with the proxy's server, dialled directly
+	DelayTest_DELAY_TEST_UNSPECIFIED DelayTest = 0
+	DelayTest_DELAY_TEST_TCP         DelayTest = 1
 )
 
 // Enum value maps for DelayTest.
@@ -604,11 +600,11 @@ type MeshState int32
 
 const (
 	MeshState_MESH_STATE_UNSPECIFIED MeshState = 0
-	MeshState_MESH_STATE_STARTING    MeshState = 1 // starting, or reaching the network
-	MeshState_MESH_STATE_NEEDS_LOGIN MeshState = 2 // log in at login_url
-	MeshState_MESH_STATE_WAITING     MeshState = 3 // the network's admin has to let the device in
+	MeshState_MESH_STATE_STARTING    MeshState = 1
+	MeshState_MESH_STATE_NEEDS_LOGIN MeshState = 2
+	MeshState_MESH_STATE_WAITING     MeshState = 3
 	MeshState_MESH_STATE_ONLINE      MeshState = 4
-	MeshState_MESH_STATE_FAILED      MeshState = 5 // error says why
+	MeshState_MESH_STATE_FAILED      MeshState = 5
 )
 
 // Enum value maps for MeshState.
@@ -661,13 +657,9 @@ func (MeshState) EnumDescriptor() ([]byte, []int) {
 type ExportFormat int32
 
 const (
-	ExportFormat_EXPORT_FORMAT_UNSPECIFIED ExportFormat = 0 // as SHARE
-	// proxy-groups and rules for another mihomo configuration: members as include-all with
-	// filters where the conditions allow it, nodes by their names in the subscription.
-	ExportFormat_EXPORT_FORMAT_SHARE ExportFormat = 1
-	// The whole configuration the core would run, after the overrides, the platform patches
-	// and the security items; nodes show their name, type, server and port only.
-	ExportFormat_EXPORT_FORMAT_GENERATED ExportFormat = 2
+	ExportFormat_EXPORT_FORMAT_UNSPECIFIED ExportFormat = 0
+	ExportFormat_EXPORT_FORMAT_SHARE       ExportFormat = 1
+	ExportFormat_EXPORT_FORMAT_GENERATED   ExportFormat = 2
 )
 
 // Enum value maps for ExportFormat.
@@ -715,11 +707,8 @@ type Request struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ProtocolVersion uint32                 `protobuf:"varint,1,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
 	Id              uint64                 `protobuf:"varint,2,opt,name=id,proto3" json:"id,omitempty"`
-	// Remaining host budget, including its operation queue. Zero uses the host's bound.
-	// Both peers are on the same machine; the absolute deadline also includes transport
-	// time, so a request received after its caller gave up cannot start a new operation.
-	TimeoutMs      uint32 `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
-	DeadlineUnixMs int64  `protobuf:"varint,4,opt,name=deadline_unix_ms,json=deadlineUnixMs,proto3" json:"deadline_unix_ms,omitempty"`
+	TimeoutMs       uint32                 `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	DeadlineUnixMs  int64                  `protobuf:"varint,4,opt,name=deadline_unix_ms,json=deadlineUnixMs,proto3" json:"deadline_unix_ms,omitempty"`
 	// Types that are valid to be assigned to Method:
 	//
 	//	*Request_GetInfo
@@ -1177,8 +1166,6 @@ type isRequest_Method interface {
 }
 
 type Request_GetInfo struct {
-	// Host methods. GetInfo and Reload also run in the macOS extension; the rest are
-	// Windows-service only because macOS starts and stops through NETunnelProviderManager.
 	GetInfo *GetInfoRequest `protobuf:"bytes,10,opt,name=get_info,json=getInfo,proto3,oneof"`
 }
 
@@ -1207,7 +1194,6 @@ type Request_SetSystemProxy struct {
 }
 
 type Request_GetStatus struct {
-	// Core methods, served on both platforms.
 	GetStatus *GetStatusRequest `protobuf:"bytes,30,opt,name=get_status,json=getStatus,proto3,oneof"`
 }
 
@@ -1284,8 +1270,6 @@ type Request_Unsubscribe struct {
 }
 
 type Request_InspectSource struct {
-	// Routing methods (docs/routing.md §8.2), served on both platforms. They only read
-	// and need no running core.
 	InspectSource *InspectSourceRequest `protobuf:"bytes,49,opt,name=inspect_source,json=inspectSource,proto3,oneof"`
 }
 
@@ -1310,8 +1294,6 @@ type Request_ExportPlan struct {
 }
 
 type Request_RegisterWarp struct {
-	// Chained exits (docs/exits.md §7.2), served on both platforms; they need a running
-	// core, since they go out through one of its groups.
 	RegisterWarp *RegisterWarpRequest `protobuf:"bytes,55,opt,name=register_warp,json=registerWarp,proto3,oneof"`
 }
 
@@ -1320,8 +1302,6 @@ type Request_ListVpnGate struct {
 }
 
 type Request_GetMeshStatus struct {
-	// Mesh networks (docs/mesh.md §10.5), served on both platforms; they need a running
-	// core.
 	GetMeshStatus *GetMeshStatusRequest `protobuf:"bytes,57,opt,name=get_mesh_status,json=getMeshStatus,proto3,oneof"`
 }
 
@@ -1722,7 +1702,6 @@ type Response_GetInfo struct {
 }
 
 type Response_Composition struct {
-	// Validate, Start and Reload with a Composition; with config_yaml they answer Empty.
 	Composition *CompositionReport `protobuf:"bytes,12,opt,name=composition,proto3,oneof"`
 }
 
@@ -1884,9 +1863,6 @@ func (*Empty) Descriptor() ([]byte, []int) {
 	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{2}
 }
 
-// The GUI owns downloads and scheduling. The core only describes the applied profile
-// and accepts bounded chunks into its private home. MMDB readers are exchanged safely;
-// DAT matchers use the new data on the next profile reload.
 type GetGeoUpdateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1985,8 +1961,8 @@ func (x *GeoUpdateFile) GetUpdatedAtUnixMs() int64 {
 
 type GetGeoUpdateResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Generation    string                 `protobuf:"bytes,1,opt,name=generation,proto3" json:"generation,omitempty"`                             // changes on apply/stop and across core processes
-	IntervalHours uint32                 `protobuf:"varint,2,opt,name=interval_hours,json=intervalHours,proto3" json:"interval_hours,omitempty"` // zero means automatic updates are disabled
+	Generation    string                 `protobuf:"bytes,1,opt,name=generation,proto3" json:"generation,omitempty"`
+	IntervalHours uint32                 `protobuf:"varint,2,opt,name=interval_hours,json=intervalHours,proto3" json:"interval_hours,omitempty"`
 	Files         []*GeoUpdateFile       `protobuf:"bytes,3,rep,name=files,proto3" json:"files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2046,13 +2022,13 @@ func (x *GetGeoUpdateResponse) GetFiles() []*GeoUpdateFile {
 type UploadGeoRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Generation    string                 `protobuf:"bytes,1,opt,name=generation,proto3" json:"generation,omitempty"`
-	TransferId    string                 `protobuf:"bytes,2,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"` // 32 lowercase hex digits generated by the caller
-	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`                               // one of the files in GetGeoUpdateResponse; never a path
-	Size          uint64                 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`                              // 1..256 MiB
+	TransferId    string                 `protobuf:"bytes,2,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Size          uint64                 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
 	Sha256        string                 `protobuf:"bytes,5,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	Offset        uint64                 `protobuf:"varint,6,opt,name=offset,proto3" json:"offset,omitempty"`
-	Data          []byte                 `protobuf:"bytes,7,opt,name=data,proto3" json:"data,omitempty"`          // at most 48 KiB per request
-	Complete      bool                   `protobuf:"varint,8,opt,name=complete,proto3" json:"complete,omitempty"` // validate and persist after the last chunk
+	Data          []byte                 `protobuf:"bytes,7,opt,name=data,proto3" json:"data,omitempty"`
+	Complete      bool                   `protobuf:"varint,8,opt,name=complete,proto3" json:"complete,omitempty"`
 	Abort         bool                   `protobuf:"varint,9,opt,name=abort,proto3" json:"abort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2324,10 +2300,8 @@ func (x *GetInfoResponse) GetOwnership() Ownership {
 }
 
 type ClaimRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Stop another user's running tunnel and claim the service anyway (decision D5b). Only
-	// an elevated administrator may; anyone else still gets owned_by_other_user.
-	TakeOver      bool `protobuf:"varint,1,opt,name=take_over,json=takeOver,proto3" json:"take_over,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TakeOver      bool                   `protobuf:"varint,1,opt,name=take_over,json=takeOver,proto3" json:"take_over,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2445,9 +2419,6 @@ func (x *RunOptions) GetTunStack() TunStack {
 	return TunStack_TUN_STACK_UNSPECIFIED
 }
 
-// Validate, Start and Reload take the configuration from one of two sources: a
-// subscription's own YAML, or a Composition the core assembles from the node pool and a
-// plan (docs/routing.md §8.1). The overrides apply after either.
 type ValidateRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Source:
@@ -2734,26 +2705,13 @@ func (*ReloadRequest_ConfigYaml) isReloadRequest_Source() {}
 
 func (*ReloadRequest_Composition) isReloadRequest_Source() {}
 
-// The node pool and a plan, for "my plan" routing (docs/routing.md §8.5).
 type Composition struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subscriptions in the pool, in the order they were imported; the UI leaves out the
-	// ones kept out of the pool. A node whose name an earlier subscription took gets
-	// " · <subscription name>" appended.
-	Sources []*CompositionSource `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
-	// A regular expression in mihomo's syntax (regexp2) for information nodes such as
-	// "剩余流量"; the pool leaves out nodes whose names match it. Empty leaves out none.
-	InfoFilter string `protobuf:"bytes,2,opt,name=info_filter,json=infoFilter,proto3" json:"info_filter,omitempty"`
-	// The plan as JSON, format version 1 (docs/routing.md §8.5).
-	PlanJson string `protobuf:"bytes,3,opt,name=plan_json,json=planJson,proto3" json:"plan_json,omitempty"`
-	// What the chained exits need (docs/exits.md §7.1). Without an exit's material the exit
-	// is unavailable, and the rules that name it reject their connections (decision D21).
-	Egress *Egress `protobuf:"bytes,4,opt,name=egress,proto3" json:"egress,omitempty"`
-	// The mesh networks the user added in the app (docs/mesh.md §10), every one of them.
-	// Each becomes an outbound of its own, as the subscriptions' mesh outbounds do; its
-	// state, such as a Tailscale login, lives in the core's home under mesh/<id>, and Start
-	// and Reload remove the state of networks no longer listed.
-	Mesh          []*MeshNetwork `protobuf:"bytes,5,rep,name=mesh,proto3" json:"mesh,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       []*CompositionSource   `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
+	InfoFilter    string                 `protobuf:"bytes,2,opt,name=info_filter,json=infoFilter,proto3" json:"info_filter,omitempty"`
+	PlanJson      string                 `protobuf:"bytes,3,opt,name=plan_json,json=planJson,proto3" json:"plan_json,omitempty"`
+	Egress        *Egress                `protobuf:"bytes,4,opt,name=egress,proto3" json:"egress,omitempty"`
+	Mesh          []*MeshNetwork         `protobuf:"bytes,5,rep,name=mesh,proto3" json:"mesh,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2823,15 +2781,11 @@ func (x *Composition) GetMesh() []*MeshNetwork {
 	return nil
 }
 
-// A mesh network the user added in the app. Its secrets are credentials: the UI keeps them
-// in the system's credential store, out of backups, and the core keeps them in memory only.
 type MeshNetwork struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`     // plans name it "mesh:<id>"; letters, digits, - and _
-	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // the outbound's name, unless a group or an earlier network has it
-	// The group of the plan whose node the network connects through, by id; empty connects
-	// directly. A group without members passes it to "proxy" (warning via_empty).
-	Via string `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Via   string                 `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"`
 	// Types that are valid to be assigned to Network:
 	//
 	//	*MeshNetwork_Tailscale
@@ -2951,9 +2905,9 @@ func (*MeshNetwork_Easytier) isMeshNetwork_Network() {}
 
 type TailscaleNetwork struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	AuthKey       string                 `protobuf:"bytes,1,opt,name=auth_key,json=authKey,proto3" json:"auth_key,omitempty"`          // empty logs in through the browser (LoginMesh)
-	ControlUrl    string                 `protobuf:"bytes,2,opt,name=control_url,json=controlUrl,proto3" json:"control_url,omitempty"` // empty is Tailscale's own; a Headscale server otherwise
-	Hostname      string                 `protobuf:"bytes,3,opt,name=hostname,proto3" json:"hostname,omitempty"`                       // the device's name in the tailnet
+	AuthKey       string                 `protobuf:"bytes,1,opt,name=auth_key,json=authKey,proto3" json:"auth_key,omitempty"`
+	ControlUrl    string                 `protobuf:"bytes,2,opt,name=control_url,json=controlUrl,proto3" json:"control_url,omitempty"`
+	Hostname      string                 `protobuf:"bytes,3,opt,name=hostname,proto3" json:"hostname,omitempty"`
 	AcceptRoutes  *bool                  `protobuf:"varint,4,opt,name=accept_routes,json=acceptRoutes,proto3,oneof" json:"accept_routes,omitempty"`
 	ExitNode      string                 `protobuf:"bytes,5,opt,name=exit_node,json=exitNode,proto3" json:"exit_node,omitempty"`
 	AlwaysDerp    bool                   `protobuf:"varint,6,opt,name=always_derp,json=alwaysDerp,proto3" json:"always_derp,omitempty"`
@@ -3043,8 +2997,8 @@ func (x *TailscaleNetwork) GetLowPower() bool {
 
 type ZeroTierNetwork struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	NetworkId      string                 `protobuf:"bytes,1,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`                // 16 hex digits
-	IdentitySecret string                 `protobuf:"bytes,2,opt,name=identity_secret,json=identitySecret,proto3" json:"identity_secret,omitempty"` // empty: the core makes one and keeps it in the state
+	NetworkId      string                 `protobuf:"bytes,1,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	IdentitySecret string                 `protobuf:"bytes,2,opt,name=identity_secret,json=identitySecret,proto3" json:"identity_secret,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -3097,8 +3051,8 @@ type EasyTierNetwork struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NetworkName   string                 `protobuf:"bytes,1,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`
 	NetworkSecret string                 `protobuf:"bytes,2,opt,name=network_secret,json=networkSecret,proto3" json:"network_secret,omitempty"`
-	Peers         []string               `protobuf:"bytes,3,rep,name=peers,proto3" json:"peers,omitempty"` // such as tcp://example.com:11010; at least one
-	Ipv4          string                 `protobuf:"bytes,4,opt,name=ipv4,proto3" json:"ipv4,omitempty"`   // such as 10.144.144.2/24; empty asks the network for one
+	Peers         []string               `protobuf:"bytes,3,rep,name=peers,proto3" json:"peers,omitempty"`
+	Ipv4          string                 `protobuf:"bytes,4,opt,name=ipv4,proto3" json:"ipv4,omitempty"`
 	Hostname      string                 `protobuf:"bytes,5,opt,name=hostname,proto3" json:"hostname,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3170,11 +3124,9 @@ func (x *EasyTierNetwork) GetHostname() string {
 }
 
 type Egress struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Warp  *WarpAccount           `protobuf:"bytes,1,opt,name=warp,proto3" json:"warp,omitempty"`
-	// The VPN Gate servers the UI picked from ListVpnGate, in the order the exit's group lists
-	// them (docs/exits.md §5.2); none leaves the exit unavailable.
-	VpnGate       []*VpnGateServer `protobuf:"bytes,3,rep,name=vpn_gate,json=vpnGate,proto3" json:"vpn_gate,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Warp          *WarpAccount           `protobuf:"bytes,1,opt,name=warp,proto3" json:"warp,omitempty"`
+	VpnGate       []*VpnGateServer       `protobuf:"bytes,3,rep,name=vpn_gate,json=vpnGate,proto3" json:"vpn_gate,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3223,20 +3175,17 @@ func (x *Egress) GetVpnGate() []*VpnGateServer {
 	return nil
 }
 
-// A Cloudflare WARP device, as RegisterWarp made it (docs/exits.md §3.2). It is a
-// credential: the UI keeps it in the system's credential store, out of backups, and hands
-// it back unchanged in every Composition; the core keeps it in memory only.
 type WarpAccount struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	DeviceId           string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	Token              string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
-	Protocol           WarpProtocol           `protobuf:"varint,3,opt,name=protocol,proto3,enum=openweir.control.v1.WarpProtocol" json:"protocol,omitempty"` // the key below is for this protocol
-	PrivateKey         string                 `protobuf:"bytes,4,opt,name=private_key,json=privateKey,proto3" json:"private_key,omitempty"`                  // as mihomo's outbound takes it
-	PeerPublicKey      string                 `protobuf:"bytes,5,opt,name=peer_public_key,json=peerPublicKey,proto3" json:"peer_public_key,omitempty"`       // as mihomo's outbound takes it
-	Endpoint           string                 `protobuf:"bytes,6,opt,name=endpoint,proto3" json:"endpoint,omitempty"`                                        // host:port the outbound dials
-	AddressV4          string                 `protobuf:"bytes,7,opt,name=address_v4,json=addressV4,proto3" json:"address_v4,omitempty"`                     // the device's addresses inside the tunnel
+	Protocol           WarpProtocol           `protobuf:"varint,3,opt,name=protocol,proto3,enum=openweir.control.v1.WarpProtocol" json:"protocol,omitempty"`
+	PrivateKey         string                 `protobuf:"bytes,4,opt,name=private_key,json=privateKey,proto3" json:"private_key,omitempty"`
+	PeerPublicKey      string                 `protobuf:"bytes,5,opt,name=peer_public_key,json=peerPublicKey,proto3" json:"peer_public_key,omitempty"`
+	Endpoint           string                 `protobuf:"bytes,6,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	AddressV4          string                 `protobuf:"bytes,7,opt,name=address_v4,json=addressV4,proto3" json:"address_v4,omitempty"`
 	AddressV6          string                 `protobuf:"bytes,8,opt,name=address_v6,json=addressV6,proto3" json:"address_v6,omitempty"`
-	ClientId           string                 `protobuf:"bytes,9,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"` // base64; WireGuard's "reserved" bytes come from it
+	ClientId           string                 `protobuf:"bytes,9,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	RegisteredAtUnixMs int64                  `protobuf:"varint,10,opt,name=registered_at_unix_ms,json=registeredAtUnixMs,proto3" json:"registered_at_unix_ms,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
@@ -3346,7 +3295,7 @@ type CompositionSource struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Yaml          string                 `protobuf:"bytes,3,opt,name=yaml,proto3" json:"yaml,omitempty"` // the subscription as downloaded: a mihomo profile or share links
+	Yaml          string                 `protobuf:"bytes,3,opt,name=yaml,proto3" json:"yaml,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3403,15 +3352,12 @@ func (x *CompositionSource) GetYaml() string {
 }
 
 type CompositionReport struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Warnings []*CompositionWarning  `protobuf:"bytes,1,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	Groups   []*ComposedGroup       `protobuf:"bytes,2,rep,name=groups,proto3" json:"groups,omitempty"` // in configuration order
-	// Every rule the plan produced, in order, with the rule entry it came from.
-	Rules []*Rule     `protobuf:"bytes,3,rep,name=rules,proto3" json:"rules,omitempty"`
-	Nodes []*PoolNode `protobuf:"bytes,4,rep,name=nodes,proto3" json:"nodes,omitempty"` // the pool after exclusions, in order
-	// Tailscale, ZeroTier and EasyTier outbounds from the pool's subscriptions: kept out of
-	// the pool and of every group, and offered as rule targets (docs/mesh.md §3).
-	Mesh          []*MeshOutbound `protobuf:"bytes,5,rep,name=mesh,proto3" json:"mesh,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Warnings      []*CompositionWarning  `protobuf:"bytes,1,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Groups        []*ComposedGroup       `protobuf:"bytes,2,rep,name=groups,proto3" json:"groups,omitempty"`
+	Rules         []*Rule                `protobuf:"bytes,3,rep,name=rules,proto3" json:"rules,omitempty"`
+	Nodes         []*PoolNode            `protobuf:"bytes,4,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	Mesh          []*MeshOutbound        `protobuf:"bytes,5,rep,name=mesh,proto3" json:"mesh,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3482,13 +3428,11 @@ func (x *CompositionReport) GetMesh() []*MeshOutbound {
 }
 
 type MeshOutbound struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// "mesh:<subscription id>/<name in the subscription>", or "mesh:<network id>" for a
-	// network of Composition.mesh; as plans name it.
-	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                         // the name in the generated configuration
-	Type          string `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`                         // mihomo adapter type, as in Proxy.type
-	SourceId      string `protobuf:"bytes,4,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"` // empty for a network of Composition.mesh
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
+	SourceId      string                 `protobuf:"bytes,4,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3552,18 +3496,10 @@ func (x *MeshOutbound) GetSourceId() string {
 }
 
 type CompositionWarning struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	EntryId string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"` // a rule entry, or "fallback"
-	// "region_empty": the target region has no nodes; "group_empty": the target group has
-	// no members. The entry goes to the built-in "proxy" group until that changes.
-	// "egress_unavailable": the target exit has no material in Composition.egress, and
-	// "mesh_missing": the target mesh outbound is gone; the entry rejects its connections.
-	// "via_empty": an exit's via group has no members (entry_id is the exit, such as
-	// "egress:warp"; target the group); the exit goes out through "proxy" meanwhile.
-	// "mesh_restricted": a mesh outbound option that serves other devices was turned off
-	// (entry_id is the outbound's mesh id; target the option); docs/mesh.md §4.
-	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	Target        string `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"` // the target the plan names
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	Target        string                 `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3621,10 +3557,10 @@ func (x *CompositionWarning) GetTarget() string {
 
 type ComposedGroup struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`     // "proxy", "auto", "region:HK" or the plan's own id
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // the name in the generated configuration
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Kind          GroupKind              `protobuf:"varint,3,opt,name=kind,proto3,enum=openweir.control.v1.GroupKind" json:"kind,omitempty"`
-	Region        string                 `protobuf:"bytes,4,opt,name=region,proto3" json:"region,omitempty"` // region groups only: the region code
+	Region        string                 `protobuf:"bytes,4,opt,name=region,proto3" json:"region,omitempty"`
 	NodeCount     uint32                 `protobuf:"varint,5,opt,name=node_count,json=nodeCount,proto3" json:"node_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3697,11 +3633,11 @@ func (x *ComposedGroup) GetNodeCount() uint32 {
 
 type PoolNode struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                     // the name in the generated configuration
-	OriginalName  string                 `protobuf:"bytes,2,opt,name=original_name,json=originalName,proto3" json:"original_name,omitempty"` // the name in the subscription
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	OriginalName  string                 `protobuf:"bytes,2,opt,name=original_name,json=originalName,proto3" json:"original_name,omitempty"`
 	SourceId      string                 `protobuf:"bytes,3,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	Type          string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`     // mihomo adapter type, as in Proxy.type
-	Region        string                 `protobuf:"bytes,5,opt,name=region,proto3" json:"region,omitempty"` // region code; "ZZ" when no region matched
+	Type          string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	Region        string                 `protobuf:"bytes,5,opt,name=region,proto3" json:"region,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3898,7 +3834,7 @@ type GetStatusResponse struct {
 	TunEnabled         bool                   `protobuf:"varint,7,opt,name=tun_enabled,json=tunEnabled,proto3" json:"tun_enabled,omitempty"`
 	SystemProxyEnabled bool                   `protobuf:"varint,8,opt,name=system_proxy_enabled,json=systemProxyEnabled,proto3" json:"system_proxy_enabled,omitempty"`
 	RecoveryState      RecoveryState          `protobuf:"varint,9,opt,name=recovery_state,json=recoveryState,proto3,enum=openweir.control.v1.RecoveryState" json:"recovery_state,omitempty"`
-	RecoveryError      string                 `protobuf:"bytes,10,opt,name=recovery_error,json=recoveryError,proto3" json:"recovery_error,omitempty"` // stable reason code; no configuration or credentials
+	RecoveryError      string                 `protobuf:"bytes,10,opt,name=recovery_error,json=recoveryError,proto3" json:"recovery_error,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -4048,13 +3984,11 @@ func (x *SetModeRequest) GetMode() Mode {
 }
 
 type Proxy struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Type    string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
-	DelayMs *uint32                `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3,oneof" json:"delay_ms,omitempty"` // absent until tested; 0 when the last test failed
-	// The last DELAY_TEST_TCP result, as delay_ms; a group reports the node it uses now.
-	// Absent for what has no TCP server to dial (D32).
-	TcpDelayMs    *uint32 `protobuf:"varint,4,opt,name=tcp_delay_ms,json=tcpDelayMs,proto3,oneof" json:"tcp_delay_ms,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	DelayMs       *uint32                `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3,oneof" json:"delay_ms,omitempty"`
+	TcpDelayMs    *uint32                `protobuf:"varint,4,opt,name=tcp_delay_ms,json=tcpDelayMs,proto3,oneof" json:"tcp_delay_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4439,7 +4373,7 @@ func (x *SelectProxyRequest) GetProxy() string {
 
 type HealthCheckRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"` // empty checks every group
+	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	Test          DelayTest              `protobuf:"varint,2,opt,name=test,proto3,enum=openweir.control.v1.DelayTest" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4492,7 +4426,7 @@ func (x *HealthCheckRequest) GetTest() DelayTest {
 type TestDelayRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Proxy         string                 `protobuf:"bytes,1,opt,name=proxy,proto3" json:"proxy,omitempty"`
-	TestUrl       string                 `protobuf:"bytes,2,opt,name=test_url,json=testUrl,proto3" json:"test_url,omitempty"` // HTTP only
+	TestUrl       string                 `protobuf:"bytes,2,opt,name=test_url,json=testUrl,proto3" json:"test_url,omitempty"`
 	TimeoutMs     uint32                 `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
 	Test          DelayTest              `protobuf:"varint,4,opt,name=test,proto3,enum=openweir.control.v1.DelayTest" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -4802,13 +4736,11 @@ func (x *UpdateProviderRequest) GetName() string {
 }
 
 type Rule struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Type    string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
-	Payload string                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
-	Proxy   string                 `protobuf:"bytes,3,opt,name=proxy,proto3" json:"proxy,omitempty"`
-	// The plan's rule entry this rule came from, or "fallback"; empty for rules that a
-	// subscription or an override wrote.
-	EntryId       string `protobuf:"bytes,4,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	Payload       string                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
+	Proxy         string                 `protobuf:"bytes,3,opt,name=proxy,proto3" json:"proxy,omitempty"`
+	EntryId       string                 `protobuf:"bytes,4,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5318,7 +5250,7 @@ func (x *PollEventsRequest) GetMaxEvents() uint32 {
 type PollEventsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*Event               `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
-	Dropped       uint64                 `protobuf:"varint,2,opt,name=dropped,proto3" json:"dropped,omitempty"` // events discarded since the previous poll because the buffer was full
+	Dropped       uint64                 `protobuf:"varint,2,opt,name=dropped,proto3" json:"dropped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5651,7 +5583,7 @@ type Connection struct {
 	UploadBytes     uint64                 `protobuf:"varint,10,opt,name=upload_bytes,json=uploadBytes,proto3" json:"upload_bytes,omitempty"`
 	DownloadBytes   uint64                 `protobuf:"varint,11,opt,name=download_bytes,json=downloadBytes,proto3" json:"download_bytes,omitempty"`
 	StartedAtUnixMs uint64                 `protobuf:"varint,12,opt,name=started_at_unix_ms,json=startedAtUnixMs,proto3" json:"started_at_unix_ms,omitempty"`
-	RuleEntryId     string                 `protobuf:"bytes,13,opt,name=rule_entry_id,json=ruleEntryId,proto3" json:"rule_entry_id,omitempty"` // Rule.entry_id of the rule the connection matched
+	RuleEntryId     string                 `protobuf:"bytes,13,opt,name=rule_entry_id,json=ruleEntryId,proto3" json:"rule_entry_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -5823,8 +5755,8 @@ func (x *ConnectionSnapshot) GetConnections() []*Connection {
 
 type InspectSourceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Yaml          string                 `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"`                               // a subscription as downloaded
-	InfoFilter    string                 `protobuf:"bytes,2,opt,name=info_filter,json=infoFilter,proto3" json:"info_filter,omitempty"` // as in Composition
+	Yaml          string                 `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"`
+	InfoFilter    string                 `protobuf:"bytes,2,opt,name=info_filter,json=infoFilter,proto3" json:"info_filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5874,15 +5806,13 @@ func (x *InspectSourceRequest) GetInfoFilter() string {
 }
 
 type InspectSourceResponse struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Nodes      []*SourceNode          `protobuf:"bytes,1,rep,name=nodes,proto3" json:"nodes,omitempty"`
-	HasRules   bool                   `protobuf:"varint,2,opt,name=has_rules,json=hasRules,proto3" json:"has_rules,omitempty"` // rules of its own, not only the MATCH a profile of groups gets
-	GroupCount uint32                 `protobuf:"varint,3,opt,name=group_count,json=groupCount,proto3" json:"group_count,omitempty"`
-	RuleCount  uint32                 `protobuf:"varint,4,opt,name=rule_count,json=ruleCount,proto3" json:"rule_count,omitempty"`
-	// What reading the subscription left out or changed, in the order met (docs/routing.md
-	// §8.1): a node, group, rule or provider mihomo would refuse, a renamed duplicate.
-	Warnings      []*SourceWarning `protobuf:"bytes,5,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	RoutingJson   *string          `protobuf:"bytes,6,opt,name=routing_json,json=routingJson,proto3,oneof" json:"routing_json,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Nodes         []*SourceNode          `protobuf:"bytes,1,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	HasRules      bool                   `protobuf:"varint,2,opt,name=has_rules,json=hasRules,proto3" json:"has_rules,omitempty"`
+	GroupCount    uint32                 `protobuf:"varint,3,opt,name=group_count,json=groupCount,proto3" json:"group_count,omitempty"`
+	RuleCount     uint32                 `protobuf:"varint,4,opt,name=rule_count,json=ruleCount,proto3" json:"rule_count,omitempty"`
+	Warnings      []*SourceWarning       `protobuf:"bytes,5,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	RoutingJson   *string                `protobuf:"bytes,6,opt,name=routing_json,json=routingJson,proto3,oneof" json:"routing_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5962,10 +5892,10 @@ func (x *InspectSourceResponse) GetRoutingJson() string {
 type SourceNode struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`     // mihomo adapter type, as in Proxy.type
-	Region        string                 `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"` // region code; "ZZ" when no region matched
-	Info          bool                   `protobuf:"varint,4,opt,name=info,proto3" json:"info,omitempty"`    // the name matches info_filter, so the pool leaves the node out
-	Mesh          bool                   `protobuf:"varint,5,opt,name=mesh,proto3" json:"mesh,omitempty"`    // a Tailscale, ZeroTier or EasyTier outbound, kept out of the pool
+	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	Region        string                 `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
+	Info          bool                   `protobuf:"varint,4,opt,name=info,proto3" json:"info,omitempty"`
+	Mesh          bool                   `protobuf:"varint,5,opt,name=mesh,proto3" json:"mesh,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6035,8 +5965,6 @@ func (x *SourceNode) GetMesh() bool {
 	return false
 }
 
-// One of github.com/openweir/subconv's warnings: a stable code (unsupported_proxy,
-// invalid_proxy, unsupported_rule, renamed...) and the item it is about.
 type SourceWarning struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
@@ -6089,16 +6017,12 @@ func (x *SourceWarning) GetDetail() string {
 	return ""
 }
 
-// Registers a WARP device through a group of the running configuration, or gives an
-// existing one a key for another protocol (docs/exits.md §3.2). Failures are
-// operation_failed with Cloudflare's text; not_running while the core is stopped.
 type RegisterWarpRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Via      string                 `protobuf:"bytes,1,opt,name=via,proto3" json:"via,omitempty"` // the group's name in the running configuration
-	Protocol WarpProtocol           `protobuf:"varint,2,opt,name=protocol,proto3,enum=openweir.control.v1.WarpProtocol" json:"protocol,omitempty"`
-	// An existing device to re-key; both empty registers a new one.
-	DeviceId      string `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	Token         string `protobuf:"bytes,4,opt,name=token,proto3" json:"token,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Via           string                 `protobuf:"bytes,1,opt,name=via,proto3" json:"via,omitempty"`
+	Protocol      WarpProtocol           `protobuf:"varint,2,opt,name=protocol,proto3,enum=openweir.control.v1.WarpProtocol" json:"protocol,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Token         string                 `protobuf:"bytes,4,opt,name=token,proto3" json:"token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6205,12 +6129,9 @@ func (x *RegisterWarpResponse) GetAccount() *WarpAccount {
 	return nil
 }
 
-// Fetches VPN Gate's server list through a group of the running configuration
-// (docs/exits.md §5.2): its TCP OpenVPN servers that mihomo can dial, best score first.
-// Failures are operation_failed; not_running while the core is stopped.
 type ListVpnGateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Via           string                 `protobuf:"bytes,1,opt,name=via,proto3" json:"via,omitempty"` // the group's name in the running configuration
+	Via           string                 `protobuf:"bytes,1,opt,name=via,proto3" json:"via,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6296,19 +6217,17 @@ func (x *ListVpnGateResponse) GetServers() []*VpnGateServer {
 	return nil
 }
 
-// A server of VPN Gate's list, run by a volunteer. The UI hands the ones it picked back
-// unchanged in Composition.egress.
 type VpnGateServer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	HostName      string                 `protobuf:"bytes,1,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"` // the list's HostName, such as "vpn302062949"; unique in the list
+	HostName      string                 `protobuf:"bytes,1,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
 	Ip            string                 `protobuf:"bytes,2,opt,name=ip,proto3" json:"ip,omitempty"`
-	Country       string                 `protobuf:"bytes,3,opt,name=country,proto3" json:"country,omitempty"` // ISO 3166 code, upper case
+	Country       string                 `protobuf:"bytes,3,opt,name=country,proto3" json:"country,omitempty"`
 	Score         int64                  `protobuf:"varint,4,opt,name=score,proto3" json:"score,omitempty"`
 	PingMs        uint32                 `protobuf:"varint,5,opt,name=ping_ms,json=pingMs,proto3" json:"ping_ms,omitempty"`
 	SpeedBps      uint64                 `protobuf:"varint,6,opt,name=speed_bps,json=speedBps,proto3" json:"speed_bps,omitempty"`
 	Sessions      uint32                 `protobuf:"varint,7,opt,name=sessions,proto3" json:"sessions,omitempty"`
 	UptimeMs      uint64                 `protobuf:"varint,8,opt,name=uptime_ms,json=uptimeMs,proto3" json:"uptime_ms,omitempty"`
-	Operator      string                 `protobuf:"bytes,9,opt,name=operator,proto3" json:"operator,omitempty"` // the volunteer's name, as the list writes it
+	Operator      string                 `protobuf:"bytes,9,opt,name=operator,proto3" json:"operator,omitempty"`
 	Openvpn       *OpenVpnOptions        `protobuf:"bytes,10,opt,name=openvpn,proto3" json:"openvpn,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6414,17 +6333,16 @@ func (x *VpnGateServer) GetOpenvpn() *OpenVpnOptions {
 	return nil
 }
 
-// The server's OpenVPN configuration, as mihomo's openvpn outbound takes it.
 type OpenVpnOptions struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Server        string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
 	Port          uint32                 `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
-	Proto         string                 `protobuf:"bytes,3,opt,name=proto,proto3" json:"proto,omitempty"` // "tcp"
+	Proto         string                 `protobuf:"bytes,3,opt,name=proto,proto3" json:"proto,omitempty"`
 	Cipher        string                 `protobuf:"bytes,4,opt,name=cipher,proto3" json:"cipher,omitempty"`
 	DataCiphers   []string               `protobuf:"bytes,5,rep,name=data_ciphers,json=dataCiphers,proto3" json:"data_ciphers,omitempty"`
 	Auth          string                 `protobuf:"bytes,6,opt,name=auth,proto3" json:"auth,omitempty"`
 	CompLzo       string                 `protobuf:"bytes,7,opt,name=comp_lzo,json=compLzo,proto3" json:"comp_lzo,omitempty"`
-	Ca            string                 `protobuf:"bytes,8,opt,name=ca,proto3" json:"ca,omitempty"` // PEM
+	Ca            string                 `protobuf:"bytes,8,opt,name=ca,proto3" json:"ca,omitempty"`
 	Cert          string                 `protobuf:"bytes,9,opt,name=cert,proto3" json:"cert,omitempty"`
 	Key           string                 `protobuf:"bytes,10,opt,name=key,proto3" json:"key,omitempty"`
 	TlsAuth       string                 `protobuf:"bytes,11,opt,name=tls_auth,json=tlsAuth,proto3" json:"tls_auth,omitempty"`
@@ -6547,8 +6465,6 @@ func (x *OpenVpnOptions) GetKeyDirection() string {
 	return ""
 }
 
-// The mesh outbounds among the running configuration's proxies, as they stand now
-// (docs/mesh.md §10.5). The core starts them as soon as it applies the configuration.
 type GetMeshStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -6631,15 +6547,15 @@ func (x *GetMeshStatusResponse) GetNetworks() []*MeshStatus {
 
 type MeshStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"` // the outbound's name in the running configuration
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`     // its mesh id when a composition made it; empty otherwise
-	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"` // mihomo adapter type: Tailscale, ZeroTier or EasyTier
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
 	State         MeshState              `protobuf:"varint,4,opt,name=state,proto3,enum=openweir.control.v1.MeshState" json:"state,omitempty"`
 	LoginUrl      string                 `protobuf:"bytes,5,opt,name=login_url,json=loginUrl,proto3" json:"login_url,omitempty"`
-	Addresses     []string               `protobuf:"bytes,6,rep,name=addresses,proto3" json:"addresses,omitempty"`                        // the device's own, as CIDR: 100.101.102.103/32
-	PeerCount     uint32                 `protobuf:"varint,7,opt,name=peer_count,json=peerCount,proto3" json:"peer_count,omitempty"`      // the other devices it reaches
-	NodeId        string                 `protobuf:"bytes,8,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`                // ZeroTier's node address, which the admin authorizes
-	NetworkName   string                 `protobuf:"bytes,9,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"` // the tailnet's or the ZeroTier network's name
+	Addresses     []string               `protobuf:"bytes,6,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	PeerCount     uint32                 `protobuf:"varint,7,opt,name=peer_count,json=peerCount,proto3" json:"peer_count,omitempty"`
+	NodeId        string                 `protobuf:"bytes,8,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NetworkName   string                 `protobuf:"bytes,9,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`
 	Error         string                 `protobuf:"bytes,10,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6745,9 +6661,6 @@ func (x *MeshStatus) GetError() string {
 	return ""
 }
 
-// A login URL for a mesh outbound of the running configuration: Tailscale starts an
-// interactive login, ZeroTier gives its network's single sign-on URL. The UI opens it in
-// the user's browser. invalid_request when there is nothing to log in to.
 type LoginMeshRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -6924,12 +6837,10 @@ func (x *ListGeoCategoriesResponse) GetGeoip() *GeoCategories {
 	return nil
 }
 
-// The categories in one GEO data file of the core's home, lower-cased and sorted. Without
-// the file, every field is empty.
 type GeoCategories struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Names           []string               `protobuf:"bytes,1,rep,name=names,proto3" json:"names,omitempty"`
-	Sha256          string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"` // of the file, which identifies the data release
+	Sha256          string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	UpdatedAtUnixMs uint64                 `protobuf:"varint,3,opt,name=updated_at_unix_ms,json=updatedAtUnixMs,proto3" json:"updated_at_unix_ms,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -6986,12 +6897,10 @@ func (x *GeoCategories) GetUpdatedAtUnixMs() uint64 {
 	return 0
 }
 
-// The members a group of a plan draft gets with the pool, for the group editor's preview
-// (docs/routing.md §4.5).
 type PreviewGroupRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Composition   *Composition           `protobuf:"bytes,1,opt,name=composition,proto3" json:"composition,omitempty"`        // the pool, and the draft plan that holds the group
-	GroupId       string                 `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"` // "proxy", "auto", "region:HK" or a custom group's id
+	Composition   *Composition           `protobuf:"bytes,1,opt,name=composition,proto3" json:"composition,omitempty"`
+	GroupId       string                 `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7041,11 +6950,9 @@ func (x *PreviewGroupRequest) GetGroupId() string {
 }
 
 type PreviewGroupResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Nodes []*PoolNode            `protobuf:"bytes,1,rep,name=nodes,proto3" json:"nodes,omitempty"` // the member nodes, in pool order
-	// The other members by id, as the group lists them in the configuration: group ids,
-	// "region:JP" for each region group with nodes, DIRECT, REJECT, REJECT-DROP.
-	Others        []string `protobuf:"bytes,2,rep,name=others,proto3" json:"others,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Nodes         []*PoolNode            `protobuf:"bytes,1,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	Others        []string               `protobuf:"bytes,2,rep,name=others,proto3" json:"others,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7094,9 +7001,6 @@ func (x *PreviewGroupResponse) GetOthers() []string {
 	return nil
 }
 
-// Which rule a connection to host would match (docs/routing.md §8.3), with mihomo's own
-// rule matching. Without a source the running configuration answers; with one, the core
-// builds that configuration on the side as Validate does and never applies it.
 type MatchRuleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Source:
@@ -7105,9 +7009,9 @@ type MatchRuleRequest struct {
 	//	*MatchRuleRequest_Composition
 	Source        isMatchRuleRequest_Source `protobuf_oneof:"source"`
 	Overrides     []string                  `protobuf:"bytes,3,rep,name=overrides,proto3" json:"overrides,omitempty"`
-	Host          string                    `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`       // a domain or an IP address
-	Port          uint32                    `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`      // 0 means 443
-	Network       string                    `protobuf:"bytes,6,opt,name=network,proto3" json:"network,omitempty"` // "tcp" (the default) or "udp"
+	Host          string                    `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
+	Port          uint32                    `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
+	Network       string                    `protobuf:"bytes,6,opt,name=network,proto3" json:"network,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7212,17 +7116,12 @@ func (*MatchRuleRequest_ConfigYaml) isMatchRuleRequest_Source() {}
 func (*MatchRuleRequest_Composition) isMatchRuleRequest_Source() {}
 
 type MatchRuleResponse struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Matched bool                   `protobuf:"varint,1,opt,name=matched,proto3" json:"matched,omitempty"` // false: no rule matched, and mihomo sends the connection DIRECT
-	Index   uint32                 `protobuf:"varint,2,opt,name=index,proto3" json:"index,omitempty"`     // the rule's position in the configuration's rules
-	Rule    *Rule                  `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`        // with the plan's rule entry when the configuration is a composition
-	// From the node to the rule's target, as Connection.chains: the running core's current
-	// choice in each group on the way. When the core does not run that group, the chain is
-	// the target alone.
-	Chain []string `protobuf:"bytes,4,rep,name=chain,proto3" json:"chain,omitempty"`
-	// The address the domain resolved to when a rule needed one; empty otherwise, or when
-	// the lookup failed.
-	ResolvedIp    string `protobuf:"bytes,5,opt,name=resolved_ip,json=resolvedIp,proto3" json:"resolved_ip,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Matched       bool                   `protobuf:"varint,1,opt,name=matched,proto3" json:"matched,omitempty"`
+	Index         uint32                 `protobuf:"varint,2,opt,name=index,proto3" json:"index,omitempty"`
+	Rule          *Rule                  `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
+	Chain         []string               `protobuf:"bytes,4,rep,name=chain,proto3" json:"chain,omitempty"`
+	ResolvedIp    string                 `protobuf:"bytes,5,opt,name=resolved_ip,json=resolvedIp,proto3" json:"resolved_ip,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7292,16 +7191,12 @@ func (x *MatchRuleResponse) GetResolvedIp() string {
 	return ""
 }
 
-// A subscription's or a mihomo configuration's groups and rules as a plan (docs/routing.md
-// §4.7).
 type ConvertToPlanRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Yaml  string                 `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"`
-	// The subscription in the pool the YAML came from, so groups can pick its nodes; empty
-	// for a configuration imported on its own, whose nodes are matched by name.
-	SourceId      string `protobuf:"bytes,2,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	Locale        string `protobuf:"bytes,3,opt,name=locale,proto3" json:"locale,omitempty"`                           // the plan's: "zh" (the default) or "en"
-	InfoFilter    string `protobuf:"bytes,4,opt,name=info_filter,json=infoFilter,proto3" json:"info_filter,omitempty"` // as in Composition
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Yaml          string                 `protobuf:"bytes,1,opt,name=yaml,proto3" json:"yaml,omitempty"`
+	SourceId      string                 `protobuf:"bytes,2,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
+	Locale        string                 `protobuf:"bytes,3,opt,name=locale,proto3" json:"locale,omitempty"`
+	InfoFilter    string                 `protobuf:"bytes,4,opt,name=info_filter,json=infoFilter,proto3" json:"info_filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7366,13 +7261,13 @@ func (x *ConvertToPlanRequest) GetInfoFilter() string {
 
 type ConvertToPlanResponse struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	PlanJson         string                 `protobuf:"bytes,1,opt,name=plan_json,json=planJson,proto3" json:"plan_json,omitempty"`                            // format version 1 (docs/routing.md §8.5)
-	GroupCount       uint32                 `protobuf:"varint,2,opt,name=group_count,json=groupCount,proto3" json:"group_count,omitempty"`                     // the groups the YAML has
-	MergedGroupCount uint32                 `protobuf:"varint,3,opt,name=merged_group_count,json=mergedGroupCount,proto3" json:"merged_group_count,omitempty"` // of them, merged into 节点选择 or 自动选择
-	RuleCount        uint32                 `protobuf:"varint,4,opt,name=rule_count,json=ruleCount,proto3" json:"rule_count,omitempty"`                        // the rules the YAML has, MATCH included
-	RawRuleCount     uint32                 `protobuf:"varint,5,opt,name=raw_rule_count,json=rawRuleCount,proto3" json:"raw_rule_count,omitempty"`             // of them, kept as raw rule entries
-	EntryCount       uint32                 `protobuf:"varint,6,opt,name=entry_count,json=entryCount,proto3" json:"entry_count,omitempty"`                     // the rule entries of the plan; neighbouring rules may share one
-	Skipped          []*SkippedRule         `protobuf:"bytes,7,rep,name=skipped,proto3" json:"skipped,omitempty"`                                              // the rules the plan does not keep
+	PlanJson         string                 `protobuf:"bytes,1,opt,name=plan_json,json=planJson,proto3" json:"plan_json,omitempty"`
+	GroupCount       uint32                 `protobuf:"varint,2,opt,name=group_count,json=groupCount,proto3" json:"group_count,omitempty"`
+	MergedGroupCount uint32                 `protobuf:"varint,3,opt,name=merged_group_count,json=mergedGroupCount,proto3" json:"merged_group_count,omitempty"`
+	RuleCount        uint32                 `protobuf:"varint,4,opt,name=rule_count,json=ruleCount,proto3" json:"rule_count,omitempty"`
+	RawRuleCount     uint32                 `protobuf:"varint,5,opt,name=raw_rule_count,json=rawRuleCount,proto3" json:"raw_rule_count,omitempty"`
+	EntryCount       uint32                 `protobuf:"varint,6,opt,name=entry_count,json=entryCount,proto3" json:"entry_count,omitempty"`
+	Skipped          []*SkippedRule         `protobuf:"bytes,7,rep,name=skipped,proto3" json:"skipped,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -7457,12 +7352,9 @@ func (x *ConvertToPlanResponse) GetSkipped() []*SkippedRule {
 }
 
 type SkippedRule struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Rule  string                 `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"` // as the YAML wrote it
-	// "rule_set": RULE-SET, or a logical rule with one; "sub_rule": SUB-RULE, or a logical
-	// rule with one; "target": a target that is neither a group nor an outbound;
-	// "after_match": after MATCH, so never reached; "invalid": a rule mihomo would refuse.
-	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rule          string                 `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7515,8 +7407,8 @@ type ExportPlanRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Composition   *Composition           `protobuf:"bytes,1,opt,name=composition,proto3" json:"composition,omitempty"`
 	Format        ExportFormat           `protobuf:"varint,2,opt,name=format,proto3,enum=openweir.control.v1.ExportFormat" json:"format,omitempty"`
-	Overrides     []string               `protobuf:"bytes,3,rep,name=overrides,proto3" json:"overrides,omitempty"` // GENERATED only
-	Options       *RunOptions            `protobuf:"bytes,4,opt,name=options,proto3" json:"options,omitempty"`     // GENERATED only
+	Overrides     []string               `protobuf:"bytes,3,rep,name=overrides,proto3" json:"overrides,omitempty"`
+	Options       *RunOptions            `protobuf:"bytes,4,opt,name=options,proto3" json:"options,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
