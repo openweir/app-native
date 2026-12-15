@@ -47,3 +47,18 @@ async fn plans_require_an_open_library() {
     assert!(Plans::delete("test".into()).await.is_err());
     assert!(Plans::restore().await.is_err());
 }
+
+#[tokio::test]
+async fn app_calls_before_open_are_safe() {
+    use nsh_bindings::{App, LinkKind, Page, QuitReason};
+    App::set_foreground(true);
+    App::set_page(Page::Profiles);
+    assert_eq!(
+        App::handle_link("openweir://install".into()).kind,
+        LinkKind::Ignored
+    );
+    assert_eq!(
+        App::quit(QuitReason::User).await.unwrap_err(),
+        "unavailable"
+    );
+}

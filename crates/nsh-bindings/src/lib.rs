@@ -767,12 +767,15 @@ pub struct App;
 impl App {
     /// Adjust polling for visibility.
     pub fn set_foreground(visible: bool) {
-        app::App::global().set_foreground(visible)
+        if let Some(app) = live::app() {
+            app.set_foreground(visible)
+        }
     }
 
     /// Update current page for polling.
     pub fn set_page(page: Page) {
-        app::App::global().set_page(match page {
+        let Some(app) = live::app() else { return };
+        app.set_page(match page {
             Page::Home => app::Page::Home,
             Page::Profiles => app::Page::Profiles,
             Page::Accounts => app::Page::Accounts,
@@ -790,13 +793,22 @@ impl App {
 
     /// Validate an incoming link and return a safe action.
     pub fn handle_link(raw: String) -> LinkAction {
-        app::App::global().handle_link(&raw).into()
+        let Some(app) = live::app() else {
+            return LinkAction {
+                kind: LinkKind::Ignored,
+                origin: None,
+                name: None,
+                handle: None,
+            };
+        };
+        app.handle_link(&raw).into()
     }
 
     /// Apply the platform shutdown policy.
     pub async fn quit(reason: QuitReason) -> Result<QuitOutcome, String> {
         Ok(
-            match app::App::global()
+            match live::app()
+                .ok_or("unavailable")?
                 .quit(match reason {
                     QuitReason::User => app::QuitReason::User,
                     QuitReason::Logout => app::QuitReason::Logout,
