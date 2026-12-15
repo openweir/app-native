@@ -89,69 +89,6 @@ pub(super) fn provider_url(id: &str, security: bool) -> String {
     .to_string()
 }
 
-impl AccountsView {
-    pub(super) fn read(rows: &[accounts::AccountSummary]) -> Self {
-        let now = services().map_or(0., |host| host.db.now());
-        Self {
-            rows: rows
-                .iter()
-                .map(|row| {
-                    let names = accounts::sync::names(&row.subscriptions);
-                    AccountRow {
-                        id: row.provider.id.clone(),
-                        name: row.provider.name.clone(),
-                        origin: row.provider.origin.clone(),
-                        account: row.provider.account.clone(),
-                        state: match row.state {
-                            accounts::ProviderState::SignedIn => ProviderState::SignedIn,
-                            accounts::ProviderState::SignInRequired => {
-                                ProviderState::SignInRequired
-                            }
-                            accounts::ProviderState::CredentialsUnavailable => {
-                                ProviderState::CredentialsUnavailable
-                            }
-                            accounts::ProviderState::AccountDisabled => {
-                                ProviderState::AccountDisabled
-                            }
-                        },
-                        active: row.active.map(|id| id as f64),
-                        synced_at: row.synced_at,
-                        error: (!row.error.is_empty()).then(|| AppError {
-                            code: "sync_failed".into(),
-                            message: "sync_failed".into(),
-                            retryable: true,
-                            retry_after_s: None,
-                        }),
-                        subscriptions: row
-                            .subscriptions
-                            .iter()
-                            .map(|sub| Subscription {
-                                id: sub.id as f64,
-                                plan_id: sub.plan_id.clone(),
-                                name: names.get(&sub.id).cloned().unwrap_or_default(),
-                                status: sub.status.clone(),
-                                usable: sub.usable,
-                                usage: (&sub.usage()).into(),
-                                notice: row.notices.get(&sub.id).cloned(),
-                                condition: match sub.condition(now) {
-                                    accounts::Condition::Active => Condition::Active,
-                                    accounts::Condition::Expiring => Condition::Expiring,
-                                    accounts::Condition::TrafficLow => Condition::TrafficLow,
-                                    accounts::Condition::Expired => Condition::Expired,
-                                    accounts::Condition::TrafficUsedUp => Condition::TrafficUsedUp,
-                                    accounts::Condition::NotStarted => Condition::NotStarted,
-                                    accounts::Condition::Disabled => Condition::Disabled,
-                                    accounts::Condition::Unusable => Condition::Unusable,
-                                },
-                            })
-                            .collect(),
-                    }
-                })
-                .collect(),
-        }
-    }
-}
-
 pub(super) fn hours(value: Option<f64>) -> Result<Option<i32>, String> {
     value
         .map(|number| {
@@ -180,65 +117,66 @@ fn update_interval_rejects_lossy_conversions() {
     }
 }
 
-impl From<&store::Usage> for Usage {
-    fn from(value: &store::Usage) -> Self {
+impl From<&app::AccountsView> for AccountsView {
+    fn from(value: &app::AccountsView) -> Self {
         Self {
-            upload: value.upload as f64,
-            download: value.download as f64,
-            total: value.total as f64,
-            expire: value.expire as f64,
+            rows: value.rows.iter().map(Into::into).collect(),
         }
     }
 }
-
-impl ProfilesView {
-    pub(super) fn read(list: &store::ProfileList) -> Self {
+impl From<&app::ProfilesView> for ProfilesView {
+    fn from(value: &app::ProfilesView) -> Self {
         Self {
-            active: list.active.as_ref().map(|id| id.as_str().into()),
-            rows: list
-                .profiles
-                .iter()
-                .map(|profile| ProfileRow::read(profile, list))
-                .collect(),
+            active: value.active.clone(),
+            rows: value.rows.iter().map(Into::into).collect(),
         }
     }
 }
-
-impl ProfileRow {
-    pub(super) fn read(profile: &store::Profile, list: &store::ProfileList) -> Self {
-        let update_failed = list.update_failed.contains(&profile.id);
+impl From<&app::SettingsView> for SettingsView {
+    fn from(value: &app::SettingsView) -> Self {
         Self {
-            id: profile.id.as_str().into(),
-            name: profile.name.clone(),
-            provider_id: profile
-                .provider_identity()
-                .map(|(provider, _)| provider.into()),
-            remote_id: profile.provider_identity().map(|(_, remote)| remote as f64),
-            kind: match profile.kind {
-                store::ProfileKind::Subscription { .. } => ProfileKind::Link,
-                _ if profile.is_manual() => ProfileKind::Manual,
-                store::ProfileKind::File { .. } => ProfileKind::File,
-                store::ProfileKind::Provider { .. } => ProfileKind::Provider,
+            language: match value.language {
+                app::LanguagePref::System => LanguagePref::System,
+                app::LanguagePref::Zh => LanguagePref::Zh,
+                app::LanguagePref::En => LanguagePref::En,
             },
-            active: list.active.as_ref() == Some(&profile.id),
-            in_pool: profile.in_pool,
-            has_rules: profile.has_rules,
-            auto_update: profile.auto_update_hours > 0,
-            hours: f64::from(profile.auto_update_hours.unsigned_abs()),
-            updated_at: profile.updated_at,
-            usage: profile.usage.as_ref().map(Into::into),
-            proxy_count: profile.proxy_count.map(f64::from),
-            status: if update_failed {
-                "update_failed"
-            } else if profile.unread {
-                "unread"
-            } else {
-                ""
-            }
-            .into(),
-            condition: None,
-            notice: None,
-            update_failed,
+            appearance: match value.appearance {
+                app::Appearance::System => Appearance::System,
+                app::Appearance::Light => Appearance::Light,
+                app::Appearance::Dark => Appearance::Dark,
+            },
+            close_action: match value.close_action {
+                app::CloseAction::Hide => CloseAction::Hide,
+                app::CloseAction::Quit => CloseAction::Quit,
+            },
+            launch_at_login: value.launch_at_login,
+            tun: value.tun,
+            system_proxy: value.system_proxy,
+            mixed_port: f64::from(value.mixed_port),
+            allow_lan: value.allow_lan,
+            tun_stack: match value.tun_stack {
+                app::TunStack::Profile => TunStack::Profile,
+                app::TunStack::System => TunStack::System,
+                app::TunStack::Mips => TunStack::Mips,
+                app::TunStack::Gvisor => TunStack::Gvisor,
+                app::TunStack::Mixed => TunStack::Mixed,
+            },
+            include_all_networks: value.include_all_networks,
+            warp_protocol: value.warp_protocol.clone(),
+            delay_test: match value.delay_test {
+                app::DelayTest::Http => DelayTest::Http,
+                app::DelayTest::Tcp => DelayTest::Tcp,
+            },
+            per_app_mode: match value.per_app_mode {
+                app::PerAppMode::Off => PerAppMode::Off,
+                app::PerAppMode::Include => PerAppMode::Include,
+                app::PerAppMode::Exclude => PerAppMode::Exclude,
+            },
+            per_app_packages: value.per_app_packages.clone(),
+            notifications: value.notifications,
+            tunnel_settings: value.tunnel_settings.clone(),
+            network_settings: value.network_settings.clone(),
+            desktop_settings: value.desktop_settings.clone(),
         }
     }
 }
@@ -247,7 +185,6 @@ macro_rules! preference {
     ($kind:ident: $default:ident => $initial:literal, $($variant:ident => $value:literal),+) => {
         impl $kind {
             fn stored(self) -> String { match self { Self::$default => $initial.into(), $(Self::$variant => $value.into(),)+ } }
-            fn read(value:&str) -> Self { match value { $($value => Self::$variant,)+ _ => Self::$default } }
         }
     };
 }
@@ -258,31 +195,6 @@ preference!(CloseAction: Hide=>"tray", Quit=>"quit");
 preference!(TunStack: Profile=>"profile", System=>"system", Mixed=>"mixed", Mips=>"mips", Gvisor=>"gvisor");
 preference!(DelayTest: Http=>"http", Tcp=>"tcp");
 preference!(PerAppMode: Off=>"off", Include=>"include", Exclude=>"exclude");
-
-impl SettingsView {
-    pub(super) fn read(value: &store::Settings) -> Self {
-        Self {
-            language: LanguagePref::read(&value.language),
-            appearance: Appearance::read(&value.appearance),
-            close_action: CloseAction::read(&value.close_action),
-            launch_at_login: value.launch_at_login,
-            tun: value.tun,
-            system_proxy: value.system_proxy,
-            mixed_port: f64::from(value.mixed_port),
-            allow_lan: value.allow_lan,
-            tun_stack: TunStack::read(&value.tun_stack),
-            include_all_networks: value.include_all_networks,
-            warp_protocol: value.warp_protocol.clone(),
-            delay_test: DelayTest::read(&value.delay_test),
-            per_app_mode: PerAppMode::read(&value.per_app_mode),
-            per_app_packages: value.per_app_packages.clone(),
-            notifications: value.notifications,
-            tunnel_settings: value.tunnel_settings.clone(),
-            network_settings: value.network_settings.clone(),
-            desktop_settings: value.desktop_settings.clone(),
-        }
-    }
-}
 
 impl TryFrom<SettingsPatch> for store::SettingsPatch {
     type Error = String;
@@ -350,6 +262,47 @@ pub(super) async fn snapshot(path: String) -> Result<backup::Snapshot, app::AppE
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    #[test]
+    fn bound_provider_rows_keep_billing_status() {
+        for (status, condition, expected) in [
+            ("expired", app::Condition::Expired, Condition::Expired),
+            (
+                "traffic_used_up",
+                app::Condition::TrafficUsedUp,
+                Condition::TrafficUsedUp,
+            ),
+        ] {
+            let view = app::ProfilesView {
+                active: None,
+                suggested: None,
+                rows: vec![app::ProfileRow {
+                    id: "subscription".into(),
+                    name: "Plan".into(),
+                    kind: app::ProfileKind::Provider,
+                    provider_id: Some("provider".into()),
+                    remote_id: Some(1.),
+                    active: false,
+                    in_pool: true,
+                    has_rules: None,
+                    auto_update: true,
+                    hours: 12.,
+                    updated_at: 0.,
+                    usage: None,
+                    proxy_count: None,
+                    nodes_left_out: 0,
+                    status: status.into(),
+                    condition: Some(condition),
+                    notice: None,
+                    update_failed: false,
+                }],
+            };
+            let bound = ProfilesView::from(&view);
+            assert_eq!(bound.rows[0].status, status);
+            assert_eq!(bound.rows[0].condition, Some(expected));
+        }
+    }
+
     #[test]
     fn secrets_keep_to_the_apps_own_keys() {
         assert_eq!(

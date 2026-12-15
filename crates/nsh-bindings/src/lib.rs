@@ -953,15 +953,13 @@ impl Profiles {
     }
     /// Watch the profile list.
     pub async fn view() -> Signal<ProfilesView> {
-        match services() {
-            Ok(host) => bridge(host.library.state(), |state| {
-                ProfilesView::read(&state.list)
-            }),
-            Err(_) => signal(ProfilesView {
-                active: None,
-                rows: vec![],
-            }),
+        if let Some(app) = live::app() {
+            return live::watch(app.profiles.view(), |value| ProfilesView::from(value));
         }
+        signal(ProfilesView {
+            active: None,
+            rows: vec![],
+        })
     }
 
     /// Import a subscription URL or a pending install handle.
@@ -1071,25 +1069,18 @@ impl Profiles {
 
     /// Preview removal before confirmation.
     pub async fn removal(id: String) -> Result<Removal, String> {
-        run(|host| async move {
-            let removal = host
-                .library
-                .profiles
-                .removal(&store::ProfileId::new(id)?)
-                .await?;
-            let state = host.library.state();
-            let list = &state.borrow().list;
-            Ok(Removal {
-                profile: ProfileRow::read(&removal.profile, list),
-                active: removal.active,
-                successor: removal
-                    .successor
-                    .as_ref()
-                    .map(|profile| ProfileRow::read(profile, list)),
-                pool_nodes: removal.pool_nodes.map(|count| count as f64),
-            })
+        let removal = live::app()
+            .ok_or("unavailable")?
+            .profiles
+            .removal(id)
+            .await
+            .map_err(live::code)?;
+        Ok(Removal {
+            profile: (&removal.profile).into(),
+            active: removal.active,
+            successor: removal.successor.as_ref().map(Into::into),
+            pool_nodes: removal.pool_nodes.map(f64::from),
         })
-        .await
     }
 
     /// Delete a confirmed profile.
@@ -1112,12 +1103,10 @@ pub struct Accounts;
 impl Accounts {
     /// Watch provider summaries.
     pub async fn view() -> Signal<AccountsView> {
-        match services() {
-            Ok(host) => bridge(host.library.state(), |state| {
-                AccountsView::read(&state.accounts)
-            }),
-            Err(_) => signal(AccountsView { rows: vec![] }),
+        if let Some(app) = live::app() {
+            return live::watch(app.accounts.view(), |value| AccountsView::from(value));
         }
+        signal(AccountsView { rows: vec![] })
     }
 
     /// Load public providers.
@@ -1268,10 +1257,10 @@ pub struct Settings;
 impl Settings {
     /// Watch effective preferences.
     pub async fn settings() -> Signal<SettingsView> {
-        match services() {
-            Ok(host) => bridge(host.settings.subscribe(), SettingsView::read),
-            Err(_) => signal(SettingsView::read(&store::Settings::default())),
+        if let Some(app) = live::app() {
+            return live::watch(app.settings.settings(), |value| SettingsView::from(value));
         }
+        signal(SettingsView::from(&app::SettingsView::default()))
     }
 
     /// Persist changed fields only.
@@ -1347,12 +1336,11 @@ impl Settings {
 
     /// Watch capture availability.
     pub async fn system_proxy_available() -> Signal<bool> {
-        match services() {
-            Ok(host) => bridge(
-                host.library.tunnel.system_proxy_unavailable(),
-                |unavailable| !unavailable,
-            ),
-            Err(_) => signal(false),
+        match live::app() {
+            Some(app) => live::watch(app.settings.system_proxy_available(), |available| {
+                *available
+            }),
+            None => signal(false),
         }
     }
 }

@@ -29,6 +29,12 @@ choice!(TunStack, Profile => "profile", System => "system", Mixed => "mixed", Mi
 choice!(DelayTest, Http => "http", Tcp => "tcp");
 choice!(PerAppMode, Off => "off", Include => "include", Exclude => "exclude");
 
+impl Default for SettingsView {
+    fn default() -> Self {
+        let settings = store::Settings::default();
+        view(&settings, true, true, true, settings.launch_at_login)
+    }
+}
 fn view(
     current: &store::Settings,
     tray: bool,
