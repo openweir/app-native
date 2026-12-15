@@ -124,8 +124,7 @@ export function phoneTests(platform: "ios" | "android") {
 
   test("a new plan starts from the chosen source, named after it until a name is typed; a blank plan keeps one rule", async () => {
     const app = await launch("zh-CN", { tab: 1 });
-    await app.press("text:分流规则");
-    await app.press("text:新建方案…");
+    await app.press("label:新建方案…");
     await app.press("text:基于");
     await app.press("text:Clash 配置");
     await app.waitUntil(() => app.value("label:方案名称") === "Clash 配置 副本");
@@ -134,6 +133,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitUntil(() => app.value("label:方案名称") === "");
     await app.type("label:方案名称", "从零开始");
     await app.press("id:save-plan");
+    await app.press("label:从零开始 编辑");
     await app.waitFor("text:规则 · 1 条");
   });
 
