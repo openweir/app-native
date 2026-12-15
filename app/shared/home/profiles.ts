@@ -1,6 +1,6 @@
 import type { Usage } from "../api/types";
 import { unlimited, usageOf } from "../traffic";
-import { effect, signal } from "nsh";
+import { effect, signal, untracked } from "nsh";
 import { cities, nodes, regions, type Node } from "../fixtures/home";
 import { accountStore } from "../state/account";
 import { planStore } from "../state/plans";
@@ -101,6 +101,12 @@ export const chosenProfile = () => usedProfiles()[0] ?? singleProfile();
 export const isUsed = (key: string) => usedProfiles().some(item => item.key === key);
 /** Uses a subscription: in place of the one in use, or while combining, beside them; a second tap
  * then stops it, but one always stays on. */
+let lastActive: string | null | undefined;
+effect(() => {
+  const active = profileView().active ?? null;
+  if (lastActive !== undefined && active !== lastActive) untracked(() => businessHome().forgetRegionPicks());
+  lastActive = active;
+});
 export function useProfile(key: string) {
   const index = profiles().findIndex(item => item.key === key);
   if (index < 0) return;

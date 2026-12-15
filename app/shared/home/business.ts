@@ -246,6 +246,7 @@ export function createBusinessHome() {
       }
     }
   });
+  const forgetRegionPicks = () => { if (Object.keys(picks()).length) picks.set({}); };
   /** Chooses `proxy` in the kernel's group `group`, ending a region chosen there. */
   async function selectIn(group: string, proxy: string) {
     release(group);
@@ -291,7 +292,7 @@ export function createBusinessHome() {
   /** Where the groups come from: the next connection's configuration, or the running kernel (D156). */
   const source = () => panel().source;
   return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, lastTest, selectIn,
-    chooseRegion, regionChosen, regionsChosen, traffic, source };
+    chooseRegion, regionChosen, regionsChosen, forgetRegionPicks, traffic, source };
 }
 
 export type BusinessHome = ReturnType<typeof createBusinessHome>;
