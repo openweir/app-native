@@ -311,22 +311,74 @@ impl Package {
                 .args(["-c", "-k", "--keepParent"])
                 .arg(&app)
                 .arg(&submit))?;
-            let mut submit_command = Command::new("xcrun");
-            submit_command
-                .args(["notarytool", "submit"])
-                .arg(submit)
-                .arg("--keychain-profile")
-                .arg(self.notary_profile()?);
-            if let Some(keychain) = env::var_os("NOTARY_KEYCHAIN") {
-                submit_command.arg("--keychain").arg(keychain);
-            }
-            run(submit_command.arg("--wait"))?;
-            for action in ["staple", "validate"] {
-                run(Command::new("xcrun").args(["stapler", action]).arg(&app))?;
-            }
+            notarize(&submit, &self.notary_profile()?)?;
+            retry("stapler staple", 3, || {
+                run(Command::new("xcrun").args(["stapler", "staple"]).arg(&app))
+            })?;
+            run(Command::new("xcrun")
+                .args(["stapler", "validate"])
+                .arg(&app))?;
         }
         Ok(())
     }
+}
+
+fn retry<T>(label: &str, attempts: usize, mut action: impl FnMut() -> Result<T>) -> Result<T> {
+    for attempt in 1..attempts {
+        match action() {
+            Ok(value) => return Ok(value),
+            Err(error) => eprintln!("{label} ({attempt}/{attempts}): {error:#}, retrying in 30s"),
+        }
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }
+    action().with_context(|| format!("{label} failed after {attempts} attempts"))
+}
+
+fn notarytool(action: &str, target: impl AsRef<std::ffi::OsStr>, profile: &str) -> Command {
+    let mut command = Command::new("xcrun");
+    command
+        .args(["notarytool", action])
+        .arg(target)
+        .args(["--keychain-profile", profile]);
+    if let Some(keychain) = env::var_os("NOTARY_KEYCHAIN") {
+        command.arg("--keychain").arg(keychain);
+    }
+    command
+}
+
+fn notary_field(mut command: Command, field: &str) -> Result<String> {
+    let output = command
+        .args(["--output-format", "json"])
+        .stderr(Stdio::inherit())
+        .output()
+        .context("running notarytool")?;
+    println!("{}", String::from_utf8_lossy(&output.stdout).trim_end());
+    // A submission id or final status takes precedence over the exit code.
+    let response: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .with_context(|| format!("invalid notarytool response ({})", output.status))?;
+    let value = response[field]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .with_context(|| format!("missing {field} ({})", output.status))?;
+    Ok(value.to_owned())
+}
+
+fn notarize(zip: &Path, profile: &str) -> Result<()> {
+    let id = retry("notarytool submit", 3, || {
+        notary_field(notarytool("submit", zip, profile), "id")
+    })?;
+    let status = retry(&format!("notarytool wait {id}"), 10, || {
+        let status = notary_field(notarytool("wait", &id, profile), "status")?;
+        ensure!(status != "In Progress", "still in progress");
+        Ok(status)
+    })?;
+    if status != "Accepted" {
+        if let Err(error) = run(&mut notarytool("log", &id, profile)) {
+            eprintln!("Could not fetch notarization log for {id}: {error:#}");
+        }
+        anyhow::bail!("notarization {id}: {status}");
+    }
+    Ok(())
 }
 
 /// The identity `codesign` signs with: Developer ID for releases, the Apple Development identity
