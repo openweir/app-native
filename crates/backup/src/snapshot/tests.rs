@@ -111,6 +111,7 @@ fn nothing_of_this_machine_goes_into_a_snapshot() {
         "tag-local",
         "local-url",
         "mixed_port",
+        "/config",
         "machine-only",
         "target-local",
     ] {
@@ -223,6 +224,21 @@ fn a_huge_file_is_refused() {
         Snapshot::decode(&vec![0; LIMIT + 1]),
         Err(BackupError::TooLarge)
     ));
+}
+#[test]
+fn restored_file_profiles_keep_content_without_trusting_paths() {
+    let mut snapshot = Machine::populated().snapshot();
+    snapshot.document.content.profiles[1]["path"] = json!("/private/secret");
+    let snapshot = Snapshot::decode(&serde_json::to_vec(&snapshot.document).unwrap()).unwrap();
+    assert_eq!(
+        snapshot.document.content.profiles[1]["path"],
+        "/private/secret"
+    );
+    for mode in [Merge, Replace] {
+        let target = Machine::new();
+        restore(&target.db, &snapshot, mode).unwrap();
+        target.check("SELECT path IS NULL AND yaml='本地' FROM profiles JOIN profile_contents ON id=profile_id WHERE id='b'");
+    }
 }
 #[test]
 fn replace_into_an_empty_database_restores_everything() {

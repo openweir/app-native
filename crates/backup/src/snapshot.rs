@@ -416,7 +416,11 @@ impl Table {
                 };
                 for &(name, field) in self.fields {
                     if !profile || portable(&kind, name) {
-                        record[name] = field.read(row, name)?;
+                        record[name] = if profile && name == "path" {
+                            Value::Null
+                        } else {
+                            field.read(row, name)?
+                        };
                     }
                 }
                 if profile && let Some(yaml) = row.get::<_, Option<String>>("yaml")? {
