@@ -211,8 +211,18 @@ func assemble(composition Composition, static bool) (*Result, error) {
 	// The mesh outbounds and the exits are outbounds of their own: no provider holds them,
 	// so no group's use and filter takes them in.
 	var proxies []any
-	if static {
-		for _, member := range c.pool {
+	// Provider members always follow explicit proxies. Ordered groups therefore
+	// need their matched nodes available by name, even on desktop.
+	listed := make(map[*node]bool)
+	for _, g := range c.groups {
+		if g.ordered() {
+			for _, n := range g.nodes {
+				listed[n] = true
+			}
+		}
+	}
+	for _, member := range c.pool {
+		if static || listed[member] {
 			proxies = append(proxies, member.mapping)
 		}
 	}
@@ -505,6 +515,36 @@ func exactFilter(nodes []*node) string {
 	return "^(?:" + strings.Join(names, "|") + ")$"
 }
 
+func (g *group) ordered() bool {
+	return g.plan.Members != nil && len(g.plan.Members.NodeOrder) != 0
+}
+
+func (g *group) orderedNames() []string {
+	remaining := make(map[string][]string)
+	for _, n := range g.nodes {
+		remaining[n.original] = append(remaining[n.original], n.name)
+	}
+	slots := make([][]string, len(g.others)+1)
+	last := 0
+	for _, pos := range g.plan.Members.NodeOrder {
+		last = min(max(pos.After, 0), len(g.others))
+		slots[last] = append(slots[last], remaining[pos.Name]...)
+		delete(remaining, pos.Name)
+	}
+	// New matches, including those from a replacement pool, keep pool order.
+	for _, n := range g.nodes {
+		if _, ok := remaining[n.original]; ok {
+			slots[last] = append(slots[last], n.name)
+		}
+	}
+	names := make([]string, 0, len(g.nodes)+len(g.others))
+	for i, other := range g.others {
+		names = append(names, slots[i]...)
+		names = append(names, other)
+	}
+	return append(names, slots[len(g.others)]...)
+}
+
 func (c *composer) groupConfigs(report *controlpb.CompositionReport, static bool) []any {
 	configs := make([]any, 0, len(c.groups))
 	for _, g := range c.groups {
@@ -512,7 +552,9 @@ func (c *composer) groupConfigs(report *controlpb.CompositionReport, static bool
 		if len(g.others) != 0 {
 			config["proxies"] = slices.Clone(g.others)
 		}
-		if static && len(g.nodes) != 0 {
+		if g.ordered() {
+			config["proxies"] = g.orderedNames()
+		} else if static && len(g.nodes) != 0 {
 			members := slices.Clone(g.others)
 			for _, member := range g.nodes {
 				members = append(members, member.name)

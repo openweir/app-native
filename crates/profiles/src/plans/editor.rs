@@ -73,15 +73,18 @@ fn parse_routing(name: &str, data: &Value, nodes: &[client::SourceNode]) -> Opti
             }
             let mut all = group["include-all"] == true || group["include-all-proxies"] == true;
             let mut options = Vec::new();
+            let mut node_order = Vec::new();
             let mut regions = std::collections::HashSet::new();
             for member in group["proxies"].as_array().into_iter().flatten() {
                 if let Some(&region) = member.as_str().and_then(|name| names.get(name)) {
                     regions.insert(region);
+                    node_order.push(json!({"name": member, "after": options.len()}));
                 } else {
                     options.push(member);
                 }
             }
             if !regions.is_empty() {
+                members["node_order"] = json!(node_order);
                 if regions.len() == 1 && !regions.contains("ZZ") && !all {
                     members["regions"] = json!(regions);
                 } else {

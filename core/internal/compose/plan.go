@@ -121,7 +121,15 @@ type Members struct {
 	Exclude *NameMatch `json:"exclude,omitempty"`
 	Nodes   []NodeRef  `json:"nodes,omitempty"`
 	// Others are group ids, "region:*" for every region group, DIRECT, REJECT or REJECT-DROP.
-	Others []string `json:"others,omitempty"`
+	Others    []string       `json:"others,omitempty"`
+	NodeOrder []NodePosition `json:"node_order,omitempty"`
+}
+
+// NodePosition records how many explicit members preceded a subscription node.
+// It orders matches without selecting nodes outside the group's conditions.
+type NodePosition struct {
+	Name  string `json:"name"`
+	After int    `json:"after"`
 }
 
 // NameMatch tests node names as the subscription wrote them: a keyword, ignoring case,

@@ -510,6 +510,8 @@ proxies:
 proxy-groups:
   - {name: East, type: url-test, proxies: [JP-1, JP-2], url: 'https://example.org/test', interval: 120, lazy: false}
   - {name: Choose, type: select, proxies: [East, JP-2, HK-1, DIRECT, REJECT]}
+  - {name: Route, type: select, proxies: [JP-1, JP-2, REJECT]}
+  - {name: Mixed, type: select, proxies: [East, HK-1, DIRECT]}
 rules: ['RULE-SET,own,East', 'DOMAIN,example.org,REJECT', 'MATCH,Choose']
 rule-providers:
   own: {type: inline, behavior: domain, payload: [example.com]}
@@ -538,6 +540,16 @@ rule-providers:
     let data: serde_json::Value = serde_json::from_str(&config.plan_json).unwrap();
     let east = &data["groups"][0];
     assert_eq!(east["members"]["regions"], serde_json::json!(["JP"]));
+    assert_eq!(
+        data["groups"][2]["members"],
+        serde_json::json!({"all":false,"regions":["JP"],"others":["REJECT"],
+            "node_order":[{"name":"JP-1","after":0},{"name":"JP-2","after":0}]})
+    );
+    assert_eq!(
+        data["groups"][3]["members"],
+        serde_json::json!({"all":false,"regions":["HK"],"others":["East","DIRECT"],
+            "node_order":[{"name":"HK-1","after":1}]})
+    );
     assert_eq!(east["type"], "url-test");
     assert_eq!(east["options"]["interval"], 120);
     assert_eq!(east["options"]["lazy"], false);

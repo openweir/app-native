@@ -9,6 +9,13 @@ fn document(plan: &Plan, locale: &str) -> Value {
 fn the_default_template() {
     let plan = default_plan("日常");
     let projected = document(&plan, "zh");
+    assert!(
+        projected["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|group| { group["members"].get("node_order").is_none() })
+    );
     assert_eq!(plan.id, "default");
     assert_eq!(plan.fallback, "🐟 Others");
     assert_eq!(projected["rule_providers"]["AdBlock"]["behavior"], "domain");
