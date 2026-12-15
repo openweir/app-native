@@ -6,3 +6,10 @@
 /app/shared/  @vairode
 /core/        @vairode
 /proto/       @vairode
+/.github/     @vairode
+/packaging/   @vairode
+/android/     @vairode
+/apple/       @vairode
+/product.json @vairode
+/mise.toml    @vairode
+/deny.toml    @vairode

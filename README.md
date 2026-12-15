@@ -9,7 +9,7 @@
 English · [简体中文](README.zh-CN.md)
 
 [![Release](https://img.shields.io/github/v/release/openweir/app-native?label=release&color=2563eb)](https://github.com/openweir/app-native/releases/latest)
-[![CI](https://github.com/openweir/app-native/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/openweir/app-native/actions/workflows/ci.yml)
+[![CI](https://github.com/openweir/app-native/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/openweir/app-native/actions/workflows/ci.yml)
 [![Downloads](https://img.shields.io/github/downloads/openweir/app-native/total?color=16a34a)](https://github.com/openweir/app-native/releases)
 [![License](https://img.shields.io/github/license/openweir/app-native?color=64748b)](LICENSE)
 <br>
