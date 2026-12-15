@@ -100,7 +100,7 @@ jobs:
           fi
       - if: matrix.app == 'linux' || matrix.app == 'macos'
         env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+          CARGO_TARGET_DIR: ${{ runner.temp }}/nsh-target
         run: |
           check_app() (
             cd "app/$1"
