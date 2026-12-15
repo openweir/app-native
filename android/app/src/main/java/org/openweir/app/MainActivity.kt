@@ -58,7 +58,7 @@ open class MainActivity : Activity() {
             val tcp = options["tcp"] as? Map<*, *>
             val udp = options["udp"] as? Map<*, *>
             channel.settings(Bundle().apply {
-                for (key in listOf("ipv6", "excludeLocal", "includeAll", "notifyDisconnect")) {
+                for (key in listOf("excludeLocal", "includeAll", "notifyDisconnect")) {
                     (options[key] as? Boolean)?.let { putBoolean(key, it) }
                 }
                 val port = (proxy?.get("localPort") as? Number)?.toInt() ?: 0

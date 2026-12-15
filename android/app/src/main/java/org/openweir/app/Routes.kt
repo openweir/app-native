@@ -3,7 +3,7 @@ package org.openweir.app
 import android.net.VpnService
 import java.net.InetAddress
 
-internal fun VpnService.Builder.routeTraffic(ipv6: Boolean, excludeLocal: Boolean) {
+internal fun VpnService.Builder.routeTraffic(excludeLocal: Boolean, routeIPv4: Boolean) {
     fun route(address: ByteArray, prefix: Int, omit: List<Pair<ByteArray, Int>>) {
         if (omit.isEmpty()) {
             addRoute(InetAddress.getByAddress(address), prefix)
@@ -23,6 +23,6 @@ internal fun VpnService.Builder.routeTraffic(ipv6: Boolean, excludeLocal: Boolea
         val omit = if (excludeLocal) local.map { InetAddress.getByName(it.first).address to it.second } else emptyList()
         route(ByteArray(size), 0, omit)
     }
-    family(4, "10.0.0.0" to 8, "172.16.0.0" to 12, "192.168.0.0" to 16, "169.254.0.0" to 16)
-    if (ipv6) family(16, "fc00::" to 7, "fe80::" to 10)
+    if (routeIPv4) family(4, "10.0.0.0" to 8, "172.16.0.0" to 12, "192.168.0.0" to 16, "169.254.0.0" to 16)
+    family(16, "fc00::" to 7, "fe80::" to 10)
 }
