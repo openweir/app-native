@@ -1,15 +1,6 @@
-// What a node's form edits, protocol by protocol (D41, D84): every proxy type the kernels accept, each
-// with the keys of its config (as mihomo names them; a dot is a nested key) grouped the way the form
-// shows them. A field appears only where it applies (`when`). Values are kept as text or switches
-// and become the node's config through the business layer. Both kernels take every protocol and option
-// here (D84), but for what the iOS kernel doesn't support (D105): those stay listed on iOS, greyed.
-
 import { platform } from "nsh";
 
-/** What the iOS kernel doesn't support (D105): protocols, and Shadowsocks plugins (the `plugin` field's
- * values; kcptun and JLS once the form lists them). iOS shows them greyed with 此平台不支持, never hidden. */
 export const iosUnsupported = { protocols: ["sudoku", "openvpn", "zerotier", "easytier"], plugins: ["restls", "kcptun", "jls"] };
-/** Whether this platform's kernel lacks a protocol, or a Shadowsocks plugin. */
 export const unsupported = (id: string, list: keyof typeof iosUnsupported = "protocols") => platform.os === "ios" && iosUnsupported[list].includes(id);
 
 export type Value = string | boolean;
@@ -17,38 +8,26 @@ export type Values = Record<string, Value>;
 export type Section = "auth" | "transport" | "tls" | "advanced";
 
 export interface Field {
-  /** The config key; `a.b` is `b` inside `a`. */
   key: string;
-  /** `list`: comma-separated, written as a YAML list; `multiline`: text over several lines (a certificate, a key). */
   kind: "text" | "secret" | "number" | "choice" | "toggle" | "list" | "multiline";
   section: Section;
   options?: readonly string[];
-  /** How an option reads where its value alone says too little ([Chinese, English]); "" reads 无 otherwise. */
   labels?: Record<string, readonly [string, string]>;
-  /** Its name here, where the shared name for its key would mislead ([Chinese, English]). */
   label?: readonly [string, string];
-  /** Shown when unset (text); the first option or false otherwise. */
   initial?: Value;
-  /** Whether the field applies, given the others. */
   when?: (values: Values) => boolean;
-  /** The node can't connect without it: the form says so and keeps 完成 off until it is set. */
   required?: boolean | ((values: Values) => boolean);
-  /** A switch of the form, not a config key: the business layer writes what it turns on (Reality's options). */
   local?: true;
-  /** Other values this one sets when it changes (turning Reality on picks a TLS fingerprint). */
   implies?: (values: Values) => Values;
 }
 
 export interface Protocol {
-  /** The proxy's `type`. */
   id: string;
   label: string;
   fields: Field[];
-  /** False for nodes that join a network rather than dial a server (Tailscale, ZeroTier, EasyTier): no 服务器 or 端口. */
   address?: false;
 }
 
-/** Field names in both languages, by key (the last part of a nested key when not listed whole). */
 export const fieldNames: Record<string, [string, string]> = {
   password: ["密码", "Password"], uuid: ["UUID", "UUID"], username: ["用户名", "Username"], psk: ["预共享密钥", "Pre-shared key"],
   "auth-str": ["认证字符串", "Auth string"], key: ["密钥", "Key"], cipher: ["加密方式", "Cipher"], alterId: ["额外 ID", "Alter ID"],
@@ -106,16 +85,12 @@ export const fieldNames: Record<string, [string, string]> = {
   forward: ["转发目标", "Forward to"], ws: ["WebSocket", "WebSocket"], mux: ["多路复用", "Multiplexing"],
 };
 
-/** Client fingerprints the desktop kernel's uTLS takes ("" sends the TLS library's own ClientHello). */
 const fingerprints = ["", "chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized",
   "chrome120", "firefox120", "safari16"] as const;
-/** QUIC congestion controllers (TUIC, ShadowQUIC, MASQUE, TrustTunnel). */
 const congestion = ["bbr", "cubic", "new_reno", "bbr_meta_v1", "bbr_meta_v2"] as const;
 const required = true;
 const unless = (key: string) => (values: Values) => !String(values[key] ?? "").trim();
 
-/** TLS as most protocols have it: an optional switch, the name to send, Reality, the check, a certificate
- * pin, ALPN, a client fingerprint, ECH. Each part can be left out where the protocol has no such key. */
 function tls(options: {
   optional?: boolean; nameKey?: "sni" | "servername"; reality?: boolean; skipVerify?: boolean; pin?: boolean;
   alpn?: boolean; fingerprint?: boolean; ech?: boolean;
@@ -126,7 +101,6 @@ function tls(options: {
   if (options.optional) fields.push({ key: "tls", kind: "toggle", section: "tls", initial: false });
   fields.push({ key: options.nameKey ?? "sni", kind: "text", section: "tls", when: on });
   if (options.reality) {
-    // Reality is uTLS: the desktop kernel refuses it without a client fingerprint, so turning it on picks Chrome.
     fields.push({ key: "reality", kind: "toggle", section: "tls", initial: false, local: true, when: on,
       implies: (values): Values => values.reality === true && !values["client-fingerprint"] ? { "client-fingerprint": "chrome" } : {} },
     { key: "reality-opts.public-key", kind: "secret", section: "tls", required, when: values => on(values) && values.reality === true },
@@ -146,7 +120,6 @@ function tls(options: {
   return fields;
 }
 
-/** The transports V2Ray-style protocols run over, with each one's own fields. */
 function transport(networks: readonly string[]): Field[] {
   const is = (...names: string[]) => (values: Values) => names.includes(String(values.network));
   return [
@@ -168,7 +141,6 @@ function transport(networks: readonly string[]): Field[] {
   ];
 }
 
-/** ShadowTLS around a TLS protocol (`shadow-tls-opts`). */
 function shadowTls(): Field[] {
   const on = (values: Values) => values["shadow-tls"] === true;
   return [
@@ -239,7 +211,6 @@ export const protocols: Protocol[] = [
   { id: "vless", label: "VLESS", fields: [
     { key: "uuid", kind: "secret", section: "auth", required },
     { key: "encryption", kind: "text", section: "auth" },
-    // Vision runs over raw TCP with TLS or Reality (or with VLESS encryption).
     { key: "flow", kind: "choice", section: "auth", options: ["", "xtls-rprx-vision"],
       when: values => values.network === "tcp" || !!String(values.encryption ?? "").trim() && values.encryption !== "none" },
     ...transport(["tcp", "ws", "http", "h2", "grpc", "xhttp"]),
@@ -288,7 +259,6 @@ export const protocols: Protocol[] = [
     ...tls({ fingerprint: false, ech: false }),
   ] },
   { id: "tuic", label: "TUIC", fields: [
-    // TUIC v5 signs in with a UUID and password; v4 with a token alone.
     { key: "uuid", kind: "secret", section: "auth", required: unless("token") },
     { key: "password", kind: "secret", section: "auth", required: unless("token") },
     { key: "token", kind: "secret", section: "auth" },
@@ -304,7 +274,6 @@ export const protocols: Protocol[] = [
     { key: "private-key", kind: "secret", section: "auth", required },
     { key: "public-key", kind: "secret", section: "auth", required },
     { key: "pre-shared-key", kind: "secret", section: "auth" },
-    // The peer's routes come from the addresses (0.0.0.0/0 and ::/0): at least one of them.
     { key: "ip", kind: "text", section: "transport", required: unless("ipv6") },
     { key: "ipv6", kind: "text", section: "transport" },
     { key: "dns", kind: "list", section: "transport" },
@@ -333,10 +302,8 @@ export const protocols: Protocol[] = [
     { key: "password", kind: "secret", section: "auth", required },
     { key: "quic", kind: "toggle", section: "transport", initial: false },
     { key: "quic-congestion-control", kind: "choice", section: "transport", options: ["bbr", "bbr2", "cubic", "reno"], when: values => values.quic === true },
-    // Naive's TLS is Chromium's: only the name to send.
     { key: "sni", kind: "text", section: "tls" },
     { key: "insecure-concurrency", kind: "number", section: "advanced" },
-    // Naive carries UDP over TCP only: the business layer writes udp-over-tcp with udp.
     { ...udp, initial: false },
     { key: "udp-over-tcp-version", kind: "choice", section: "advanced", options: ["1", "2"], when: values => values.udp === true },
   ] },
@@ -346,7 +313,6 @@ export const protocols: Protocol[] = [
     { key: "morph", kind: "toggle", section: "transport", initial: true },
     { key: "tcp-prelude", kind: "choice", section: "transport", options: ["fade", "full8", "low7"], when: values => values.network !== "udp" },
     { key: "udp-prelude", kind: "choice", section: "transport", options: ["fade", "full8", "low7"], when: values => values.network === "udp" },
-    // Nowhere's TLS takes a name and a pin, nothing else.
     { key: "sni", kind: "text", section: "tls" },
     { key: "pin", kind: "text", section: "tls" },
     { key: "handshake-timeout", kind: "number", section: "advanced" },
@@ -355,14 +321,12 @@ export const protocols: Protocol[] = [
   ] },
   { id: "snell", label: "Snell", fields: [
     { key: "psk", kind: "secret", section: "auth", required },
-    // Versions 1–6 (5 is 4's wire, without the QUIC proxy mode); 6 has its own modes and a user key.
     { key: "version", kind: "choice", section: "auth", options: ["6", "5", "4", "3", "2", "1"], initial: "5" },
     { key: "mode", kind: "choice", section: "auth", options: ["default", "unshaped", "unsafe-raw"], when: values => values.version === "6" },
     { key: "userkey", kind: "secret", section: "auth", when: values => values.version === "6" },
     { key: "obfs-opts.mode", kind: "choice", section: "transport", options: ["", "http", "tls"], when: values => values.version !== "6" },
     { key: "obfs-opts.host", kind: "text", section: "transport", when: values => values.version !== "6" && !!values["obfs-opts.mode"] },
     { key: "reuse", kind: "toggle", section: "advanced", initial: false, when: values => Number(values.version) >= 4 },
-    // UDP from version 3.
     { ...udp, when: values => Number(values.version) >= 3 },
   ] },
   { id: "http", label: "HTTP", fields: [
@@ -403,7 +367,6 @@ export const protocols: Protocol[] = [
     { key: "table-type", kind: "choice", section: "transport", options: ["prefer_ascii", "prefer_entropy", "up_ascii_down_entropy", "up_entropy_down_ascii"] },
     { key: "padding-min", kind: "number", section: "transport", initial: "10" },
     { key: "padding-max", kind: "number", section: "transport", initial: "30" },
-    // The HTTP mask is on unless turned off.
     { key: "http-mask", kind: "toggle", section: "transport", initial: true },
     { key: "http-mask-mode", kind: "choice", section: "transport", options: ["legacy", "stream", "poll", "auto", "ws"], when: values => values["http-mask"] === true },
     { key: "http-mask-tls", kind: "toggle", section: "transport", initial: false,
@@ -498,11 +461,8 @@ export const protocols: Protocol[] = [
 ];
 
 export const protocolOf = (id: string) => protocols.find(protocol => protocol.id === id) ?? protocols[0];
-/** The fields that apply now, in the form's order. */
 export const visibleFields = (protocol: Protocol, values: Values) => protocol.fields.filter(field => !field.when || field.when(values));
-/** Whether the node needs this field set now. */
 export const isRequired = (field: Field, values: Values) => typeof field.required === "function" ? field.required(values) : !!field.required;
-/** A protocol's values where nothing is set: each field's initial value (the first option, off, or empty). */
 export function initialValues(protocol: Protocol): Values {
   const values: Values = {};
   for (const field of protocol.fields) {

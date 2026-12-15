@@ -10,7 +10,6 @@ const chinese = {
   groups: ["节点选择", "自动选择", "流媒体", "AI 服务", "全球直连"],
   title: { off: "未保护", connecting: "连接中…", on: "已保护", disconnecting: "断开中…", failed: "连接失败" },
   action: { off: "快速连接", connecting: "取消", on: "断开", disconnecting: "断开中…", failed: "重试" },
-  // The local IP and where it is (D81), read where shown so they follow the lookup.
   get local() { const place = knownPlace(); return place ? [`本机 IP ${place.ip}`, [place.city[0], place.isp[0]].filter(Boolean).join(" ")].filter(Boolean).join(" · ") : "本机网络"; }, unprotected: "流量没有经过代理",
   connecting: "正在连接", connectingTo: (place: string) => `正在连接 ${place}`, connected: "已连接", exit: "出口 IP 203.0.113.8",
   failure: "没有连上 · 网络照常直连", reason: "连续 3 次没有响应", fallback: "改用 香港 01",
@@ -50,7 +49,6 @@ const english: typeof chinese = {
   brand: "OpenWeir", profile: "Pro", provider: "Example Cloud",
   modes: { smart: "Smart", global: "Global", direct: "Direct" },
   mode: "Proxy Mode", regions: ["Hong Kong", "Japan", "Singapore", "Taiwan", "United States"],
-  // The bundled routing template's names for the same groups.
   groups: ["Proxy", "Auto", "Streaming", "AI Suite", "Domestic"],
   title: { off: "Unprotected", connecting: "Connecting…", on: "Protected", disconnecting: "Disconnecting…", failed: "Connection Failed" },
   action: { off: "Quick Connect", connecting: "Cancel", on: "Disconnect", disconnecting: "Disconnecting…", failed: "Retry" },
@@ -84,8 +82,6 @@ const english: typeof chinese = {
   inUse: "Selected", newNode: "Add Node", manualSource: "Nodes Added by Hand", transportSection: "Transport", advanced: "Advanced", none: "None", routing: "Routing", details: "Details", protocolRow: "Protocol", regionRow: "Region",
 };
 
-/** Both tables, for tests that open the app in one language. */
 export const homeStrings = { zh: chinese, en: english };
 
-// The name `zh` is historical: the table follows the app's language (Chinese, English for any other).
 export const zh = bilingual({ zh: chinese, en: english });

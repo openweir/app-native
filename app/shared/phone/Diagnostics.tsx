@@ -5,9 +5,6 @@ import type { SettingsState } from "./Settings";
 import { activityLogging } from "../state/activity";
 import { bilingual } from "../strings/feedback";
 
-// 诊断 (D69), from 设置: recording connections and logs (and reading them), the log level, the memory
-// guard (on by default) and the tunnel's memory, and the exports that used to sit under 关于.
-
 const t = bilingual({
   zh: {
     title: "诊断", guard: "内存压力监测",
@@ -40,13 +37,12 @@ const t = bilingual({
 });
 
 export function DiagnosticsPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void;
-  /** The settings state (its reports). */ state: SettingsState; /** 连接与日志. */ openActivity: () => void }) {
+  state: SettingsState; openActivity: () => void }) {
   const store = diagnosticsStore;
   const reports = props.state;
   const memory = () => store.memory();
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.title} back={props.back} bottom={props.bottom}>
-      {/* iOS ends an extension past its memory limit; Android ends background work when memory runs low (D103). */}
       <Group note={platform.os === "android" ? t.guardNoteAndroid : t.guardNote}>
         <Cell title={t.guard} tile={<IconTile path={glyphs.memory} tint={token("tile-green")} />}
           trailing={<Toggle checked={store.guard()} label={t.guard} onChange={on => store.setGuard(on)} />} />
@@ -61,7 +57,6 @@ export function DiagnosticsPage(props: { back: () => void; bottom: number; choos
         <Cell title={t.last} divider={!!memory()} value={store.last() ? t.levels[store.last()!.level] : t.never}
           note={store.last() ? t.lastValue(store.last()!.at, store.last()!.closed, store.last()!.freed) : undefined} />
       </Group>
-      {/* Connections and logs are recorded only once this is on (D47), and read from here (D69). */}
       <Group title={t.logs}>
         <Cell title={t.logging} tile={<IconTile path={glyphs.pulse} tint={token("tile-orange")} />}
           trailing={<Toggle checked={activityLogging()} label={t.logging} onChange={value => activityLogging.set(value)} />} />

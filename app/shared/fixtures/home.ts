@@ -1,21 +1,16 @@
 import { zh } from "../zh";
 
-/** An exit region on the map: its name in the app's language, its place in the region list, its
- * ISO code (the flag), its point on the map, and the land shape that is its own (null: none). */
 export interface Region { readonly name: string; index: number; code: string; point: number[]; landIndex: number | null }
-/** A node: its region, name, protocol and last latency (null: no answer, or not measured). */
 export interface Node { region: Region; name: string; protocol: string; latency: number | null }
 
 const codes = ["HK", "JP", "SG", "TW", "US"];
 
 export const regions: Region[] = codes.map((code, index) => ({
-  /** The region's name in the app's language: read it where it is shown so it follows a change. */
   get name() { return zh.regions[index]; },
   index, code, point: [[252.2, 388.8], [338.9, 336.7], [217, 462.1], [277.3, 378.8], [686, 343.5]][index],
   landIndex: [null, 59, null, 52, 3][index],
 }));
 
-/** The cities in the subscription's node names: subscription data, the same in every language. */
 export const cities = ["香港", "东京", "新加坡", "台北", "洛杉矶"];
 
 function server(region: number, number: string, protocol: string, latency: number | null): Node {

@@ -1,12 +1,7 @@
 import { createMotion, Text, View } from "nsh";
 import { Button, Icon, Label, os } from "./Desktop";
 
-// A lasting state of the page said in a bar (not a message in the page's flow: that is DesktopInputs' Banner) (D120's `ui` layer): Windows' informational InfoBar, GNOME's
-// AdwBanner across the window under the header bar (place it outside the page's margins there), and on
-// macOS a quiet bar with the info glyph. One action at most.
-
 export function StateBar(props: { title: string; body?: string; action?: { label: string; onPress: () => void }; id?: string }) {
-  // It fades down into place as it appears (none with reduced motion).
   const motion = createMotion({ enter: "fadeInDown", duration: 180 });
   return <If when={os === "linux"} else={
     <View testID={props.id} accessibilityLiveRegion="polite" class="flex-row items-center gap-2.5 shrink-0 bg-foreground/5 border border-foreground/10"

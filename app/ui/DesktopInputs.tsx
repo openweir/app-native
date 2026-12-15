@@ -3,9 +3,6 @@ import { Checkbox as BaseCheckbox } from "nsh/base";
 import { Button, Icon, IconButton, metrics, os } from "./Desktop";
 import type { IconName } from "./icons";
 
-// Inputs the desktop `ui` layer adds: a check box, a list of them, and an inline banner (Fluent's InfoBar, an AdwBanner-like card, macOS's inline notice).
-
-/** A check box with its label: macOS's small rounded box, Fluent's 20-point CheckBox, GNOME's check. */
 export function Checkbox(props: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; id?: string; note?: string }) {
   const side = os === "windows" ? 20 : os === "linux" ? 18 : 14;
   return <BaseCheckbox testID={props.id} accessibilityLabel={props.label} checked={props.checked} disabled={props.disabled}
@@ -21,7 +18,6 @@ export function Checkbox(props: { label: string; checked: boolean; onChange: (ch
   </BaseCheckbox>;
 }
 
-/** Several choices checked in a bordered list that scrolls past `maxHeight` (a group's members). */
 export function CheckList(props: { label: string; options: { value: string; label: string }[]; chosen: string[]; toggle: (value: string) => void; maxHeight?: number }) {
   return <Scroll accessibilityLabel={props.label} class="border border-foreground/10" style={{ borderRadius: os === "linux" ? 12 : os === "windows" ? 4 : 8, maxHeight: props.maxHeight ?? 188 }}>
     <View class="py-2 px-3 gap-2">
@@ -32,8 +28,6 @@ export function CheckList(props: { label: string; options: { value: string; labe
   </Scroll>;
 }
 
-/** A message in the page's flow (not a toast): Fluent's InfoBar, an inline notice on macOS, GNOME's banner
- * card. `tone` colors its glyph and its tint; `action` is one button at its end; `onClose` closes it. */
 export function Banner(props: { tone?: "info" | "warn" | "bad" | "ok"; title?: string; children?: JSX.Element; action?: { label: string; onPress: () => void };
   onClose?: () => void; close?: string; id?: string }) {
   const tone = () => props.tone ?? "info";
@@ -54,7 +48,6 @@ export function Banner(props: { tone?: "info" | "warn" | "bad" | "ok"; title?: s
   </View>;
 }
 
-/** Text in a banner or a row, in the body or small size: what `Banner`'s children usually are. */
 export function BannerText(props: { children: JSX.Element; mono?: boolean }) {
   return <Text class={`text-foreground ${props.mono ? "font-mono" : ""}`} style={{ fontSize: metrics.body }}>{props.children}</Text>;
 }

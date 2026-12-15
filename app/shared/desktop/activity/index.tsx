@@ -16,19 +16,6 @@ import type { DesktopApp } from "../app";
 import { createActivityState, hostOf, type ActivityState, type Protocol, type SortKey } from "./state";
 import { words } from "./strings";
 
-// 活动 on the desktops (MacActivityDark, WinActivityDark, LinuxActivityDark; D39, D47): 连接 · 日志 in the
-// platform's switcher. 连接 is a live table to search, filter by network or policy group, sort, select by
-// keyboard and inspect beside it (a page of its own in a narrow window), close one by one or all at once,
-// and add a rule from; 日志 is the masked log at a minimum level, paused, exported and cleared. Nothing is
-// recorded until the user turns recording on (D47), and the page says so first.
-//
-// Motion: the switcher's selection and every button wash on hover and deepen when pressed (150 ms, the ui
-// layer); the inspector slides in from its edge as it opens (180 ms) and only changes its fields for a new
-// selection; the paused banner fades down into place (180 ms); the toast rises at the window's bottom. Rows,
-// rates and log lines are live data and change in place, without motion: the table keeps its scroll offset
-// and the log follows its end only while the reader is there. Reduced motion drops the slide and the fade.
-
-/** Which half shows: kept while the user visits other entries. */
 const view = signal<"connections" | "logs">("connections");
 
 const rate = (kb: number) => kb >= 1000 ? `${(kb / 1000).toFixed(1)} MB/s` : kb > 0 ? `${kb} KB/s` : "0 B/s";
@@ -38,14 +25,12 @@ const clock = (seconds: number) => seconds >= 3600
   ? `${pad2(Math.floor(seconds / 3600))}:${pad2(Math.floor(seconds / 60) % 60)}:${pad2(seconds % 60)}` : `${pad2(Math.floor(seconds / 60))}:${pad2(seconds % 60)}`;
 const tones: Record<LogEntry["level"], LogLine["tone"]> = { debug: "idle", info: "idle", warn: "warn", errorLevel: "bad" };
 
-/** The body's margins under the page's header: each board's content inset. */
 const inset = () => ({ paddingHorizontal: os === "windows" ? metrics.page : os === "linux" ? 18 : 20, paddingTop: os === "windows" ? 12 : 14, paddingBottom: 18, gap: 12 });
 
 export function ActivityTab(props: { app: DesktopApp }) {
   return <If when={activityLogging()} else={<RecordingOff />}><Recording app={props.app} /></If>;
 }
 
-/** D47: nothing is recorded until the user says so; the page gives the reason and the switch. */
 function RecordingOff() {
   return <Page title={words.title} id="activity-page" width="full" fixed>
     <View class="flex-1 items-center justify-center" style={inset()}>
@@ -57,7 +42,6 @@ function RecordingOff() {
   </Page>;
 }
 
-/** Recording is on: the state lives as long as it is, and the entry's stack shows the table or a connection. */
 function Recording(props: { app: DesktopApp }) {
   const state = createActivityState();
   const nav = props.app.navs[2];
@@ -69,9 +53,7 @@ function Recording(props: { app: DesktopApp }) {
   </>;
 }
 
-/** What a connection offers: copy its host, close it, add a rule for it (D39). */
 function actions(app: DesktopApp, state: ActivityState) {
-  // A subscription's plan in use can't be added to (D189): it is copied first.
   const locked = () => planStore.readOnly(planStore.current());
   function addRule(row: Connection) {
     const host = hostOf(row);
@@ -170,7 +152,6 @@ function Root(props: { app: DesktopApp; state: ActivityState }) {
   </Page>;
 }
 
-/** Not connected: there is nothing to show until the tunnel is up (the log still is). */
 function Offline(props: { app: DesktopApp }) {
   const phase = () => props.app.home.phase();
   return <View class="flex-1 items-center justify-center" style={inset()}>
@@ -199,7 +180,6 @@ function Connections(props: { app: DesktopApp; state: ActivityState; act: Return
       { key: "host", title: words.host, width: 150, grow: 3, sortable: true, text: row => row.host },
       { key: "rule", title: words.rule, width: 80, grow: 1, text: row => row.rule },
       { key: "route", title: words.route, width: 110, grow: 2, text: row => row.route },
-      // With the inspector open, the process and the network are in it.
       { key: "process", title: words.process, width: 80, grow: 1, hidden: pane(), text: row => row.process },
       { key: "protocol", title: words.network, width: 50, hidden: pane(), text: row => row.protocol },
       ...numbers,
@@ -242,7 +222,6 @@ function Connections(props: { app: DesktopApp; state: ActivityState; act: Return
   </View>;
 }
 
-/** The fields of a connection, in the order the boards list them. */
 function ConnectionFacts(props: { row: Connection; host?: boolean; boxed?: boolean }) {
   const row = () => props.row;
   return <Facts boxed={props.boxed}>
@@ -261,7 +240,6 @@ function ConnectionFacts(props: { row: Connection; host?: boolean; boxed?: boole
   </Facts>;
 }
 
-/** What a connection's pane or page ends with: a rule for its host (D39), and closing it. */
 function ConnectionActions(props: { row: Connection; act: ReturnType<typeof actions>; state: ActivityState }) {
   const ip = () => hostOf(props.row).ip;
   return <>
@@ -280,7 +258,6 @@ function Detail(props: { app: DesktopApp; state: ActivityState; act: ReturnType<
   </Inspector>;
 }
 
-/** A connection on a page of its own: a window too narrow for the pane beside the table. */
 function ConnectionPage(props: { app: DesktopApp; state: ActivityState; id: number }) {
   const nav = props.app.navs[2];
   const act = actions(props.app, props.state);
@@ -289,7 +266,6 @@ function ConnectionPage(props: { app: DesktopApp; state: ActivityState; id: numb
   return <Page title={row()?.host ?? words.detail} parents={[{ label: words.title, onPress: back }]} id="activity-connection-page">
     <If when={row()} else={<Empty icon="activity" title={words.gone} body={words.goneBody}><Button label={words.back} onPress={back} /></Empty>}>
       <ConnectionFacts row={row()!} boxed />
-      {/* On a page, the two commands are rows of the platform's list: an accent one and a red one. */}
       <Section list note={act.locked() ? words.addRuleLocked : words.addRuleNote}>
         <Row id="activity-add-rule" title={hostOf(row()!).ip ? words.addRuleIp : words.addRule} tone="accent" disabled={act.locked()} onPress={() => act.addRule(row()!)} />
       </Section>

@@ -2,8 +2,6 @@ import { Canvas, Text, View } from "nsh";
 
 export type FlagCode = "HK" | "JP" | "SG" | "TW" | "US";
 
-// Round flags as the design boards draw them (Foundations › 旗帜): simplified shapes at the
-// boards' proportions, a hairline ring so white flags keep their edge on white.
 type Context = Parameters<NonNullable<Parameters<typeof Canvas>[0]["draw"]>>[0];
 
 function disc(context: Context, x: number, y: number, radius: number, color: string) {
@@ -26,7 +24,6 @@ const painters: Record<FlagCode, (context: Context, s: number) => void> = {
     const inner = 0.0778 * s;
     const outer = 0.2758 * s;
     for (let petal = 0; petal < 5; petal++) {
-      // CSS conic angles start at the top and run clockwise.
       const from = ((10 + petal * 72 - 90) * Math.PI) / 180;
       const to = from + (40 * Math.PI) / 180;
       context.beginPath();
@@ -65,7 +62,6 @@ const painters: Record<FlagCode, (context: Context, s: number) => void> = {
   },
 };
 
-/** A round flag; a region the boards draw no flag for shows its code on a neutral disc. */
 export function Flag(props: { code: string; size: number; ring?: string }) {
   const painter = () => painters[props.code as FlagCode] as ((context: Context, s: number) => void) | undefined;
   return <View class="rounded-full overflow-hidden" style={{ width: props.size, height: props.size }}>

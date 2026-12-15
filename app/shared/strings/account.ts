@@ -29,12 +29,8 @@ const en: typeof zh = {
 
 export const accountStrings = { zh, en };
 
-// The phone 账号 pages' own lines, and the shared labels they show as titles, buttons and segments.
-// Their English follows iOS: Title Case on titles, section headers and buttons; sentence case on
-// notes and status lines.
 const phoneZh = {
   settings: "设置", providers: "服务商", add: "添加服务商", login: "登录服务商", profile: "用户中心", logout: "退出登录",
-  /** Two parts of one accessibility label, e.g. the provider and the address. */
   pair: (first: string, second: string) => `${first}，${second}`,
   high: (percent: number) => `流量已用 ${percent}%`, days: (days: number) => `还有 ${days} 天`,
   allCount: (count: number) => `此账户的订阅（${count}）`,

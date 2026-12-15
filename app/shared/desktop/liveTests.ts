@@ -1,10 +1,6 @@
 import { expect, open, test, type Platform } from "nsh/test";
 import { activityWords } from "./activity/strings";
 
-// The desktop app on a business layer (D160–D164): the desktops' fixture (fixture.ts, opened by each
-// app's Fixture.tsx) stands in for the `openweir` module, so these run the wiring the app runs against
-// the service, headless.
-
 const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./Fixture.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "light", host: { params },
 });
@@ -14,14 +10,11 @@ export function liveTests(platform: Platform) {
   test("live: the home connects through the business layer and 规则 lists the subscription's plan beside 默认 (D189)", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
-    // The fixture's provider brings a profile: the home offers to connect, no first-use card.
     expect(app.count("id:first-use")).toBe(0);
     await app.press("id:connect");
     await app.clock!.runFor(1200);
     await app.press("label:规则");
     await app.clock!.runFor(600);
-    // One plan routes every subscription, 默认 on a new install; the subscription's rules are a plan of
-    // its own, tagged 订阅.
     expect(label(app, "id:plan-default")).toContain("当前");
     expect(label(app, "id:plan-demo-rules")).toContain("订阅");
     await app.press("id:plan-demo-rules");
@@ -29,7 +22,6 @@ export function liveTests(platform: Platform) {
     expect(app.count("text:DOMAIN-SUFFIX,example.org")).toBe(1);
     expect(app.count("text:MATCH")).toBeGreaterThan(0);
     expect(app.count("id:rules-add")).toBe(0);
-    // The tester tries its rules, as written.
     await app.type("id:rule-tester", "www.example.org");
     await app.clock!.runFor(600);
     expect(app.texts().some(text => text.startsWith("www.example.org 匹配第 1 条"))).toBe(true);
@@ -37,7 +29,6 @@ export function liveTests(platform: Platform) {
     await app.type("id:rule-tester", "10.1.2.3");
     await app.clock!.runFor(600);
     expect(app.texts().some(text => text.startsWith("10.1.2.3 匹配第 2 条") && text.endsWith("DIRECT"))).toBe(true);
-    // 策略组: its groups as it names them (its main group, Proxy).
     await app.press("label:策略组 1");
     await app.clock!.runFor(400);
     expect(app.texts()).toContain("Proxy");
@@ -63,7 +54,6 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(400);
     await app.press("label:策略组 27");
     await app.clock!.runFor(400);
-    // Disconnected: the kernel runs no network.
     expect(label(app, "id:network-家里")).toContain("已停用");
     await app.press("label:首页 >> nth=0");
     await app.press("id:connect");
@@ -107,12 +97,10 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(600);
     await app.press("label:设置");
     await app.clock!.runFor(800);
-    // The kernel's version is the business layer's; macOS says the service runs here, the others on 高级.
     if (platform === "macos") {
       expect(app.texts()).toContain("服务运行中");
       expect(app.texts()).toContain("fixture");
     } else expect(app.texts().some(text => text.includes("内核 fixture"))).toBe(true);
-    // The fixture's closeAction is hide: the window stays in the tray.
     if (platform === "linux") {
       expect(app.accessibility("id:settings-background")?.checked).toBe("true");
       await app.press("id:settings-background");
@@ -121,7 +109,6 @@ export function liveTests(platform: Platform) {
       await app.press("退出 OpenWeir");
     }
     await app.clock!.runFor(600);
-    // The tray icon is the desktop's own preference, kept in the business layer's desktopSettings.
     const tray = app.accessibility("id:settings-tray")?.checked;
     await app.press("id:settings-tray");
     await app.clock!.runFor(600);

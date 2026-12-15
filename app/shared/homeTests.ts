@@ -16,7 +16,6 @@ export function homeTests(platform: Platform) {
         await app.press(`label:${zh.nodes}`);
         await app.clock!.runFor(500);
       }
-      // 全部测速 (an icon button on macOS and GNOME, a labelled one on Windows) stays available.
       expect(app.accessibility("id:test-all")?.disabled).toBe(false);
       if (platform === "android") {
         await app.press(`label:${zh.back}`);
@@ -71,7 +70,6 @@ export function homeTests(platform: Platform) {
       await app.press(`label:${zh.change}`);
       await app.clock!.runFor(500);
     }
-    // Global mode lists the nodes flat, without region chips: the search finds one (D188).
     await app.type(`label:${zh.search}`, cities[3]);
     await app.press(`text:${cities[3]} 01`);
     await app.clock!.runFor(1000);
@@ -79,7 +77,6 @@ export function homeTests(platform: Platform) {
     await app.press("id:connect");
     await app.clock!.runFor(1000);
     expect(app.texts()).toContain(zh.title.failed);
-    // The card offers the fastest other node (D122): the failure's way out.
     await app.press(`label:改用「${cities[0]} 01」`);
     await app.clock!.runFor(1000);
     expect(app.texts()).toContain(zh.title.on);
@@ -88,11 +85,9 @@ export function homeTests(platform: Platform) {
   test("with no subscription the home is the way in: sign in or import (D122)", async () => {
     const app = await open("./App.tsx", { width: 1360, height: 860, platform, locale: "zh-CN", clock: {}, host: { params: {} } });
     expect(app.count("id:first-use")).toBe(1);
-    // No node panel beside the map while there is nothing to list.
     expect(app.texts()).not.toContain(zh.noProfileTitle);
     await app.press("id:sign-in");
     await app.clock!.runFor(600);
-    // 订阅 opens on the sign-in to a provider (its back button is named 订阅 too).
     expect(app.count("id:first-use")).toBe(0);
     expect(app.texts()).toContain("登录服务商");
   });

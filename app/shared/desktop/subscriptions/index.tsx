@@ -15,18 +15,7 @@ import { SignInPage } from "./SignIn";
 import { SourcePage } from "./Source";
 import { s } from "./strings";
 
-// The desktop's 订阅 entry (D23): the provider accounts and the imported subscriptions in one list, and the
-// pages pushed from it onto the entry's stack — a provider, signing in, a subscription, a node's form —
-// with the dialogs and the notice they share. Links from elsewhere (a URL scheme, the home's first-use card,
-// a file opened with the app) arrive as `app.pending` and are handled here once the entry shows.
-//
-// Motion: dialogs fade in and out (FormDialog's `fade`); a row's chevron turns a quarter as its nodes open
-// (150 ms, none with reduced motion) and the nodes appear in place; hover and press washes on rows and
-// buttons (150 ms colour); the update spinner turns while a subscription updates (still with reduced motion);
-// the notice appears at the bottom and leaves after 2 s. Pages swap in place, as the shell's other entries do.
-
 const w = bilingual(accountStrings);
-/** Subscriptions load once per run (the business layer reads them from disk): the first visit waits for it. */
 let loaded = false;
 
 export function SubscriptionsTab(props: { app: DesktopApp }) {
@@ -35,8 +24,6 @@ export function SubscriptionsTab(props: { app: DesktopApp }) {
   const loading = signal(!loaded);
   if (!loaded) void subscriptionStore.load().then(() => { loaded = true; loading.set(false); });
 
-  // Links from elsewhere: a subscription to import (filled in, or empty from the first-use card), a provider to
-  // sign in to (its address, or the directory), a configuration file opened with the app.
   effect(() => {
     const request = props.app.pending();
     if (!request || (request.kind !== "import" && request.kind !== "provider" && request.kind !== "file")) return;
@@ -48,13 +35,11 @@ export function SubscriptionsTab(props: { app: DesktopApp }) {
     });
   });
 
-  // The add menu's shortcuts, while 订阅 shows (macOS's from its board; Windows and GNOME use Ctrl+L as GNOME's does).
   const keys = os === "macos" ? { link: "mod+n", file: "mod+o", text: "mod+shift+v" } : { link: "ctrl+l", file: "ctrl+o", text: "ctrl+shift+v" };
   keymap.bind(keys.link, () => void ui.openLink(), { when: "notEditing" });
   keymap.bind(keys.file, () => void ui.importFile(), { when: "notEditing" });
   keymap.bind(keys.text, () => ui.nodesDialog.set(true), { when: "notEditing" });
 
-  /** What a page in the stack is called, for the crumbs of the pages above it. */
   function label(route: Route) {
     if (route.id === "root") return s.title;
     if (route.id === "source") { const row = subscriptionStore.listSubscriptions().find(item => item.id === route.arg); return row ? sourceName(row) : s.details; }

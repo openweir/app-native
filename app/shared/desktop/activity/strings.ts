@@ -1,7 +1,5 @@
 import { bilingual } from "../../strings/feedback";
 
-// 活动's words on the desktops: connections and logs, their toolbars, states and confirmations. The
-// English is sentence case on status lines and Title Case on buttons and menu items, as the shell's.
 const zh = {
   title: "活动", sections: "连接与日志", connections: "连接", logs: "日志", connectionsCount: (count: number) => `连接 · ${count}`,
   search: "搜索主机、进程或规则", searchLogs: "搜索日志", clearSearch: "清除搜索",
@@ -70,6 +68,5 @@ const en: typeof zh = {
   redact: "Subscription URLs, passwords and credentials are masked",
 };
 
-/** Both tables, for tests that read the Chinese. */
 export const activityWords = { zh, en };
 export const words = bilingual(activityWords);

@@ -8,7 +8,6 @@ import { icons } from "./tabIcons";
 
 export { icons };
 
-/** The OpenWeir mark, in a 100-unit box. */
 export const markPath = "M15.56 54.92L15.56 34.01Q15.56 32.042 17.036 30.566L30.566 17.036Q32.042 15.56 34.01 15.56L65.99 15.56Q67.958 15.56 69.434 17.036L83.456 31.058Q85.178 32.78 82.718 32.78L62.054 32.78Q59.348 32.78 57.134 34.871L39.176 52.829Q37.085 54.92 34.256 54.92ZM84.44 45.08L84.44 65.99Q84.44 67.958 82.964 69.434L69.434 82.964Q67.958 84.44 65.99 84.44L34.01 84.44Q32.042 84.44 30.566 82.964L16.544 68.942Q14.822 67.22 17.282 67.22L37.946 67.22Q40.652 67.22 42.866 65.129L60.824 47.171Q62.915 45.08 65.744 45.08Z";
 
 export function Mark(props: { size: number; tile?: boolean }) {
@@ -19,7 +18,6 @@ export function Mark(props: { size: number; tile?: boolean }) {
   }} />;
 }
 
-/** A line icon from the app's one family (24-unit paths), or a filled mark with `fill` and its `box`. */
 export function Glyph(props: { path: string; active?: boolean; size?: number; color?: string; weight?: number; fill?: boolean; box?: number }) {
   return <Canvas style={{ width: props.size ?? 18, height: props.size ?? 18 }} draw={(context, size) => {
     const box = props.box ?? 24;
@@ -70,15 +68,12 @@ export function Status(props: { label: string; tone: string; skin: Skin; busy: b
 export function NodeRow(props: {
   skin: Skin; name: string; detail?: string; latency?: number | null; timeout: string; selected?: boolean; flag?: string; glyph?: string;
   expanded?: boolean; inset?: number; disabled?: boolean; stacked?: boolean; trailing?: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void;
-  /** A row that is both a choice and a list (a region of a group, D182): its chevron is a button of its own that opens
-   * and closes it (`toggleLabel` says so), and the row chooses. */
   onToggle?: () => void; toggleLabel?: string;
-  /** The tag of the choice in use; 已选 by default. */ chosenLabel?: string;
+  chosenLabel?: string;
 }) {
   const tag = () => props.chosenLabel ?? say(["已选", "Selected"]);
   const badge = () => <If when={props.selected}>
     <If when={props.skin.mobile} else={<Badge label={tag()} tone="ok" />}>
-      {/* The phone's small chip (Mobile's Chip, which the desktops can't import). */}
       <View class="rounded-full bg-foreground/10 flex-row items-center gap-1 px-1.5" style={{ height: 16 }}>
         <View class="rounded-full bg-success" style={{ width: 6, height: 6 }} />
         <Text class="text-muted-foreground font-medium" style={{ fontSize: 10 }}>{tag()}</Text>
@@ -124,4 +119,3 @@ export function NodeRow(props: {
     </View>
   </If>;
 }
-

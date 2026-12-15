@@ -9,21 +9,13 @@ import { planStore } from "../state/plans";
 import { zh } from "../zh";
 import { GroupsSection, planTitle, readOnlyShown, routingText as t, ruleLine, RulesSection, type PlanNaming } from "./Rules";
 
-// 规则, the second tab (D47, D49): the plans as cards, as 订阅 lists its subscriptions. 默认 and the
-// user's plans, then the plans of subscriptions that bring rules (D189). A tap uses a plan, for every
-// subscription; its chevron opens it onto its rules; ⓘ opens its page, where it is edited.
 export function RoutingTab(props: {
   bottom: number; namePlan: (mode: PlanNaming) => void; openPlan: (id: string) => void;
 }) {
   const store = planStore;
   const open = signal<string[]>([]);
-  // Beside its detail pane (a tablet, D186), a plan its long-press menu opens is highlighted, as when its ⓘ opens it.
   const pane = PaneSelection();
   const toggle = (id: string) => open.update(list => list.includes(id) ? list.filter(item => item !== id) : [...list, id]);
-  // Each card's line says when its rules last changed and how big they are (D63), as a subscription's
-  // card says its traffic. A subscription's plan goes by its name, tagged 订阅 (D64, D189), and is not
-  // deleted here: it goes with its subscription.
-  /** The plan a long-press asked to delete, until the sheet is answered. */
   const removing = signal<{ id: string; title: string } | null>(null);
   function remove(id: string) {
     store.view(id);
@@ -42,7 +34,6 @@ export function RoutingTab(props: {
       <View class="mb-4">
         <Each of={cards()} key={card => card.id}>{(card, index) =>
           <Group class="mb-3" title={index() === 0 ? t.planGroup : undefined}>
-            {/* Long-press (D67): use it, edit it, or delete one of your own (after asking). */}
             <ContextMenu title={card().title} items={[
               ...(store.current() === card().id ? [] : [{ id: "use", label: t.use, icon: "checkmark.circle" }]),
               { id: "edit", label: t.edit, icon: "pencil" },
@@ -55,7 +46,6 @@ export function RoutingTab(props: {
                   tags={card().readOnly ? <Chip label={t.subscriptionTag} small /> : undefined} />
               </SwipeRow>} />
             <If when={open().includes(card().id)}>
-              {/* A subscription's plan lists its rules as its configuration writes them (D189). */}
               <If when={card().readOnly} else={
                 <Each of={store.rulesOf(card().id)}>{rule =>
                   <ListRow title={ruleName(rule())} detail={ruleDetail(rule())} inset={cardLayout.text} right={cardLayout.right + 2} divider compact
@@ -78,9 +68,6 @@ export function RoutingTab(props: {
   </View>;
 }
 
-/** A plan's page, from its card's ⓘ (D49): its rules and policy groups, edited here (each opening its
- * editor), then what can be done with the plan itself. A subscription's plan only shows, and is copied
- * to be changed (D189). */
 export function PlanPage(props: {
   id: string; back: () => void; bottom: number; choose: (request: Choice) => void;
   openRule: (index: number | null) => void; openGroup: (name: string | null) => void; namePlan: (mode: PlanNaming) => void;
@@ -103,7 +90,6 @@ export function PlanPage(props: {
         </GlassButton>
       </If>
     }>
-      {/* Where a subscription's plan comes from, and how to change it (D189). */}
       <If when={readOnly()}><Text class="text-muted-foreground text-[13px] mx-5 -mt-1 mb-4">{t.fromSource(title())}</Text></If>
       <View class="mx-4 mb-4"><ModeSwitch label={title()} value={tab()} disabled={false} choose={value => tab.set(value)}
         options={{ rules: t.rules, groups: t.groups }} /></View>
@@ -126,4 +112,3 @@ export function PlanPage(props: {
       confirm={t.remove} cancel={t.cancel} onClose={() => confirming.set(null)} onConfirm={() => { confirming.set(null); store.removePlan(); props.back(); }} />
   </View>;
 }
-

@@ -1,9 +1,5 @@
 import { bilingual } from "../../strings/feedback";
 
-// The desktop 订阅 entry's own words (D23: provider accounts and imported subscriptions together). Words the
-// phone pages already say come from strings/subscriptions.ts and strings/account.ts; English follows each
-// desktop's menus: Title Case on menu items and buttons, sentence case on notes and lines.
-
 export type Interval = "off" | "1h" | "6h" | "12h" | "24h";
 
 const zh = {
@@ -21,7 +17,6 @@ const zh = {
   loading: "正在加载订阅…", copied: "已复制订阅链接", clipboard: "无法访问剪贴板", saved: "已导入订阅", nodesSaved: (count: number) => `已导入 ${count} 个节点`,
   updated: "已更新", partial: (done: number, failed: number) => `已更新 ${done} 份订阅，${failed} 份失败`, updateFailed: "更新失败：HTTP 503，沿用上次的节点", unusable: "链接已失效，请修改订阅地址", retry: "立即重试",
   intervals: { off: "不自动更新", "1h": "每 1 小时", "6h": "每 6 小时", "12h": "每 12 小时", "24h": "每天" } as Record<Interval, string>,
-  // Dialogs.
   linkTitle: "从链接导入", url: "订阅链接", formats: "支持 OpenWeir、Clash / mihomo、sing-box、Surge、V2Ray 和 Base64 等格式", name: "名称（可选）", nameLabel: "名称",
   namePlaceholder: "名称", autoUpdate: "自动更新", importAction: "导入", importing: "正在导入…", cancel: "取消", save: "保存",
   recognized: (name: string, nodes: number, remaining: number, expires: string) => `已识别：${name} · ${nodes} 个节点 · 剩余 ${remaining} GB · 到期 ${expires}`,
@@ -33,15 +28,12 @@ const zh = {
   overrideHelp: "YAML，订阅运行前合并进去；两种分流方式都生效。保存时检查，出错的行标红。",
   overrideError: (line: number, reason: "tab" | "mapping") => reason === "tab" ? `第 ${line} 行：用了 Tab 缩进，请改用空格` : `第 ${line} 行：缺少「:」，应写成「键: 值」`,
   deleteTitle: (name: string) => `删除「${name}」？`, deleteBody: (count: number) => `它的 ${count} 个节点会从本机移除；正在使用时会先断开。删除后无法恢复。`, deleteAction: "删除",
-  // A subscription's page.
   usage: "本期流量", usedOf: (used: string, total: string) => `${used} / ${total}`, expires: "到期", nodes: "节点", source: "来源", updatedAt: "更新时间",
   interval: "更新间隔", overrideRow: "覆写", set: "已设置", notSet: "未设置", nodeCount: (count: number) => `${count} 个节点`, local: "本地文件",
   manual: "手动添加的节点", pasted: "粘贴的节点", poolNote: "方案里的策略组也能用它的节点",
-  // The node form.
   newNode: (protocol: string) => `添加 ${protocol} 节点`, protocol: "协议", region: "地区", server: "服务器", port: "端口", nodeName: "名称",
   needName: "请输入名称", needServer: "请输入服务器地址", badPort: "端口应在 1 到 65535 之间", restore: "还原为订阅中的设置", copyInfo: "复制节点信息",
   copiedInfo: "已复制节点信息", copyShort: "复制", restoreShort: "还原", showValue: (label: string) => `显示${label}`, hideValue: (label: string) => `隐藏${label}`, nodeSaved: "已保存节点", addNode: "添加", edited: "已修改", latency: (ms: number) => `${ms} ms`,
-  // The provider page and sign-in.
   providers: "服务商", logo: (name: string) => `${name} 的标志`, signOutAction: "退出登录", signOut: "退出登录…", signOutNote: "这个账户的订阅会从本机移除",
   profileNote: "账户资料与安全设置，在服务商网站上打开", plans: (count: number) => `此账户的订阅（${count}）`, current: "当前订阅", inUse: "使用中",
   usageLine: (used: number, total: number, expires: string) => `${used} / ${total} GB · 到期 ${expires}`, trial: (expires: string) => `试用 · 到期 ${expires}`,

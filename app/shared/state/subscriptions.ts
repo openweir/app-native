@@ -32,10 +32,8 @@ function validate(url: string) {
 const GB = 1024 ** 3;
 const gigabytes = (value: number) => Number((value / GB).toFixed(1));
 const day = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
-/** Statuses that mean the subscription can't be used as it is. */
 const broken = new Set(["no_nodes", "unusable", "expired", "traffic_used_up", "disabled", "provider_link_unavailable"]);
 
-/** An imported subscription as the business layer lists it (no link: it keeps that to itself). */
 export function sourceOf(row: Api.ProfileRow, updating: boolean): Source {
   const usage = row.usage ?? undefined;
   return {
@@ -49,7 +47,6 @@ export function sourceOf(row: Api.ProfileRow, updating: boolean): Source {
   };
 }
 
-/** The business layer's profile list (D144), watched once for every store that reads it. */
 export const profileView = watched(api => api.Profiles.view(), { rows: [], active: null } satisfies Api.ProfilesView);
 
 interface ManualSettings { name: string; protocol: string; server: string; port: string; values: Values }
@@ -71,8 +68,6 @@ function documentOf(settings: ManualSettings) {
 
 export function createSubscriptions(initial = samples ? sources : []) {
   const sampleRows = signal(initial);
-  // On the business layer: its imported subscriptions (a provider's are the account's), each
-  // marked as updating while its update runs.
   const updating = signal<string[]>([]);
   const liveRows = computed(() => profileView().rows.filter(row => row.kind !== "provider").map(row => sourceOf(row, updating().includes(row.id))));
   const rows = Object.assign(() => business() ? liveRows() : sampleRows(), { update: sampleRows.update });
@@ -83,7 +78,6 @@ export function createSubscriptions(initial = samples ? sources : []) {
     rows.update(items => [...items, row]);
     return row;
   }
-  // Nodes added by hand (D53): one local subscription holds them, its count following them.
   const manualNodes = signal<Node[]>([]);
   let revision = 0;
   effect(() => {
@@ -141,7 +135,6 @@ export function createSubscriptions(initial = samples ? sources : []) {
     if (api) return importThroughFile(api, picked.name, new Uint8Array(await picked.file.arrayBuffer()));
     return importFileText(picked.name, await picked.file.text());
   }
-  /** The business layer reads a file from a path: the bytes go to the app's temporary folder first. */
   async function importThroughFile(api: NonNullable<ReturnType<typeof business>>, filename: string, bytes: Uint8Array) {
     if (!process.dataDir) throw new Error("storage_failed");
     const folder = `${process.dataDir}/tmp/import`;
@@ -153,7 +146,6 @@ export function createSubscriptions(initial = samples ? sources : []) {
     }
     finally { await unlink(path).catch(() => undefined); }
   }
-  /** Imports a configuration file's text (a file the desktop app was opened with, read by its caller). */
   async function importFileText(filename: string, text: string, name?: string) {
     const api = business();
     if (api) return importThroughFile(api, filename, new TextEncoder().encode(text));
@@ -173,7 +165,6 @@ export function createSubscriptions(initial = samples ? sources : []) {
     if (api) {
       if (row.kind !== "link" || updating().includes(row.id)) return;
       updating.update(list => [...list, row.id]);
-      // A failed update shows on the row (the business layer marks it); the reason goes to the log.
       try { await api.Profiles.update(row.id); }
       catch (error) { console.error(`update ${row.id}: ${String(error)}`); }
       finally { updating.update(list => list.filter(item => item !== row.id)); }

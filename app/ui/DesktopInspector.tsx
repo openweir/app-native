@@ -2,20 +2,13 @@ import { createMotion, Scroll, Text, View, type JSX } from "nsh";
 import { IconButton, Label, os } from "./Desktop";
 import { spoken } from "../shared/strings/feedback";
 
-// A pane beside a list that shows the selected item's fields (D120's `ui` layer): macOS's inspector (the
-// board's connection popover, docked), Windows' detail card of a list / details layout, GNOME's
-// AdwOverlaySplitView sidebar. `Facts` and `Fact` are its fields, also used on a page of their own when the
-// window is too narrow for the pane.
-
 const look = {
   macos: { width: 300, pad: 12, radius: 10, label: 13, value: 13, row: 36 },
   windows: { width: 264, pad: 16, radius: 8, label: 12, value: 13, row: 28 },
   linux: { width: 300, pad: 14, radius: 12, label: 12, value: 14, row: 46 },
 }[os];
 
-/** The pane: a title (and a line under it), a close button, the fields, and the actions at its foot. */
 export function Inspector(props: { title: string; subtitle?: string; closeLabel: string; onClose: () => void; children: JSX.Element; footer?: JSX.Element; id?: string }) {
-  // It slides in a little from its edge as it opens (none with reduced motion); a new selection only changes its fields.
   const motion = createMotion({ enter: "fadeInRight", duration: 180 });
   return <View testID={props.id} accessibilityLabel={props.title} class="shrink-0 min-h-0"
     classList={{ "bg-card border border-foreground/10": os !== "linux", "bg-muted border-l border-foreground/10": os === "linux" }}
@@ -32,8 +25,6 @@ export function Inspector(props: { title: string; subtitle?: string; closeLabel:
   </View>;
 }
 
-/** The fields, in the platform's box: macOS's and GNOME's inset group with lines between, Windows' plain list
- * (in a card of its own with `boxed`, on a page rather than in the pane's card). */
 export function Facts(props: { children: JSX.Element; boxed?: boolean }) {
   const card = () => os !== "windows" || !!props.boxed;
   return <View classList={{ "bg-card border border-foreground/10 overflow-hidden": card() }}
@@ -43,7 +34,6 @@ export function Facts(props: { children: JSX.Element; boxed?: boolean }) {
   </View>;
 }
 
-/** A field: its name and its value (selectable, for copying an address); `mono` for addresses. */
 export function Fact(props: { label: string; value: string; mono?: boolean }) {
   return <If when={os === "windows"} else={
     <View accessibilityLabel={spoken(props.label, props.value)} class="border-t border-foreground/10"

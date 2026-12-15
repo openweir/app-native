@@ -10,10 +10,6 @@ import { blankNetwork, exitTargets, gateCountries, networkProblems, networkStore
 import type { DesktopGroup, PlanNaming, RulesPage } from "./state";
 import { t } from "./strings";
 
-// The 规则 page's forms (dialogs for short forms): a rule, a policy group, a plan's name, a network, and
-// the two chained exits. Each keeps a draft while open; its main button checks it and saves.
-
-/** A form's draft: made again from the request each time the form opens, kept while it closes. */
 function useDraft<R, D>(request: () => R | null, make: (request: R) => D) {
   const last = signal<R | null>(untracked(request));
   const draft = signal<D | null>(null);
@@ -25,7 +21,6 @@ function useDraft<R, D>(request: () => R | null, make: (request: R) => D) {
   return { last: () => last(), draft: () => draft()!, set: (patch: Partial<D>) => draft.update(old => ({ ...old!, ...patch })), tried, open: () => !!request() };
 }
 
-/** Where a rule or a group can send traffic: the plan's groups, the networks, the chained exits, DIRECT and REJECT. */
 export { exitTargets };
 export function targetName(target: string) {
   if (target === exitTargets.warp) return t.warp;
@@ -39,7 +34,6 @@ const placeholders: Record<string, string> = { "DOMAIN-SUFFIX": "example.com", D
 const resolvable = (rule: Rule) => rule.kind === "IP-CIDR" || rule.kind === "GEOIP" || (rule.kind === "RULE-SET" && rule.behavior === "ipcidr");
 const label = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
 
-/** What is wrong with a rule's value, or "" when it can be saved. */
 export function ruleProblem(rule: Rule) {
   if (rule.kind === "MATCH" || rule.kind === "RULE-SET") return "";
   const value = rule.value.trim();
@@ -62,7 +56,6 @@ export function ruleProblem(rule: Rule) {
   return "";
 }
 
-/** A rule's form: a new one (above 其他流量, or first when it comes filled in from a connection, D39) or one to change. */
 export function RuleDialog(props: { page: RulesPage }) {
   const page = props.page;
   const store = page.store;
@@ -129,14 +122,12 @@ export function RuleDialog(props: { page: RulesPage }) {
 const testUrl = "https://www.gstatic.com/generate_204";
 const tested = (type: string) => type !== "select";
 
-/** A policy group's form: its name, kind, members, and a tested group's address and interval. */
 export function GroupDialog(props: { page: RulesPage }) {
   const page = props.page;
   const store = page.store;
   const existing = () => { const name = form.last()?.name; return name ? (store.plan().groups.find(group => group.name === name) as DesktopGroup | undefined) ?? null : null; };
   const form = useDraft(() => page.group(), request => {
     const group = request.name ? store.plan().groups.find(item => item.name === request.name) as DesktopGroup | undefined : undefined;
-    // A template group shows its name in the app's language (D24); kept as the config writes it unless changed.
     return group ? { ...group, name: groupName(group.name), options: [...group.options], url: group.url ?? testUrl, interval: group.interval ?? 300 }
       : { name: "", key: "", type: "select", options: [store.plan().groups[0]?.name ?? "DIRECT", "DIRECT"], nodes: true, url: testUrl, interval: 300 } as DesktopGroup;
   });
@@ -145,7 +136,6 @@ export function GroupDialog(props: { page: RulesPage }) {
     const name = form.draft().name.trim();
     if (!name) return t.groupNameEmpty;
     if (existing() && name === groupName(existing()!.name)) return "";
-    // Taken as the config writes it or as the page shows it (🚀 Proxy is 节点选择).
     if (store.plan().groups.some(group => group.name !== existing()?.name && (group.name === name || groupName(group.name) === name))) return t.groupNameTaken;
     return "";
   };
@@ -204,7 +194,6 @@ export function GroupDialog(props: { page: RulesPage }) {
   </FormDialog>;
 }
 
-/** A plan's name: a new plan (from the template or a copy of a plan), a copy, or a new name. */
 export function PlanNameDialog(props: { page: RulesPage }) {
   const page = props.page;
   const store = page.store;
@@ -231,11 +220,9 @@ export function PlanNameDialog(props: { page: RulesPage }) {
     if (mode() === "rename") store.rename(name);
     else if (form.draft().from === "template") await store.newPlan(name);
     else {
-      // A copy of the plan chosen: the store copies the plan it shows.
       store.view(form.draft().from === store.current() ? null : form.draft().from);
       await store.duplicate(name);
     }
-    // A new plan is the one in use (the store's newPlan and duplicate choose it); show it.
     if (mode() !== "rename") page.show(store.current());
     close();
   }
@@ -259,8 +246,6 @@ export function PlanNameDialog(props: { page: RulesPage }) {
 const kinds: NetworkKind[] = ["tailscale", "zerotier", "easytier"];
 const kindLabels: Record<NetworkKind, string> = { tailscale: "Tailscale", zerotier: "ZeroTier", easytier: "EasyTier" };
 
-/** A network's form (组网): Tailscale, ZeroTier or EasyTier, its sign-in, Tailscale's options (D68; low
- * power is the phones' own), and what carries it. */
 export function NetworkDialog(props: { page: RulesPage }) {
   const page = props.page;
   const store = page.store;
@@ -350,20 +335,16 @@ export function NetworkDialog(props: { page: RulesPage }) {
   </FormDialog>;
 }
 
-/** Asks, then deletes a network (its sign-in goes with it; rules pointing to it refuse connections). */
 export async function removeNetwork(network: Network) {
   if (await confirmAction(language(), t.removeNetworkTitle(network.name), t.removeNetworkNote, t.removeAction)) networkStore.remove(network.id);
 }
 
-/** Asks, then forgets this device's Tailscale identity (D68): the network stays, off, and joins as a new device. */
 export async function resetIdentity(network: Network) {
   if (await confirmAction(language(), t.resetIdentityTitle, t.resetIdentityNote, t.resetConfirm, true)) networkStore.resetIdentity(network.id);
 }
 
-/** The groups a chained exit can leave through: the plan's groups that pick a node. */
 const exitVias = (page: RulesPage) => page.store.plan().groups.filter(group => group.nodes).map(group => ({ value: group.name, label: groupName(group.name) }));
 
-/** WARP 出口: on or off, the group it leaves through, its protocol, its account. */
 export function WarpDialog(props: { page: RulesPage }) {
   const page = props.page;
   const form = useDraft(() => page.exit() === "warp" ? "warp" : null, () => {
@@ -390,7 +371,6 @@ export function WarpDialog(props: { page: RulesPage }) {
   </FormDialog>;
 }
 
-/** VPN Gate 出口: a warning first (another IP, not privacy), then its settings and the servers in use. */
 export function GateDialog(props: { page: RulesPage }) {
   const page = props.page;
   const form = useDraft(() => page.exit() === "gate" ? "gate" : null, () => {

@@ -2,7 +2,6 @@ export interface Provider {
   name: string;
   host: string;
   mode: "twoFactor" | "single" | "empty" | "web" | "standard";
-  /** Its logo as an image source, once the business layer has it (state/logos.ts); else its initial shows. */
   readonly logo?: string;
 }
 
@@ -22,7 +21,7 @@ export interface Entitlement {
   updating?: boolean;
   url?: string;
   used: number;
-  /** Of what it used, how much went up (GB); the rest came down. */ upload?: number;
+  upload?: number;
   total: number;
   expires: string;
   reset: string;
@@ -44,7 +43,6 @@ export interface AccountData {
   current: number | null;
   online: number;
   limit: number;
-  /** Its sign-in expired: the business layer asks for it again (D178). */
   reauth?: boolean;
 }
 

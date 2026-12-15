@@ -12,11 +12,6 @@ import { planKey, planName, type SubscriptionsUi } from "./controller";
 import { statusOf, toneOf, usageOf } from "./Provider";
 import { s } from "./strings";
 
-// Signing in to a provider (D23, D45), one step at a time in the page, as the account boards draw it: the
-// provider directory (or its address typed in), the email with a password or a code, two-factor when the
-// account has it, then which plan to connect with. 上一步 at the start of the buttons, 取消 and the step's
-// action at their end. A provider that signs in only on its website offers 从链接导入 instead.
-
 const w = bilingual(accountStrings);
 const pa = bilingual(phoneAccountStrings);
 type Step = "list" | "manual" | "credentials" | "two" | "choose" | "empty";
@@ -63,7 +58,6 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
     ui.nav.popTo(1);
     ui.feedback.show({ message: s.signedIn(result.provider.name) });
   }
-  /** After the password, the code or the second factor: choose a plan, say there is none, or finish. */
   function signedIn(result: AccountData) {
     account.set(result);
     if (!result.subscriptions.length) { go("empty"); return; }
@@ -97,7 +91,6 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
     catch (failure) { addressError.set((failure as Error).message === "added" ? w.added : w.invalid); }
     finally { checking.set(false); }
   }
-  // A provider link (D75) starts at its address; otherwise at the directory.
   if (untracked(() => address())) { step.set("manual"); void verify(); void load(); } else void load();
 
   async function send() {
@@ -149,7 +142,6 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
     } finally { busy.set(false); }
   }
 
-  /** No attempts left with the password: wait, or sign in with a code instead. */
   const locked = () => method() === "password" && accountStore.remainingAttempts() === 0;
   const message = () => ({ badPassword: locked() ? s.tooMany : accountStore.remainingAttempts() !== null ? s.attemptsLeft(w.badPassword, w.attempts(accountStore.remainingAttempts()!)) : w.badPassword,
     badCode: w.badCode, sendFailed: w.sendFailed } as Record<string, string>)[error()] ?? "";
@@ -158,7 +150,6 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
   const number = () => ({ list: s.step(1), manual: s.step(1), credentials: s.step(2), two: s.step(3), choose: s.lastStep, empty: s.lastStep })[step()];
   const size = () => os === "macos" ? 34 : 36;
 
-  // One step at a time in a column no wider than the boards' step cards (560): under the page title on Windows, centred elsewhere.
   return <Page title={w.login} parents={[{ label: s.title, onPress: () => ui.nav.popTo(1) }]} id="sign-in-page">
     <View class={os === "windows" ? "w-full self-start" : "w-full self-center"} style={{ maxWidth: 560, gap: metrics.gap }}>
     <View class="flex-row items-end gap-2">

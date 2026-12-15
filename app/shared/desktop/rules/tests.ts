@@ -1,11 +1,9 @@
 import { expect, open, test, type App, type Platform } from "nsh/test";
 
-/** Opens the desktop app on 规则 (with the sample data), as the platform's entry. */
 export const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./App.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true, ...params } },
 });
 
-/** The app on 规则. */
 async function rules(platform: Platform, params: Record<string, unknown> = {}) {
   const app = await launch(platform, params);
   await app.press("label:规则");
@@ -14,7 +12,6 @@ async function rules(platform: Platform, params: Record<string, unknown> = {}) {
 }
 
 const label = (app: App, selector: string) => app.accessibility(selector)?.label ?? "";
-/** Opens a row's menu (its ⋯ button) and chooses an item. */
 async function choose(app: App, menu: string, item: string) {
   await app.press(menu);
   await app.chooseMenuItem(item);
@@ -25,7 +22,6 @@ export function rulesTests(platform: Platform) {
   test("rules: the page opens from the sidebar", async () => {
     const app = await rules(platform);
     expect(app.count("id:rules-page")).toBe(1);
-    // 默认 is in use; the sample subscription's plan is listed by its name with the 订阅 tag (D63, D189).
     expect(label(app, "id:plan-default")).toContain("当前");
     expect(label(app, "id:plan-main-rules")).toContain("Clash 配置");
     expect(label(app, "id:plan-main-rules")).toContain("订阅");
@@ -36,7 +32,6 @@ export function rulesTests(platform: Platform) {
     const app = await rules(platform);
     await app.press("id:plan-main-rules");
     await app.clock!.runFor(300);
-    // Shown, not yet used: its rules as its configuration writes them, where they come from, no 添加规则.
     expect(app.count("text:DOMAIN-SUFFIX,openai.com")).toBe(1);
     expect(app.texts()).toContain("来自订阅「Clash 配置」，随订阅更新。要修改，请复制一份。");
     expect(app.count("id:rules-add")).toBe(0);
@@ -45,7 +40,6 @@ export function rulesTests(platform: Platform) {
     await app.clock!.runFor(300);
     expect(label(app, "id:plan-main-rules")).toContain("当前");
     expect(app.count("id:plan-use")).toBe(0);
-    // A copy is the user's own: in use, and edited here.
     await choose(app, "id:plan-menu", "复制方案…");
     await app.waitFor("id:plan-dialog");
     expect(app.value("id:plan-name")).toBe("Clash 配置 副本");
@@ -54,7 +48,6 @@ export function rulesTests(platform: Platform) {
     expect(label(app, "id:plan-plan-1")).toContain("当前");
     expect(label(app, "id:plan-plan-1")).not.toContain("订阅");
     expect(app.count("id:rules-add")).toBe(1);
-    // Back to 默认 from its menu.
     await app.rightClick("id:plan-default");
     await app.chooseMenuItem("使用「默认」");
     await app.clock!.runFor(300);
@@ -75,10 +68,8 @@ export function rulesTests(platform: Platform) {
     await app.type("id:rule-value", "example.org");
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
-    // It goes above 其他流量 (the 72nd rule, MATCH, is now the 73rd).
     expect(label(app, "id:rule-71")).toBe("example.org，节点选择");
     expect(label(app, "id:rule-72")).toContain("其他流量");
-    // Edit its policy.
     await app.press("id:rule-71");
     await app.waitFor("text:编辑规则");
     await app.press("id:rule-policy");
@@ -86,14 +77,12 @@ export function rulesTests(platform: Platform) {
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
     expect(label(app, "id:rule-71")).toBe("example.org，直连");
-    // Delete it from its menu: no question, 撤销 for 8 seconds.
     await choose(app, "id:rule-menu-71", "删除");
     expect(label(app, "id:rule-71")).toContain("其他流量");
     await app.waitFor("text:已删除规则「example.org」");
     await app.press("label:撤销");
     await app.clock!.runFor(300);
     expect(label(app, "id:rule-71")).toBe("example.org，直连");
-    // 其他流量 has no menu of moves, only its policy.
     expect(app.count("id:rule-menu-72")).toBe(0);
     expect(app.count("id:match-policy")).toBe(1);
   });
@@ -107,12 +96,10 @@ export function rulesTests(platform: Platform) {
     expect(label(app, "id:rule-0")).toBe("Netflix，Netflix");
     await choose(app, "id:rule-menu-0", "下移");
     expect(label(app, "id:rule-1")).toBe("Netflix，Netflix");
-    // Dragging 广告 (now first) two rows down.
     const row = app.layout("id:rule-0")!;
     await app.drag("label:拖动以调整顺序：广告", { y: row.height * 2 });
     await app.clock!.runFor(300);
     expect(label(app, "id:rule-2")).toBe("广告，广告拦截");
-    // Moving the last rule down leaves 其他流量 last.
     await app.press("id:rule-menu-70");
     expect(app.menu()?.find(item => item.label === "下移")?.disabled).toBe(true);
     await app.closeMenu();
@@ -133,7 +120,6 @@ export function rulesTests(platform: Platform) {
     await app.clear("id:rule-tester");
     await app.type("id:rule-tester", "not a host");
     await app.waitFor("text:输入域名或 IP 地址，比如 api.openai.com 或 192.168.1.10");
-    // The search and the target filter narrow the table; dragging waits until they are cleared.
     await app.clear("id:rule-tester");
     await app.type("id:rule-search", "youtube");
     await app.clock!.runFor(200);
@@ -166,7 +152,6 @@ export function rulesTests(platform: Platform) {
     await app.clock!.runFor(400);
     expect(app.count("id:group-游戏")).toBe(1);
     expect(label(app, "id:group-游戏")).toContain("自动测速");
-    // 节点选择 is used by rules and groups: its delete is disabled and says why, here and in its form.
     await app.press("id:group-menu-🚀 Proxy");
     const remove = app.menu()?.find(item => item.label.startsWith("删除"));
     expect(remove?.disabled).toBe(true);
@@ -178,7 +163,6 @@ export function rulesTests(platform: Platform) {
     expect(app.texts().some(text => text.includes("先改掉它们才能删除"))).toBe(true);
     await app.press("label:取消");
     await app.clock!.runFor(300);
-    // The new one is free: deleted from its menu, with 撤销.
     await choose(app, "id:group-menu-游戏", "删除");
     expect(app.count("id:group-游戏")).toBe(0);
     await app.waitFor("text:已删除策略组「游戏」");
@@ -198,7 +182,6 @@ export function rulesTests(platform: Platform) {
     await app.type("id:plan-name", "出差");
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
-    // A new plan is the one in use, and shown.
     expect(label(app, "id:plan-plan-1")).toContain("当前");
     await choose(app, "id:plan-menu", "重命名…");
     await app.waitFor("id:plan-dialog");
@@ -207,7 +190,6 @@ export function rulesTests(platform: Platform) {
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
     expect(label(app, "id:plan-plan-1")).toContain("旅行");
-    // Deleting asks; 取消 keeps it.
     const asked: string[] = [];
     let answer = "取消";
     app.onDialog(dialog => { asked.push(`${dialog.title} ${dialog.message}`); return answer; });
@@ -219,7 +201,6 @@ export function rulesTests(platform: Platform) {
     await choose(app, "id:plan-menu", "删除方案…");
     expect(app.count("id:plan-plan-1")).toBe(0);
     expect(label(app, "id:plan-default")).toContain("当前");
-    // Restoring 默认 asks too, once it differs from the template.
     await choose(app, "id:rule-menu-0", "删除");
     answer = "恢复默认";
     await choose(app, "id:plan-menu", "恢复默认…");
@@ -246,7 +227,6 @@ export function rulesTests(platform: Platform) {
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
     expect(label(app, "id:rule-0")).toBe("example.org，节点选择");
-    // An address becomes its own range; closing without saving changes nothing.
     await app.press("id:route-ip");
     await app.waitFor("id:rule-dialog");
     expect(app.value("id:rule-value")).toBe("203.0.113.7/32");
@@ -285,7 +265,6 @@ export function rulesTests(platform: Platform) {
     expect(label(app, "id:network-实验室")).toContain("正在连接");
     await app.clock!.runFor(1500);
     expect(label(app, "id:network-实验室")).toContain("在线");
-    // A network is a rule's target.
     await app.press("label:规则 72");
     await app.press("id:rules-add");
     await app.press("id:rule-policy");
@@ -294,13 +273,11 @@ export function rulesTests(platform: Platform) {
     await app.clock!.runFor(400);
     expect(label(app, "id:rule-71")).toBe("广告，实验室");
     await app.press("label:策略组 27");
-    // Deleting a network asks.
     app.onDialog(dialog => dialog.title?.includes("实验室") ? "删除" : null);
     await app.rightClick("id:network-实验室");
     await app.chooseMenuItem("删除…");
     await app.clock!.runFor(300);
     expect(app.count("id:network-实验室")).toBe(0);
-    // VPN Gate needs a country once it's on.
     await app.press("id:exit-gate");
     await app.waitFor("id:gate-dialog");
     await app.press("id:gate-enabled");
@@ -326,7 +303,6 @@ export function rulesTests(platform: Platform) {
     await app.press("id:dialog-submit");
     await app.clock!.runFor(1500);
     expect(label(app, "id:network-家里")).toContain("在线");
-    // Off keeps it; on again, it joins again.
     await app.rightClick("id:network-家里");
     await app.chooseMenuItem("停用");
     await app.clock!.runFor(300);
@@ -335,7 +311,6 @@ export function rulesTests(platform: Platform) {
     await app.chooseMenuItem("启用");
     await app.clock!.runFor(1500);
     expect(label(app, "id:network-家里")).toContain("在线");
-    // Resetting the identity asks, then leaves it off without its key; the options stay.
     app.onDialog(dialog => dialog.title?.includes("Tailscale") ? "重置" : null);
     await app.rightClick("id:network-家里");
     await app.chooseMenuItem("重置 Tailscale 标识…");

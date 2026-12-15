@@ -16,20 +16,14 @@ import type { DesktopApp } from "../app";
 import { intervalOf } from "./nodes";
 import { s } from "./strings";
 
-// The 订阅 entry's shared state and commands (D23): which dialog is open and with what, which items are opened
-// onto their nodes, the one notice, and what each menu item does — so the list, a subscription's page and
-// the provider page offer the same commands from the same place.
-
 const words = bilingual(subscriptionStrings);
 const w = bilingual(accountStrings);
 
 export const sourceName = (row: Source) => row.name || words.names[row.nameKey ?? 0];
 export const planName = (plan: Entitlement) => plan.localName ?? plan.name ?? w.names[plan.id] ?? w.names[0];
 export const planKey = (account: AccountData, plan: Entitlement) => `provider:${account.provider.name}:${plan.id}`;
-/** Where an imported subscription comes from: its host, or its file. */
 export const sourceOrigin = (row: Source) => row.url ? row.url.split("/")[2] : row.filename ?? (row.id === "manual" ? s.manual : s.pasted);
 
-/** What the 编辑信息 dialog edits: an imported subscription (name and link) or a provider's plan (its name here). */
 export type EditTarget = { kind: "source"; id: string } | { kind: "plan"; host: string; id: number };
 
 export function createSubscriptionsUi(app: DesktopApp) {
@@ -40,16 +34,11 @@ export function createSubscriptionsUi(app: DesktopApp) {
   const nodesDialog = signal(false);
   const editDialog = signal<EditTarget | null>(null);
   const overrideDialog = signal<{ scope: string; name: string } | null>(null);
-  /** A configuration file the app was opened with: where it is, its text, its name and how many nodes it holds. */
   const fileDialog = signal<{ path: string; text: string; name: string; nodes: number } | null>(null);
-  /** The items opened onto their nodes, by key (kept while the user visits other pages). */
   const opened = signal<string[]>([]);
-  /** 全部更新: how many of the updates have finished, of how many. */
   const updating = signal<{ done: number; total: number } | null>(null);
-  /** The provider accounts being refreshed, by host. */
   const refreshing = signal<string[]>([]);
 
-  /** 从链接导入, filled in with `prefill`; on Windows and GNOME a link on the clipboard fills it (their boards). */
   async function openLink(prefill?: { url: string; name: string }) {
     if (prefill) { linkDialog.set(prefill); return; }
     let url = "";
@@ -65,7 +54,6 @@ export function createSubscriptionsUi(app: DesktopApp) {
       if (row) feedback.show({ message: s.saved });
     } catch { feedback.show({ message: s.unsupported, error: true }); }
   }
-  /** A file opened with the app (nsh.json fileTypes): read here (state/ stays free of fs), checked, then shown to import. */
   async function openFile(path: string) {
     const name = path.split(/[\\/]/).pop() ?? path;
     let text = "";
@@ -86,7 +74,6 @@ export function createSubscriptionsUi(app: DesktopApp) {
     refreshing.update(list => [...list, host]);
     try { await accountStore.refresh(host); } finally { refreshing.update(list => list.filter(item => item !== host)); }
   }
-  /** 全部更新: every provider account and every link subscription, together. */
   async function updateAll() {
     if (updating()) return;
     const jobs = [
@@ -118,7 +105,6 @@ export function createSubscriptionsUi(app: DesktopApp) {
   }
   const toggle = (key: string) => opened.update(list => list.includes(key) ? list.filter(item => item !== key) : [...list, key]);
 
-  /** An imported subscription's commands: its ⋯ button, a right click and its page offer the same. */
   function sourceMenu(row: Source, page = false): (MenuItem | false)[] {
     const link = row.kind === "link";
     return [
@@ -131,14 +117,12 @@ export function createSubscriptionsUi(app: DesktopApp) {
       !!row.url && { label: s.copy, onSelect: () => void copy(row.url!) },
       { type: "separator" },
       { label: s.override, onSelect: () => overrideDialog.set({ scope: row.id, name: sourceName(row) }) },
-      // Pasted nodes bring no rules of their own (D43).
       { label: s.rules, disabled: row.kind === "text", onSelect: () => app.go(1) },
       { label: s.pool, checked: row.inPool !== false, onSelect: () => store.configure(row.id, { autoUpdate: row.autoUpdate, inPool: row.inPool === false }) },
       { type: "separator" },
       { label: s.remove, onSelect: () => void remove(row) },
     ];
   }
-  /** A provider's plan's commands: what applies to a plan the provider keeps (no delete: signing out removes them). */
   function planMenu(account: AccountData, plan: Entitlement, page = false): (MenuItem | false)[] {
     const host = account.provider.host;
     return [
@@ -152,7 +136,6 @@ export function createSubscriptionsUi(app: DesktopApp) {
       { label: s.rules, onSelect: () => app.go(1) },
     ];
   }
-  /** A provider account's commands. */
   function accountMenu(account: AccountData): (MenuItem | false)[] {
     return [
       { label: s.details, onSelect: () => nav.push("provider", account.provider.host) },
@@ -166,7 +149,6 @@ export function createSubscriptionsUi(app: DesktopApp) {
     try { await accountStore.openProvider(account.provider, "profile"); }
     catch { feedback.show({ message: w.openFailed, error: true }); }
   }
-  /** Uses a plan (D47): in place of the one in use, or while combining beside them; the account remembers it. */
   function usePlan(account: AccountData, plan: Entitlement) {
     accountStore.choose(account.provider.host, plan.id);
     useProfile(planKey(account, plan));

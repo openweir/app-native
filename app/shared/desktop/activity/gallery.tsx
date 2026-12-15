@@ -7,10 +7,6 @@ import { LogView } from "../../../ui/DesktopLog";
 import { SearchField } from "../../../ui/DesktopSearch";
 import { Table, TableSkeleton, type TableSort } from "../../../ui/DesktopTable";
 
-// 活动's controls in the gallery (launch parameter `gallery`): the data table (sortable, a selected row,
-// its row action), its loading skeleton, the log view, the search field, the rate card, the inspector and
-// the banner, each in the look of the desktop drawing it.
-
 type Item = { id: number; host: string; rule: string; rate: number };
 const items: Item[] = [
   { id: 1, host: "video.example.com:443", rule: "YouTube", rate: 1200 },

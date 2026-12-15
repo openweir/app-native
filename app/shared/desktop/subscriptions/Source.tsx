@@ -12,10 +12,6 @@ import { NodeRows } from "./List";
 import { chooseInterval, intervalOf } from "./nodes";
 import { s, type Interval } from "./strings";
 
-// An imported subscription's page (D44): what it holds — usage and expiry, its nodes, where it comes from,
-// when it updated — then everything done with it: updating it and how often, the node pool, its override,
-// its rules, its name and link, deleting it. A failed update or a dead link says so at the top.
-
 const words = bilingual(subscriptionStrings);
 const t = bilingual(phoneSubscriptionStrings);
 const choices: Interval[] = ["1h", "6h", "12h", "24h"];

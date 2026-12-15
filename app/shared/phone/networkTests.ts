@@ -1,22 +1,14 @@
 import { expect, open, test, type App } from "nsh/test";
 
-// 组网 and 链式出口 on the phones (D105), the same on iOS and Android: the entries in 设置, the list of
-// networks and each kind's form, ZeroTier's approval, Tailscale's browser sign-in and identity reset, the
-// two exits' pages, and rules that send traffic to a network or an exit. Each control, option and sheet
-// is pressed at least once. The iOS kernel doesn't support ZeroTier, EasyTier, VPN Gate, Sudoku, OpenVPN or
-// the restls plugin (D105): iOS lists them greyed with 此平台不支持, the other platforms use them.
 export function networkTests(platform: "ios" | "android") {
   const ios = platform === "ios";
-  // iOS's switches are the host's UISwitch, which a headless run can't press: there the tests look, Android's press.
   const switches = !ios;
   const unsupported = "此平台不支持";
-  // `tab` opens on a tab (the runner cannot press the system tab bar): 1 is 规则, 5 is 设置.
   const launch = (options: { locale?: string; tab?: number; samples?: boolean } = {}) => open("./App.tsx", { platform,
     width: platform === "ios" ? 390 : 412, height: 844, safeArea: { top: platform === "ios" ? 54 : 24, bottom: platform === "ios" ? 34 : 24, left: 0, right: 0 },
     locale: options.locale ?? "zh-CN", clock: {}, colorScheme: "light",
     host: { params: options.samples === false ? { tab: options.tab ?? 5 } : { samples: true, tab: options.tab ?? 5 } } });
   const settle = (app: App, ms = 500) => app.clock!.runFor(ms);
-  /** 设置 › an entry. */
   async function entry(title: string, options?: Parameters<typeof launch>[0]) {
     const app = await launch(options);
     await settle(app, 300);
@@ -24,7 +16,6 @@ export function networkTests(platform: "ios" | "android") {
     await settle(app);
     return app;
   }
-  /** Picks an option on a choice page; it returns by itself (D51). */
   async function choose(app: App, row: string, option: string) {
     await app.press(`label:${row}`);
     await settle(app);
@@ -35,7 +26,6 @@ export function networkTests(platform: "ios" | "android") {
   test("组网 and 链式出口 are 设置's entries; 组网 lists the networks with their status", async () => {
     const app = await launch();
     await settle(app, 300);
-    // Tailscale is one of the networks now (D105): 设置 names 组网 and 链式出口 instead.
     for (const text of ["组网", "链式出口", "1 个在线", "WARP"]) expect(app.texts()).toContain(text);
     expect(app.texts()).not.toContain("Tailscale");
     await app.press("label:组网");
@@ -43,7 +33,6 @@ export function networkTests(platform: "ios" | "android") {
     expect(app.shows("label:家里，在线")).toBe(true);
     expect(app.texts()).toContain("Tailscale · 100.101.12.4 · 4 台设备");
     if (ios) {
-      // A ZeroTier network (from another device) stays listed, greyed: the iOS kernel can't join it.
       expect(app.enabled("label:办公室，此平台不支持")).toBe(false);
       expect(app.texts()).toContain(`ZeroTier · ${unsupported}`);
     } else {
@@ -57,7 +46,6 @@ export function networkTests(platform: "ios" | "android") {
     const app = await entry("组网");
     await app.press("id:add-network");
     await settle(app);
-    // A new network: its kind first, Tailscale's options (D68), no reset or delete yet.
     for (const text of ["Tailscale", "ZeroTier", "EasyTier", "登录方式", "认证密钥", "控制服务器 URL", "经由", "低电量模式", "出口节点", "始终使用 DERP", "使用 Tailscale 子网"])
       expect(app.texts()).toContain(text);
     expect(app.texts()).not.toContain("重置 Tailscale 标识");
@@ -79,7 +67,6 @@ export function networkTests(platform: "ios" | "android") {
     expect(app.texts()).toContain("填写 https:// 开头的地址");
     await app.clear("label:控制服务器 URL");
     await app.type("label:控制服务器 URL", "https://hs.example");
-    // The sign-in: the browser hides the key; back to the key.
     await choose(app, "登录方式", "浏览器登录");
     expect(app.count("label:认证密钥")).toBe(0);
     expect(app.texts()).toContain("保存后在浏览器里登录 Tailscale，登录后连上。");
@@ -94,7 +81,6 @@ export function networkTests(platform: "ios" | "android") {
     await settle(app, 1500);
     expect(app.shows("label:实验室，在线")).toBe(true);
     expect(app.texts().some(text => text.startsWith("Tailscale · 100.") && text.endsWith("· 1 台设备 · 经由 节点选择"))).toBe(true);
-    // Its page says where it stands; the form kept what was entered.
     await app.press("id:network-实验室");
     await settle(app);
     for (const text of ["在线", "地址", "设备", "1 台", "重置 Tailscale 标识", "删除网络"]) expect(app.texts()).toContain(text);
@@ -122,7 +108,6 @@ export function networkTests(platform: "ios" | "android") {
     await app.press("id:network-sign-in");
     await settle(app, 1500);
     expect(app.texts()).toContain("在线");
-    // Off: it leaves the network and says its settings stay; on again, it joins again.
     expect(app.texts()).toContain("启用");
     if (switches) {
       await app.press("label:启用");
@@ -134,7 +119,6 @@ export function networkTests(platform: "ios" | "android") {
       await settle(app, 1500);
       expect(app.texts()).toContain("等待登录");
     }
-    // Resetting the identity asks (D68), then turns it off.
     await app.press("label:重置 Tailscale 标识");
     await settle(app, 300);
     expect(app.texts()).toContain("重置 Tailscale 标识？");
@@ -146,7 +130,6 @@ export function networkTests(platform: "ios" | "android") {
     await app.press("label:重置");
     await settle(app, 300);
     expect(app.texts()).toContain("已停用");
-    // Deleting asks, then the list no longer has it.
     await app.press("label:删除网络");
     await settle(app, 300);
     expect(app.texts()).toContain("删除「笔记本」？");
@@ -198,7 +181,6 @@ export function networkTests(platform: "ios" | "android") {
     expect(app.texts().some(text => text.includes("已复制本机节点 ID。"))).toBe(true);
     await app.back();
     await settle(app);
-    // EasyTier: its network, secret and peers.
     await app.press("id:add-network");
     await settle(app);
     await app.press("label:EasyTier");
@@ -215,7 +197,6 @@ export function networkTests(platform: "ios" | "android") {
     await settle(app, 1700);
     expect(app.shows("label:机房，在线")).toBe(true);
     expect(app.texts()).toContain("EasyTier · 10.144.0.3");
-    // Swiped left, a row asks before its network goes (D124).
     await app.drag("id:network-机房", { x: -340 });
     await settle(app, 600);
     expect(app.texts()).toContain("删除「机房」？");
@@ -232,7 +213,6 @@ export function networkTests(platform: "ios" | "android") {
   test("链式出口: WARP's group, protocol and account; turning it off shows on the list", async () => {
     const app = await entry("链式出口");
     expect(app.shows("label:WARP 出口，已就绪")).toBe(true);
-    // VPN Gate where the kernel dials it; greyed on iOS (D105).
     if (ios) expect(app.enabled(`label:VPN Gate 出口，${unsupported}`)).toBe(false);
     else expect(app.shows("label:VPN Gate 出口，未启用")).toBe(true);
     expect(app.texts()).toContain("经由 节点选择 · MASQUE（HTTP/2）");
@@ -284,7 +264,6 @@ export function networkTests(platform: "ios" | "android") {
     await choose(app, "分配方式", "按连接轮换");
     expect(app.texts()).toContain("每个连接换一台，网站看到的 IP 会变");
     await choose(app, "经由", "节点选择");
-    // The countries: one stays chosen at least.
     await app.press("label:韩国");
     expect(app.accessibility("label:韩国")?.selected).toBe(false);
     await app.press("label:日本");
@@ -314,7 +293,6 @@ export function networkTests(platform: "ios" | "android") {
     await app.press("label:策略");
     await settle(app);
     for (const option of ["家里", "WARP 出口"]) expect(app.count(`label:${option}`)).toBe(1);
-    // A network the kernel can't join isn't a target there (iOS and ZeroTier, D105).
     expect(app.count("label:办公室")).toBe(ios ? 0 : 1);
     expect(app.count("label:VPN Gate 出口")).toBe(0);
     await app.press("label:家里");
@@ -323,7 +301,6 @@ export function networkTests(platform: "ios" | "android") {
     expect(app.count("label:恢复默认")).toBe(0);
     await app.press("label:完成");
     await settle(app);
-    // The plan changed (its new rule goes to 家里): 默认 can be restored now.
     expect(app.texts()).toContain("恢复默认");
   });
 
@@ -357,7 +334,6 @@ export function networkTests(platform: "ios" | "android") {
     for (const text of ["Networks", "Chained Exits", "1 Online"]) expect(app.texts()).toContain(text);
     await app.press("label:Networks");
     await settle(app);
-    // The networks' names are the user's own; their status is in English.
     expect(app.shows("label:家里，Online")).toBe(true);
     expect(app.texts()).toContain("Add Network");
     expect(app.texts()).not.toContain("添加网络");

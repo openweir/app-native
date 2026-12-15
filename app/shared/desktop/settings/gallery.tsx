@@ -2,7 +2,6 @@ import { signal } from "nsh";
 import { Button, Row, Section, SwitchRow } from "../../../ui/Desktop";
 import { AppIcon, Expander, NumberRow, StatusDot, Swatches, type Swatch } from "../../../ui/DesktopForm";
 
-/** The controls 设置 adds to the `ui` layer (DesktopForm.tsx), for the gallery. */
 export function SettingsControls() {
   const port = signal<number | null>(7890);
   const swatch = signal<Swatch>("system");

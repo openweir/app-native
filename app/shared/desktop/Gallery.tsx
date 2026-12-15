@@ -6,8 +6,6 @@ import { SubscriptionsControls } from "./subscriptions/gallery";
 import { ActionRow, Badge, Button, Empty, Field, FieldRow, FormDialog, Icon, IconButton, Label, MenuButton, Page, RadioList, Row, Section, Segmented,
   SegmentRow, SelectRow, Switcher, SwitchRow, TextField } from "../../ui/Desktop";
 
-/** Every control of the desktop `ui` layer in its variants and states (opened with the launch parameter
- * `gallery`): where a new control is reviewed in the three looks, light and dark, before pages use it. */
 export function Gallery() {
   const on = signal(true);
   const choice = signal<"a" | "b" | "c">("a");

@@ -6,11 +6,6 @@ import { business, call, watched } from "../live";
 import { knowLogos, logoOf, logosForAccounts } from "./logos";
 import { profileView } from "./subscriptions";
 
-// On the business layer (D145) the accounts are its provider accounts, and signing in is its
-// sign-in flow: probe the site, then a password or an emailed code, a second factor when asked,
-// then commit (replacing an account already signed in to the same provider when it says so, once the
-// page has asked, D178).
-
 const GB = 1024 ** 3;
 const gigabytes = (value: number) => Number((value / GB).toFixed(2));
 const day = (seconds: number) => seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : "";
@@ -20,10 +15,8 @@ const statusOf: Record<Api.Condition, Entitlement["status"]> = {
   disabled: "disabled", unusable: "disabled",
 };
 
-/** A provider on the business layer: its logo follows as the business layer resolves it. */
 const providerOf = (name: string, host: string): Provider => ({ name, host, mode: "standard", get logo() { return logoOf(host); } });
 
-/** A provider account as the pages show it. The business layer counts no devices (limit 0: not shown). */
 function accountOf(row: Api.AccountRow, names: Map<number, string>, profiles: Api.ProfileRow[]): AccountData {
   const provider = providerOf(row.name, hostOf(row.origin));
   return {
@@ -45,14 +38,11 @@ export function usable(item: Entitlement) {
 export function createAccounts(initial: AccountData[] = samples ? [exampleAccount] : [], failDirectory = false) {
   const sampleAccounts = signal(initial);
   const view = watched(api => api.Accounts.view(), { rows: [] } satisfies Api.AccountsView);
-  // Names given here to a provider's plans (the business layer keeps the provider's).
   const localNames = signal(new Map<string, Map<number, string>>());
   const liveAccounts = computed(() => view().rows.map(row => accountOf(row, localNames().get(row.id) ?? new Map(), profileView().rows)));
   const accounts = Object.assign(() => business() ? liveAccounts() : sampleAccounts(), { update: sampleAccounts.update });
-  // The accounts' providers show their logos from the public directory.
   logosForAccounts(() => view().rows.map(row => hostOf(row.origin)));
   const idOf = (host: string) => view().rows.find(row => hostOf(row.origin) === host)?.id ?? "";
-  // The sign-in in progress: its flow and the site it probed.
   let flow: Api.SignInFlow | null = null;
   let probed = "";
   async function flowFor(host: string) {
@@ -66,9 +56,6 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     }
     return flow;
   }
-  /** After a step: a second factor to ask for (null), or the account, committed. Signing in as someone
-   * else than the account already signed in to this provider replaces it: a page that passes
-   * `replace` asks first, and a no ends the flow with "replaceDeclined" (D178). */
   async function afterStep(step: Api.Step, replace?: (old: string) => Promise<boolean>) {
     if (step.kind === "twoFactor") return null;
     if (step.kind === "replace" && replace && !await replace(step.account ?? "")) {
@@ -220,7 +207,6 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
   async function openProvider(provider: Provider, section: "profile" | "passwordSettings" | "sessions" | "forgot") {
     const api = business();
     const id = idOf(provider.host);
-    // The business layer knows the provider's own pages; the site itself for the rest.
     const url = api && id ? section === "sessions" ? api.Accounts.devicesUrl(id) : section === "passwordSettings" ? api.Accounts.securityUrl(id) : `https://${provider.host}`
       : api ? `https://${provider.host}` : `https://${provider.host}/${section}`;
     const result = await openUrl(url).catch(() => ({ opened: false }));

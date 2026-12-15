@@ -9,9 +9,6 @@ import { ServerHeader } from "../shared/Servers";
 import { Sidebar } from "../shared/Sidebar";
 import { linux } from "../ui/skins/linux";
 
-// GNOME (D120): an AdwNavigationSplitView — the sidebar with its own header bar (the brand and the primary
-// menu), and each page with its header bar; the sidebar narrows to icons in a small window. On the home the map
-// fills the window (D170): the sidebar and the header bar lie over it, translucent (GTK draws no backdrop blur).
 function App() {
   currentWindow().set({ minSize: { width: 640, height: 540 }, titleBar: { style: "hidden", height: 47 } });
   const app = createDesktop();

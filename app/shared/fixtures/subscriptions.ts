@@ -9,14 +9,14 @@ export interface Source {
   nodes: number;
   usage?: string;
   expires?: string;
-  /** What its subscription-userinfo said: bytes up and down, its total and end (0: none). */ traffic?: Usage;
+  traffic?: Usage;
   active?: boolean;
   nameKey?: number;
   autoUpdate?: boolean;
   inPool?: boolean;
   updated: number;
-  /** When it last updated (Unix seconds), on the business layer; `updated` is the samples' index. */ updatedAt?: number;
-  /** Hours between automatic updates, on the business layer. */ hours?: number;
+  updatedAt?: number;
+  hours?: number;
   state: "ready" | "updating" | "warning" | "broken";
 }
 

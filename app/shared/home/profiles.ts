@@ -12,18 +12,12 @@ import { accountStrings } from "../strings/account";
 import { subscriptionStrings } from "../strings/subscriptions";
 import { zh } from "../zh";
 
-/** The subscriptions the home can route through: each provider account's current plan, then the
- * imported ones that work, in the app's language. Read it in a binding: it follows sign-ins,
- * imports and the language. Empty until the user signs in or imports one. */
-/** A subscription the home can route through. */
 export interface Profile {
   key: string; title: string; detail: string;
-  /** Its traffic and end, for the card's line. */ traffic?: Usage;
-  /** A provider's plan: its provider (name, host), usage, expiry and node count. */ provider?: string; host?: string; usage?: string; expires?: string; nodes?: number;
+  traffic?: Usage;
+  provider?: string; host?: string; usage?: string; expires?: string; nodes?: number;
 }
 
-
-/** Business profiles in library order, joined to accounts by stable identity. */
 function liveProfiles(): Profile[] {
   const words = subscriptionStrings[shown()];
   const accounts = accountStore.listAccounts();
@@ -45,7 +39,6 @@ export function profiles(): Profile[] {
   const words = subscriptionStrings[shown()];
   const plans = accountStrings[shown()].names;
   return [
-    // Every plan of an account that can carry traffic (D45), not only its current one.
     ...accountStore.listAccounts().flatMap(account => account.subscriptions
       .filter(plan => plan.status !== "expired" && plan.status !== "disabled" && plan.nodes > 0)
       .map(plan => ({ key: `provider:${account.provider.name}:${plan.id}`, host: account.provider.host, provider: account.provider.name,
@@ -59,14 +52,11 @@ export function profiles(): Profile[] {
   ];
 }
 
-/** Whether there is a subscription to connect with. */
 export const hasProfile = () => profiles().length > 0;
 
-/** Which of them the home routes through: chosen in the 订阅 list (D42, D47). */
 export const profile = signal(0);
 const singleProfile = () => profiles()[Math.min(profile(), profiles().length - 1)];
 
-/** Several subscriptions at once (D61): switched on in the 订阅 list, their nodes listed together. */
 export const combine = signal(false);
 const combined = signal<string[]>([]);
 let poolLoaded = false;
@@ -79,7 +69,6 @@ effect(() => {
     combine.set(true);
   }
 });
-/** The subscriptions in use, in the list's order: the chosen one, or while combining, each one switched on. */
 export function usedProfiles(): Profile[] {
   if (business()) {
     if (combine()) {
@@ -95,12 +84,8 @@ export function usedProfiles(): Profile[] {
   const used = profiles().filter(item => combined().includes(item.key));
   return used.length ? used : single ? [single] : [];
 }
-/** The subscription in use, or the first of those in use. Which plan routes is the 规则 tab's choice,
- * one for every subscription (D189). */
 export const chosenProfile = () => usedProfiles()[0] ?? singleProfile();
 export const isUsed = (key: string) => usedProfiles().some(item => item.key === key);
-/** Uses a subscription: in place of the one in use, or while combining, beside them; a second tap
- * then stops it, but one always stays on. */
 let lastActive: string | null | undefined;
 effect(() => {
   const active = profileView().active ?? null;
@@ -111,7 +96,6 @@ export function useProfile(key: string) {
   const index = profiles().findIndex(item => item.key === key);
   if (index < 0) return;
   const api = business();
-  // On the business layer, choosing one is only that (D189): the plan in use routes it too.
   if (api && !combine()) {
     activationError.set("");
     return void call(() => api.Profiles.activate(idOf(key))).catch(error => activationError.set(String((error as Error).message)));
@@ -125,8 +109,6 @@ export function useProfile(key: string) {
   }
   combined.update(list => list.includes(key) ? (list.length > 1 ? list.filter(item => item !== key) : list) : [...list, key]);
 }
-/** Turns combining on (starting from the subscription in use) or off (keeping the first in use). */
-/** Why the business layer refused the subscription chosen last (cleared by the next choice). */
 export const activationError = signal("");
 export function setCombine(on: boolean) {
   const first = chosenProfile();
@@ -139,14 +121,10 @@ export function setCombine(on: boolean) {
   if (!on && business() && first) planStore.use(planStore.current(), [idOf(first.key)]);
 }
 
-// One plan routes every subscription (D189): choosing one keeps the subscriptions in use here.
 planStore.follow(() => usedProfiles().map(item => idOf(item.key)));
 
-/** A subscription's nodes (D44). A provider's plan has the sample nodes; an imported one, until the
- * business layer reads its nodes, as many made-up ones as it says it holds (at most 40). */
 const made = new Map<string, Node[]>();
 export function nodesOf(key: string, count: number): Node[] {
-  // The business layer lists nodes only for the profile the kernel runs, while it runs.
   if (business() && key !== "source:manual") return isUsed(key) ? businessHome().nodes() : [];
   if (key.startsWith("provider:")) return nodes;
   if (key === "source:manual") return subscriptionStore.manualNodes();

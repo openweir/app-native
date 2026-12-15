@@ -15,24 +15,9 @@ import { RulesView } from "./RulesView";
 import { createRulesPage, type RulesPage } from "./state";
 import { t } from "./strings";
 
-// 规则 on the desktops (D24, D28, D35, D39, D49, D61, D63, D189): the routing plans on the left — 默认 (the
-// bundled routing template), the plans of subscriptions that bring rules (tagged 订阅, read only, copied
-// to be changed), then the user's plans, each with its date and size — and the plan picked there on the
-// right, under the page's tabs 规则 · 策略组. One plan routes every subscription (D189); the one in use is
-// 当前. In a narrow window the list folds into a popup over the plan.
-//
-// Motion: rows and buttons wash on hover and deepen when pressed (150 ms); a dragged row lifts with a
-// shadow and follows the mouse while the rows it passes slide aside (150 ms, only while dragging, so a
-// drop lands in place); dialogs fade in and out; the undo notice rises at the window's bottom. Reduced
-// motion drops the slides and fades.
-
-/** Where another page sends the user: `app.go(1, "rule", JSON.stringify({ type, value }))` opens the new-rule
- * form filled in (from 活动's 为这个域名添加规则); the rule goes first (D39). */
 export const ruleRoute = "rule";
-/** `app.go(1, "networks")` shows the groups tab, with the networks and chained exits beside the groups. */
 export const networksRoute = "networks";
 
-/** A rule's condition from a connection: a domain's suffix, an address's range. */
 function prefillOf(arg: string | undefined): Partial<Rule> {
   let parsed: { type?: string; value?: string } = {};
   try { parsed = JSON.parse(arg ?? "{}") as typeof parsed; } catch { parsed = {}; }
@@ -49,8 +34,6 @@ export function RulesTab(props: { app: DesktopApp }) {
   const store = page.store;
   effect(page.sync);
   cleanup(() => store.view(null));
-  // The new-rule route: the form opens filled in, on the plan in use (or 默认 when a subscription's plan is
-  // in use, which can't be edited, D189); closing it returns to the page.
   effect(() => {
     const top = nav.top();
     if (top.id !== ruleRoute) return;
@@ -61,7 +44,6 @@ export function RulesTab(props: { app: DesktopApp }) {
     });
   });
   effect(() => { if (!page.rule() && untracked(() => nav.top().id === ruleRoute)) nav.pop(); });
-  // The networks route (设置's 组网, D105): the groups tab, where the networks and exits are.
   effect(() => {
     if (nav.top().id !== networksRoute) return;
     untracked(() => { page.setTab("groups"); nav.pop(); });
@@ -96,7 +78,6 @@ export function RulesTab(props: { app: DesktopApp }) {
   </Page>;
 }
 
-/** The plans as the list shows them: 默认, the subscriptions' (D189), the user's. */
 function plansOf(page: RulesPage) {
   const store = page.store;
   const row = (plan: Plan) => ({ id: plan.id, title: page.nameOf(plan.id), line: fileLine(store.updatedOf(plan), store.sizeOf(plan), t.file), readOnly: !!plan.readOnly });
@@ -104,8 +85,6 @@ function plansOf(page: RulesPage) {
   return [...plans.filter(plan => plan.builtin), ...plans.filter(plan => plan.readOnly), ...plans.filter(plan => !plan.builtin && !plan.readOnly)].map(row);
 }
 
-/** What can be done with a plan: use it, copy, rename, restore or delete it, and look for a newer template.
- * A subscription's plan is only used and copied (D189). */
 function planItems(page: RulesPage, id: string): MenuItem[] {
   const store = page.store;
   const readOnly = store.readOnly(id);
@@ -130,7 +109,6 @@ async function resetPlan(page: RulesPage) {
   page.store.reset();
 }
 
-/** Asks, then deletes a plan of the user's (D49): its rules go with it; one in use falls back to 默认. */
 async function removePlan(page: RulesPage, id: string) {
   const store = page.store;
   const plan = store.plans().find(item => item.id === id);
@@ -143,11 +121,9 @@ async function removePlan(page: RulesPage, id: string) {
   page.sync();
 }
 
-/** The template check's footnote (D35): what the default plan is, or where the check stands. */
 const templateNote = (page: RulesPage) => ({ idle: t.templateNote, checking: t.templateChecking, latest: t.templateLatest,
   updated: t.templateUpdated(page.store.templateDate()), failed: t.templateFailed })[page.store.templateCheck()];
 
-/** 分流方案: the plans, the one shown selected, the one in use tagged 当前; their menu on the secondary button. */
 function PlanList(props: { page: RulesPage }) {
   const page = props.page;
   const store = page.store;
@@ -173,13 +149,10 @@ function PlanList(props: { page: RulesPage }) {
   </Scroll>;
 }
 
-/** With no subscription yet, what the plans are for until there is one. */
 function SubscriptionNote() {
   return <If when={!chosenProfile()}><Label size="small" tone="muted">{t.noSubscription}</Label></If>;
 }
 
-/** The plan shown: its name (a popup of the plans when the list is folded), what it holds, 使用 when
- * another one is in use, and its menu. */
 function PlanHeader(props: { page: RulesPage; fold: boolean }) {
   const page = props.page;
   const store = page.store;
@@ -200,7 +173,6 @@ function PlanHeader(props: { page: RulesPage; fold: boolean }) {
       <If when={store.current() !== id()}><Button id="plan-use" label={t.use} describe={t.useNamed(page.nameOf(id()))} onPress={() => page.use(id())} /></If>
     </View>
     <Label size="small" tone="muted" lines={2}>{info()}</Label>
-    {/* Where a subscription's plan comes from, and how to change it (D189). */}
     <If when={page.readOnly()}><Label size="small" tone="muted" lines={2}>{t.fromSource(page.nameOf(id()))}</Label></If>
     <If when={props.fold}><Label size="small" tone="muted">{templateNote(page)}</Label><SubscriptionNote /></If>
   </View>;

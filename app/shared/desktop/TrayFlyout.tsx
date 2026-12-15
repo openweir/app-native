@@ -8,10 +8,6 @@ import { zh } from "../zh";
 import type { DesktopApp } from "./app";
 import { shell } from "./strings";
 
-// Windows' notification-area flyout (WinSettingsDark, 通知区域): a left click on the icon opens it above
-// the icon — the state, the mode, the one button, and the way into the window. It closes when it loses
-// the focus or on Escape. The right click keeps the menu (D121).
-
 const size = { width: 320, height: 214 };
 
 export function openTrayFlyout(app: DesktopApp, at: { origin: { x: number; y: number }; size: { width: number; height: number } } | null, show: () => void) {

@@ -7,20 +7,14 @@ import { BusinessError, call, keepInSettings } from "../../live";
 import type { SettingsAdapter } from "../../state/settings";
 import type { DesktopBusiness } from "../business";
 
-
 const unsupported = () => new BusinessError("unsupported_method");
 
-/** The components' versions as the service reported them when 设置 loaded (null before). */
 const versions = signal<Api.Versions | null>(null);
-/** The kernel's version on the business layer, once read. */
 export const liveKernel = () => versions()?.core;
 
-/** The preferences only the desktops have. */
 type DesktopPreferences = Pick<Preferences, "tray" | "auto" | "frequency" | "refresh">;
 const keys = ["tray", "auto", "frequency", "refresh"] as const;
-// GNOME shows no tray icon without the AppIndicator extension: off there by default.
 const desktopDefaults: DesktopPreferences = { tray: os !== "linux", auto: defaults.auto, frequency: defaults.frequency, refresh: defaults.refresh };
-/** A stored document over the defaults: a value of the wrong kind keeps the default. */
 function restored(stored: Record<string, unknown>): DesktopPreferences {
   return {
     tray: typeof stored.tray === "boolean" ? stored.tray : desktopDefaults.tray,
@@ -30,7 +24,6 @@ function restored(stored: Record<string, unknown>): DesktopPreferences {
   };
 }
 const kept = signal<DesktopPreferences>({ ...desktopDefaults });
-// Written to the business layer at each change, read back at launch and after a restore (D152's way).
 keepInSettings("desktopSettings", () => kept(), stored => kept.set(restored(stored)));
 
 export const desktopSettings: SettingsAdapter = (base, api) => {
@@ -44,7 +37,6 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
     return { ...shown, local: { ...shown.local, settings: { ...shown.local.settings, ...kept() } },
       running: running(), reports: reports().length > 0, version: versions()?.app ?? shown.version };
   };
-  // Read off the window's thread: the service answers within a few seconds.
   const readVersions = () => (api as Partial<DesktopBusiness>).Desktop?.versions().then(read => versions.set(read), () => undefined);
   return {
     ...base,

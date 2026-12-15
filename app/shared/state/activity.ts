@@ -15,8 +15,6 @@ const time = (ms: number) => {
 };
 const levelOf: Record<Api.LogLevel, LogEntry["level"]> = { debug: "debug", info: "info", warning: "warn", error: "errorLevel" };
 
-/** Connections and logs from the business layer (D147), in the shape the pages take from the samples:
- * rates in KB/s, sizes in KB, the traffic history in MB/s, the newest log line first. */
 export function businessActivity(api: Api.OpenWeir) {
   const numbers = new Map<string, number>();
   const ids = new Map<number, string>();
@@ -32,7 +30,6 @@ export function businessActivity(api: Api.OpenWeir) {
   };
   const connection = (row: Api.ConnectionRow): Connection => ({
     id: number(row.id), host: row.host, protocol: row.network.toLowerCase() === "udp" ? "UDP" : "TCP", process: row.process, rule: row.rule,
-    // The business layer gives the chain from the rule's policy group to the node already (D147).
     route: row.chains.join(" → "), source: row.source, target: row.destination,
     rate: Math.round(row.down / 1000), volume: Math.round(row.download / 1000), up: Math.round(row.upload / 1000),
     duration: Math.max(0, Math.floor((Date.now() - row.startedAtMs) / 1000)), started: time(row.startedAtMs),
@@ -69,7 +66,6 @@ export function businessActivity(api: Api.OpenWeir) {
       rows = rows.filter(row => !list.includes(row.id));
       return rows;
     },
-    /** The log goes to a file in the app's Documents folder. */
     async exportLogs(text: string) {
       const folder = `${homedir()}/Documents`;
       const name = `openweir-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.log`;
@@ -171,5 +167,4 @@ export function createActivity(platform: Platform, language: () => Language, sce
     samples, logs, logQuery, level, paused, pending, togglePause, clear, close, output };
 }
 
-/** Whether connections and logs are recorded (D47): off until turned on in 设置, where they are then read. */
 export const activityLogging = signal(false);

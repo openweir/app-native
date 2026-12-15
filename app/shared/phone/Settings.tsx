@@ -23,12 +23,7 @@ import { bilingual, chooseLanguage, language, type Language, say } from "../stri
 import { settings } from "../strings/settings";
 import { ago } from "../live";
 
-// Strings of the shared settings table ([Chinese, English]) in the language the app shows.
 const text = (key: keyof typeof settings) => say(settings[key]);
-
-// The phone 设置 tab (D23, D70): a menu of entries, each opening its page: 隧道, DNS and 测速; then 通用's
-// own switches on the first level (appearance, language, the Live Activity, the notice on dropping: D188);
-// subscription updates, backups (file and iCloud on Apple, Google Drive elsewhere: D18); 诊断 and 关于.
 
 const t = bilingual({
   zh: {
@@ -64,10 +59,8 @@ const t = bilingual({
   },
 });
 
-/** The phone's settings state, one for the settings pages together (the shell makes it). */
 export type SettingsState = ReturnType<typeof createSettings>;
 
-/** Where a settings entry leads (D70): a page of its own, or 隧道, DNS and 诊断 (their own files). */
 export type SettingsRoute = TunnelRoute | NetworkRoute | "per-app" | "settings-reset" | "settings-latency" | "settings-updates" | "settings-backup" | "settings-about"
   | "tunnel" | "dns" | "diagnostics";
 
@@ -144,9 +137,6 @@ const more = bilingual({
   },
 });
 
-// What Android says instead of iOS's words, and its own entries (D103): the VPN permission rather than
-// an installed configuration, always-on VPN in the system's settings, per-app proxy, the ongoing
-// notification and the Quick Settings tile rather than the Live Activity, Google Drive rather than iCloud.
 const droid = bilingual({
   zh: {
     permission: "VPN 权限", permissions: { installed: "已允许", installing: "正在请求…", missing: "未允许" } as Record<string, string>,
@@ -167,11 +157,9 @@ const droid = bilingual({
 });
 const android = platform.os === "android";
 
-// Read in bindings, so they follow a change of language. Each language is named in itself.
 const appearanceNames = () => ({ system: text("system"), light: text("light"), dark: text("dark") });
 const languageNames = (): Record<string, string> => ({ system: text("system"), zh: "简体中文", en: "English" });
 
-/** 设置 (D70): a menu, as iOS's Settings is: each entry says where it stands and opens its own page. */
 export function PhoneSettings(props: {
   skin: Skin; state: SettingsState; back?: () => void; bottom: number; choose: (request: Choice) => void;
   open: (route: SettingsRoute) => void;
@@ -185,8 +173,6 @@ export function PhoneSettings(props: {
       tile={<IconTile path={row.path} tint={token(row.tint)} />} />;
   return <View class="flex-1 bg-background">
     <CollapsingPage title={text("title")} back={props.back} bottom={props.bottom}>
-      {/* The system's VPN configuration (D77): its state; a tap reinstalls it, after asking. Android has a
-          permission instead (D103): a tap asks for it while it isn't given. */}
       <Group>
         <If when={android} else={
           <Cell title={more.profile} value={more.profiles[tunnelStore.profile()]} chevron disabled={tunnelStore.profile() === "installing"}
@@ -196,8 +182,6 @@ export function PhoneSettings(props: {
             onPress={tunnelStore.profile() === "missing" ? () => tunnelStore.allow() : undefined} />
         </If>
       </Group>
-      {/* The tunnel's parts on the first level (D76): how it connects and what it carries. Android connects
-          on its own through always-on VPN, set in the system's settings, and chooses its apps (D103). */}
       <Group title={more.network}>
         <If when={android} else={<Entry title={more.onDemand} value={tunnelSummary.onDemand()} route="on-demand" path={glyphs.bolt} tint="tile-orange" />}>
           <Cell title={droid.alwaysOn} value={droid.alwaysOnValue} external tile={<IconTile path={glyphs.bolt} />} onPress={() => tunnelStore.openSystemSettings()} />
@@ -205,7 +189,6 @@ export function PhoneSettings(props: {
         </If>
         <Entry title={more.tunnel} route="tunnel-options" path={glyphs.shieldOn} tint="tile-blue" divider />
         <Entry title={more.proxy} value={tunnelSummary.proxy()} route="tunnel-proxy" path={glyphs.share} tint="tile-blue" divider />
-        {/* 组网 and 链式出口 (D105): Tailscale is one of the networks. */}
         <Entry title={networkSummary.networksTitle()} value={networkSummary.networks()} route="tunnel-networks" path={glyphs.mesh} tint="tile-green" divider />
         <Entry title={networkSummary.exitsTitle()} value={networkSummary.exits()} route="tunnel-exits" path={glyphs.link} tint="tile-indigo" divider />
       </Group>
@@ -214,12 +197,9 @@ export function PhoneSettings(props: {
         <Entry title="UDP" value={tunnelSummary.udp()} route="tunnel-udp" path={glyphs.udp} tint="tile-cyan" divider />
         <Entry title="DNS" value={dnsStore.value().mode === "fake-ip" ? "Fake-IP" : t.realIp} route="dns" path={glyphs.globe} tint="tile-indigo" divider />
         <Entry title={t.tests} value={more.methods[latencyStore.value().method]} route="settings-latency" path={glyphs.gauge} tint="tile-red" divider />
-        {/* IPv6 on the first level, off by default (D188). */}
         <Cell title="IPv6" divider tile={<IconTile path={glyphs.route} tint={token("tile-green")} />}
           trailing={<Toggle checked={tunnelStore.value().ipv6} label="IPv6" onChange={on => tunnelStore.set({ ipv6: on })} />} />
       </Group>
-      {/* 通用 (D188): what were two pages, 外观与语言 and 通知与实时活动, as four rows here. On Android the
-          ongoing notification stands for the Live Activity (D103), and its Quick Settings tile follows. */}
       <Group title={more.general} note={android ? droid.generalNote : more.generalNote}>
         <Cell title={text("appearance")} value={appearanceNames()[prefs().appearance]} chevron tile={<IconTile path={glyphs.moon} tint={token("tile-blue")} />}
           onPress={() => props.choose({ title: text("appearance"), value: () => prefs().appearance,
@@ -234,7 +214,6 @@ export function PhoneSettings(props: {
         <Cell title={more.notify} divider tile={<IconTile path={glyphs.bell} tint={token("tile-red")} />}
           trailing={<Toggle checked={tunnelStore.value().notifyDisconnect} label={more.notify} onChange={value => tunnelStore.set({ notifyDisconnect: value })} />} />
       </Group>
-      {/* Android's Quick Settings tile (D103): the host asks the system to add it (Android 13 and later). */}
       <If when={android}>
         <Group title={droid.tile} note={droid.tileNote}>
           <Cell title={droid.addTile} accent tile={<IconTile path={glyphs.tiles} />} onPress={() => { if (host.available()) host.post("qs-tile"); }} />
@@ -259,8 +238,6 @@ export function PhoneSettings(props: {
   </View>;
 }
 
-/** 设置 › 测速 (D73): the method, each saying what it measures; for the URL test and Connect, the URL,
- * the timeout and how many nodes are measured at once. */
 export function LatencyPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = latencyStore;
   const value = () => store.value();
@@ -295,7 +272,6 @@ export function LatencyPage(props: { back: () => void; bottom: number; choose: (
   </View>;
 }
 
-/** 设置 › 还原 (D74): resetting the settings, or erasing everything; each asks first. */
 export function ResetPage(props: { state: SettingsState; back: () => void; bottom: number }) {
   const asking = signal<"settings" | "all" | null>(null);
   function resetSettings() {
@@ -334,7 +310,6 @@ export function ResetPage(props: { state: SettingsState; back: () => void; botto
   </View>;
 }
 
-/** 设置 › 自动更新 (D71): subscriptions and rules apart, each on its own interval; Wi-Fi only. */
 export function UpdatesPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = updateStore;
   const value = () => store.value();
@@ -364,10 +339,8 @@ export function UpdatesPage(props: { back: () => void; bottom: number; choose: (
   </View>;
 }
 
-/** 设置 › 备份与同步: iCloud, a file, and restoring from either (merge or replace, asked in a sheet). */
 export function BackupPage(props: { state: SettingsState; skin: Skin; back: () => void; bottom: number }) {
   const state = props.state;
-  // The backup chosen to restore, asked about in a bottom sheet: merge into this phone or replace it.
   const pending = signal<{ name: string; records: number; cloud: boolean } | null>(null);
   const mode = signal<"merge" | "replace">("merge");
   async function restore(source: "fromFile" | "cloud") {
@@ -377,7 +350,6 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
     mode.set("merge");
     pending.set({ name: backup.name, records: backup.records.length, cloud: source === "cloud" });
   }
-  // The cloud backup's last upload as the business layer reports it: when, or why it failed.
   const cloudNote = () => {
     const now = state.snapshot();
     if (!now.signedIn) return undefined;
@@ -423,8 +395,6 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
   </View>;
 }
 
-/** 设置 › 关于 (D72): the app's mark, name and version; checking for an update and what changed; the
- * licences of what it is built from; the copyright. */
 export function AboutPage(props: { state: SettingsState; skin: Skin; back: () => void; bottom: number; open: (route: "settings-notes" | "settings-licences" | "settings-schemes") => void }) {
   const state = props.state;
   return <View class="flex-1 bg-background">
@@ -452,7 +422,6 @@ export function AboutPage(props: { state: SettingsState; skin: Skin; back: () =>
   </View>;
 }
 
-/** 关于 › URL Scheme (D75): the links that open the app, each to copy. */
 export function SchemesPage(props: { back: () => void; bottom: number }) {
   const copied = signal("");
   const Link = (row: { link: string; divider?: boolean }) =>
@@ -475,7 +444,6 @@ export function SchemesPage(props: { back: () => void; bottom: number }) {
   </View>;
 }
 
-/** 关于 › 发布说明: what this version changed. */
 export function ReleaseNotesPage(props: { state: SettingsState; back: () => void; bottom: number }) {
   return <View class="flex-1 bg-background">
     <CollapsingPage title={text("notes")} back={props.back} bottom={props.bottom}>
@@ -486,8 +454,6 @@ export function ReleaseNotesPage(props: { state: SettingsState; back: () => void
   </View>;
 }
 
-/** 关于 › 开源许可: each component the app is built from, with its licence. The iOS app ships no
- * third-party GPL code (D5), so mihomo is not among its components. */
 export function LicencesPage(props: { state: SettingsState; back: () => void; bottom: number }) {
   const items = () => props.state.snapshot().licences.filter(item => platform.os !== "ios" || !item.includes("mihomo"));
   return <View class="flex-1 bg-background">

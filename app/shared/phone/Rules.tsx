@@ -7,13 +7,6 @@ import { baseGroups, groupDefault, groupName, matchHost, ruleDetail, ruleName } 
 import { planStore, type Group as PlanGroup, type Plan, type Rule } from "../state/plans";
 import { bilingual } from "../strings/feedback";
 
-// The parts of 路由 that route (the iOS 规则 board): what routes the traffic is chosen at the top, one
-// plan for every subscription (D24, D28, D189): the default plan, a copy of the bundled routing
-// template that can go back to it, plans the user makes, and the plans of subscriptions that bring
-// rules (read only: copied to be changed). A plan's rules match top to bottom with a host to test
-// against; its rules and policy groups open in editors (PlanEditor), and a long press moves or deletes
-// a rule.
-
 const t = bilingual({
   zh: {
     title: "分流", routing: "分流", plan: "分流规则", planGroup: "分流方案", fromSubscription: "来自订阅", subscriptionTag: "订阅", file: { updated: "更新", size: "大小" }, inUse: "当前", use: "使用", plansHint: "点方案即改用它；点箭头展开它的规则，点 ⓘ 编辑。", mine: "我的方案", defaultPlan: "默认", rules: "规则", groups: "策略组",
@@ -49,30 +42,20 @@ const t = bilingual({
   },
 });
 
-/** The words 路由 shares with these parts (segment labels, + labels). */
 export const routingText = t;
 
-/** How a plan gets its name: made, copied or renamed. */
 export type PlanNaming = "new" | "duplicate" | "rename";
 
-/** A plan's name as the pages write it: 默认, a subscription's plan by the subscription's name (D189), or
- * the user's. */
 export const planTitle = (plan: Plan | undefined) => !plan ? "" : plan.builtin ? t.defaultPlan : plan.source?.name ?? plan.name;
 
-/** A rule as its configuration writes it (`KIND,value`), for a subscription's plan, shown read only (D189). */
 export const ruleLine = (rule: Rule) => rule.kind === "MATCH" ? "MATCH" : [rule.kind, rule.value, rule.noResolve ? "no-resolve" : ""].filter(Boolean).join(",");
 
-/** At most this many of a subscription's plan's rules are listed: a subscription can bring thousands. */
 export const readOnlyShown = 200;
 
-/** 方案: what routes the traffic, one plan for every subscription (D189), chosen on a list page (默认
- * first, then the others: the user's, and the subscriptions' tagged read only), with the plan actions as
- * rows there: naming pushes a page, deleting and restoring ask in a confirmation sheet. */
-export function PlanRow(props: { choose: (request: Choice) => void; name: (mode: PlanNaming) => void; /** Rows above 方案, in its group. */ before?: JSX.Element; title?: string }) {
+export function PlanRow(props: { choose: (request: Choice) => void; name: (mode: PlanNaming) => void; before?: JSX.Element; title?: string }) {
   const store = planStore;
   const name = props.name;
   const confirming = signal<"reset" | "remove" | null>(null);
-  // A subscription's plan is only copied (D189).
   const editable = () => !store.readOnly();
   const planName = () => planTitle(store.plan());
   function chooseRouting() {
@@ -106,7 +89,6 @@ export function PlanRow(props: { choose: (request: Choice) => void; name: (mode:
   </>;
 }
 
-/** The plan's rules, top to bottom, with one field that searches them or tests a website. */
 export function RulesSection(props: { openRule: (index: number) => void }) {
   const store = planStore;
   const query = signal("");
@@ -118,10 +100,8 @@ export function RulesSection(props: { openRule: (index: number) => void }) {
   const result = computed(() => host() ? matchHost(host(), rules()) : null);
   const shown = computed(() => rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => !!host() ||
     `${ruleName(rule)}${rule.value}${groupName(rule.target)}`.toLowerCase().includes(query().trim().toLowerCase())));
-  // Dragging (D39): the shared drag order; MATCH stays last, and a filtered list is not reordered.
   const draggable = () => !query().trim();
   const order = createDragOrder({ height: ruleHeight, count: () => rules().length - 1, move: (from, to) => store.moveRule(from, to) });
-  // A subscription's plan (D189): its rules as its configuration writes them, without a drag, a swipe or an editor.
   const more = () => rules().length > readOnlyShown ? t.more(rules().length - readOnlyShown) : undefined;
   return <If when={!store.readOnly()} else={
     <Group title={t.ruleCount(rules().length)} note={more()}>
@@ -154,17 +134,14 @@ export function RulesSection(props: { openRule: (index: number) => void }) {
   </If>;
 }
 
-/** The plan's policy groups: the template's base ones, then one per service or kind of traffic. */
 export function GroupsSection(props: { openGroup: (name: string) => void }) {
   const store = planStore;
   const base = () => store.plan().groups.filter(group => baseGroups.includes(group.key));
   const services = () => store.plan().groups.filter(group => !baseGroups.includes(group.key));
-  // Each section drags within itself (D39): the order is the one groups are listed in.
   const within = (list: () => { name: string }[]) => createDragOrder({ height: groupHeight, count: () => list().length,
     move: (from, to) => store.moveGroup(list()[from].name, list()[to].name) });
   const baseOrder = within(base);
   const serviceOrder = within(services);
-  // A subscription's plan (D189): its groups as it names them, each with its kind and members, read only.
   const groups = () => store.plan().groups;
   return <If when={!store.readOnly()} else={
     <If when={groups().length > 0} else={<Group title={t.groupCount(0)}><Cell title={t.noGroups} /></Group>}>
@@ -185,21 +162,17 @@ export function GroupsSection(props: { openGroup: (name: string) => void }) {
   </If>;
 }
 
-/** What a subscription's group is and holds (D189): its kind, its first members as it names them, and
- * whether every node follows them. */
 function groupLine(group: PlanGroup) {
   const members = [...(group.options.length ? [t.memberList(group.options)] : []), ...(group.nodes ? [t.allNodes] : [])];
   return [t.groupKinds[group.type] ?? group.type, t.list(members)].filter(Boolean).join(" · ");
 }
 
-/** One rule row's height: fixed, so a drag knows how many rows it has passed. */
 const ruleHeight = 52;
 
-// Rows that drag keep a fixed height (the drag counts in rows), so their text grows to 1.3× at most.
 function RuleRow(props: {
   rule: Rule; first: boolean; hit: boolean; onPress: () => void;
-  /** The ≡ handle's touch handlers, for a rule that can be dragged. */ drag?: TouchProps;
-  lifted?: boolean; offset?: number; /** Swiping left deletes it (D67). */ remove?: () => void;
+  drag?: TouchProps;
+  lifted?: boolean; offset?: number; remove?: () => void;
 }) {
   return <DragSlot height={ruleHeight} offset={props.offset ?? 0} lifted={!!props.lifted}>
     <If when={!props.first && !props.lifted}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
@@ -218,10 +191,9 @@ function RuleRow(props: {
   </DragSlot>;
 }
 
-/** One policy group row, dragged by its ≡ like a rule. */
 const groupHeight = 44;
 function GroupRow(props: { title: string; value: string; first: boolean; onPress: () => void; drag?: TouchProps; lifted: boolean; offset: number;
-  /** Swiping left deletes it, when no rule routes to it (D67). */ remove?: () => void }) {
+  remove?: () => void }) {
   return <DragSlot height={groupHeight} offset={props.offset} lifted={props.lifted}>
     <If when={!props.first && !props.lifted}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <SwipeRow remove={props.remove} class="flex-1" row>
@@ -236,11 +208,9 @@ function GroupRow(props: { title: string; value: string; first: boolean; onPress
   </DragSlot>;
 }
 
-/** The name of a plan being made, copied or renamed, on its own page; 完成 saves and returns. */
 export function PlanNamePage(props: { mode: PlanNaming; back: () => void; bottom: number }) {
   const store = planStore;
   const mode = props.mode;
-  // Read once: the plan's name (rename), a copy's name or nothing.
   const name = signal(untracked(() => mode === "rename" ? store.plan().name
     : mode === "duplicate" ? t.copyName(planTitle(store.plan())) : ""));
   function save() {

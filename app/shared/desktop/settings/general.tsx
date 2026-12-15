@@ -8,20 +8,17 @@ import { t } from "./strings";
 
 type Appearance = "system" | "light" | "dark";
 
-/** Checks for an update; says so when there is none (the store's check is quiet). */
 export async function checkUpdate(app: DesktopApp) {
   const s = app.settings;
   await s.update();
   if (!s.available() && !s.feedback.notice()?.error) s.feedback.show({ message: t.latest });
 }
 
-/** 设置 › 通用: 界面, 启动 (what closing the window does, the tray), 通知, 关于 — in each board's order. */
 export function General(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const nav = props.app.navs[5];
   const prefs = () => s.prefs();
   const appearances = (): Option<Appearance>[] => [{ value: "system", label: t.system }, { value: "light", label: t.light }, { value: "dark", label: t.dark }];
-  // Each language is named in itself.
   const languages = (): Option<Language>[] => [{ value: "system", label: t.system }, { value: "zh", label: "简体中文" }, { value: "en", label: "English" }];
   const setAppearance = (appearance: Appearance) => s.save({ appearance });
   const setLanguage = (language: Language) => s.save({ language });
@@ -60,7 +57,6 @@ export function General(props: { app: DesktopApp }) {
 
     <Section title={t.about} id="settings-about-group">
       {os === "macos" ? <>
-        {/* The network extension's state, as the board's first row says it. */}
         <Row title={s.snapshot().running ? t.running : t.stopped} subtitle={t.serviceLine(kernel())} leading={<StatusDot tone={s.snapshot().running ? "ok" : "idle"} />} />
         <Row title={t.version} subtitle={s.snapshot().version}>
           <Button size="small" label={t.notes} onPress={() => nav.push("notes")} />

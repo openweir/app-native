@@ -21,8 +21,6 @@ const en: typeof zh = {
 
 export const subscriptionStrings = { zh, en };
 
-// The phone 订阅 tab's own lines. Its English follows iOS: Title Case on titles, section headers,
-// buttons, menu items and row labels; sentence case on notes and status lines.
 const phoneZh = {
   title: "订阅", count: (count: number) => `${count} 份外部订阅`, external: "订阅", add: "添加", scanLabel: "扫码添加",
   provider: "添加服务商…", link: "从链接导入…", file: "导入文件…", text: "导入节点…",

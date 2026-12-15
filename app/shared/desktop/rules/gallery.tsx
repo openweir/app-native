@@ -4,7 +4,6 @@ import { Banner, BannerText, Checkbox, CheckList } from "../../../ui/DesktopInpu
 import { SearchField } from "../../../ui/DesktopSearch";
 import { createReorder, tableRow, TableRow } from "../../../ui/DesktopReorder";
 
-/** The controls the 规则 pages added to the `ui` layer (DesktopInputs, DesktopReorder), for the gallery. */
 export function RulesControls() {
   const checked = signal(true);
   const search = signal("");

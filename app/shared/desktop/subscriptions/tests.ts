@@ -1,16 +1,13 @@
 import { expect, open, test, type App, type Platform } from "nsh/test";
 
-/** Opens the desktop app on 订阅 (with the sample data unless `samples` is false), as the platform's entry. */
 export const launch = (platform: Platform, params: Record<string, unknown> = {}, options: { urlScheme?: string; clipboard?: string } = {}) => open("./App.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true, ...params } }, ...options,
 });
-/** Shows 订阅 and lets its subscriptions load. */
 async function show(app: App) {
   await app.press("label:订阅 >> nth=0");
   await app.clock!.runFor(600);
   await app.waitFor("id:subscriptions-page");
 }
-/** The accessible name of what `selector` names. */
 const name = (app: App, selector: string) => app.accessibility(selector)?.name ?? "";
 
 export function subscriptionsTests(platform: Platform) {
@@ -38,11 +35,9 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:nodes-dialog");
     await app.press("role:button[取消]");
     await app.waitFor("id:nodes-dialog", { state: "gone" });
-    // The same dialogs from the keyboard; Escape closes them.
     await app.keyboard.press(keys.link);
     await app.waitFor("id:link-dialog");
     await app.type("id:link-name", "x");
-    // The first Escape leaves the field, the second closes the dialog.
     await app.keyboard.press("escape");
     await app.keyboard.press("escape");
     await app.waitFor("id:link-dialog", { state: "gone" });
@@ -143,7 +138,6 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:plan-cloud.example-0");
     expect(name(app, "id:source-main")).toContain("已启用");
     expect(name(app, "id:plan-cloud.example-0")).toContain("已启用");
-    // One always stays on.
     await app.press("id:plan-cloud.example-0");
     await app.press("id:source-main");
     expect(name(app, "id:source-main")).toContain("已启用");
@@ -203,8 +197,6 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:edit-global");
     await app.waitFor("id:override-dialog");
     await app.type("id:override-text", "dns: {}\nproxies [香港 01]");
-    // The editor reports its text after the keys: wait for it before saving.
-    // The editor reports its text off the main thread: give it longer than the default under a loaded machine.
     await app.waitFor("text:proxies [香港 01]", { timeout: 15000 });
     await app.press("id:dialog-submit");
     await app.waitFor("text:第 2 行：缺少「:」，应写成「键: 值」");
@@ -269,7 +261,6 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:sign-in-submit");
     await app.waitFor("text:尝试次数过多，请稍后再试，或改用邮箱验证码登录");
     expect(app.enabled("id:sign-in-submit")).toBe(false);
-    // An email code still signs in; a wrong one says so.
     await app.press("label:邮箱验证码");
     await app.press("id:send-code");
     await app.waitFor("text:验证码已发到这个邮箱，10 分钟内有效");

@@ -3,14 +3,8 @@ import { Area, Line, Plot } from "nsh/base/plot";
 import { Icon, Label, os } from "./Desktop";
 import { spoken } from "../shared/strings/feedback";
 
-// The live rate card (D120's `ui` layer): the download and upload rates now and the last seconds of both,
-// drawn as each board draws it — macOS's card with the figures at its start and Swift Charts' curves
-// beside them (download in the accent, upload in green), Windows' and GNOME's card with the figures in a
-// line over a Win2D / snapshot chart (download an accent area, upload a neutral line).
-
 export interface RateSample { down: number; up: number }
 
-/** `down` and `up` are the rates as text; `samples` the history in one unit, oldest first. */
 export function RateCard(props: { title: string; caption: string; down: string; up: string; downLabel: string; upLabel: string; samples: RateSample[]; id?: string }) {
   const rows = () => props.samples.map((sample, index) => ({ index, ...sample }));
   const top = () => Math.max(1, ...props.samples.map(sample => Math.max(sample.down, sample.up))) * 1.15;

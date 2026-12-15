@@ -15,22 +15,12 @@ import { planStore } from "../state/plans";
 import { subscriptionStore } from "../state/subscriptions";
 import { zh } from "../zh";
 
-// 分流, the page behind the home's top-right button (D33, D34): what routes the traffic in one place.
-// 方案 on top, then 节点 · 规则 · 策略组. 节点 picks what each group uses: search and region chips, then
-// one grouped list (smart mode: the strategy groups as an accordion; global mode: the nodes flat, each
-// chosen right there, D188; direct mode says why there is nothing to pick). 规则 and 策略组 are the plan's, each opening
-// its editor one level below; the bar's button follows the segment (测速, or + to add).
-
 const best = (members: Node[]) => {
   const known = members.map(server => server.latency).filter((value): value is number => value !== null);
   return known.length ? Math.min(...known) : null;
 };
-// Regions in order of their fastest node; regions that time out go last.
 const ordered = [...regions].sort((a, b) =>
   (best(nodes.filter(server => server.region === a)) ?? Infinity) - (best(nodes.filter(server => server.region === b)) ?? Infinity));
-// The groups beyond 节点选择 and what they may use (AI 服务 only reaches the United States here).
-/** The nodes the page lists (D61): the subscription in use's; with several in use, all of theirs
- * together, each once, remembering whose it is. */
 const sourceOf = new Map<Node, string>();
 function pool(): Node[] {
   const used = usedProfiles();
@@ -43,11 +33,8 @@ function pool(): Node[] {
   }
   return list;
 }
-/** A group's nodes: every one, but 视频's only from its region. */
 const membersOf = (group: number) => group === 3 ? pool().filter(server => server.region.index === 4) : pool();
 
-/** What a node's form edits (D41): its name, protocol, address, and the protocol's own fields.
- * Until the business layer reads them from the subscription, the values are derived from the node. */
 export type NodeSettings = { name: string; protocol: string; server: string; port: string; values: Values };
 const fixtureProtocols: Record<string, { id: string; values: Values }> = {
   "Hysteria2": { id: "hysteria2", values: { password: "example-password" } },
@@ -63,19 +50,12 @@ function subscribed(node: Node): NodeSettings {
   for (const key of ["sni", "servername"]) if (key in values) values[key] = host;
   return { name: node.name, protocol: protocol.id, server: host, port: protocol.id === "hysteria2" ? "8443" : "443", values };
 }
-/** A protocol as a node's list row says it (VLESS Reality, Shadowsocks). */
 export const protocolText = (settings: NodeSettings) => `${protocolOf(settings.protocol).label}${settings.values.reality === true ? " Reality" : ""}`;
-/** A node's changes, kept on this device over the subscription's settings (they outlast its updates). */
 const edits = signal(new Map<Node, NodeSettings>());
 const settingsOf = (node: Node) => edits().get(node) ?? subscribed(node);
-/** The node's name as shown: the subscription's, or the one given it here. */
 export const nodeName = (node: Node) => settingsOf(node).name;
 
-
-// 全部测速, one run for the app (the node page starts it; a group's page shows it): every node in
-// turn, fastest regions first.
 const queue = () => ordered.flatMap(region => pool().filter(server => server.region === region));
-/** The nodes being measured, in turn: the list as it was when 全部测速 began. */
 const run = signal<Node[]>([]);
 const done = signal(0);
 const testing = () => done() < run().length;
@@ -95,12 +75,10 @@ function measureAll() {
 }
 const pending = (server: Node) => testing() && run().indexOf(server) >= done();
 
-/** What each policy group uses and how to change it, for the node page and a group's page. */
 function routes(home: HomeState) {
   const selectedIn = (group: number) => group === 0 ? home.node() : group === 1 ? nodes[0] : home.selections()[group];
   return {
     selectedIn,
-    /** What a group uses now: its node, a region's fastest, or 自动选择's pick. */
     groupStats(group: number) {
       if (group === 1) return zh.lowest(nodes[0].name);
       if (group === 0 && home.automatic()) return `${zh.groups[1]} · ${nodes[0].name}`;
@@ -114,14 +92,12 @@ function routes(home: HomeState) {
         home.select(server, 0);
       } else home.select(server, group);
     },
-    // A node is chosen only when its group uses it by itself, not through a region (D40).
     selected: (server: Node, group: number) => home.mode() === "global"
       ? home.globalVia() === "node" && home.node() === server
       : home.chosenRegion(group) === null && (group === 0 ? !home.automatic() && home.node() === server : home.selections()[group] === server),
   };
 }
 
-/** The 全部测速 button: the gauge, or how far the run is. */
 function MeasureButton(props: { available: boolean }) {
   const spin = createMotion();
   effect(() => {
@@ -136,21 +112,16 @@ function MeasureButton(props: { available: boolean }) {
   </GlassButton>;
 }
 
-// 节点, behind the home's top-right button (D33, D66): one row per policy group, saying what it uses;
-// a row opens the group's own page, where a region or a node is chosen. Two levels, not three.
 export function MobileNodes(props: {
   home: HomeState; back: () => void; bottom: number;
   choose: (request: Choice) => void;
-  /** 管理订阅: the 订阅 tab. */ subscriptions: () => void;
-  /** A policy group's page (0–3, or 9 for GLOBAL). */ openGroup: (group: number) => void;
+  subscriptions: () => void;
+  openGroup: (group: number) => void;
 }) {
   const home = props.home;
   const route = routes(home);
   const smart = () => home.mode() === "smart";
-  // The list comes from the subscription in use, not from the running kernel: it shows (and a node
-  // can be chosen for the next connection) while disconnected too. Direct mode has no nodes to use.
   const available = () => home.mode() !== "direct";
-  // The summary names the subscription (chosen in the 订阅 list, D47).
   const named = (text: string) => [usedProfiles().length > 1 ? zh.subscriptionsCount(usedProfiles().length) : chosenProfile()?.title, text].filter(Boolean).join(" · ");
   function summary() {
     if (home.mode() === "direct") return `${zh.modes.direct} · ${zh.count(pool().length)}`;
@@ -159,7 +130,6 @@ export function MobileNodes(props: {
     if (home.mode() === "global") return `${zh.modes.global} · ${zh.count(pool().length)}`;
     return `${zh.modes.smart} · ${zh.policies} · ${zh.count(pool().length)}`;
   }
-  /** A policy group's row: what it uses now, its latency, and its page behind the chevron. */
   const Row = (row: { title: string; note: string; server?: Node | null; divider?: boolean; open?: () => void; value?: string }) =>
     <Cell title={row.title} note={row.note} divider={row.divider} chevron={!!row.open} value={row.value} onPress={row.open}
       trailing={row.server !== undefined ? <Latency value={row.server?.latency ?? null} timeout={zh.timeout}
@@ -177,7 +147,6 @@ export function MobileNodes(props: {
           <Text class="text-muted-foreground text-[15px] text-center">{zh.directBody}</Text>
         </View>
       }>
-        {/* No line under the title (D31): what the list is (subscription, state, mode, count) heads it. */}
         <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-1" accessibilityLiveRegion="polite">{named(summary())}</Text>
         <If when={smart()} else={<GlobalNodes home={home} />}>
           <Group>
@@ -193,8 +162,6 @@ export function MobileNodes(props: {
   </View>;
 }
 
-/** Global mode's nodes (D188): every one the subscriptions in use have, flat, each chosen with a tap;
- * search narrows them. No GLOBAL row to open, no groups or DIRECT, no regions. */
 function GlobalNodes(props: { home: HomeState }) {
   const home = props.home;
   const route = routes(home);
@@ -209,7 +176,6 @@ function GlobalNodes(props: { home: HomeState }) {
     <If when={shown().length > 0} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
       <Group>
         <Each of={shown()}>{(server, index) => {
-          // With several subscriptions in use, a node says whose it is (D61).
           const detail = () => [protocolText(settingsOf(server())), usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
           return <CardRow flat title={nodeName(server())} detail={detail()} divider={index() > 0}
             leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
@@ -221,14 +187,10 @@ function GlobalNodes(props: { home: HomeState }) {
   </>;
 }
 
-/** A policy group's page (D66): search and the region chips, the ways to route that aren't a node,
- * then a card per region: the region itself first (its fastest node, D40), then each of its nodes. A
- * choice is tagged 已选 and the page returns, as a choice page does (D51); 自动选择's page only shows. */
 export function NodeGroupPage(props: { home: HomeState; group: number; back: () => void; bottom: number }) {
   const home = props.home;
   const route = routes(home);
   const global = props.group === 9;
-  /** GLOBAL lists 节点选择's members. */
   const group = global ? 0 : props.group;
   const readOnly = props.group === 1;
   let leaving: ReturnType<typeof setTimeout> | undefined;
@@ -243,7 +205,6 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
   const filtered = () => home.region() !== -1 || !!query();
   const matches = (server: Node) => (home.region() === -1 || home.region() === server.region.index)
     && `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(query());
-  /** A way to route that isn't a node (自动选择, 节点选择, DIRECT): its icon in the flags' column. */
   const Way = (way: { path: string; title: string; detail: string; chosen: boolean; choose: () => void; latency?: Node; divider?: boolean }) =>
     <CardRow flat title={way.title} detail={way.detail} divider={way.divider} chosen={way.chosen} chosenLabel={zh.inUse} onPress={pick(way.choose)}
       leading={<Glyph path={way.path} size={22} weight={1.5} color={token("accent-foreground")} />}
@@ -294,7 +255,6 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
               chosen={chosen()} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => home.chooseRegion(region().index, group))}
               trailing={<Latency value={best(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
             <Each of={rows()}>{server => {
-              // With several subscriptions in use, a node says whose it is (D61).
               const detail = () => [protocolText(settingsOf(server())), usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
               return <CardRow flat indent title={nodeName(server())} detail={detail()} divider
                 chosen={route.selected(server(), group)} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => route.choose(server(), group))}
@@ -310,13 +270,9 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
   </View>;
 }
 
-/** A node's form, pushed from its ⓘ in the node list (D38, D41): the protocol on its own at the top,
- * since it decides the rest; then name and address; then the protocol's own fields, section by section;
- * then copying. Only what the node is: latency is the list's. 完成 keeps the changes on this device. */
 export function NodePage(props: { server: Node | null; back: () => void; bottom: number; choose: (request: Choice) => void;
-  /** A new node's protocol, picked in 添加订阅. */ protocol?: string;
-  /** After a new node is added: back to 订阅. */ done?: () => void }) {
-  // No node: a new one, added by hand (D53), with a region to choose since nothing implies one.
+  protocol?: string;
+  done?: () => void }) {
   const creating = props.server === null;
   const server = props.server ?? nodes[0];
   const region = signal(0);
@@ -334,13 +290,10 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
   const edited = () => !creating && edits().has(server);
   const port = () => Number(draft().port);
   const portValid = () => Number.isInteger(port()) && port() >= 1 && port() <= 65535;
-  // Every required field the protocol shows now is set (D84).
   const filled = () => visibleFields(protocol(), draft().values)
     .every(field => !isRequired(field, draft().values) || String(draft().values[field.key] ?? "").trim() !== "");
-  // Tailscale, ZeroTier and EasyTier join a network: no server or port to check.
   const addressed = () => protocol().address !== false;
   const valid = () => !!draft().name.trim() && (!addressed() || !!draft().server.trim() && portValid()) && filled();
-  /** Another protocol: its own fields, keeping what both share (a password, the SNI). */
   function switchTo(id: string) {
     const next = protocolOf(id);
     const values = initialValues(next);
@@ -353,7 +306,6 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
     if (creating) {
       const node: Node = { region: regions[region()], name: value.name, protocol: protocolText(value), latency: null };
       edits.update(map => new Map(map).set(node, value));
-      // The business layer stores the node from its full settings (D175); the fixture keeps the row.
       void Promise.resolve(subscriptionStore.addManualNode(node, zh.manualSource, value)).catch(reason => console.error(String(reason)));
       (props.done ?? props.back)();
       return;
@@ -383,10 +335,8 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
       trailing={<Toggle checked={value() === true} label={label(field)} onChange={next => setValue(field.key, next)} />} />;
     if (field.kind === "choice") return <Cell title={label(field)} value={shown(field, value())} chevron field divider={props.divider}
       onPress={() => openChoice(field)} />;
-    // A certificate or a key: several lines, pasted in.
     if (field.kind === "multiline") return <TextBlockCell label={label(field)} value={String(value())} divider={props.divider}
       placeholder={needed() ? `${zh.required} · ${zh.pasteHint}` : `${zh.optional} · ${zh.pasteHint}`} onChange={next => setValue(field.key, next)} />;
-    // Keys and passwords hidden behind the eye; empty fields say whether the node needs them (D84); lists say how they're written.
     return <FieldCell label={label(field)} value={String(value())} mono={field.kind !== "text"} divider={props.divider}
       masked={field.kind === "secret"}
       placeholder={field.kind === "list" ? (needed() ? zh.requiredList : zh.listHint) : needed() ? zh.required : zh.optional}
@@ -395,7 +345,6 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
   const choose = props.choose;
   function openChoice(field: Field) {
     choose({ title: label(field), value: () => String(draft().values[field.key] ?? ""),
-      // A Shadowsocks plugin this platform's kernel lacks stays listed, greyed (D105).
       options: (field.options ?? []).map(id => field.key === "plugin" && unsupported(id, "plugins")
         ? { id, label: optionLabel(field, id), disabled: true, detail: say(common.unsupported) } : { id, label: optionLabel(field, id) }),
       choose: id => setValue(field.key, id) });

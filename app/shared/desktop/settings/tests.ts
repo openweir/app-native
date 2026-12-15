@@ -1,6 +1,5 @@
 import { expect, open, test, type App, type Platform } from "nsh/test";
 
-/** Opens the desktop app on 设置 (with the sample data), as the platform's entry. */
 export const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./App.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true, ...params } },
 });
@@ -68,7 +67,6 @@ export function settingsTests(platform: Platform) {
     await app.type("id:settings-port", "8080");
     await app.submit("id:settings-port");
     await app.waitFor("text:请输入 1–65535 之间的整数", { state: "gone" });
-    // Saved: it is still there after another section showed.
     await app.press("label:通用");
     await app.press("label:连接");
     await app.waitFor("id:settings-port");
@@ -93,7 +91,6 @@ export function settingsTests(platform: Platform) {
     await app.waitFor("text:1.1.1.1");
     await app.press("id:settings-dns-page >> label:设置");
     await app.waitFor("id:settings-page");
-    // The section stays where the user left it.
     expect(app.shows("id:settings-port")).toBe(true);
   });
 
@@ -125,7 +122,6 @@ export function settingsTests(platform: Platform) {
     await app.press("label:高级");
     await app.press("id:settings-reset");
     await app.waitFor("id:settings-reset-page");
-    // Cancelled: nothing changes.
     app.onDialog(() => "取消");
     await app.press("id:settings-reset-settings");
     await app.clock!.runFor(300);
@@ -151,7 +147,6 @@ export function settingsTests(platform: Platform) {
     await app.press("id:settings-about-notes");
     await app.waitFor("id:settings-notes");
     await app.waitFor("text:改善连接恢复与备份导入。");
-    // macOS puts the way back in the window's toolbar, outside the page; the others show it in the page.
     const back = (page: string, parent: string) => platform === "macos" ? "id:page-back" : `id:${page} >> label:${parent}`;
     await app.press(back("settings-notes", "关于 OpenWeir"));
     await app.waitFor("id:settings-about");

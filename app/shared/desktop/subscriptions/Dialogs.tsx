@@ -10,10 +10,6 @@ import { planName, sourceName, type SubscriptionsUi } from "./controller";
 import { chooseInterval } from "./nodes";
 import { s, type Interval } from "./strings";
 
-// The 订阅 entry's short forms (D23, D28): 从链接导入, 导入节点, 编辑信息, 编辑覆写 and a file opened with the app.
-// Each is the platform's dialog (FormDialog: macOS's sheet-like panel, Fluent's ContentDialog, an AdwDialog),
-// at its board's width; errors sit under the field they are about and the form stays to be fixed.
-
 const words = bilingual(subscriptionStrings);
 const widths = {
   link: os === "windows" ? 416 : os === "linux" ? 420 : 470,
@@ -32,7 +28,6 @@ export function Dialogs(props: { ui: SubscriptionsUi }) {
   </>;
 }
 
-/** 从链接导入: the link (from a URL scheme, the clipboard, or typed), an optional name, how often it updates. */
 function LinkDialog(props: { ui: SubscriptionsUi }) {
   const ui = props.ui;
   const url = signal("");
@@ -76,7 +71,6 @@ function LinkDialog(props: { ui: SubscriptionsUi }) {
   </FormDialog>;
 }
 
-/** 导入节点: share links pasted one per line, in a monospaced box; what was recognized; a name. */
 function NodesDialog(props: { ui: SubscriptionsUi }) {
   const ui = props.ui;
   const text = signal("");
@@ -112,7 +106,6 @@ function NodesDialog(props: { ui: SubscriptionsUi }) {
   </FormDialog>;
 }
 
-/** 编辑信息: an imported subscription's name and link; a provider's plan, its name on this device. */
 function EditDialog(props: { ui: SubscriptionsUi }) {
   const ui = props.ui;
   const name = signal("");
@@ -126,7 +119,6 @@ function EditDialog(props: { ui: SubscriptionsUi }) {
     if (value?.kind !== "plan") return null;
     return accountStore.listAccounts().find(account => account.provider.host === value.host)?.subscriptions.find(item => item.id === value.id) ?? null;
   };
-  // Read once when it opens: a change of language must not reset what is being edited.
   effect(() => {
     if (!target()) return;
     untracked(() => batch(() => {
@@ -161,8 +153,6 @@ function EditDialog(props: { ui: SubscriptionsUi }) {
   </FormDialog>;
 }
 
-/** 编辑覆写 (D28): YAML merged over the routing in use — the global one or a subscription's own. A line that
- * does not check is underlined and named under the box; nothing is stored until it checks. */
 function OverrideDialog(props: { ui: SubscriptionsUi }) {
   const ui = props.ui;
   const text = signal("");
@@ -188,7 +178,6 @@ function OverrideDialog(props: { ui: SubscriptionsUi }) {
   </FormDialog>;
 }
 
-/** A configuration file opened with the app (nsh.json fileTypes): what it holds, a name, then 导入. */
 function FileDialog(props: { ui: SubscriptionsUi }) {
   const ui = props.ui;
   const name = signal("");

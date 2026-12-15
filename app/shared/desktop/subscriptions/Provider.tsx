@@ -9,17 +9,12 @@ import { planKey, planName, type SubscriptionsUi } from "./controller";
 import { popup } from "./List";
 import { s } from "./strings";
 
-// A provider's page (D45, D10): who — its logo or initial, name, address and email; its plans with their
-// usage, reset and expiry; the devices; the provider's user centre (its website); refresh; signing out,
-// asked first. Nothing to buy, renew or top up: plans are only read here.
-
 const w = bilingual(accountStrings);
 const pa = bilingual(phoneAccountStrings);
 type Tone = "ok" | "warn" | "bad" | "idle";
 const tones: Record<Entitlement["status"], Tone> = { valid: "ok", high: "warn", expiring: "warn", expired: "bad", disabled: "bad", reauth: "warn" };
 export const statusOf = (plan: Entitlement) => plan.status === "high" ? pa.high(Math.round(plan.used / plan.total * 100)) : (w as unknown as Record<string, string>)[plan.status] ?? w.valid;
 export const toneOf = (plan: Entitlement) => tones[plan.status];
-/** A plan's usage line: used of total and its end, or a trial's end. */
 export const usageOf = (plan: Entitlement) => plan.total ? s.usageLine(plan.used, plan.total, plan.expires) : s.trial(plan.expires);
 
 export function ProviderPage(props: { ui: SubscriptionsUi; host: string }) {
@@ -51,7 +46,6 @@ export function ProviderPage(props: { ui: SubscriptionsUi; host: string }) {
   </Page>;
 }
 
-/** The plan in use with its figures, then every plan of the account (expired ones say so and do nothing). */
 function Plans(props: { ui: SubscriptionsUi; account: AccountData }) {
   const ui = props.ui;
   const current = () => props.account.subscriptions.find(plan => ui.isUsed(planKey(props.account, plan)))
@@ -91,7 +85,6 @@ function Plans(props: { ui: SubscriptionsUi; account: AccountData }) {
   </>;
 }
 
-/** The provider's website for the profile and security, then signing out. */
 function Account(props: { ui: SubscriptionsUi; account: AccountData }) {
   return <>
     <Section title={w.security}>

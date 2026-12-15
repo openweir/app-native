@@ -3,14 +3,12 @@ import { activityWords } from "./strings";
 
 const zh = activityWords.zh;
 
-/** Opens the desktop app on 活动 (with the sample data), as the platform's entry. */
 export const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./App.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true, ...params } },
 });
 
 type App = Awaited<ReturnType<typeof launch>>;
 
-/** Recording on (D47), connected, on 活动's 连接. */
 async function live(platform: Platform, params: Record<string, unknown> = {}, ready = true) {
   const app = await launch(platform, params);
   await app.press("id:connect");
@@ -22,7 +20,6 @@ async function live(platform: Platform, params: Record<string, unknown> = {}, re
   return app;
 }
 
-/** Where each host shows, top to bottom. */
 const order = (app: App, hosts: string[]) => hosts.map(host => app.texts().indexOf(host));
 
 export function activityTests(platform: Platform) {
@@ -41,13 +38,11 @@ export function activityTests(platform: Platform) {
     expect(app.accessibility("id:activity-recording")?.checked).toBe("false");
     await app.press("id:activity-recording");
     await app.clock!.runFor(400);
-    // Recording, but not connected: the table fills once the tunnel is up.
     expect(app.shows("id:activity-offline")).toBe(true);
     await app.press(`label:${zh.connect}`);
     await app.clock!.runFor(1200);
     await app.waitFor("id:activity-table");
     expect(app.texts()).toContain("video.example.com:443");
-    // The log is there whether or not connected.
     await app.press(`label:${zh.logs}`);
     await app.waitFor("text:东京 01 测速超时，已跳过");
   });
@@ -74,12 +69,10 @@ export function activityTests(platform: Platform) {
     await app.waitFor(`text:${zh.noMatch("冰岛")}`);
     await app.press(`text:${zh.clearSearch}`);
     await app.waitFor("text:video.example.com:443");
-    // UDP only.
     await app.press("label:UDP");
     expect(app.texts()).toContain("stun.example.org:3478");
     expect(app.texts()).not.toContain("cdn.example.net:443");
     await app.press(`label:${zh.all}`);
-    // By policy group, from the filter menu.
     await app.press("id:activity-policy");
     expect(app.menu()?.map(item => item.label)).toContain("节点选择");
     await app.chooseMenuItem("节点选择");
@@ -87,7 +80,6 @@ export function activityTests(platform: Platform) {
     expect(app.texts()).not.toContain("video.example.com:443");
     await app.press("id:activity-policy");
     await app.chooseMenuItem(zh.allPolicies);
-    // By rate, fastest first (the default); then by host, A to Z, and back.
     const hosts = ["api.example.com:443", "cdn.example.net:443", "mail.example.com:993", "stun.example.org:3478", "video.example.com:443"];
     let at = order(app, hosts);
     expect(at[4] < at[1] && at[1] < at[0] && at[0] < at[3] && at[3] < at[2]).toBe(true);
@@ -106,10 +98,8 @@ export function activityTests(platform: Platform) {
     await app.waitFor("id:activity-detail");
     expect(app.texts()).toContain("192.168.1.12:53123");
     expect(app.texts()).toContain("203.0.113.45:443");
-    // The arrow keys move the selection; the pane follows it.
     await app.keyboard.press("down");
     await app.waitFor("text:192.168.1.12:53124");
-    // Live updates (every second) keep the selection by the connection, not its place.
     await app.clock!.runFor(3000);
     expect(app.texts()).toContain("192.168.1.12:53124");
     await app.press(`label:${zh.closeDetail}`);
@@ -122,7 +112,6 @@ export function activityTests(platform: Platform) {
     await app.press("id:activity-table >> text:cdn.example.net:443");
     await app.waitFor("id:activity-connection-page");
     expect(app.texts()).toContain("192.168.1.12:53123");
-    // The crumb back to 活动 (the sidebar's entry is the first of that name).
     await app.press(`label:${zh.title} >> nth=1`);
     await app.waitFor("id:activity-page");
   });
@@ -133,11 +122,9 @@ export function activityTests(platform: Platform) {
     await app.waitFor("text:video.example.com:443", { state: "gone" });
     expect(app.dialogs().length).toBe(0);
     expect(app.texts()).toContain(zh.closed("video.example.com:443"));
-    // From the pane too.
     await app.press("id:activity-table >> text:cdn.example.net:443");
     await app.press("id:activity-close");
     await app.waitFor("text:cdn.example.net:443", { state: "gone" });
-    // 全部关闭 asks first; cancelled, nothing closes.
     app.onDialog(() => null);
     await app.press("id:activity-close-all");
     expect(app.dialogs().at(-1)?.title).toBe(zh.closeAllTitle);
@@ -171,7 +158,6 @@ export function activityTests(platform: Platform) {
     await app.waitFor(`text:${zh.addRule}`);
     await app.press("id:activity-add-rule");
     await app.clock!.runFor(400);
-    // The rules page's new-rule form opens with the domain filled in.
     expect(app.accessibility("label:规则 >> nth=0")?.selected).toBe(true);
     expect(app.count("id:activity-page")).toBe(0);
     expect(app.count("text:video.example.com")).toBeGreaterThan(0);
@@ -190,14 +176,11 @@ export function activityTests(platform: Platform) {
       await app.press(`text:${zh.levels.debug}`);
     }
     await app.waitFor("text:DNS cache hit");
-    // Debug lines show now, masked: no subscription link, no password.
     expect(app.texts()).toContain("*** 密码=***");
     expect(app.texts().some(text => text.includes("example.org/subscription"))).toBe(false);
-    // A line's menu copies it.
     await app.rightClick("text:DNS cache hit");
     await app.chooseMenuItem(zh.copyLine);
     expect(app.clipboard()).toBe(`10:12:40 ${zh.levels.debug} DNS cache hit`);
-    // Pausing holds new lines back and counts them; resuming shows them.
     const before = app.texts().filter(text => text.startsWith("TCP ")).length;
     await app.press(`label:${zh.pause}`);
     await app.clock!.runFor(3100);
@@ -207,7 +190,6 @@ export function activityTests(platform: Platform) {
     await app.press(`id:activity-pause`);
     await app.waitFor("id:activity-paused", { state: "gone" });
     expect(app.texts().filter(text => text.startsWith("TCP ")).length).toBe(before + 1);
-    // 导出… writes what is shown.
     await app.press("id:activity-export");
     await app.waitFor(`text:${zh.exported}`);
   });
@@ -237,16 +219,13 @@ export function activityTests(platform: Platform) {
   test("activity: a long list scrolls and keeps the keyboard and the reader's place", async () => {
     const app = await live(platform, { activity: "long" });
     expect(app.accessibility(`label:${zh.connectionsCount(400)}`)).not.toBe(null);
-    // Only the rows in view are made.
     expect(app.texts().filter(text => /^n\d+\./.test(text)).length).toBeLessThan(60);
     await app.press("id:activity-table >> text:video.example.com:443");
     await app.waitFor("text:192.168.1.12:50000");
-    // Scrolled away from the selected row, live updates leave the place as it is.
     await app.scroll("id:activity-table", 3000);
     await app.clock!.runFor(3000);
     expect(app.count("id:activity-table >> text:video.example.com:443")).toBe(0);
     expect(app.texts()).toContain("192.168.1.12:50000");
-    // End selects the last row, and the pane follows.
     await app.keyboard.press("end");
     await app.waitUntil(() => !app.texts().includes("192.168.1.12:50000"));
   });

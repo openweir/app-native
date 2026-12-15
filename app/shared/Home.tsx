@@ -13,15 +13,8 @@ import type { HomeState, Mode } from "./state";
 import { spoken } from "./strings/feedback";
 import { zh } from "./zh";
 
-// The desktop home (D122): the node panel beside the map, as the boards draw it, with the decisions
-// over them — the status names no single node in Smart mode (D20), no session or usage cards (D21,
-// D22), the mode works before connecting (D25), the map centres the exit or the local IP's place (D81).
-// The card holds the mode, what needs doing (a failure's way out, an authorization, the network) and
-// one full-width button.
-
 type Tone = "success" | "destructive" | "info" | "muted-foreground";
 
-/** The connection's color (the status, the map's glow) and whether it waits for the system or the network. */
 function statusOf(home: HomeState, app?: DesktopApp) {
   const phase = () => home.phase();
   const busy = () => phase() === "connecting" || phase() === "disconnecting";
@@ -32,22 +25,13 @@ function statusOf(home: HomeState, app?: DesktopApp) {
   return { authorizing, offline, waiting, tone: () => token(toneName()).slice(0, 7) };
 }
 
-/** The room between the node panel and the window's edges (D170). */
 const gapOf = (skin: Skin) => skin.glass ? 8 : 12;
-/** The narrowest a tablet's floating node panel gets, beside a 420 pt card (D182). */
 const PANEL_MIN = 320;
-/** Whether the home is wide enough for the node panel beside the map (D122). */
 const wideFor = (skin: Skin, width: number) => width >= skin.panel + 420;
 
-/** What the home leaves of the map, in the window: beside the node panel, between the status and the card (D81,
- * D170). The home measures it from its own layout whenever that moves (a resize, the panel coming or going, the
- * card growing), so the exit centres in the map that shows. */
 const mapRoom = signal<MapRoom | null>(null);
 type Measurable = { measure(): Promise<{ bounds: { size: { width: number; height: number } }; pagePosition: { x: number; y: number } } | null> };
 
-/** The home's map over the whole window (D170): the window draws it first, under its sidebar and title bar (`lead`,
- * `top`) and the home's panels, so they come first to screen readers and the keyboard; the exit centres in what
- * they leave of it. */
 export function HomeMap(props: { app: DesktopApp; skin: Skin; lead: number; top?: number }) {
   const status = statusOf(props.app.home, props.app);
   const panel = () => wideFor(props.skin, windowSize().width - props.lead) && hasProfile() ? gapOf(props.skin) + props.skin.panel : 0;
@@ -56,21 +40,16 @@ export function HomeMap(props: { app: DesktopApp; skin: Skin; lead: number; top?
 }
 
 export function Home(props: { home: HomeState; skin: Skin; change?: () => void; app?: DesktopApp;
-  /** How far the card and the node panel stand from the bottom edge, over a tab bar floating there and the safe
-   * area (a tablet's window, D182). */ bottom?: number;
-  /** Told the part of the window the status and the card keep to (window points across, a tablet's home): the tab bar
-   * floating at the bottom centres under the card there (D182). */ stage?: (span: { start: number; end: number } | null) => void;
-  /** A tablet's top-right button for a window too narrow for the node panel (the phone's, D26, D182), given what
-   * opens the panel over the window. */ nodesButton?: (open: () => void) => JSX.Element;
-  /** How far the node panel floating beside the card stands from the bottom edge (a tablet's: down to the bottom
-   * bar's line, the full height, D182); else as the card. */ panelBottom?: number }) {
+  bottom?: number;
+  stage?: (span: { start: number; end: number } | null) => void;
+  nodesButton?: (open: () => void) => JSX.Element;
+  panelBottom?: number }) {
   const { home, skin } = props;
   const app = props.app;
   const width = signal(960);
   const picker = signal(false);
   const guide = signal(false);
   const why = signal(false);
-  // A tablet's panel narrows from 384 to 320 so the card keeps 420 beside it (D182); a desktop's keeps its width.
   const own = !!skin.mobile;
   const gap = gapOf(skin);
   const lead = () => own ? contentEdges().left : 0;
@@ -83,7 +62,6 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
   const smart = () => home.mode() === "smart";
   const direct = () => home.bypass();
   const { authorizing, offline, waiting, tone } = statusOf(home, app);
-  // Where the map shows between the panel, the status and the card, for the exit to centre in (HomeMap).
   let stage: Measurable | undefined, status: Measurable | undefined, below: Measurable | undefined;
   let turn = 0;
   cleanup(() => { turn++; });
@@ -97,7 +75,6 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     if (!now || now.left !== room.left || now.right !== room.right || now.top !== room.top || now.bottom !== room.bottom) mapRoom.set(room);
   }
   const place = () => `${home.node().region.name} · ${home.node().name}`;
-  // Another node to use when this one failed: the fastest that answered (the kernel's, on the business layer).
   const fallback = () => (home.isLive() ? [...home.nodes()].filter(server => server.latency !== null).sort((a, b) => a.latency! - b.latency!) : nodes)
     .find(server => server.latency !== null && server !== home.node()) ?? (home.isLive() ? null : nodes[0]);
   function title() {
@@ -106,12 +83,10 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     if (on() && direct()) return zh.modes.direct;
     return zh.title[phase()];
   }
-  // The status's two lines: where traffic goes (or why it does not), then since when and how fast.
   function first() {
     if (authorizing()) return words.authBody;
     if (offline()) return words.offlineBody;
     const node = home.node();
-    // On the business layer the failure says itself: the refusal or the tunnel's error (D142).
     if (phase() === "failed" && home.isLive()) return home.problem() ?? zh.title.failed;
     if (phase() === "failed") return smart() ? `${zh.groups[0]} → ${zh.unreachableIn(node.name)} · ${zh.noReply}` : `${zh.unreachable(node.name)} · ${zh.noReply}`;
     if (phase() === "off") return zh.notProxied;
@@ -148,20 +123,10 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
   }
   const label = () => phase() === "connecting" ? `${zh.title.connecting} · ${zh.cancel}` : phase() === "failed" ? zh.action.failed : zh.action[phase()];
   const panel = () => (wide() && hasProfile()) || picker();
-  // D170: on the desktops the window draws the map under everything (HomeMap); the node panel floats over it, in
-  // each desktop's own material — macOS 26's Liquid Glass (as Maps' sidebar floats), Windows 11's Acrylic card,
-  // libadwaita's card — and the rest of the home lets presses through to the map (it can be dragged).
-  // D185, D182: an iPad (a tablet's window, the Mac's iPad app, an unfolded phone) lays its home out the same way,
-  // drawing the map itself: it runs to every edge, under the tab bar floating at the bottom and the node panel floating
-  // at the leading edge in Liquid Glass (as Maps' panel floats on iPadOS 26); the status and the card keep to the safe
-  // area, each side its own (iPhone Duo's vertical bar on one, with the rail in it), and to one side of a fold. The cards are Liquid Glass.
   const floating = !skin.mobile || !!skin.glass;
   const through = floating ? { pointerEvents: "box-none" as const } : {};
-  // A tablet's home (D182): the status and the panel from the first row (8 pt under the safe area, never above 24),
-  // the card and the panel standing on the tab bar's room at the bottom.
   const top = () => firstRow();
   const bottom = () => props.bottom ?? safeArea().bottom + 20;
-  // The panel's width, and where a fold across it (an iPhone Duo half open) makes it stop short.
   const fold = () => reservedRegions().find(region => region.kind === "division" && region.bounds.size.height > region.bounds.size.width);
   const panelWidth = () => {
     if (!own) return skin.panel;
@@ -172,10 +137,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
   };
   const card = skin.glass ? "overflow-hidden" : skin.fluent ? "overflow-hidden bg-card/90 border border-foreground/10 shadow-lg"
     : "overflow-hidden bg-card border border-foreground/10 shadow-sm";
-  // A tablet's panel rounds as its card does; macOS's as its sidebar.
   const surface = skin.glass ? glass(own ? skin.radius : 18) : skin.fluent ? { borderRadius: 8, backdropFilter: "blur(22px)" } : { borderRadius: 12 };
-  // Where the stage beside the panel starts, and the part of it the status, the card and the exit keep to: inside the
-  // safe area, on the larger side of a fold across it (an iPhone Duo half open). The exit centres in it (D81).
   const stageStart = () => panel() && wide() ? lead() + gap + panelWidth() : 0;
   const region = () => own ? besideFolds(Math.max(stageStart(), lead()), width() - trail()) : { start: stageStart(), end: width() };
   if (props.stage) {
@@ -189,8 +151,6 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     <If when={own && floating}>
       <ExitMap home={home} tone={tone()} skin={skin} waiting={waiting()} top={top()} inset={region().start} trailing={width() - region().end} />
     </If>
-    {/* With no subscription the node panel has nothing to list: the map takes the width and the first-use
-        card is the way in (D122). */}
     <If when={panel()}>
       <View class={`shrink-0 ${floating ? card : ""}`}
         style={floating ? { ...surface, width: wide() ? panelWidth() : undefined, flex: wide() ? undefined : 1,
@@ -215,8 +175,6 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
           <View class="flex-row items-center gap-2" style={own ? { minHeight: 44 } : {}}>
             <Status label={title()} tone={tone()} skin={skin} busy={busy() || waiting()} protected={on() && !direct() && !waiting()} failed={phase() === "failed"} />
             <If when={on() && home.mode() === "global" && !waiting()}><View class="rounded-full px-2 py-0.5 bg-info/15"><Label size="small" tone="info">{zh.modes.global}</Label></View></If>
-            {/* A tablet's window too narrow for the node panel has the phone's one button at the top right instead,
-                opening the panel over the window (D26, D182): the panel or the button, whatever the width. */}
             <If when={own && !wide() && hasProfile() && props.nodesButton}>
               <View class="flex-1" style={through} />
               {props.nodesButton!(() => picker.set(true))}
@@ -298,7 +256,6 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
   </View>;
 }
 
-/** A line in the card about what needs doing, with its one action: Fluent's InfoBar, an AdwBanner's row, a macOS notice. */
 function Strip(props: { tone: "warn" | "info"; title: string; body?: string; action: string; onAction: () => void }) {
   return <View class="flex-row items-center gap-2.5 px-3 py-2 rounded-lg" classList={{ "bg-warning/15": props.tone === "warn", "bg-info/15": props.tone === "info" }}>
     <Icon name="alert" size={15} tone={props.tone === "warn" ? "warning" : "info"} />
@@ -310,7 +267,6 @@ function Strip(props: { tone: "warn" | "info"; title: string; body?: string; act
   </View>;
 }
 
-/** The card's one full-width button: the platform's large button, its label saying the state too for screen readers. */
 function ConnectButton(props: { testID: string; label: string; status: string; busy?: boolean; disabled?: boolean; danger?: boolean; primary?: boolean; onPress: () => void }) {
   return <View accessibilityLiveRegion="polite">
     <Button id={props.testID} size="large" wide variant={props.primary ? "primary" : props.danger ? "stop" : "secondary"} icon={props.busy ? "refresh" : "power"}
@@ -318,4 +274,3 @@ function ConnectButton(props: { testID: string; label: string; status: string; b
       caption={props.label} />
   </View>;
 }
-

@@ -49,9 +49,6 @@ export function Feedback(props: { skin: Skin; state: ReturnType<typeof createFee
   </If>;
 }
 
-/** Android's feedback as an M3 snackbar (D102): inverse surface, 4 dp corners, body medium text, its
- * action (撤销, 关闭) a text button in the inverse primary role (the accent tone: light over the dark
- * surface in light mode, dark over the light one in dark mode); a busy one carries a progress line. */
 function Snackbar(props: { state: ReturnType<typeof createFeedback>; language: Language }) {
   const { notice, dismiss } = props.state;
   return <If when={notice()}>

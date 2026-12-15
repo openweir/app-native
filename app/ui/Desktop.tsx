@@ -7,15 +7,9 @@ import { paths, type IconName } from "./icons";
 import { look, type Look } from "./look";
 import { spoken } from "../shared/strings/feedback";
 
-// The desktops' `ui` layer (D120): one set of controls that each desktop draws in its own system's look —
-// macOS's grouped forms and small bordered buttons, Windows 11's Fluent cards and 32-point controls,
-// GNOME's libadwaita boxed lists and 34-point buttons. Pages compose these and never style controls.
-
 export type Os = Look;
-/** The desktop whose look this window draws: its own (a test's `platform` headless), or the review's `look`. */
 export const os: Os = look;
 
-/** Each desktop's type, sizes and shapes, from its boards (Part-MacSidebar, WinSettingsDark, LinuxSettingsDark). */
 const scale = {
   macos: { body: 13, small: 11, section: 11, title: 15, heading: 20, row: 36, tall: 44, control: 24, large: 32, radius: 10, round: 6, inset: 12, page: 24, gap: 20 },
   windows: { body: 14, small: 12, section: 14, title: 28, heading: 20, row: 52, tall: 68, control: 32, large: 40, radius: 4, round: 4, inset: 16, page: 36, gap: 24 },
@@ -25,31 +19,20 @@ export const metrics = scale;
 
 const wash = "hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none";
 
-/** macOS 26's Liquid Glass for a surface floating over the content (D170): the system's material, which draws its own
- * edge and highlight and follows Reduce Transparency, with a blur where the system has none. Windows and GNOME draw
- * no glass. */
 export function glass(radius: number): ViewStyle {
   return { borderRadius: radius, borderCurve: "continuous", glassEffect: "regular", backdropFilter: "blur(20px) saturate(1.6)" };
 }
 
-/** Where a control sits (D170): a page's body, macOS's toolbar on its own (a glass capsule of its own), or a toolbar
- * group of related actions (macOS 26's shared glass capsule, GNOME's linked buttons, a Fluent command bar's buttons). */
 export type Place = "body" | "toolbar" | "group";
 const place = context<Place>("body");
-/** Where the control being made sits: read it in a control's body (the `ui` layer's other files). */
 export const placeOf = (): Place => place();
-/** The height of macOS's toolbar capsules, and of a control inside a group's capsule. */
 export const bar = { capsule: 32, inner: 28 };
-/** A control in a toolbar group: a borderless part of macOS's capsule, a raised GNOME linked button (the group rounds
- * the outer corners), a flat Fluent command bar button. */
 const grouped = {
   macos: { height: bar.inner, radius: 999, fill: wash, pad: 12 },
   linux: { height: 34, radius: 0, fill: `bg-foreground/10 hover:bg-foreground/15 active:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none`, pad: 14 },
   windows: { height: 32, radius: 4, fill: wash, pad: 12 },
 }[os];
 
-/** Related toolbar actions together: one glass capsule on macOS, linked buttons on GNOME, a command bar's run of
- * flat buttons on Windows. */
 export function ToolbarGroup(props: { children: JSX.Element }) {
   const group = <place.Provider value="group">{props.children}</place.Provider>;
   if (os === "linux") return <View class="flex-row items-center overflow-hidden" style={{ borderRadius: scale.round, gap: 1 }}>{group}</View>;
@@ -64,13 +47,11 @@ const colors: Record<Tone, () => string> = {
   warning: () => token("warning"), info: () => token("info"), inverse: () => token("primary-foreground"),
 };
 
-/** An icon of the app's family, in a token's color. */
 export function Icon(props: { name: IconName; size?: number; tone?: Tone; weight?: number }) {
   return <Glyph path={paths[props.name]} size={props.size ?? 16} color={colors[props.tone ?? "foreground"]()}
     weight={props.weight ?? (props.name === "more" || props.name === "grip" || props.name === "grid" ? 2.6 : 1.7)} />;
 }
 
-/** Text in the desktop's type scale: body, small (descriptions), section (group titles), title, heading. */
 export function Label(props: { children: JSX.Element; size?: "body" | "small" | "section" | "title" | "heading"; tone?: Tone; weight?: "regular" | "medium" | "bold";
   lines?: number; class?: string; selectable?: boolean; mono?: boolean; role?: "header" }) {
   const tone = () => props.tone ?? "foreground";
@@ -83,20 +64,14 @@ export function Label(props: { children: JSX.Element; size?: "body" | "small" | 
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "stop";
 
-/** A push button: primary (the one action of a surface), secondary (the system's standard button), ghost
- * (borderless, in toolbars and rows), danger (red where the platform has red buttons; Windows has none), stop (the
- * standard button with its label and icon in the destructive color: 断开). */
 export function Button(props: { label: string; onPress: () => void; variant?: ButtonVariant; size?: "small" | "medium" | "large";
   icon?: IconName; disabled?: boolean; busy?: boolean; wide?: boolean; id?: string; caption?: string; describe?: string }) {
   const at = place();
   const variant = () => props.variant ?? "secondary";
   const height = () => at === "toolbar" ? bar.capsule : at === "group" ? grouped.height
     : props.size === "large" ? scale.large : props.size === "small" ? (os === "macos" ? 22 : os === "windows" ? 28 : 30) : scale.control;
-  // macOS 26 draws its large buttons and every toolbar button as capsules.
   const radius = () => at === "toolbar" ? 999 : at === "group" ? grouped.radius : props.size === "large" ? (os === "windows" ? 4 : 999) : scale.round;
   const red = () => variant() === "danger" && os !== "windows";
-  // macOS's toolbar button is glass; in a group it is the group's kind. A prominent one is a solid primary capsule:
-  // tinted glass greys out while the window is inactive, under its white label.
   const fill = () => variant() === "primary" ? "bg-primary active:opacity-90" : at === "toolbar" ? "active:opacity-80" : at === "group" ? grouped.fill
     : red() && os === "linux" ? "bg-destructive-fill active:opacity-90"
     : variant() === "ghost" ? wash : os === "windows" ? "bg-foreground/5 border border-foreground/10 hover:bg-foreground/10 active:bg-foreground/5"
@@ -114,11 +89,9 @@ export function Button(props: { label: string; onPress: () => void; variant?: Bu
   </Pressable>;
 }
 
-/** A square button with an icon only: toolbars, row ends. Its label is what screen readers say and the tooltip. */
 export function IconButton(props: { label: string; icon: IconName; onPress: () => void; disabled?: boolean; tone?: Tone; id?: string; selected?: boolean; size?: number }) {
   const at = place();
   const side = () => at === "toolbar" ? bar.capsule : at === "group" ? grouped.height : props.size ?? (os === "windows" ? 32 : os === "linux" ? 34 : 28);
-  // On macOS's toolbar a glass circle of its own; in a group the group's kind (a round part of macOS's capsule).
   return <Pressable testID={props.id} accessibilityLabel={props.label} disabled={props.disabled} onPress={props.onPress} selected={props.selected}
     class={`items-center justify-center disabled:opacity-40 ${at === "toolbar" ? "active:opacity-80 focus-visible:ring-2 focus-visible:ring-ring" : at === "group" ? grouped.fill : wash}`}
     classList={{ "bg-foreground/10": !!props.selected }}
@@ -128,7 +101,6 @@ export function IconButton(props: { label: string; icon: IconName; onPress: () =
   </Pressable>;
 }
 
-/** A button that opens a menu of commands under it: the platform's own menu (NSMenu, a Win32 menu, GTK's popover). */
 export function MenuButton(props: { label: string; items: () => readonly (MenuItem | false | null | undefined)[]; icon?: IconName; caption?: string;
   variant?: ButtonVariant; disabled?: boolean; iconOnly?: boolean; id?: string }) {
   let anchor: { x: number; y: number; height: number } | null = null;
@@ -149,7 +121,6 @@ function MenuTrigger(props: { label: string; caption?: string; icon?: IconName; 
   const at = place();
   const primary = () => props.variant === "primary";
   const tone = (): Tone => primary() ? "inverse" : "foreground";
-  // On macOS's toolbar a glass capsule (a solid primary one when prominent); in a group the group's kind.
   const fill = () => primary() ? "bg-primary active:opacity-90" : at === "toolbar" ? "active:opacity-80" : at === "group" ? grouped.fill
     : os === "windows" ? "bg-foreground/5 border border-foreground/10 hover:bg-foreground/10" : "bg-foreground/10 hover:bg-foreground/15 active:bg-foreground/20";
   return <Pressable testID={props.id} accessibilityLabel={props.label} disabled={props.disabled} onPress={props.onPress}
@@ -164,7 +135,6 @@ function MenuTrigger(props: { label: string; caption?: string; icon?: IconName; 
   </Pressable>;
 }
 
-/** A pill that says a state in words beside its color: ok, warn, bad, idle, info, or plain. */
 export function Badge(props: { label: string; tone?: "ok" | "warn" | "bad" | "idle" | "info" | "plain" }) {
   const tone = () => props.tone ?? "idle";
   const dot = () => ({ ok: "bg-success", warn: "bg-warning", bad: "bg-destructive", idle: "bg-muted-foreground", info: "bg-info", plain: "" })[tone()];
@@ -177,13 +147,11 @@ export function Badge(props: { label: string; tone?: "ok" | "warn" | "bad" | "id
 
 export interface Crumb { label: string; onPress: () => void }
 
-/** A page of the window's content: its header in the platform's place (macOS's toolbar row, Windows'
- * page title with a breadcrumb, GNOME's header bar), then its body, scrolled and clamped to a readable width. */
 export function Page(props: {
   title: string; caption?: string; parents?: Crumb[]; actions?: JSX.Element; children: JSX.Element;
-  /** The page's own switcher (通用 / 连接 / 高级): in the toolbar, under the title, or in the header bar. */ switcher?: JSX.Element;
-  /** How wide the body reads: a form (the default), a wide list, or the whole width (tables). */ width?: "form" | "wide" | "full";
-  /** A body that scrolls itself (a table, a list). */ fixed?: boolean; footer?: JSX.Element; id?: string;
+  switcher?: JSX.Element;
+  width?: "form" | "wide" | "full";
+  fixed?: boolean; footer?: JSX.Element; id?: string;
 }) {
   const limit = () => props.width === "full" ? undefined : props.width === "wide" ? (os === "windows" ? 1000 : 880) : (os === "windows" ? 1000 : os === "linux" ? 640 : 680);
   const back = () => props.parents?.[props.parents.length - 1];
@@ -231,9 +199,6 @@ export function Page(props: {
   </View>;
 }
 
-/** macOS 26's page (D170): the toolbar has no bar of its own — the title, the back button and the actions as glass
- * capsules float over the content, which scrolls under them and softens at the toolbar's edge (the scroll edge
- * effect); a page that scrolls itself starts under the toolbar. */
 function MacPage(props: { title: string; back?: Crumb; actions?: JSX.Element; switcher?: JSX.Element; fixed?: boolean; footer?: JSX.Element; id?: string;
   caption?: JSX.Element; body: JSX.Element; children: JSX.Element }) {
   const toolbar = () => <TitleBar class="flex-row items-center gap-2 px-3 shrink-0" style={{ height: 52 }}>
@@ -244,7 +209,6 @@ function MacPage(props: { title: string; back?: Crumb; actions?: JSX.Element; sw
     <View class="flex-1 items-center">{props.switcher}</View>
     <View class="flex-row items-center gap-2"><place.Provider value="toolbar">{props.actions}</place.Provider></View>
   </TitleBar>;
-  // The scroll edge: the page's color fading out under the toolbar over a blur that fades with it.
   const edge = (): ViewStyle => ({ height: 64, backdropFilter: "blur(8px)", maskImage: "linear-gradient(to bottom, black 50%, transparent)",
     backgroundImage: `linear-gradient(to bottom, ${token("background").slice(0, 7)}E6 0%, ${token("background").slice(0, 7)}B3 55%, ${token("background").slice(0, 7)}00 100%)` });
   return <View testID={props.id} class="flex-1 min-w-0">
@@ -263,10 +227,7 @@ function MacPage(props: { title: string; back?: Crumb; actions?: JSX.Element; sw
   </View>;
 }
 
-/** The page's own sections as the platform switches them: macOS's segmented toolbar control, Windows'
- * SelectorBar, GNOME's view switcher. */
 export function Switcher<Value extends string>(props: { label: string; options: { value: Value; label: string; icon?: IconName }[]; value: Value; onChange: (value: Value) => void }) {
-  // macOS 26's toolbar segmented control: a glass capsule, the chosen segment a capsule inside it.
   return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row"
     classList={{ "p-0.5 gap-0.5": os === "macos", "gap-1": os !== "macos" }} style={os === "macos" ? { ...glass(999), height: bar.capsule } : undefined}>
     <Each of={props.options}>{option => {
@@ -283,9 +244,8 @@ export function Switcher<Value extends string>(props: { label: string; options: 
   </RadioGroup>;
 }
 
-/** A group of rows: macOS's grouped form box, a run of Fluent SettingsCards, a libadwaita boxed list. */
 export function Section(props: { title?: string; note?: string; actions?: JSX.Element; children: JSX.Element; id?: string;
-  /** Rows that are one list rather than settings: on Windows one card with dividers instead of a card each. */ list?: boolean }) {
+  list?: boolean }) {
   const cards = () => os === "windows" && !props.list;
   return <View testID={props.id} style={{ gap: os === "macos" ? 6 : os === "windows" ? 8 : 10 }}>
     <If when={props.title || props.actions}>
@@ -293,7 +253,6 @@ export function Section(props: { title?: string; note?: string; actions?: JSX.El
         <View class="flex-1 gap-0.5">
           <Text role="header" class={os === "macos" ? "text-muted-foreground font-medium" : os === "linux" ? "text-foreground font-bold" : "text-foreground font-semibold"}
             style={{ fontSize: scale.section }}>{props.title ?? ""}</Text>
-          {/* libadwaita puts a group's description under its title; macOS and Windows under the group. */}
           <If when={os === "linux" && props.note}><Label size="small" tone="muted">{props.note}</Label></If>
         </View>
         {props.actions}
@@ -301,8 +260,6 @@ export function Section(props: { title?: string; note?: string; actions?: JSX.El
     </If>
     <If when={cards()} else={
       <View class="overflow-hidden bg-card border border-foreground/10" style={{ borderRadius: os === "windows" ? 4 : scale.radius }}>
-        {/* Each row draws its hairline at its top; this clip, inside the card's border, hides the first row's
-            (shifting it under the border instead doubled the border where the inset hairline ran). */}
         <View class="overflow-hidden"><View style={{ marginTop: -1 }}>{props.children}</View></View>
       </View>
     }>
@@ -321,7 +278,6 @@ function Frame(props: { children: JSX.Element; tall?: boolean; nested?: boolean 
   </>;
 }
 
-/** The leading parts and trailing control of a row. */
 function RowBody(props: { icon?: IconName; title: string; subtitle?: string; subtitleTone?: Tone; trailing?: JSX.Element; disabled?: boolean; tone?: Tone; lines?: number; leading?: JSX.Element }) {
   return <>
     <If when={props.leading}>{props.leading}</If>
@@ -340,8 +296,6 @@ const rowClass = () => os === "windows" ? "bg-card border border-foreground/10 r
 const rowPad = (tall: boolean) => ({ paddingLeft: scale.inset, paddingRight: os === "macos" ? 10 : scale.inset, paddingVertical: os === "macos" ? 7 : 8,
   minHeight: tall ? scale.tall : scale.row, gap: os === "windows" ? 16 : 12 });
 
-/** A row of a section: a title, an optional description and icon, and what it shows or controls at its end.
- * With `onPress` the whole row is a button (a page it opens gets a chevron, `chevron`); `value` is text at its end. */
 export function Row(props: {
   title: string; subtitle?: string; subtitleTone?: Tone; icon?: IconName; value?: string; children?: JSX.Element; onPress?: () => void; chevron?: boolean;
   disabled?: boolean; tone?: Tone; id?: string; selected?: boolean; leading?: JSX.Element; describe?: string; onContextMenu?: () => void; nested?: boolean;
@@ -368,9 +322,7 @@ export function Row(props: {
   </If>;
 }
 
-/** A switch drawn as the platform draws it: macOS's small capsule, Fluent's ToggleSwitch with 开 / 关 beside it, libadwaita's switch. */
 function Toggle(props: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; on: string; off: string; id?: string }) {
-  // The thumb travels the track's inner width less its own: classes written out whole for the style compiler.
   const size = { macos: { w: 32, h: 18, knob: 14, travel: "checked:translate-x-[14px]" }, windows: { w: 40, h: 20, knob: 12, travel: "checked:translate-x-[20px]" },
     linux: { w: 46, h: 26, knob: 20, travel: "checked:translate-x-[20px]" } }[os];
   return <Switch testID={props.id} accessibilityLabel={props.label} checked={props.checked} disabled={props.disabled} onChange={({ checked }) => props.onChange(checked)}
@@ -383,19 +335,16 @@ function Toggle(props: { label: string; checked: boolean; onChange: (checked: bo
   </Switch>;
 }
 
-/** A row whose control is a switch that applies at once. */
 export function SwitchRow(props: { title: string; subtitle?: string; subtitleTone?: Tone; icon?: IconName; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; id?: string; nested?: boolean }) {
   return <Row title={props.title} subtitle={props.subtitle} subtitleTone={props.subtitleTone} icon={props.icon} disabled={props.disabled} nested={props.nested}>
     <Toggle id={props.id} label={props.title} checked={props.checked} disabled={props.disabled} onChange={props.onChange} on={onOff()[0]} off={onOff()[1]} />
   </Row>;
 }
 let onOff = () => ["开", "关"];
-/** The words Fluent's switch writes beside itself, in the app's language. */
 export function setSwitchWords(words: () => [string, string]) { onOff = words; }
 
 export interface Option<Value extends string> { value: Value; label: string }
 
-/** A choice among values in a popup: macOS's pop-up button, a Fluent ComboBox, a libadwaita combo row's value. */
 export function Select<Value extends string>(props: { label: string; options: Option<Value>[]; value: Value; onChange: (value: Value) => void; disabled?: boolean; id?: string; width?: number }) {
   const current = () => props.options.find(option => option.value === props.value)?.label ?? "";
   return <BaseSelect testID={props.id} accessibilityLabel={props.label} value={props.value} disabled={props.disabled}
@@ -411,7 +360,6 @@ export function Select<Value extends string>(props: { label: string; options: Op
     </View>} />;
 }
 
-/** A row whose value is chosen in a popup. */
 export function SelectRow<Value extends string>(props: { title: string; subtitle?: string; icon?: IconName; options: Option<Value>[]; value: Value;
   onChange: (value: Value) => void; disabled?: boolean; id?: string; nested?: boolean }) {
   return <Row title={props.title} subtitle={props.subtitle} icon={props.icon} disabled={props.disabled} nested={props.nested}>
@@ -419,9 +367,7 @@ export function SelectRow<Value extends string>(props: { title: string; subtitle
   </Row>;
 }
 
-/** A few values side by side, one chosen: macOS's and Fluent's segmented control, libadwaita's toggle group. */
 export function Segmented<Value extends string>(props: { label: string; options: Option<Value>[]; value: Value; onChange: (value: Value) => void; disabled?: boolean; wide?: boolean }) {
-  // macOS 26's segmented control is a capsule; in the toolbar a glass one (D170).
   const toolbar = os === "macos" && place() !== "body";
   return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row" classList={{ "bg-foreground/10": !toolbar, "opacity-50": !!props.disabled, "flex-1": !!props.wide }}
     style={{ ...(toolbar ? glass(999) : {}), height: toolbar ? bar.capsule : undefined, borderRadius: os === "linux" ? 9 : os === "windows" ? 6 : 999,
@@ -439,14 +385,12 @@ export function Segmented<Value extends string>(props: { label: string; options:
   </RadioGroup>;
 }
 
-/** A row whose few values sit side by side. */
 export function SegmentRow<Value extends string>(props: { title: string; subtitle?: string; icon?: IconName; options: Option<Value>[]; value: Value; onChange: (value: Value) => void; disabled?: boolean }) {
   return <Row title={props.title} subtitle={props.subtitle} icon={props.icon} disabled={props.disabled}>
     <Segmented label={props.title} options={props.options} value={props.value} onChange={props.onChange} disabled={props.disabled} />
   </Row>;
 }
 
-/** A text box: macOS's bordered field, Fluent's TextBox with its underline, libadwaita's entry. */
 export function TextField(props: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; onSubmit?: () => void; onBlur?: () => void;
   masked?: boolean; multiline?: boolean; mono?: boolean; invalid?: boolean; disabled?: boolean; id?: string; width?: number; height?: number; align?: "left" | "right" }) {
   return <Input testID={props.id ?? `field-${props.label}`} accessibilityLabel={props.label} value={props.value} placeholder={props.placeholder} masked={props.masked}
@@ -458,7 +402,6 @@ export function TextField(props: { label: string; value: string; onChange: (valu
       paddingVertical: props.multiline ? 8 : 0, fontSize: props.mono ? scale.body - 1 : scale.body, width: props.width, textAlign: props.align }} />;
 }
 
-/** A row with a text box at its end (a port, an address). */
 export function FieldRow(props: { title: string; subtitle?: string; icon?: IconName; label?: string; value: string; onChange: (value: string) => void; onSubmit?: () => void;
   onBlur?: () => void; placeholder?: string; invalid?: boolean; error?: string; width?: number; masked?: boolean; id?: string }) {
   return <Row title={props.title} subtitle={props.error ?? props.subtitle} subtitleTone={props.error ? "destructive" : undefined} icon={props.icon}>
@@ -467,7 +410,6 @@ export function FieldRow(props: { title: string; subtitle?: string; icon?: IconN
   </Row>;
 }
 
-/** A labeled field in a dialog's form: the label above, the control, help or the error under it. */
 export function Field(props: { label: string; help?: string; error?: string; children: JSX.Element }) {
   return <View class="gap-1.5">
     <Label size={os === "linux" ? "small" : "body"} tone={os === "linux" ? "muted" : "foreground"} weight={os === "linux" ? "bold" : "regular"}>{props.label}</Label>
@@ -478,7 +420,6 @@ export function Field(props: { label: string; help?: string; error?: string; chi
   </View>;
 }
 
-/** One choice among a few, each with a line that says what it does: radio buttons in a list. */
 export function RadioList<Value extends string>(props: { label: string; options: (Option<Value> & { note?: string })[]; value: Value; onChange: (value: Value) => void }) {
   return <RadioGroup accessibilityLabel={props.label}>
     <Each of={props.options}>{option => {
@@ -498,7 +439,6 @@ export function RadioList<Value extends string>(props: { label: string; options:
   </RadioGroup>;
 }
 
-/** A row that is a command: centred on GNOME (`.btnrow`), a plain row with its action at the end elsewhere. */
 export function ActionRow(props: { title: string; subtitle?: string; icon?: IconName; label: string; onPress: () => void; variant?: ButtonVariant; disabled?: boolean; id?: string; children?: JSX.Element }) {
   return <Row title={props.title} subtitle={props.subtitle} icon={props.icon}>
     {props.children}
@@ -507,7 +447,6 @@ export function ActionRow(props: { title: string; subtitle?: string; icon?: Icon
   </Row>;
 }
 
-/** An empty or first-use state: a glyph, what is missing, what to do. */
 export function Empty(props: { icon: IconName; title: string; body?: string; children?: JSX.Element; id?: string }) {
   return <View testID={props.id} class="items-center justify-center gap-3 py-12 px-6">
     <View class="items-center justify-center rounded-full bg-foreground/5" style={{ width: 64, height: 64 }}><Icon name={props.icon} size={28} tone="muted" /></View>
@@ -517,8 +456,6 @@ export function Empty(props: { icon: IconName; title: string; body?: string; chi
   </View>;
 }
 
-/** A dialog for a short form: Fluent's ContentDialog (do left, 取消 right, a footer band), libadwaita's
- * AdwDialog (取消 and the action in its header bar), macOS's sheet-like panel (actions bottom right). */
 export function FormDialog(props: { title: string; open: boolean; onClose: () => void; submit?: { label: string; onPress: () => void; disabled?: boolean; danger?: boolean };
   cancel: string; busy?: boolean; width?: number; children: JSX.Element; id?: string; extra?: JSX.Element }) {
   const width = () => Math.min(props.width ?? (os === "windows" ? 448 : 460), windowSize().width - 32);
@@ -560,8 +497,6 @@ export function FormDialog(props: { title: string; open: boolean; onClose: () =>
   </BaseDialog>;
 }
 
-/** The one notice a page shows at a time (createFeedback): a toast at the window's bottom, its undo or
- * dismiss beside it. GNOME's is the inverse pill, macOS's and Windows' the raised surface. */
 export function Notice(props: { state: ReturnType<typeof createFeedback>; undo: string; dismiss: string }) {
   const notice = () => props.state.notice();
   const inverse = os === "linux";
@@ -581,11 +516,9 @@ export function Notice(props: { state: ReturnType<typeof createFeedback>; undo: 
   </If>;
 }
 
-/** A flat value with a copy action: an address, a key. */
 export function Mono(props: { children: JSX.Element; size?: number }) {
   return <Text class="text-foreground font-mono" style={{ fontSize: props.size ?? scale.body - 1, userSelect: "text" }}>{props.children}</Text>;
 }
 
-/** Whether the window is narrow (the sidebar folds, panes stack). */
 export const narrow = () => windowSize().width < (os === "windows" ? 1008 : 900);
 export { signal };

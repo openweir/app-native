@@ -10,13 +10,6 @@ import { sourceName, type SubscriptionsUi } from "./controller";
 import { addNode, isEdited, nodeTitle, protocolText, restoreNode, saveNode, settingsOf, subscribed, type NodeSettings } from "./nodes";
 import { s } from "./strings";
 
-// A node's form (D38, D41, D84), a page of its own: the protocol first, since it decides the rest; then the
-// name, server and port (none for nodes that join a network); then the protocol's own fields, section by
-// section, each shown only where it applies. Secrets hide behind an eye, certificates and keys take several
-// lines, empty fields say whether they are needed, and 保存 stays off until every needed one is set. A
-// subscription's node keeps its changes on this device and can go back to the subscription's settings.
-
-/** Where a node's form opens: a node of a subscription (`<key>#<index>`), or a new one (`new:<protocol>`). */
 export function resolveNode(arg: string): { node: Node | null; key: string; protocol?: string } {
   if (arg.startsWith("new:")) return { node: null, key: "source:manual", protocol: arg.slice(4) };
   const at = arg.lastIndexOf("#");
@@ -27,7 +20,6 @@ export function resolveNode(arg: string): { node: Node | null; key: string; prot
     : profiles().find(item => item.key === key)?.nodes ?? 0;
   return { node: nodesOf(key, count)[index] ?? null, key };
 }
-/** The name of the subscription a node comes from. */
 const subscriptionTitle = (key: string) => {
   if (key.startsWith("source:")) { const row = subscriptionStore.listSubscriptions().find(item => `source:${item.id}` === key); return row ? sourceName(row) : ""; }
   return profiles().find(item => item.key === key)?.title ?? "";
@@ -63,7 +55,6 @@ export function NodeForm(props: { ui: SubscriptionsUi; arg: string; parents: Cru
     .every(field => !isRequired(field, draft().values) || String(draft().values[field.key] ?? "").trim() !== "");
   const valid = () => !!draft().name.trim() && (!addressed() || (!!draft().server.trim() && portValid())) && filled();
   const changed = () => creating || JSON.stringify(draft()) !== JSON.stringify(settingsOf(node!));
-  /** Another protocol: its own fields, keeping what both share (a password, the SNI). */
   function switchTo(id: string) {
     const values = initialValues(protocolOf(id));
     for (const key of Object.keys(values)) if (key in draft().values) values[key] = draft().values[key];
@@ -101,7 +92,6 @@ export function NodeForm(props: { ui: SubscriptionsUi; arg: string; parents: Cru
     return needed ? zh.required : zh.optional;
   };
 
-  /** One field of the protocol, as its kind is edited on a desktop. */
   function Value(props: { field: FormField }) {
     const field = props.field;
     const value = () => draft().values[field.key] ?? "";

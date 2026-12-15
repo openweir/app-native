@@ -1,11 +1,6 @@
 import { matchHost } from "../../fixtures/rules";
 import type { Rule } from "../../state/plans";
 
-// The rule tester (the boards' 规则测试): which rule of a plan a website or an address meets first, as the
-// routing preview would answer until the kernel does. Domains go through the rule sets' sample hosts
-// (matchHost); addresses meet IP-CIDR rules and the local-network set; a port meets DST-PORT rules.
-
-/** What the tester was given: a domain or an IP address, and a port when one was written. */
 export interface Probe { host: string; ip: boolean; port?: number }
 
 const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
@@ -16,7 +11,6 @@ export const isIPv4 = (value: string) => {
 export const isIPv6 = (value: string) => /^[0-9a-f:]+$/i.test(value) && value.includes(":") && value.split("::").length <= 2;
 export const isDomain = (value: string) => /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i.test(value);
 
-/** A URL, `host:port` or a bare host or address, read into what the tester matches; null when it is neither. */
 export function readProbe(text: string): Probe | null {
   let value = text.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").split(/[/?#]/)[0];
   if (!value) return null;
@@ -33,7 +27,6 @@ export function readProbe(text: string): Probe | null {
 }
 
 const toNumber = (ip: string) => ip.split(".").reduce((sum, part) => sum * 256 + Number(part), 0);
-/** An IPv4 address within `cidr` (a.b.c.d/n). */
 export function inCidr(ip: string, cidr: string) {
   const [base, bits = "32"] = cidr.split("/");
   if (!isIPv4(ip) || !isIPv4(base)) return false;
@@ -51,7 +44,6 @@ function portIn(spec: string, port: number) {
   });
 }
 
-/** The index of the first rule of `rules` the probe meets (MATCH, the last, when none before it does). */
 export function testRules(probe: Probe, rules: Rule[]): number {
   const index = rules.findIndex(rule => {
     if (rule.kind === "MATCH") return true;
@@ -67,8 +59,6 @@ export function testRules(probe: Probe, rules: Rule[]): number {
   return index < 0 ? rules.length - 1 : index;
 }
 
-// matchHost answers with the last rule it was given when nothing matched: give it the rule and one that
-// cannot match, so a rule that does not match is told apart.
 const never: Rule = { kind: "DOMAIN", value: "\u0000", target: "" };
 function matches(host: string, rule: Rule) {
   return matchHost(host, [rule, never]) === rule;

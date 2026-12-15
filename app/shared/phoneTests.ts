@@ -2,7 +2,6 @@ import { expect, open, test } from "nsh/test";
 import { cities } from "./fixtures/home";
 import { homeStrings } from "./zh";
 
-// The phone shell's flows (PhoneShell), the same on iOS and Android: tests open it with the samples.
 export function phoneTests(platform: "ios" | "android") {
   const zh = homeStrings.zh;
   const en = homeStrings.en;
@@ -14,11 +13,9 @@ export function phoneTests(platform: "ios" | "android") {
     const app = await launch();
     await app.press(`id:nodes`);
     await app.clock!.runFor(500);
-    // Two levels (D66): the policy groups, then a group's page with its regions and nodes.
     expect(app.texts()).toContain(zh.groups[0]);
     await app.back();
     await app.clock!.runFor(500);
-    // Global mode routes through one node, chosen right in the flat list (D20, D33, D188): no GLOBAL row.
     await app.press(`label:${zh.modes.global}`);
     await app.press(`id:nodes`);
     await app.clock!.runFor(500);
@@ -54,11 +51,9 @@ export function phoneTests(platform: "ios" | "android") {
     await app.clock!.runFor(500);
     await app.type(`label:${zh.search}`, cities[3]);
     await app.press(`text:${cities[3]} 01`);
-    // The choice is made in the list itself (D188); back goes home.
     await app.clock!.runFor(500);
     await app.back();
     await app.clock!.runFor(1000);
-    // A node that times out leaves the tunnel unprotected and says which node and why (D21).
     expect(app.texts().some(text => text.includes(zh.unreachable(`${cities[3]} 01`)))).toBe(true);
     expect(app.texts().some(text => text.includes(zh.noReply))).toBe(true);
   });

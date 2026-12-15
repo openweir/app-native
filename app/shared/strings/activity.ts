@@ -18,8 +18,6 @@ export const activity = {
   cleared: ["已清空显示", "View cleared"], sort: ["排序", "Sort by"],
 } as const;
 
-// The phone 活动 tab's own lines, and the shared labels it shows as buttons and menu items. Its
-// English follows iOS: Title Case on buttons and menu items; sentence case on status lines.
 const phoneZh = {
   connectionsTab: "连接", addRule: "为这个域名添加规则", addRuleIp: "为这个地址添加规则", addRuleNote: "新规则放在最前面，只需选它的去向。", addRuleLocked: "正在使用的方案来自订阅，不能添加；先在「分流」里复制一份，或换成别的方案。",
   toAscending: "改为从低到高", toDescending: "改为从高到低",
@@ -28,7 +26,6 @@ const phoneZh = {
   more: "查看", filter: "筛选主机或规则", sort: "排序", descending: "从高到低", ascending: "从低到高",
   none: "没有匹配的连接", copyHost: "复制主机", close: "关闭连接", closeAll: "全部关闭", dismiss: "关闭",
   connected: (protocol: string) => `${protocol} · 已连接`, lasted: (started: string, duration: string) => `${started} · 已持续 ${duration}`,
-  /** Two parts of one accessibility label, e.g. the host and its rule. */
   pair: (first: string, second: string) => `${first}，${second}`,
   level: "最低日志级别", atLeast: (level: string) => `${level}及以上`, pending: (count: number) => `已暂停 · 新记录 ${count}`, noLogs: "没有日志",
 };

@@ -2,12 +2,6 @@ import { List, Text, View, type JSX } from "nsh";
 import { Badge, os } from "./Desktop";
 import { spoken } from "../shared/strings/feedback";
 
-// The desktops' log view (D120's `ui` layer), on nsh's virtualised `List`: a line per event, its time in
-// figures of one width, its level as a badge, its message wrapping as long as it needs. macOS draws it as a
-// Table on alternating stripes, Windows as a ListView card with column titles, GNOME as a boxed list.
-// It reads top to bottom in time and follows the newest line while the reader is at the end; scrolled up,
-// what they read stays where it is as lines arrive.
-
 export interface LogLine {
   key: string;
   time: string;
@@ -22,7 +16,6 @@ const look = {
   linux: { row: 40, header: 0, time: 74, level: 64, text: 14, timeText: 13, title: 13, pad: 12, radius: 12 },
 }[os];
 
-/** The log, oldest line first. `titles` are the column titles (macOS and Windows show them). */
 export function LogView(props: {
   label: string; lines: LogLine[]; titles: { time: string; level: string; message: string };
   empty?: JSX.Element; onContextMenu?: (line: LogLine, at: { x: number; y: number }) => void; id?: string;

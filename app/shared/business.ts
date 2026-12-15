@@ -1,6 +1,5 @@
 import type { OpenWeir } from "./api/types";
 
-/** `base` with `extra`'s members added: the native module's own members stay bound to it. */
 function extend<Base extends object, Extra extends object>(base: Base, extra: Extra): Base & Extra {
   return new Proxy(base, {
     get(target, key) {
@@ -11,9 +10,6 @@ function extend<Base extends object, Extra extends object>(base: Base, extra: Ex
   }) as Base & Extra;
 }
 
-/** The business layer as the shared stores take it (api/types.ts): the `openweir` module, with its
- * sign-in flow under Accounts, its formats under I18n and its routing part. Rejects where the module
- * isn't linked (headless tests, a host built without it). Only the entries whose host links it import this. */
 export async function openBusinessLayer(): Promise<OpenWeir> {
   const native = await import("openweir");
   return {

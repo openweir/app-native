@@ -7,7 +7,6 @@ import type { DesktopApp } from "../app";
 import { card, glyph, rowButton } from "./shared";
 import { t } from "./strings";
 
-/** Where the backup being restored comes from, and the file's name when the user opened one with the app. */
 interface Restoring { source: Signal<"file" | "cloud">; file: Signal<string | null> }
 const restorings = new WeakMap<DesktopApp, Restoring>();
 export function restoringOf(app: DesktopApp): Restoring {
@@ -19,8 +18,6 @@ export function restoringOf(app: DesktopApp): Restoring {
   return state;
 }
 
-/** Starts restoring: from a file (the system's open panel; `path` when the user opened a backup with the
- * app), or from the cloud's backups. The store reads the backup; the dialog then asks merge or replace. */
 export async function startRestore(app: DesktopApp, source: "file" | "cloud", path?: string) {
   const state = restoringOf(app);
   state.source.set(source);
@@ -28,8 +25,6 @@ export async function startRestore(app: DesktopApp, source: "file" | "cloud", pa
   await app.settings.select(source === "file" ? "fromFile" : "cloud", path);
 }
 
-/** The merge-or-replace choice (macOS's sheet, Fluent's ContentDialog, an AdwDialog): what the backup holds,
- * what this device has, and how to restore; replacing asks once more (the store's confirmation). */
 export function RestoreDialog(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const state = restoringOf(props.app);
@@ -55,8 +50,6 @@ export function RestoreDialog(props: { app: DesktopApp }) {
   </FormDialog>;
 }
 
-/** 设置 › 高级: 数据 (自动更新), 备份与同步 (a file, iCloud on macOS, Google Drive elsewhere: D18), the
- * system's part (macOS's network extension, Windows' service, GNOME's systemd service), then 诊断 and 还原. */
 export function Advanced(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const nav = props.app.navs[5];

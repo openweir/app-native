@@ -10,14 +10,6 @@ import { networkStore, type Network } from "../../state/networks";
 import type { RulesPage } from "./state";
 import { t } from "./strings";
 
-// 策略组 of the plan shown: the template's base groups, then the ones that route one service each (with
-// the user's own), each list reordered by dragging or from its menu; a group rules or other groups use
-// cannot be deleted, and its menu says why. A subscription's plan lists its groups as it names them, read
-// only (D189). Beside them (below them in a narrow window), the desktop's networks (组网: Tailscale,
-// ZeroTier, EasyTier, only rules' targets) and chained exits (WARP, VPN Gate).
-
-/** What a group is and holds: its kind, its first members and whether every node follows them. A
- * subscription's plan's groups name their members as its configuration does (`name`, D189). */
 export function groupLine(group: Group, name: (member: string) => string = groupName) {
   const names = group.options.map(name);
   const members = names.length > 3 ? t.andMore(t.list(names.slice(0, 3)), names.length) : t.list(names);
@@ -56,7 +48,6 @@ function PlanGroups(props: { page: RulesPage; scroller: Scroller }) {
   </>;
 }
 
-/** One section of groups, dragged within itself (D39). */
 function GroupList(props: { page: RulesPage; title: string; list: () => Group[]; note?: string; scroller: Scroller }) {
   const page = props.page;
   const store = page.store;
@@ -72,7 +63,6 @@ function GroupList(props: { page: RulesPage; title: string; list: () => Group[];
       { label: t.up, disabled: at <= 0, onSelect: () => store.moveGroup(name, list[at - 1].name) },
       { label: t.down, disabled: at >= list.length - 1, onSelect: () => store.moveGroup(name, list[at + 1].name) },
       { type: "separator" },
-      // A group in use stays: the item says why it can't be chosen.
       { label: uses ? t.deleteInUse(uses) : t.delete, disabled: uses > 0, onSelect: () => page.deleteGroup(name) },
     ];
   }
@@ -93,7 +83,6 @@ function GroupList(props: { page: RulesPage; title: string; list: () => Group[];
   </Section>;
 }
 
-/** A subscription's plan's groups (D189), as its configuration names them: read only. */
 function OwnGroups(props: { page: RulesPage }) {
   const groups = () => props.page.store.plan().groups;
   return <Section title={t.groups} actions={<Label size="small" tone="muted">{t.ownGroups(groups().length)}</Label>} list>
@@ -103,7 +92,6 @@ function OwnGroups(props: { page: RulesPage }) {
   </Section>;
 }
 
-/** What a network says under its name: its kind and address, or the node it goes through. */
 export function networkLine(network: Network) {
   const kind = network.kind === "tailscale" ? t.tailscaleLine(network.address, network.devices)
     : network.kind === "zerotier" ? t.zerotierLine(network.address) : t.easytierLine(network.address);
@@ -112,7 +100,6 @@ export function networkLine(network: Network) {
 
 function Networks(props: { page: RulesPage }) {
   const page = props.page;
-  // A network waiting for the user: Tailscale's sign-in, or ZeroTier's node ID for the admin (D164).
   const act = async (network: Network) => {
     const result = await takeNetworkAction(network);
     page.feedback.show(result);

@@ -3,8 +3,6 @@ import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, 
 import { dnsStore, type DnsList, validEntry } from "../state/dns";
 import { bilingual } from "../strings/feedback";
 
-// DNS (D64), from 设置: how names resolve, for every plan alike. Its lists open one entry each to edit.
-
 const t = bilingual({
   zh: {
     title: "DNS", mode: "模式", modeDetails: { "fake-ip": "应用先拿到保留地址，由节点解析，连接更快", "redir-host": "先在本机解析，应用拿到真实地址，兼容性更好" } as Record<string, string>,
@@ -45,7 +43,6 @@ const t = bilingual({
 });
 
 const lists: DnsList[] = ["overseas", "domestic", "nodes", "bootstrap"];
-/** A server list keeps one entry at least; the Fake-IP exceptions may be empty. */
 const keepsOne = (list: DnsList) => list !== "filter";
 
 export function DnsPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void; edit: (list: DnsList, index: number | null) => void }) {
@@ -61,7 +58,6 @@ export function DnsPage(props: { back: () => void; bottom: number; choose: (requ
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.title} back={props.back} bottom={props.bottom}>
       <Group>
-        {/* Each mode says what it does on a line under it. */}
         <Cell title={t.mode} value={t.modes[value().mode]} chevron field onPress={() => props.choose({
           title: t.mode, value: () => value().mode,
           options: (["fake-ip", "redir-host"] as const).map(id => ({ id, label: t.modes[id], detail: t.modeDetails[id] })),
@@ -86,7 +82,6 @@ export function DnsPage(props: { back: () => void; bottom: number; choose: (requ
   </View>;
 }
 
-/** One entry of a DNS list: `index` in it, or null for a new one. 完成 keeps it once it fits the list. */
 export function DnsEntryPage(props: { list: DnsList; index: number | null; back: () => void; bottom: number }) {
   const store = dnsStore;
   const existing = props.index !== null;
@@ -95,7 +90,6 @@ export function DnsEntryPage(props: { list: DnsList; index: number | null; back:
   const valid = () => validEntry(props.list, draft());
   const problem = () => draft().trim() && !valid()
     ? t.invalid[props.list === "bootstrap" ? "bootstrap" : props.list === "filter" ? "filter" : "server"] : undefined;
-  // A server list keeps one entry: its last can be changed, not deleted.
   const removable = () => existing && (!keepsOne(props.list) || store.value()[props.list].length > 1);
   function save() {
     if (!valid()) return;

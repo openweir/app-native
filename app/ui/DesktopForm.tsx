@@ -4,16 +4,8 @@ import { Mark } from "./Controls";
 import { Icon, metrics, os, Row, type Option } from "./Desktop";
 import type { IconName } from "./icons";
 
-// Settings controls the desktops' `ui` layer (Desktop.tsx) lacks, drawn in each desktop's look as it draws its
-// own: an expander (Fluent's SettingsExpander, libadwaita's AdwExpanderRow), a number box (Fluent's NumberBox,
-// libadwaita's AdwSpinRow, macOS's text field), the three appearance swatches of GNOME apps, a status dot and
-// the app's icon at the size of an about page.
-
 const wash = "hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none";
 
-/** A row that opens more rows under it: on Windows a SettingsExpander (a card whose body holds the nested
- * settings), elsewhere an expander row of the boxed list (the nested rows are the `ui` rows with `nested`).
- * `trailing` sits before the chevron (a button that acts without expanding). Its rows are plain `ui` rows (not `nested`). */
 export function Expander(props: { title: string; subtitle?: string; icon?: IconName; trailing?: JSX.Element; children: JSX.Element;
   defaultOpen?: boolean; id?: string }) {
   const open = signal(props.defaultOpen ?? false);
@@ -39,7 +31,6 @@ export function Expander(props: { title: string; subtitle?: string; icon?: IconN
   return <View class={card ? "bg-card border border-foreground/10 rounded overflow-hidden" : ""}>
     <Collapsible open={open()} reveal content={card
       ? <View class="border-t border-foreground/10" style={{ marginHorizontal: -1, marginBottom: -1 }}>{props.children}</View>
-      // libadwaita's nested rows: a darker band whose rows line up with the title, the divider above it full width.
       : <View class="bg-foreground/5" style={{ paddingLeft: props.icon && os !== "macos" ? 28 : 0 }}>
         <View class="absolute top-0 h-px bg-foreground/10" style={{ left: os === "macos" ? metrics.inset : 0, right: os === "macos" ? metrics.inset : 0 }} />
         {props.children}
@@ -49,9 +40,6 @@ export function Expander(props: { title: string; subtitle?: string; icon?: IconN
   </View>;
 }
 
-/** A number typed or stepped: macOS's right-aligned field, Fluent's NumberBox with its spin buttons inside,
- * GNOME's spin row (the value, then − and +). It reports each change and commits on Return, on leaving the
- * field and on each step; the page checks the value (it is not held to a range, so the page can say why). */
 export function NumberField(props: { label: string; value: number | null; onChange: (value: number | null) => void; onCommit: () => void;
   min?: number; max?: number; step?: number; invalid?: boolean; disabled?: boolean; id?: string; width?: number }) {
   const step = (by: number) => {
@@ -92,7 +80,6 @@ export function NumberField(props: { label: string; value: number | null; onChan
   </View>;
 }
 
-/** A row whose value is a number (a port, seconds): its error, when given, takes the description's place. */
 export function NumberRow(props: { title: string; subtitle?: string; icon?: IconName; value: number | null; onChange: (value: number | null) => void;
   onCommit: () => void; error?: string; min?: number; max?: number; step?: number; id?: string; width?: number; disabled?: boolean }) {
   return <Row title={props.title} subtitle={props.error ?? props.subtitle} subtitleTone={props.error ? "destructive" : undefined} icon={props.icon} disabled={props.disabled}>
@@ -103,8 +90,6 @@ export function NumberRow(props: { title: string; subtitle?: string; icon?: Icon
 
 export type Swatch = "system" | "light" | "dark";
 
-/** GNOME's appearance choice: three round swatches (follow the system, light, dark) with their names, the
- * chosen one ringed in the accent. A row of the boxed list it sits in. */
 export function Swatches<Value extends Swatch>(props: { label: string; options: Option<Value>[]; value: Value; onChange: (value: Value) => void }) {
   return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row" style={{ paddingHorizontal: 14, paddingVertical: 12 }}>
     <Each of={props.options}>{option => {
@@ -113,7 +98,6 @@ export function Swatches<Value extends Swatch>(props: { label: string; options: 
         class="flex-1 items-center gap-1.5 rounded-lg py-1 focus-visible:ring-2 focus-visible:ring-ring">
         <View class="items-center justify-center rounded-full border-2 transition-colors duration-150 motion-reduce:transition-none"
           classList={{ "border-primary": on(), "border-transparent hover:border-foreground/20": !on() }} style={{ width: 46, height: 46 }}>
-          {/* The swatch is the look itself, so its two colors are fixed: white paper, dark slate; following the system is half of each. */}
           <View class="rounded-full border border-foreground/15" classList={{ "bg-white": option().value === "light", "bg-neutral-800": option().value !== "light" }}
             style={{ width: 38, height: 38 }}>
             <If when={option().value === "system"}><View class="absolute left-0 top-0 bottom-0 rounded-l-full bg-white" style={{ width: 18 }} /></If>
@@ -125,13 +109,11 @@ export function Swatches<Value extends Swatch>(props: { label: string; options: 
   </RadioGroup>;
 }
 
-/** A small dot that says a state beside the words for it (ok, warn, bad, idle). */
 export function StatusDot(props: { tone: "ok" | "warn" | "bad" | "idle" }) {
   const fill = () => ({ ok: "bg-success", warn: "bg-warning", bad: "bg-destructive", idle: "bg-muted-foreground" })[props.tone];
   return <View class={fill()} style={{ width: 8, height: 8, borderRadius: 4 }} />;
 }
 
-/** The app's icon as an about page shows it: macOS's continuous rounded square, GNOME's rounder tile, Windows' plate. */
 export function AppIcon(props: { size: number }) {
   return <View class="overflow-hidden shadow-sm" style={{ width: props.size, height: props.size, borderCurve: "continuous",
     borderRadius: props.size * (os === "macos" ? 0.225 : os === "linux" ? 0.25 : 0.18) }}>

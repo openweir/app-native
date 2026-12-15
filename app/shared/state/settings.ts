@@ -8,7 +8,6 @@ import { defaults, settingsFixtures, type Backup, type Preferences, type Setting
 import { business, BusinessError, call } from "../live";
 import { profileView } from "./subscriptions";
 
-/** The business layer's preferences in the pages' terms; what it doesn't hold keeps the default. */
 function preferencesOf(view: Api.SettingsView | undefined): Preferences {
   if (!view) return { ...defaults };
   return { ...defaults, appearance: view.appearance, language: view.language, notifications: view.notifications, login: view.launchAtLogin,
@@ -17,7 +16,6 @@ function preferencesOf(view: Api.SettingsView | undefined): Preferences {
     stack: view.tunStack === "system" || view.tunStack === "mixed" ? view.tunStack : "config",
     routing: view.perAppMode === "include" ? "only" : view.perAppMode === "exclude" ? "exclude" : "all", apps: view.perAppPackages };
 }
-/** The pages' changes as the business layer takes them (those it doesn't hold are left out). */
 function patchOf(patch: Partial<Preferences>): Api.SettingsPatch {
   const { appearance, language, notifications, login, background, tun, proxy, networks, lan, port, latency, stack, routing, apps } = patch;
   return { appearance, language, notifications, launchAtLogin: login, closeAction: background === undefined ? undefined : background ? "hide" : "quit",
@@ -25,7 +23,6 @@ function patchOf(patch: Partial<Preferences>): Api.SettingsPatch {
     mixedPort: port, delayTest: latency, tunStack: stack === undefined ? undefined : stack === "config" ? "profile" : stack,
     perAppMode: routing === undefined ? undefined : routing === "only" ? "include" : routing === "exclude" ? "exclude" : "off", perAppPackages: apps };
 }
-/** A file the user picks, copied where the business layer can read it by path. */
 async function pickToPath() {
   const [picked] = await Picker.pickFiles({ maxSize: 33554432 });
   if (!picked?.file) return null;
@@ -36,8 +33,6 @@ async function pickToPath() {
   return { path, name: picked.name };
 }
 
-/** 设置, 备份 and 关于 on the business layer (D148), in the shape the pages take from the samples:
- * its preferences, its backup targets (iCloud) and files, its versions and licences. */
 export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => void, drive = false) {
   const view = signal<{ read: Api.Accessor<Api.SettingsView> } | null>(null);
   const targets = signal<{ read: Api.Accessor<Api.BackupView> } | null>(null);
@@ -57,7 +52,6 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
     const id = cloud()?.id;
     entries.set(id ? await call(() => api.Backup.list(id)) : []);
   };
-  // The file chosen to restore from (`copied`: a copy made here, removed after the restore), and the cloud backup.
   let file: { path: string; backup: Backup; copied: boolean } | null = null;
   const backupOf = (name: string, info: Api.FileInfo, settings: Preferences): Backup =>
     ({ name, records: Array.from({ length: info.profiles }, (_, index) => String(index)), settings, modified: info.createdAt * 1000 });
@@ -69,7 +63,6 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       local: { name: "OpenWeir", records: profileView().rows.map(row => row.name), settings, modified: Date.now() },
       cloud: entries().map(entry => backupOf(entry.id, entry.info, settings)),
       signedIn: !!cloud(), running: true, reports: false, version: versions.app, applications: [], licences,
-      // The cloud backup's last upload: when (Unix seconds), or why it failed.
       lastBackupAt: cloud()?.lastBackupAt ?? null, lastBackupError: cloud()?.lastError ?? null,
     };
   };
@@ -93,7 +86,6 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       return snapshot();
     },
     async selectBackup(_legacy: boolean, opened?: string) {
-      // A backup opened with the app (a desktop's file manager) is read where it is, and kept.
       const picked = opened ? { path: opened, name: opened.split(/[\\/]/).pop() ?? opened } : await pickToPath();
       if (!picked) throw new BusinessError("cancelled");
       const info = await call(() => api.Backup.inspectFile(picked.path));
@@ -128,7 +120,6 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       entries.set([]);
     },
     async controlService(_action: "restart" | "enable" | "disable" | "uninstall") {},
-    // Updates come from the App Store: nothing to check or install here.
     async checkUpdate() { return false; },
     async installUpdate() {},
     async clearReports() {},
@@ -143,8 +134,6 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
 import { chooseLanguage, common, language, translate } from "../strings/feedback";
 import { settings } from "../strings/settings";
 
-/** Where the settings pages read and write on the business layer: the phones' as it is, the desktops'
- * with their own service, updates and reports (`desktop/settings/live.ts`). */
 export type SettingsSource = ReturnType<typeof businessSettings>;
 export type SettingsAdapter = (base: SettingsSource, api: Api.OpenWeir, failed: (error: unknown) => void) => SettingsSource;
 
@@ -154,8 +143,6 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
   const live = layer ? businessSettings(layer, failed, platform === "windows" || platform === "linux") : null;
   const api = layer && live ? adapt ? adapt(live, layer, failed) : live : settingsFixtures(platform, scenario);
   const snapshot = signal(api.snapshot());
-  // The business layer's preferences and backups change on their own too: the page follows them,
-  // and the app shows the language and appearance it keeps.
   if (layer) {
     effect(() => snapshot.set(api.snapshot()));
     effect(() => {
@@ -210,7 +197,6 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
       if (message) feedback.show({ message });
       else feedback.dismiss();
     } catch (error) {
-      // Choosing no file is not a failure.
       if (error instanceof BusinessError && error.cause === "cancelled") feedback.dismiss();
       else failed(error);
     }
@@ -219,7 +205,6 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
   async function ask(key: keyof typeof settings, impact: keyof typeof settings, operation: () => Promise<unknown>, message?: string) {
     if (!busy() && await confirmAction(prefs().language, text(key) + text("ask"), text(impact), text(key))) await run(operation, message);
   }
-  /** Chooses what to restore from: the cloud's backups, a file the user picks, or `path`, a backup opened with the app. */
   async function select(source: "fromFile" | "legacy" | "cloud", path?: string) {
     if (busy()) return;
     mode.set("merge");

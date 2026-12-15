@@ -1,11 +1,7 @@
 import { bilingual } from "../../strings/feedback";
 
-// The words of the desktop's 规则 entry, Chinese as the boards and the phone's pages write them, with
-// English beside them. Functions take what changes (a name, a count).
-
 export const t = bilingual({
   zh: {
-    // The page and the plans.
     list: (items: string[]) => items.join("、"), gripOf: (name: string) => `拖动以调整顺序：${name}`, tagged: (name: string, tag: string) => `${name}（${tag}）`,
     plans: "分流方案", defaultPlan: "默认", subscriptionTag: "订阅", current: "当前", readOnly: "只读", file: { updated: "更新", size: "大小" },
     use: "使用", useNamed: (name: string) => `使用「${name}」`, plan: "方案", planMenu: "方案的更多操作",
@@ -18,7 +14,6 @@ export const t = bilingual({
     noSubscription: "还没有订阅：方案照样可以编辑，导入订阅后按选中的方案分流。",
     fromSource: (name: string) => `来自订阅「${name}」，随订阅更新。要修改，请复制一份。`,
     planInfo: (rules: number, groups: number) => `${rules} 条规则 · ${groups} 个策略组`,
-    // Plan names.
     newTitle: "新建方案", duplicateTitle: "复制方案", renameTitle: "重命名方案", name: "名称", namePlaceholder: "比如：工作、出差",
     basedOn: "基于", template: "内置分流模板", create: "创建", copy: "复制", renameAction: "重命名",
     nameEmpty: "请填写名称", nameTaken: "已有同名的方案", copyName: (name: string) => `${name} 副本`,
@@ -27,7 +22,6 @@ export const t = bilingual({
     removeInUse: (rules: number) => `这是正在使用的方案，删除后改用默认方案。它的 ${rules} 条规则会一起删除，无法恢复。`,
     removeIdle: (rules: number, current: string) => `它的 ${rules} 条规则会一起删除，无法恢复。正在用的「${current}」不受影响。`,
     removeAction: "删除",
-    // Rules.
     tester: "测试分流", testerPlaceholder: "输入网址或 IP，测试分流", search: "搜索规则", allTargets: "全部目标", clear: "清除",
     hit: (host: string, at: number, name: string, target: string) => `${host} 匹配第 ${at} 条「${name}」→ ${target}`,
     badProbe: "输入域名或 IP 地址，比如 api.openai.com 或 192.168.1.10", show: "定位",
@@ -38,7 +32,6 @@ export const t = bilingual({
     deletedRule: (name: string) => `已删除规则「${name}」`, deletedGroup: (name: string) => `已删除策略组「${name}」`,
     ownRules: (n: number) => `${n} 条 · 只读`,
     ownGroups: (n: number) => `${n} 个`, match: "匹配", target: "目标",
-    // A rule's form.
     addRule: "添加规则", editRule: "编辑规则", add: "添加", save: "保存", cancel: "取消", deleteRule: "删除规则",
     kind: "类型", content: "内容", set: "规则集", policy: "策略", noResolve: "不解析域名", noResolveNote: "按连接的 IP 匹配，不为域名查询 DNS",
     matchNote: "以上规则都不匹配的流量走这里；这条固定在最后，只能改策略。",
@@ -48,7 +41,6 @@ export const t = bilingual({
       "IP-CIDR": "IPv4 或 IPv6 地址段", GEOIP: "两个字母的国家或地区代码", "DST-PORT": "一个端口，或用 - 连起的范围", "PROCESS-NAME": "发起连接的程序的文件名" } as Record<string, string>,
     valueEmpty: "请填写内容", valueComma: "不能含有逗号或空格", valueDomain: "填写域名，比如 example.com", valueKeyword: "填写一段文字，比如 example",
     valueCidr: "填写地址段，比如 10.0.0.0/8 或 2001:db8::/32", valueCountry: "填写两个字母的代码，比如 CN 或 JP", valuePort: "填写 1–65535 之间的端口，或 8000-8100 这样的范围",
-    // Groups.
     base: "基础", services: "服务", groupsNote: "每组默认用第一项；在首页的节点里切换。",
     addGroup: "新建策略组", editGroup: "编辑策略组", deleteGroup: "删除策略组", groupKind: "类型", groupMembers: "成员",
     allNodes: "包含所有节点", allNodesNote: "订阅里的节点排在这些成员之后", testUrl: "测试地址", interval: "测速间隔",
@@ -59,7 +51,6 @@ export const t = bilingual({
     summary: (kind: string, members: string) => members ? `${kind} · ${members}` : kind, andMore: (names: string, n: number) => `${names} 等 ${n} 项`, nodes: "所有节点",
     inUse: (n: number) => `有 ${n} 处在用它（规则或别的策略组），先改掉它们才能删除。`, deleteInUse: (n: number) => `删除（${n} 处在用）`,
     groupNameTaken: "已有同名的策略组", groupNameEmpty: "请填写名称", membersEmpty: "至少选一个成员，或包含所有节点", urlInvalid: "填写 http:// 或 https:// 开头的地址",
-    // Networks and exits.
     networks: "组网", networksNote: "只作规则的目标，用来访问自己的设备，不当代理出口", exits: "链式出口", exitsNote: "经由代理节点再出去",
     addNetwork: "添加网络…", addNetworkTitle: "添加网络", editNetwork: (name: string) => `编辑「${name}」`, networkKinds: "Tailscale、ZeroTier、EasyTier",
     networkKind: "类型", device: "设备名", login: "登录方式", browserLogin: "浏览器登录", keyLogin: "授权密钥", authKey: "授权密钥",

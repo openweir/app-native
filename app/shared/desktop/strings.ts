@@ -1,8 +1,6 @@
 import { desktopName, look } from "../../ui/look";
 import { bilingual } from "../strings/feedback";
 
-// The desktop shell's words: its menus (macOS's menu bar, the tray), the sidebar's extras and the
-// first-use page. Each page keeps its own table beside it.
 export const shell = bilingual({
   zh: {
     about: `关于 ${desktopName}`, settings: "设置…", hide: `隐藏 ${desktopName}`, quit: `退出 ${desktopName}`, edit: "编辑", view: "显示",
@@ -33,7 +31,6 @@ const why = {
   linux: ["Linux 的 TUN 设备由 openweir 服务创建：第一次连接时系统会请求管理员认证；之后连接不再询问。", "On Linux the openweir service creates the TUN device: the system asks for administrator authentication the first time you connect, and not again."],
 } as const;
 
-/** The desktop home's words beyond the shared table (zh.ts): authorization, the network, the guide. */
 export const home = bilingual({
   zh: {
     authorizing: "等待授权", get authBody() { return authorization[look].body[0]; }, get authHint() { return authorization[look].hint[0]; },
@@ -60,4 +57,3 @@ export const home = bilingual({
     switchSubscription: "Switch Subscription",
   },
 });
-

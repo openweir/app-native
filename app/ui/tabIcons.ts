@@ -1,6 +1,3 @@
-// The tabs' icons (shield, routes, activity, user, link, gear): 24-unit paths the phones' tab bars and the desktops'
-// line icons share. A module of its own, importing nothing, so `icons.ts` reads them without importing `Controls`,
-// which imports the desktops' controls (and through them `icons.ts`): a cycle that left them unset while loading.
 export const icons = [
   "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z",
   "M6 3v12 M18 9a3 3 0 1 0 0-6a3 3 0 1 0 0 6 M6 21a3 3 0 1 0 0-6a3 3 0 1 0 0 6 M18 9a9 9 0 0 1-9 9",
