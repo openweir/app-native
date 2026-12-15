@@ -1,7 +1,7 @@
 import { samples } from "../samples";
 import { cleanup, Clipboard, computed, signal } from "nsh";
 import { confirmAction, createFeedback } from "../../ui/Feedback";
-import type { Platform } from "../../ui/FormControls";
+import type { Platform } from "../../ui/skin";
 import { activityFixtures, levels, type Connection, type LogEntry, type Scenario } from "../fixtures/activity";
 import type * as Api from "../api/types";
 import { business, call } from "../live";

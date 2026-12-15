@@ -2,7 +2,7 @@ import { cleanup, effect, Picker, setColorScheme, signal, untracked } from "nsh"
 import { mkdir, unlink, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { confirmAction, createFeedback } from "../../ui/Feedback";
-import type { Platform } from "../../ui/FormControls";
+import type { Platform } from "../../ui/skin";
 import type * as Api from "../api/types";
 import { defaults, settingsFixtures, type Backup, type Preferences, type SettingsScenario } from "../fixtures/settings";
 import { business, BusinessError, call } from "../live";

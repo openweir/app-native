@@ -1,6 +1,5 @@
 import { Canvas, createMotion, effect, Path2D, Text, token, View } from "nsh";
-import { Button, Radio, RadioGroup } from "nsh/base";
-import { Line, Plot } from "nsh/base/plot";
+import { Button } from "nsh/base";
 import { say } from "../shared/strings/feedback";
 import { Badge } from "./Desktop";
 import { feedback, type Skin } from "./skin";
@@ -68,26 +67,6 @@ export function Status(props: { label: string; tone: string; skin: Skin; busy: b
   </View>;
 }
 
-export function Segments<Value extends string>(props: {
-  skin: Skin; label: string; options: Record<Value, string>; value: Value; disabled: boolean; choose: (value: Value) => void;
-}) {
-  return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row bg-foreground/10 p-0.5 gap-0.5" classList={{ "opacity-50": props.disabled }}
-    style={{ borderRadius: props.skin.control, height: props.skin.segment }}>
-    <Each of={Object.keys(props.options) as Value[]}>{value =>
-      <Radio checked={props.value === value()} disabled={props.disabled} accessibilityLabel={props.options[value()]}
-        onChange={() => props.choose(value())} android={{ ripple: {} }}
-        class={`flex-1 items-center justify-center ${feedback}`}
-        style={{ borderRadius: props.skin.control }} classList={{ "bg-card": props.value === value() && !props.skin.mobile, "bg-primary": props.value === value() && !!props.skin.mobile }}>
-        <Text class={props.value === value() && props.skin.mobile ? "text-primary-foreground" : "text-foreground"}>{props.options[value()]}</Text>
-        <If when={props.skin.fluent && props.value === value()}><View class="absolute bottom-0 w-5 h-0.5 rounded-full bg-accent-foreground" /></If>
-      </Radio>
-    }</Each>
-  </RadioGroup>;
-}
-
-/** A row of the desktop's node panel: a policy group, a region or a node, with its flag, what it uses or
- * how many nodes it has, and its latency in the color of its band. The choice in use is tagged 已选 after its
- * name, as the phone tags it (the platform's badge; the phone's chip on an iPad), with no highlight or check. */
 export function NodeRow(props: {
   skin: Skin; name: string; detail?: string; latency?: number | null; timeout: string; selected?: boolean; flag?: string; glyph?: string;
   expanded?: boolean; inset?: number; disabled?: boolean; stacked?: boolean; trailing?: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void;
@@ -146,9 +125,3 @@ export function NodeRow(props: {
   </If>;
 }
 
-export function Sparkline(props: { label: string; samples: { down: number; up: number }[] }) {
-  return <Plot class="h-7 w-24" data={props.samples} yScale={{ type: "linear", domain: [0, 16] }} interactive={false} accessibilityLabel={props.label}>
-    <Line y="down" class="stroke-accent-foreground stroke-2" />
-    <Line y="up" class="stroke-success stroke-2" />
-  </Plot>;
-}

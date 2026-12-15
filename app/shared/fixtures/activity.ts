@@ -1,4 +1,4 @@
-import type { Platform } from "../../ui/FormControls";
+import type { Platform } from "../../ui/skin";
 import { traffic } from "./home";
 
 export const levels = ["debug", "info", "warn", "errorLevel"] as const;

@@ -1,5 +1,5 @@
 import { samples } from "../samples";
-import type { Platform } from "../../ui/FormControls";
+import type { Platform } from "../../ui/skin";
 import type { Language } from "../strings/feedback";
 
 export const defaults = {
