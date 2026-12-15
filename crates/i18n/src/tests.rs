@@ -26,7 +26,7 @@ fn resolution_from_given_languages() {
 }
 #[test]
 fn english_formats() {
-    assert_eq!(format::date(En, 0., chrono_tz::UTC), "Jan 1, 1970");
+    assert_eq!(format::date(En, 0., jiff::tz::TimeZone::UTC), "Jan 1, 1970");
     assert_eq!(format::latency(Some(0)).0, "Timeout");
     for (seconds, text) in [
         (30, "just now"),
@@ -140,9 +140,23 @@ fn usage() {
     assert_eq!(format::usage(0, 100 * GB), "0 B / 100 GB")
 }
 #[test]
+fn shanghai_dates_cross_midnight() {
+    let zone = jiff::tz::TimeZone::get("Asia/Shanghai").unwrap();
+    let ts = "2026-12-14T23:30Z"
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .as_second() as f64;
+    assert_eq!(format::date(Zh, ts, zone.clone()), "2026-12-15");
+    assert_eq!(format::ago_in(En, ts, ts + 604800., zone), "Dec 15");
+}
+#[test]
 fn dates_and_ago() {
     assert_eq!(
-        format::date(Zh, 0., chrono_tz::America::Los_Angeles),
+        format::date(
+            Zh,
+            0.,
+            jiff::tz::TimeZone::get("America/Los_Angeles").unwrap()
+        ),
         "1969-12-31"
     );
     for (delta, text) in [

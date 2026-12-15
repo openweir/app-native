@@ -4,7 +4,6 @@ pub use place::{city_in_region_zh, city_name_zh, country_name, isp_name_zh};
 mod tests;
 type Patterns = (&'static str, &'static str);
 const MESSAGES: &[(&str, Patterns, Patterns)] = include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
-pub use chrono_tz::Tz;
 pub type Args = std::collections::BTreeMap<String, String>;
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Lang {
@@ -253,7 +252,7 @@ pub mod format {
         }
     }
 
-    pub fn date(lang: Lang, ts: f64, tz: Tz) -> String {
+    pub fn date(lang: Lang, ts: f64, tz: TimeZone) -> String {
         local(ts, tz).map_or_else(
             || "—".into(),
             |time| {
@@ -267,22 +266,18 @@ pub mod format {
         )
     }
 
-    fn local(ts: f64, tz: Tz) -> Option<Zoned> {
+    fn local(ts: f64, tz: TimeZone) -> Option<Zoned> {
         if !ts.is_finite() {
             return None;
         }
-        Some(
-            Timestamp::from_second(ts.floor() as i64)
-                .ok()?
-                .to_zoned(TimeZone::get(tz.name()).ok()?),
-        )
+        Some(Timestamp::from_second(ts.floor() as i64).ok()?.to_zoned(tz))
     }
 
     pub fn ago(lang: Lang, ts: f64, now: f64) -> String {
-        ago_in(lang, ts, now, chrono_tz::UTC)
+        ago_in(lang, ts, now, TimeZone::UTC)
     }
 
-    pub fn ago_in(lang: Lang, ts: f64, now: f64, tz: Tz) -> String {
+    pub fn ago_in(lang: Lang, ts: f64, now: f64, tz: TimeZone) -> String {
         if !ts.is_finite() || !now.is_finite() {
             return "—".into();
         }
@@ -293,7 +288,7 @@ pub mod format {
             3600..86400 => ("ago-hour", seconds / 3600),
             86400..604800 => ("ago-day", seconds / 86400),
             _ => {
-                if let (Some(then), Some(today)) = (local(ts, tz), local(now, tz))
+                if let (Some(then), Some(today)) = (local(ts, tz.clone()), local(now, tz.clone()))
                     && then.year() == today.year()
                 {
                     return then

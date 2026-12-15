@@ -226,7 +226,7 @@ fn date(seconds: f64) -> Option<Timestamp> {
     Timestamp::from_microsecond((seconds * 1_000_000.0).round() as i64).ok()
 }
 
-pub fn next_reset(subscription: &RemoteSubscription, tz: chrono_tz::Tz) -> Option<f64> {
+pub fn next_reset(subscription: &RemoteSubscription, zone: TimeZone) -> Option<f64> {
     let period = date(subscription.period_start)?;
     match subscription.reset_mode.as_str() {
         "purchase_day" => {
@@ -244,7 +244,6 @@ pub fn next_reset(subscription: &RemoteSubscription, tz: chrono_tz::Tz) -> Optio
             Some(next.timestamp().as_microsecond() as f64 / 1_000_000.0)
         }
         "month_start" => {
-            let zone = TimeZone::get(tz.name()).ok()?;
             let local = period.to_zoned(zone.clone());
             let first = local
                 .date()

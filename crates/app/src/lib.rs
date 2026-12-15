@@ -758,11 +758,16 @@ impl I18nService {
     }
 
     pub fn date(&self, ts: f64) -> String {
-        i18n::format::date(self.lang(), ts, i18n::Tz::UTC)
+        i18n::format::date(self.lang(), ts, jiff::tz::TimeZone::system())
     }
 
     pub fn ago(&self, ts: f64) -> String {
-        i18n::format::ago(self.lang(), ts, self.shared.clock.now())
+        i18n::format::ago_in(
+            self.lang(),
+            ts,
+            self.shared.clock.now(),
+            jiff::tz::TimeZone::system(),
+        )
     }
 }
 
