@@ -1,4 +1,4 @@
-import { signal, Text, token, untracked, View } from "nsh";
+import { computed, signal, Text, token, untracked, View } from "nsh";
 import type { JSX, TouchProps } from "nsh/types";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
@@ -111,13 +111,13 @@ export function RulesSection(props: { openRule: (index: number) => void }) {
   const store = planStore;
   const query = signal("");
   const rules = () => store.plan().rules;
-  const host = () => {
+  const host = computed(() => {
     const value = query().trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#]/)[0].replace(/:\d+$/, "");
     return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : "";
-  };
-  const result = () => host() ? matchHost(host(), rules()) : null;
-  const shown = () => rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => !!host() ||
-    `${ruleName(rule)}${rule.value}${groupName(rule.target)}`.toLowerCase().includes(query().trim().toLowerCase()));
+  });
+  const result = computed(() => host() ? matchHost(host(), rules()) : null);
+  const shown = computed(() => rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => !!host() ||
+    `${ruleName(rule)}${rule.value}${groupName(rule.target)}`.toLowerCase().includes(query().trim().toLowerCase())));
   // Dragging (D39): the shared drag order; MATCH stays last, and a filtered list is not reordered.
   const draggable = () => !query().trim();
   const order = createDragOrder({ height: ruleHeight, count: () => rules().length - 1, move: (from, to) => store.moveRule(from, to) });

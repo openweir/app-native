@@ -1,4 +1,4 @@
-import { batch, Scroll, signal, View } from "nsh";
+import { batch, computed, Scroll, signal, View } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Button, Empty, Icon, Label, MenuButton, Section, Select, os } from "../../../ui/Desktop";
 import type { IconName } from "../../../ui/icons";
@@ -34,18 +34,18 @@ export function RulesView(props: { page: RulesPage }) {
   const target = signal("*");
   const scroller = createScroller();
   const rules = () => store.plan().rules;
-  const probe = () => readProbe(probeText());
+  const probe = computed(() => readProbe(probeText()));
   // The tester tries the plan's own rules, a subscription's plan's as well (D189): it is an ordinary plan.
-  const hit = () => probe() ? testRules(probe()!, rules()) : null;
+  const hit = computed(() => probe() ? testRules(probe()!, rules()) : null);
   // A subscription's plan names its rules and groups as its configuration does.
   const nameOfRule = (rule: Rule) => page.readOnly() ? written(rule) : ruleName(rule);
   const nameOfTarget = (name: string) => page.readOnly() ? name : targetName(name);
   const filtered = () => !!query().trim() || target() !== "*";
-  const shown = () => {
+  const shown = computed(() => {
     const words = query().trim().toLowerCase();
     return rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => (target() === "*" || rule.target === target())
       && (!words || `${ruleName(rule)} ${rule.kind} ${rule.value} ${targetName(rule.target)} ${rule.target}`.toLowerCase().includes(words)));
-  };
+  });
   const targets = () => [{ value: "*", label: t.allTargets }, ...[...new Set(rules().map(rule => rule.target))].map(id => ({ value: id, label: nameOfTarget(id) }))];
   const last = () => store.plan().rules.length - 1;
   const order = createReorder({ height: () => tableRow, count: () => last(), scroller, enabled: () => !filtered() && !page.readOnly(),
