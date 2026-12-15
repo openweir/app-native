@@ -62,7 +62,7 @@ export function businessActivity(api: Api.OpenWeir) {
     },
     async closeConnections(list: number[]) {
       if (list.length > 1 && list.length === rows.length) await call(() => api.Activity.closeAll());
-      else for (const id of list) await call(() => api.Activity.closeConnection(ids.get(id) ?? ""));
+      else for (const key of list.map(id => ids.get(id)).filter(key => key !== undefined)) await call(() => api.Activity.closeConnection(key));
       rows = rows.filter(row => !list.includes(row.id));
       return rows;
     },
