@@ -141,6 +141,23 @@ export function liveTests(platform: Platform) {
     await app.waitFor("id:node-provider:demo-0");
   });
 
+  test("live: a provider's plan downloads again on its update, and keeps its automatic updates in the business layer", async () => {
+    const app = await launch(platform);
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:account-example.org");
+    await app.press("id:account-example.org");
+    await app.waitFor("id:provider-updates >> text:7200s ago");
+    await app.press("id:provider-update");
+    await app.waitUntil(() => app.texts().some(text => /^\d{1,2}s ago$/.test(text)));
+    await app.waitFor("id:provider-interval >> text:每天");
+    await app.press("id:provider-interval");
+    await app.press("role:option[每 6 小时]");
+    await app.waitFor("id:provider-interval >> text:每 6 小时");
+    await app.press("id:provider-auto");
+    await app.waitFor("id:provider-interval", { state: "gone" });
+  });
+
   test("live: 设置 keeps the close behaviour in the business layer and says what the desktop can't do yet", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);

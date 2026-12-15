@@ -137,6 +137,20 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("text:规则 · 1 条");
   });
 
+  test("a provider's current plan updates now, and its automatic updates switch off with their interval", async () => {
+    const app = await launch("zh-CN", { tab: 4 });
+    await app.press("label:user@example.com >> nth=0");
+    await app.waitFor("id:plan-update");
+    await app.waitFor("text:2小时前");
+    await app.press("id:plan-update");
+    await app.waitFor("text:刚刚");
+    await app.press("text:更新间隔");
+    await app.press("text:每天");
+    await app.waitFor("text:自动更新每 24 小时一次。");
+    await app.press("label:自动更新");
+    await app.waitFor("text:更新间隔", { state: "gone" });
+  });
+
   test("without the samples the app starts empty and offers a way in", async () => {
     const app = await open("./App.tsx", { platform, width: 390, height: 844, locale: "zh-CN", clock: {} });
     await app.waitFor(`text:${zh.firstTitle}`);

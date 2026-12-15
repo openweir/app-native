@@ -1,15 +1,18 @@
 import { effect, Image, platform, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { BackButton, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageInsets, RadioMark } from "../../ui/Mobile";
+import { BackButton, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, type Choice, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageInsets, RadioMark, Toggle } from "../../ui/Mobile";
 import type { AccountData, Entitlement, Provider } from "../fixtures/account";
 import { accountStore, usable } from "../state/account";
 import { accountStrings, phoneAccountStrings } from "../strings/account";
-import { BusinessError } from "../live";
+import { ago, BusinessError } from "../live";
+import { hourChoices, phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
 import { bilingual } from "../strings/feedback";
 
 const w = bilingual(accountStrings);
 const t = bilingual(phoneAccountStrings);
+const ps = bilingual(phoneSubscriptionStrings);
+const words = bilingual(subscriptionStrings);
 const tones: Record<Entitlement["status"], ChipTone> = { valid: "ok", high: "warn", expiring: "warn", expired: "bad", disabled: "bad", reauth: "warn" };
 const status = (sub: Entitlement) => sub.status === "high" ? t.high(Math.round(sub.used / sub.total * 100)) : (w as Record<string, unknown>)[sub.status] as string ?? w.valid;
 const used = (sub: Entitlement) => t.used(sub.used, sub.total, sub.expires);
@@ -405,7 +408,27 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
   </View>;
 }
 
-export function ProviderPage(props: { host: string; back: () => void; bottom: number; push?: (route: AccountRoute) => void }) {
+function PlanUpdates(props: { host: string; plan: Entitlement; choose?: (request: Choice) => void }) {
+  const plan = () => props.plan;
+  const auto = () => plan().autoUpdate !== false;
+  const updated = () => plan().updating ? words.updating : plan().updatedAt ? ago(plan().updatedAt!) : "—";
+  const configure = (changes: { autoUpdate?: boolean; hours?: number }) => accountStore.configurePlan(props.host, plan().id, changes);
+  function chooseInterval() {
+    props.choose?.({ title: ps.interval, value: () => String(plan().hours ?? 12),
+      options: hourChoices(plan().hours).map(hours => ({ id: String(hours), label: words.every(hours) })),
+      choose: id => configure({ hours: Number(id) }) });
+  }
+  return <Group title={planName(plan())} note={plan().updateFailed && !plan().updating ? words.warning : auto() ? ps.autoEvery(plan().hours ?? 12) : undefined}>
+    <Cell title={ps.updatedRow} value={updated()} />
+    <Cell testID="plan-update" title={ps.update} accent divider disabled={!!plan().updating} onPress={() => void accountStore.updatePlan(props.host, plan().id)} />
+    <Cell title={ps.autoRow} divider trailing={<Toggle checked={auto()} label={ps.autoRow} onChange={value => configure({ autoUpdate: value })} />} />
+    <If when={auto() && props.choose}>
+      <Cell title={ps.interval} value={words.every(plan().hours ?? 12)} divider chevron onPress={chooseInterval} />
+    </If>
+  </Group>;
+}
+
+export function ProviderPage(props: { host: string; back: () => void; bottom: number; push?: (route: AccountRoute) => void; choose?: (request: Choice) => void }) {
   const account = () => accountStore.listAccounts().find(item => item.provider.host === props.host) ?? null;
   function signInAgain() {
     const current = account();
@@ -439,6 +462,9 @@ export function ProviderPage(props: { host: string; back: () => void; bottom: nu
               trailing={<Chip label={status(sub())} tone={tones[sub().status]} />} />
           }</Each>
         </Group>
+        <If when={account()!.subscriptions.find(sub => sub.id === account()!.current)}>
+          <PlanUpdates host={props.host} plan={account()!.subscriptions.find(sub => sub.id === account()!.current)!} choose={props.choose} />
+        </If>
         <Group>
           <If when={account()!.limit}><Cell title={w.devices} value={`${account()!.online} / ${account()!.limit} ${w.online}`} /></If>
         </Group>

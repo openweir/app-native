@@ -19,6 +19,10 @@ export interface Entitlement {
   localName?: string;
   hidden?: boolean;
   updating?: boolean;
+  updatedAt?: number;
+  updateFailed?: boolean;
+  autoUpdate?: boolean;
+  hours?: number;
   url?: string;
   used: number;
   upload?: number;

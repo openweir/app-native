@@ -103,7 +103,7 @@ export function createFixture(): Api.OpenWeir {
   const accounts = signal<Api.AccountsView>({ rows: [account] });
   const sample: Api.ProfileRow = {
     id: "demo", name: "Demo", kind: "provider", providerId: account.id, remoteId: 1, active: true, inPool: true, autoUpdate: true,
-    hours: 24, updatedAt: now(), usage, proxyCount: 2, status: "active", condition: "active", updateFailed: false,
+    hours: 24, updatedAt: now() - 7200, usage, proxyCount: 2, status: "active", condition: "active", updateFailed: false,
   };
   const profiles = signal<Api.ProfilesView>({ rows: [sample], active: sample.id });
   let nextId = 1;

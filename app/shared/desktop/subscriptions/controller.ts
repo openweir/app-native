@@ -136,7 +136,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
       !page && { label: s.details, onSelect: () => nav.push("provider", host) },
       !page && { type: "separator" },
       { label: s.edit, onSelect: () => editDialog.set({ kind: "plan", host, id: plan.id }) },
-      { label: s.update, disabled: !!plan.updating, onSelect: () => void accountStore.updateSource(host, plan.id) },
+      { label: s.update, disabled: !!plan.updating, onSelect: () => void accountStore.updatePlan(host, plan.id) },
       !!plan.url && { label: s.copy, onSelect: () => void copy(plan.url!) },
       { type: "separator" },
       { label: s.override, onSelect: () => overrideDialog.set({ scope: planKey(account, plan), name: planName(plan) }) },

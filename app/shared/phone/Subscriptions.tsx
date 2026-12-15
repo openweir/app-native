@@ -96,12 +96,10 @@ export function PhoneSubscriptions(props: {
 
   function ProviderRow(props: { item: ReturnType<typeof profiles>[number]; first: boolean; openProvider: (host: string) => void }) {
     const key = () => props.item.key;
-    const refreshing = signal(false);
+    const plan = () => accountStore.listAccounts().find(account => account.provider.host === props.item.host)?.subscriptions.find(sub => sub.id === props.item.plan);
+    const refreshing = () => !!plan()?.updating;
     const stats = () => props.item.traffic ? trafficLine(props.item.traffic, t.traffic) : "";
-    async function update() {
-      refreshing.set(true);
-      try { await accountStore.refresh(props.item.host ?? ""); } finally { refreshing.set(false); }
-    }
+    const update = () => props.item.host != null && props.item.plan != null ? accountStore.updatePlan(props.item.host, props.item.plan) : Promise.resolve();
     return <>
       <ContextMenu title={props.item.title} items={[
         { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },

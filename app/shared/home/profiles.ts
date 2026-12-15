@@ -15,7 +15,7 @@ import { zh } from "../zh";
 export interface Profile {
   key: string; title: string; detail: string;
   traffic?: Usage;
-  provider?: string; host?: string; usage?: string; expires?: string; nodes?: number;
+  provider?: string; host?: string; plan?: number; usage?: string; expires?: string; nodes?: number;
 }
 
 function liveProfiles(): Profile[] {
@@ -26,7 +26,7 @@ function liveProfiles(): Profile[] {
     if (row.kind !== "provider") return { key: `source:${row.id}`, traffic: row.usage ?? undefined, title: row.name, detail: words.nodes(nodes), nodes };
     const account = accounts.find(item => item.providerId === row.providerId);
     const usage = row.usage ?? undefined;
-    return { key: `provider:${row.id}`, host: account?.provider.host, provider: account?.provider.name, traffic: usage, nodes,
+    return { key: `provider:${row.id}`, host: account?.provider.host, plan: row.remoteId ?? undefined, provider: account?.provider.name, traffic: usage, nodes,
       usage: usage ? `${(usage.upload + usage.download) / 1024 ** 3 | 0} / ${usage.total ? `${usage.total / 1024 ** 3 | 0} GB` : unlimited}` : undefined,
       expires: usage?.expire ? new Date(usage.expire * 1000).toISOString().slice(0, 10) : undefined,
       title: row.name, detail: [account?.provider.name, zh.count(nodes)].filter(Boolean).join(" · ") };
@@ -41,7 +41,7 @@ export function profiles(): Profile[] {
   return [
     ...accountStore.listAccounts().flatMap(account => account.subscriptions
       .filter(plan => plan.status !== "expired" && plan.status !== "disabled" && plan.nodes > 0)
-      .map(plan => ({ key: `provider:${account.provider.name}:${plan.id}`, host: account.provider.host, provider: account.provider.name,
+      .map(plan => ({ key: `provider:${account.provider.name}:${plan.id}`, host: account.provider.host, plan: plan.id, provider: account.provider.name,
         usage: plan.total ? `${plan.used} / ${plan.total} GB` : `${plan.used} GB / ${unlimited}`,
         traffic: usageOf(plan.upload ?? 0, plan.used - (plan.upload ?? 0), plan.total, plan.expires), expires: plan.expires as string | undefined, nodes: plan.nodes,
         title: plan.localName ?? plan.name ?? plans[plan.id] ?? plans[0], detail: `${account.provider.name} · ${zh.count(plan.nodes)}` }))),

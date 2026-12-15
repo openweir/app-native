@@ -136,7 +136,7 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
     if (!result || busy()) return;
     busy.set(true);
     try {
-      await accountStore.refresh(result.provider.host);
+      await accountStore.sync(result.provider.host);
       const fresh = accountStore.listAccounts().find(item => item.provider.host === result.provider.host);
       if (fresh?.subscriptions.length) { trail.update(list => list.slice(0, -1)); signedIn(fresh); }
     } finally { busy.set(false); }

@@ -321,6 +321,21 @@ export function subscriptionsTests(platform: Platform) {
     expect(app.count("id:provider-cloud.example")).toBe(0);
   });
 
+  test("subscriptions: a provider's current plan updates now, and switches its automatic updates and their interval", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:account-cloud.example");
+    await app.waitFor("id:provider-updates >> text:2小时前");
+    await app.press("id:provider-update");
+    await app.waitFor("id:provider-updates >> text:刚刚");
+    await app.waitFor("id:provider-interval >> text:每 12 小时");
+    await app.press("id:provider-interval");
+    await app.press("role:option[每天]");
+    await app.waitFor("id:provider-interval >> text:每天");
+    await app.press("id:provider-auto");
+    await app.waitFor("id:provider-interval", { state: "gone" });
+  });
+
   test("subscriptions: with nothing yet, the empty page signs in to a provider and picks a plan", async () => {
     const app = await launch(platform, { samples: false });
     await show(app);
