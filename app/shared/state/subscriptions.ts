@@ -91,10 +91,14 @@ export function createSubscriptions(initial = samples ? sources : []) {
     try { await call(change); }
     finally { relist(api, "manual"); }
   }
+  const manualList = () => business() ? savedNodes().manual ?? [] : sampleManual().map(item => item.node);
+  function checkName(name: string, previous?: string) {
+    if (name !== previous && manualList().some(node => node.name === name)) throw new Error("duplicate_node");
+  }
   async function addManualNode(settings: NodeSettings, rowName: string) {
+    checkName(settings.name);
     const api = business();
     if (api) return changeManual(api, () => api.Profiles.addManualNode(documentOf(settings)));
-    if (sampleManual().some(item => item.node.name === settings.name)) throw new Error("duplicate_node");
     sampleManual.update(list => [...list, { node: sampleNode(settings), settings }]);
     if (rows().some(item => item.id === "manual")) patch("manual", { nodes: sampleManual().length, updated: -1 });
     else rows.update(items => [...items, { id: "manual", name: rowName, kind: "text", nodes: 1, updated: -1, state: "ready" } as Source]);
@@ -178,7 +182,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
     if (await Clipboard.writeText(url) === "failed") throw new Error("clipboard");
   }
   return { listSubscriptions: () => rows(), addManualNode,
-    manualNodes: () => business() ? savedNodes().manual ?? [] : sampleManual().map(item => item.node),
+    manualNodes: manualList,
     savedNodes: (id: string): Node[] | undefined => savedNodes()[id],
     async nodeSettings(node: Node): Promise<NodeSettings> {
       const api = business();
@@ -187,9 +191,9 @@ export function createSubscriptions(initial = samples ? sources : []) {
       return sampleManual().find(item => item.node === node)?.settings ?? sampleSettings(node);
     }, importFromLink, importFile, importFileText, importText, edit, update, copy,
     async editManualNode(name: string, settings: NodeSettings) {
+      checkName(settings.name, name);
       const api = business();
       if (api) return changeManual(api, () => api.Profiles.editManualNode(name, documentOf(settings)));
-      if (settings.name !== name && sampleManual().some(item => item.node.name === settings.name)) throw new Error("duplicate_node");
       sampleManual.update(list => list.map(item => item.node.name === name ? { node: sampleNode(settings), settings } : item));
     },
     async removeManualNode(name: string) {

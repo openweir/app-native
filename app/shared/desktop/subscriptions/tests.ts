@@ -220,6 +220,21 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:source-manual", { state: "gone" });
   });
 
+  test("subscriptions: a second hand-added node with the same name is refused and the form stays", async () => {
+    const app = await launch(platform);
+    await show(app);
+    for (let round = 0; round < 2; round++) {
+      await app.press("id:add-menu");
+      await app.chooseMenuItem("添加节点 > Trojan");
+      await app.type("id:node-name", "家里");
+      await app.type("id:node-server", "home.example.net");
+      await app.type("id:node-field-password", "example-password");
+      await app.press("id:save-node");
+    }
+    await app.waitFor("text:已有同名节点");
+    expect(app.count("id:node-page")).toBe(1);
+  });
+
   test("subscriptions: 添加节点 opens a blank form of that protocol and saves into 手动添加的节点", async () => {
     const app = await launch(platform);
     await show(app);
