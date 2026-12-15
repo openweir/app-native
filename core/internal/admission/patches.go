@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 
 	C "github.com/metacubex/mihomo/constant"
@@ -56,6 +57,10 @@ func patchOwnedTUN(doc map[string]any, options RunOptions, pins tunclean.Pins) e
 	}
 	if options.TUN {
 		section(doc, "dns")["enable"] = true
+		doc["ipv6"] = true
+		tun["inet6-address"] = []any{FDNetwork.Inet6.String()}
+		tun["inet6-route-address"] = []any{"::/0"}
+		delete(tun, "inet6-route-exclude-address")
 	}
 	setMixedPort(doc, options)
 	if options.AllowLAN {
@@ -66,6 +71,7 @@ func patchOwnedTUN(doc map[string]any, options RunOptions, pins tunclean.Pins) e
 }
 
 func patchFDTUN(doc map[string]any, options RunOptions, host Host) error {
+	doc["ipv6"] = true
 	tun := section(doc, "tun")
 	tun["enable"] = true
 	tun["auto-route"] = false
@@ -269,4 +275,37 @@ func withLoopbackHost(address string) (string, error) {
 		return "", err
 	}
 	return net.JoinHostPort(loopback, port), nil
+}
+
+func applyIPVersion(doc map[string]any, version string) {
+	doc["ipv6"] = true
+	dns := section(doc, "dns")
+	dns["ipv6"] = version != "ipv4"
+	if version == "ipv4" {
+		dns["fake-ip-range6"] = ""
+		const reject = "IP-CIDR6,::/0,REJECT,no-resolve"
+		if rules, ok := doc["rules"].([]any); ok || doc["rules"] == nil {
+			if i := slices.Index(rules, any(reject)); i >= 0 {
+				rules = slices.Delete(rules, i, i+1)
+			}
+			doc["rules"] = append([]any{reject}, rules...)
+		}
+	}
+	setVersion := func(proxy map[string]any) {
+		if _, ok := proxy["ip-version"]; !ok || version == "ipv4" {
+			proxy["ip-version"] = version
+		}
+	}
+	proxies, _ := doc["proxies"].([]any)
+	for _, item := range proxies {
+		if proxy, ok := item.(map[string]any); ok {
+			setVersion(proxy)
+		}
+	}
+	providers, _ := doc["proxy-providers"].(map[string]any)
+	for _, item := range providers {
+		if provider, ok := item.(map[string]any); ok {
+			setVersion(section(provider, "override"))
+		}
+	}
 }

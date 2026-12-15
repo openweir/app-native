@@ -58,6 +58,10 @@ func verify(cfg *config.Config, host Host, options RunOptions) error {
 			return err
 		}
 	}
+	if mode == TunOwned && options.TUN && (!general.Tun.AutoRoute || len(general.Tun.Inet6Address) == 0 ||
+		!slices.Contains(general.Tun.Inet6RouteAddress, netip.MustParsePrefix("::/0"))) {
+		return errors.New("the owned TUN needs an IPv6 address and default route")
+	}
 	if mode == TunOwned && pinned(host.Pins) {
 		if err := verifyPins(general.Tun, general.RedirPort, general.TProxyPort, host.Pins); err != nil {
 			return err
@@ -123,7 +127,7 @@ func verifyFDTun(tun LC.Tun, allNetworks bool) error {
 	if !slices.Equal(tun.Inet4Address, []netip.Prefix{FDNetwork.Inet4}) {
 		return fmt.Errorf("the TUN's IPv4 address is %v, want %s", tun.Inet4Address, FDNetwork.Inet4)
 	}
-	if len(tun.Inet6Address) != 0 && !slices.Equal(tun.Inet6Address, []netip.Prefix{FDNetwork.Inet6}) {
+	if !slices.Equal(tun.Inet6Address, []netip.Prefix{FDNetwork.Inet6}) {
 		return fmt.Errorf("the TUN's IPv6 address is %v, want %s", tun.Inet6Address, FDNetwork.Inet6)
 	}
 	if tun.MTU != FDNetwork.MTU {

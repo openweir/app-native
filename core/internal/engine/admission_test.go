@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
@@ -471,5 +472,111 @@ func TestFDModeFollowsAllowLAN(t *testing.T) {
 	profile.Options.AllowLAN = true
 	if cfg := admitted(t, admission.TunFD, profile); !cfg.General.AllowLan {
 		t.Fatal("allow_lan did not open")
+	}
+}
+
+func TestIPStackAdmission(t *testing.T) {
+	for _, version := range []string{"ipv4", "ipv4-prefer", "ipv6-prefer"} {
+		t.Run(version, func(t *testing.T) {
+			profile := profileOf(`ipv6: false
+proxies: [{name: local, type: direct}]
+rules: ['MATCH,DIRECT']
+hosts: {example.org: ['192.0.2.1', '2001:db8::1']}
+dns: {enhanced-mode: fake-ip, fake-ip-range6: 'fd00::1/64'}
+tun:
+  inet6-address: []
+  route-address: ['::/0']
+  inet6-route-address: ['2001:db8::/32']
+  route-exclude-address: ['192.168.0.0/16', '::/0']
+  inet6-route-exclude-address: ['::/0']
+`)
+			profile.Options.TUN = true
+			profile.Overrides = [][]byte{[]byte("openweir-ip-version: " + version)}
+			if version == "ipv4" {
+				profile.Overrides = append(profile.Overrides, []byte("prepend-rules: ['IP-CIDR6,::/0,REJECT,no-resolve']"))
+			}
+			profile.Overrides = append(profile.Overrides, []byte("prepend-rules: ['NETWORK,UDP,DIRECT']"))
+			result, err := admitProfile(profile, admission.Host{Tun: admission.TunOwned})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := result.cfg
+			tun := cfg.General.Tun
+			if !cfg.General.IPv6 || !tun.AutoRoute || len(tun.RouteAddress) != 0 || !slices.Equal(tun.Inet6Address, []netip.Prefix{admission.FDNetwork.Inet6}) ||
+				!slices.Equal(tun.Inet6RouteAddress, []netip.Prefix{netip.MustParsePrefix("::/0")}) ||
+				len(tun.Inet6RouteExcludeAddress) != 0 || !slices.Equal(tun.RouteExcludeAddress, []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16")}) {
+				t.Fatalf("TUN = %+v", tun)
+			}
+			if version == "ipv4" && !tun.DisableICMPForwarding {
+				t.Fatal("ICMP bypasses rules")
+			}
+			if cfg.DNS.IPv6 != (version != "ipv4") || version == "ipv4" &&
+				(cfg.DNS.FakeIPRange6.IsValid() || len(cfg.Hosts.Search("example.org").Data().IPs) != 1) {
+				t.Fatal("unexpected DNS policy")
+			}
+			if result.doc["proxies"].([]any)[0].(map[string]any)["ip-version"] != version {
+				t.Fatal("wrong proxy default")
+			}
+			if len(cfg.Rules) != 3 || cfg.Rules[1].Adapter() != "DIRECT" {
+				t.Fatalf("unexpected rules %v", cfg.Rules)
+			}
+			rule := cfg.Rules[0]
+			reachable := false
+			if version != "ipv4" {
+				rule.(*ipv6Rule).reachable = func(netip.Addr) bool { return reachable }
+			}
+			helper := C.RuleMatchHelper{ResolveIP: func() { t.Fatal("the guard resolved a hostname") }}
+			for _, m := range []*C.Metadata{{Host: "example.org"}, {DstIP: netip.MustParseAddr("192.0.2.1")}} {
+				if match, _ := rule.Match(m, helper); match {
+					t.Fatalf("rejected %v", m)
+				}
+			}
+			m := &C.Metadata{DstIP: netip.MustParseAddr("2001:db8::1")}
+			for _, reachable = range []bool{false, true, false} {
+				want := version == "ipv4" || !reachable
+				if match, target := rule.Match(m, helper); match != want || target != "REJECT" {
+					t.Fatalf("reachable %v: %v %s", reachable, match, target)
+				}
+				for _, name := range []string{"DIRECT", "GLOBAL"} {
+					if (cfg.Proxies[name].(*guardedProxy).target(m) == cfg.Proxies["REJECT"]) != want {
+						t.Fatalf("%s bypassed policy", name)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestFDRequiresIPv6EvenForIPv4Only(t *testing.T) {
+	profile := profileOf(minimal + "ipv6: false\nopenweir-ip-version: ipv4\n")
+	result, err := admitProfile(profile, admission.Host{Tun: admission.TunFD})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.cfg.General.IPv6 || len(result.cfg.General.Tun.Inet6Address) != 1 {
+		t.Fatal("missing IPv6 capture")
+	}
+	result.cfg.General.Tun.Inet6Address = nil
+	if err := admission.Verify(result.cfg, result.prepared); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("missing address accepted: %v", err)
+	}
+}
+
+func TestIPStackReloadRestoresDualStackResolution(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	profile := profileOf("proxies: []\nrules: ['MATCH,DIRECT']\n")
+	profile.Overrides = [][]byte{[]byte("openweir-ip-version: ipv4")}
+	if _, err := engine.Start(profile); err != nil {
+		t.Fatal(err)
+	}
+	if !resolver.DisableIPv6.Load() {
+		t.Fatal("IPv6 resolution enabled in IPv4 mode")
+	}
+	profile.Overrides = [][]byte{[]byte("openweir-ip-version: ipv4-prefer")}
+	if _, err := engine.Reload(profile); err != nil {
+		t.Fatal(err)
+	}
+	if resolver.DisableIPv6.Load() {
+		t.Fatal("IPv6 resolution stayed disabled in auto")
 	}
 }

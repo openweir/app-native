@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/metacubex/mihomo/config"
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/listener"
@@ -41,7 +42,13 @@ func (e *Engine) apply(admitted *admittedConfig) {
 func (e *Engine) applyRuntime(admitted *admittedConfig) {
 	mesh := e.adoptMesh(admitted)
 	closeReplaced(mesh)
-	hub.ApplyConfig(admitted.cfg)
+	runtimeConfig := *admitted.cfg
+	if admitted.prepared.IPVersion == C.IPv4Only {
+		general := *runtimeConfig.General
+		general.IPv6 = false
+		runtimeConfig.General = &general
+	}
+	hub.ApplyConfig(&runtimeConfig)
 	e.settleTUN()
 	e.setEntries(admitted.entries)
 	e.clearTCPDelays()

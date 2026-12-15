@@ -137,13 +137,13 @@ func TestFDNetworkDNSIsTheHijackedAddress(t *testing.T) {
 	if FDNetwork.Inet4.String() != "198.18.0.1/30" || FDNetwork.DNSServer().String() != "198.18.0.2" {
 		t.Fatalf("network = %+v, dns = %s", FDNetwork, FDNetwork.DNSServer())
 	}
-	if err := verifyFDTun(LC.Tun{Inet4Address: []netip.Prefix{netip.MustParsePrefix("28.0.0.1/30")}, MTU: FDNetwork.MTU}, false); err == nil {
+	if err := verifyFDTun(LC.Tun{Inet4Address: []netip.Prefix{netip.MustParsePrefix("28.0.0.1/30")}, Inet6Address: []netip.Prefix{FDNetwork.Inet6}, MTU: FDNetwork.MTU}, false); err == nil {
 		t.Fatal("a TUN off FDNetwork passed")
 	}
 }
 
 func TestFDModeVerifiesTheStackForAllNetworks(t *testing.T) {
-	tun := LC.Tun{Stack: C.TunMixed, Inet4Address: []netip.Prefix{FDNetwork.Inet4}, MTU: FDNetwork.MTU}
+	tun := LC.Tun{Stack: C.TunMixed, Inet4Address: []netip.Prefix{FDNetwork.Inet4}, Inet6Address: []netip.Prefix{FDNetwork.Inet6}, MTU: FDNetwork.MTU}
 	if err := verifyFDTun(tun, false); err != nil {
 		t.Fatalf("mixed without includeAllNetworks: %v", err)
 	}
@@ -200,5 +200,25 @@ func TestSniffingFollowsTheTUN(t *testing.T) {
 	}
 	if tls := prepared.Document["sniffer"].(map[string]any)["sniff"].(map[string]any)["TLS"].(map[string]any); tls["override-destination"] != true {
 		t.Errorf("an override's sniffing changed: %v", tls)
+	}
+}
+
+func TestIPVersionDefaults(t *testing.T) {
+	for _, version := range []string{"ipv4", "ipv4-prefer", "ipv6-prefer"} {
+		fallback := map[string]any{}
+		explicit := map[string]any{"ip-version": "ipv6"}
+		provider := map[string]any{}
+		doc := map[string]any{"proxies": []any{fallback, explicit}, "proxy-providers": map[string]any{"remote": provider}}
+		applyIPVersion(doc, version)
+		if fallback["ip-version"] != version || provider["override"].(map[string]any)["ip-version"] != version {
+			t.Fatalf("missing defaults: %v", doc)
+		}
+		want := "ipv6"
+		if version == "ipv4" {
+			want = version
+		}
+		if explicit["ip-version"] != want {
+			t.Fatalf("explicit preference: %v", explicit)
+		}
 	}
 }

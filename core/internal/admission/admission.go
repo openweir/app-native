@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/metacubex/mihomo/common/yaml"
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/openweir/subconv/rules"
 
 	"github.com/openweir/app-native/core/internal/compose"
@@ -61,12 +62,13 @@ type Profile struct {
 }
 
 type Prepared struct {
-	Host     Host
-	Options  RunOptions
-	Document map[string]any
-	YAML     []byte
-	Composed *compose.Result
-	Networks []string
+	Host      Host
+	Options   RunOptions
+	IPVersion C.DNSPrefer
+	Document  map[string]any
+	YAML      []byte
+	Composed  *compose.Result
+	Networks  []string
 }
 
 func Prepare(profile Profile, host Host) (*Prepared, error) {
@@ -87,6 +89,20 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 	}
 	if err := compose.ApplyOverrides(doc, profile.Overrides); err != nil {
 		return nil, invalidConfig(err)
+	}
+	rawVersion, _ := doc["openweir-ip-version"].(string)
+	delete(doc, "openweir-ip-version")
+	var version C.DNSPrefer
+	switch rawVersion {
+	case "ipv4":
+		version = C.IPv4Only
+	case "ipv4-prefer":
+		version = C.IPv4Prefer
+	case "ipv6-prefer":
+		version = C.IPv6Prefer
+	}
+	if version != C.DualStack {
+		applyIPVersion(doc, version.String())
 	}
 	options := profile.Options
 	switch host.Tun {
@@ -115,7 +131,7 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 	if err != nil {
 		return nil, invalidConfig(err)
 	}
-	prepared := &Prepared{Host: host, Options: options, Document: doc, YAML: raw, Composed: composed}
+	prepared := &Prepared{IPVersion: version, Host: host, Options: options, Document: doc, YAML: raw, Composed: composed}
 	if composed != nil {
 		prepared.Networks = []string{}
 		for _, network := range profile.Composition.Mesh {

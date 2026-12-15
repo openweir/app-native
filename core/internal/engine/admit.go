@@ -2,9 +2,12 @@ package engine
 
 import (
 	"fmt"
+	"net/netip"
+	"slices"
 
 	geo "github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/config"
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
 
 	"github.com/openweir/app-native/core/internal/admission"
@@ -58,13 +61,28 @@ func parsePrepared(prepared *admission.Prepared) (*admittedConfig, error) {
 	if err != nil {
 		return nil, invalidConfig(err)
 	}
+	if cfg.General.Tun.Enable {
+		tun := &cfg.General.Tun
+		tun.Inet6Address = []netip.Prefix{admission.FDNetwork.Inet6}
+		ipv6 := func(p netip.Prefix) bool { return p.Addr().Is6() }
+		tun.RouteAddress = slices.DeleteFunc(tun.RouteAddress, ipv6)
+		tun.RouteExcludeAddress = slices.DeleteFunc(tun.RouteExcludeAddress, ipv6)
+		tun.Inet4RouteExcludeAddress = slices.DeleteFunc(tun.Inet4RouteExcludeAddress, ipv6)
+	}
+	if prepared.IPVersion != C.DualStack {
+		configureIPStack(cfg, prepared.IPVersion)
+	}
 	if err := admission.Verify(cfg, prepared); err != nil {
 		return nil, err
 	}
 	admitted := &admittedConfig{cfg: cfg, files: files, geoBefore: before, prepared: prepared, doc: prepared.Document, networks: prepared.Networks}
 	if composed := prepared.Composed; composed != nil {
 		admitted.report = composed.Report
-		admitted.entries = newRuleEntries(composed, raw.Rule, cfg)
+		lines := raw.Rule
+		if prepared.IPVersion == C.IPv4Prefer || prepared.IPVersion == C.IPv6Prefer {
+			lines = append([]string{""}, lines...)
+		}
+		admitted.entries = newRuleEntries(composed, lines, cfg)
 	}
 	return admitted, nil
 }
