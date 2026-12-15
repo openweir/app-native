@@ -110,7 +110,7 @@ pub(super) fn keeps_config(code: &ProfileCode) -> bool {
     )
 }
 
-fn project_account(account: &mut AccountSummary, list: &ProfileList, profile_mode: bool) {
+fn project_account(account: &mut AccountSummary, list: &ProfileList) {
     let id = &account.provider.id;
     account.active = None;
     account.notices.retain(|key, _| {
@@ -122,7 +122,7 @@ fn project_account(account: &mut AccountSummary, list: &ProfileList, profile_mod
         let Some(key) = remote(profile, id) else {
             continue;
         };
-        if profile_mode && list.active.as_ref() == Some(&profile.id) {
+        if list.active.as_ref() == Some(&profile.id) {
             account.active = Some(key);
         }
         if !signed_out(account.state) && !account.subscriptions.iter().any(|sub| sub.id == key) {
@@ -136,11 +136,7 @@ fn project_account(account: &mut AccountSummary, list: &ProfileList, profile_mod
 
 pub(super) fn project(state: &mut LibraryState) {
     for account in &mut state.accounts {
-        project_account(
-            account,
-            &state.list,
-            state.routing.mode.as_deref() == Some("profile"),
-        );
+        project_account(account, &state.list);
     }
 }
 
@@ -187,7 +183,7 @@ pub(super) fn load(
 ) -> Result<Vec<AccountSummary>, StoreError> {
     let store = Providers(&deps.db);
     let records = store.providers()?;
-    let profile_mode = Routing(&deps.db).state()?.mode.as_deref() == Some("profile");
+
     let mut loaded = Vec::new();
     for record in records {
         let billing = store
@@ -231,7 +227,7 @@ pub(super) fn load(
         };
         account.subscriptions = billing;
         account.notices.clear();
-        project_account(&mut account, list, profile_mode);
+        project_account(&mut account, list);
         accounts.push(account);
     }
     for id in refresh.runs.keys() {
@@ -661,10 +657,9 @@ impl Accounts {
         let record = account_mut(&mut state, provider)?.provider.clone();
         core.inspect_missing(&mut state).await;
         let profiles = take_profiles(&mut state, provider);
-        let active = state.routing.mode.as_deref() == Some("profile")
-            && profiles
-                .iter()
-                .any(|profile| Some(&profile.id) == state.list.active.as_ref());
+        let active = profiles
+            .iter()
+            .any(|profile| Some(&profile.id) == state.list.active.as_ref());
         let successor = if active {
             updates::successor(&state, None).cloned()
         } else {
@@ -698,6 +693,7 @@ impl Accounts {
             let _ = core.deps.provider_api.sign_out(&origin, token).await;
         }
         let mut refresh = core.lock.lock().await;
+        core.migrate().await?;
         let run = refresh.runs.get_mut(provider).ok_or_else(unknown)?;
         let mut state = core.state.borrow().clone();
         let account = account_mut(&mut state, provider)?;

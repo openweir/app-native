@@ -6,9 +6,8 @@ use crate::{
 use rusqlite::{Connection, params, types::Value};
 
 fn state(connection: &Connection) -> Result<RoutingState, StoreError> {
-    let mut statement = connection.prepare(
-        "SELECT mode,profile_id,plan_id,info_pattern,resume_profile FROM routing_state WHERE id=1",
-    )?;
+    let mut statement = connection
+        .prepare("SELECT mode,profile_id,plan_id,info_pattern FROM routing_state WHERE id=1")?;
     let mut rows = statement.query([])?;
     let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
     Ok(RoutingState {
@@ -19,7 +18,6 @@ fn state(connection: &Connection) -> Result<RoutingState, StoreError> {
             .transpose()?,
         plan_id: row.get(2)?,
         info_pattern: row.get(3)?,
-        resume_profile: row.get(4)?,
     })
 }
 
@@ -43,19 +41,17 @@ impl Routing<'_> {
                 profile_id: patch.profile_id.unwrap_or(current.profile_id),
                 plan_id: patch.plan_id.unwrap_or(current.plan_id),
                 info_pattern: patch.info_pattern.unwrap_or(current.info_pattern),
-                resume_profile: patch.resume_profile.unwrap_or(current.resume_profile),
             };
             transaction.execute(
                 "UPDATE routing_state SET mode=?1, profile_id=?2, plan_id=?3, info_pattern=?4,
-                    resume_profile=?5, updated_at=?6
-                 WHERE id=1 AND (mode, profile_id, plan_id, info_pattern, resume_profile)
-                    IS NOT (?1,?2,?3,?4,?5)",
+                    updated_at=?5
+                 WHERE id=1 AND (mode, profile_id, plan_id, info_pattern)
+                    IS NOT (?1,?2,?3,?4)",
                 params![
                     next.mode,
                     next.profile_id.as_ref().map(ProfileId::as_str),
                     next.plan_id,
                     next.info_pattern,
-                    next.resume_profile,
                     self.0.clock.now()
                 ],
             )?;
@@ -68,7 +64,7 @@ impl Routing<'_> {
         self.0.read(|connection| {
             let snapshot = connection.unchecked_transaction()?;
             let mut plans = snapshot.prepare(
-                "SELECT id, name, fallback, egress FROM plans
+                "SELECT id, name, fallback, egress, source_id, rule_providers FROM plans
                  WHERE deleted_at IS NULL ORDER BY position, created_at",
             )?;
             let mut groups = snapshot.prepare(
@@ -108,6 +104,8 @@ impl Routing<'_> {
                     })?
                     .collect::<Result<Vec<_>, StoreError>>()?;
                 result.push(Plan {
+                    source_id: row.get(4)?,
+                    rule_providers: decode(&row.get::<_, String>(5)?)?,
                     id,
                     name: row.get(1)?,
                     fallback: row.get(2)?,
@@ -156,15 +154,16 @@ impl Routing<'_> {
             ]);
         }
         let egress = encode(&plan.egress)?;
+        let providers = encode(&plan.rule_providers)?;
         self.0.transaction(|transaction| {
             let now = self.0.clock.now();
             transaction.execute(
-                "INSERT INTO plans(id,name,fallback,egress,position,created_at,updated_at)
-                 VALUES (?1,?2,?3,?4,(SELECT COALESCE(MAX(position)+1,0) FROM plans),?5,?5)
+                "INSERT INTO plans(id,name,fallback,egress,position,created_at,updated_at,source_id,rule_providers)
+                 VALUES (?1,?2,?3,?4,(SELECT COALESCE(MAX(position)+1,0) FROM plans),?5,?5,?6,?7)
                  ON CONFLICT(id) DO UPDATE SET
-                    name=?2, fallback=?3, egress=?4, updated_at=?5, deleted_at=NULL
-                 WHERE (name,fallback,egress,deleted_at) IS NOT (?2,?3,?4,NULL)",
-                params![plan.id, plan.name, plan.fallback, egress, now],
+                    name=?2, fallback=?3, egress=?4, updated_at=?5, source_id=?6, rule_providers=?7, deleted_at=NULL
+                 WHERE (name,fallback,egress,source_id,rule_providers,deleted_at) IS NOT (?2,?3,?4,?6,?7,NULL)",
+                params![plan.id, plan.name, plan.fallback, egress, now, plan.source_id, providers],
             )?;
             let parent = Some(("plan_id", plan.id.as_str()));
             sync_rows(

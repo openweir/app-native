@@ -569,6 +569,8 @@ fn plan() -> Plan {
         name: "默认方案".into(),
         fallback: "select".into(),
         egress: json!({}),
+        source_id: None,
+        rule_providers: Default::default(),
         groups: vec![
             group("select", "builtin", "select"),
             PlanGroup {
@@ -616,6 +618,8 @@ fn other_plan() -> Plan {
         groups: vec![],
         rules: vec![],
         egress: json!({}),
+        source_id: None,
+        rule_providers: Default::default(),
     }
 }
 
@@ -630,7 +634,6 @@ fn the_state_starts_unchosen() {
                 profile_id: None,
                 plan_id: None,
                 info_pattern: None,
-                resume_profile: false
             }
     );
     assert!(routing.plans().unwrap().is_empty());
@@ -647,7 +650,6 @@ fn the_state_keeps_what_another_writer_stored() {
         profile_id: Some(id("a1")),
         plan_id: Some("plan-1".into()),
         info_pattern: None,
-        resume_profile: false,
     };
     assert!(
         routing
@@ -687,12 +689,10 @@ fn the_state_keeps_what_another_writer_stored() {
     );
     assert!(routing.state().unwrap() == expected);
     expected.plan_id = None;
-    expected.resume_profile = true;
     assert!(
         routing
             .update_state(RoutingPatch {
                 plan_id: Some(None),
-                resume_profile: Some(true),
                 ..Default::default()
             })
             .unwrap()

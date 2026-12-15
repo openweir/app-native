@@ -5882,6 +5882,7 @@ type InspectSourceResponse struct {
 	// What reading the subscription left out or changed, in the order met (docs/routing.md
 	// §8.1): a node, group, rule or provider mihomo would refuse, a renamed duplicate.
 	Warnings      []*SourceWarning `protobuf:"bytes,5,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	RoutingJson   *string          `protobuf:"bytes,6,opt,name=routing_json,json=routingJson,proto3,oneof" json:"routing_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5949,6 +5950,13 @@ func (x *InspectSourceResponse) GetWarnings() []*SourceWarning {
 		return x.Warnings
 	}
 	return nil
+}
+
+func (x *InspectSourceResponse) GetRoutingJson() string {
+	if x != nil && x.RoutingJson != nil {
+		return *x.RoutingJson
+	}
+	return ""
 }
 
 type SourceNode struct {
@@ -8000,7 +8008,7 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	"\x14InspectSourceRequest\x12\x12\n" +
 	"\x04yaml\x18\x01 \x01(\tR\x04yaml\x12\x1f\n" +
 	"\vinfo_filter\x18\x02 \x01(\tR\n" +
-	"infoFilter\"\xeb\x01\n" +
+	"infoFilter\"\xa4\x02\n" +
 	"\x15InspectSourceResponse\x125\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1f.openweir.control.v1.SourceNodeR\x05nodes\x12\x1b\n" +
 	"\thas_rules\x18\x02 \x01(\bR\bhasRules\x12\x1f\n" +
@@ -8008,7 +8016,9 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	"groupCount\x12\x1d\n" +
 	"\n" +
 	"rule_count\x18\x04 \x01(\rR\truleCount\x12>\n" +
-	"\bwarnings\x18\x05 \x03(\v2\".openweir.control.v1.SourceWarningR\bwarnings\"t\n" +
+	"\bwarnings\x18\x05 \x03(\v2\".openweir.control.v1.SourceWarningR\bwarnings\x12&\n" +
+	"\frouting_json\x18\x06 \x01(\tH\x00R\vroutingJson\x88\x01\x01B\x0f\n" +
+	"\r_routing_json\"t\n" +
 	"\n" +
 	"SourceNode\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
@@ -8553,6 +8563,7 @@ func file_openweir_protocol_control_proto_init() {
 		(*Event_Traffic)(nil),
 		(*Event_Connections)(nil),
 	}
+	file_openweir_protocol_control_proto_msgTypes[67].OneofWrappers = []any{}
 	file_openweir_protocol_control_proto_msgTypes[86].OneofWrappers = []any{
 		(*MatchRuleRequest_ConfigYaml)(nil),
 		(*MatchRuleRequest_Composition)(nil),

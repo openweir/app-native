@@ -237,6 +237,7 @@ fn subscription(input: &str, filter: Option<&Regex>) -> Result<(SourceInspection
             warnings,
             rule_count,
             has_rules: rule_count > 0,
+            routing_json: (rule_count > 0).then(|| json!({"proxy-groups":document["proxy-groups"],"rules":document["rules"],"rule-providers":document["rule-providers"]}).to_string()),
             group_count: list(&document["proxy-groups"]).len() as u32,
         },
         document,
@@ -334,6 +335,51 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
         .chain(["DIRECT"])
         .collect();
     runtime.insert(0, json!({"name":proxy,"type":"select","proxies":members}));
+    let entries = list(&plan["groups"]);
+    if !entries.is_empty() {
+        groups.clear();
+        runtime.clear();
+        for entry in entries {
+            let conditions = &entry["members"];
+            let mut members: Vec<_> = list(&conditions["others"])
+                .iter()
+                .map(|id| {
+                    entries
+                        .iter()
+                        .find(|g| g["id"] == *id)
+                        .and_then(|g| g["name"].as_str())
+                        .unwrap_or_else(|| text(id))
+                })
+                .collect();
+            let others = members.len();
+            members.extend(
+                nodes
+                    .iter()
+                    .filter(|node| {
+                        conditions["all"] == true
+                            || list(&conditions["regions"])
+                                .iter()
+                                .any(|region| region == &node.region)
+                            || list(&conditions["nodes"]).iter().any(|n| {
+                                n["source"] == node.source_id && n["name"] == node.original_name
+                            })
+                    })
+                    .map(|node| node.name.as_str()),
+            );
+            let name = entry["name"].as_str().unwrap_or_else(|| text(&entry["id"]));
+            groups.push(ComposedGroup {
+                id: text(&entry["id"]).into(),
+                name: name.into(),
+                kind: text(&entry["kind"]).into(),
+                region: String::new(),
+                node_count: (members.len() - others) as u32,
+            });
+            if members.is_empty() {
+                members.push("DIRECT");
+            }
+            runtime.push(json!({"name":name,"type":entry["type"],"proxies":members}));
+        }
+    }
     let mut warnings = vec![];
     let mut resolve = |entry: &str, target: &str| -> String {
         if BUILTINS.contains(&target) {

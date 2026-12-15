@@ -230,6 +230,12 @@ rules: ['MATCH,Pick']\n",
         .import_file(&path)
         .await
         .unwrap();
+    app.shared
+        ._library
+        .profiles
+        .use_plan("subscription", &[])
+        .await
+        .unwrap();
     (dir, host, app)
 }
 fn snapshot(app: &App) -> TunnelState {

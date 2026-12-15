@@ -2,6 +2,7 @@ package compose
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -171,7 +172,19 @@ func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlp
 		GroupCount: uint32(parsed.count("proxy-groups")),
 		RuleCount:  uint32(parsed.count("rules")),
 	}
-	out.HasRules = parsed.read.HasRules()
+	out.HasRules = parsed.read.Template == nil && parsed.read.HasRules()
+	if out.HasRules {
+		routing, err := json.Marshal(map[string]any{
+			"proxy-groups":   parsed.profile["proxy-groups"],
+			"rules":          parsed.profile["rules"],
+			"rule-providers": parsed.profile["rule-providers"],
+		})
+		if err != nil {
+			return nil, err
+		}
+		document := string(routing)
+		out.RoutingJson = &document
+	}
 	for _, warning := range parsed.read.Warnings {
 		out.Warnings = append(out.Warnings, &controlpb.SourceWarning{Code: warning.Code, Detail: warning.Detail})
 	}

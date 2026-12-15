@@ -537,6 +537,7 @@ message InspectSourceResponse {
   // What reading the subscription left out or changed, in the order met (docs/routing.md
   // §8.1): a node, group, rule or provider mihomo would refuse, a renamed duplicate.
   repeated SourceWarning warnings = 5;
+  optional string routing_json = 6;
 }
 message SourceNode {
   string name = 1;

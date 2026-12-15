@@ -77,7 +77,6 @@ impl Scene {
         let id = self.import().await;
         self.profiles().remove(&id).await.unwrap();
         assert_eq!(self.state().routing.mode.as_deref(), Some("plan"));
-        assert!(self.state().routing.resume_profile);
     }
 }
 
@@ -355,7 +354,7 @@ async fn a_text_the_tunnel_refused_reloads_at_the_next_update() {
     scene
         .core()
         .store()
-        .write_override(Some(&id), "invalid: [")
+        .write_override(None, "invalid: [")
         .unwrap();
     assert!(
         scene
@@ -365,33 +364,33 @@ async fn a_text_the_tunnel_refused_reloads_at_the_next_update() {
             .update_failed
             .contains(&id)
     );
-    assert_eq!(scene.text(&id), NODES);
-    assert_eq!(scene.reloads(), 1);
+    assert_eq!(scene.text(&id), RULES);
+    assert_eq!(scene.reloads(), 0);
     scene.due(1799.0).await;
     assert_eq!(scene.fetch.count(), 2);
-    scene.core().store().write_override(Some(&id), "").unwrap();
+    scene.core().store().write_override(None, "").unwrap();
     let result = scene.due(1.0).await;
     assert!(result.changed && result.applied && result.profiles.update_failed.is_empty());
-    assert_eq!(scene.reloads(), 2);
+    assert_eq!(scene.reloads(), 1);
 }
 
 #[tokio::test]
-async fn updating_another_profile_does_not_reload() {
+async fn updating_any_pooled_profile_reloads() {
     let scene = Scene::new(RULES, "en");
     scene.import().await;
     scene.start().await;
     let other = scene.import().await;
     scene.fetch.body(OTHER);
-    assert!(!scene.profiles().update(&other).await.unwrap().applied);
+    assert!(scene.profiles().update(&other).await.unwrap().applied);
     let path = scene.dir.path().join("local.yaml");
     std::fs::write(&path, RULES).unwrap();
     let list = scene.profiles().import_file(&path).await.unwrap();
     let id = &list.profiles.last().unwrap().id;
     std::fs::write(&path, OTHER).unwrap();
     let result = scene.profiles().update(id).await.unwrap();
-    assert!(result.changed && !result.applied);
+    assert!(result.changed && result.applied);
     assert_eq!(scene.text(id), OTHER);
-    assert_eq!(scene.reloads(), 0);
+    assert_eq!(scene.reloads(), 4);
 }
 
 #[tokio::test]
@@ -498,4 +497,78 @@ async fn failed_automatic_update_waits_before_retrying() {
     assert_eq!(scene.fetch.count(), 2);
     assert!(scene.due(1.0).await.profiles.update_failed.is_empty());
     assert_eq!(scene.fetch.count(), 3);
+}
+
+#[tokio::test]
+async fn extracted_routing_travels_to_another_pool_and_refreshes_in_place() {
+    let mut scene = Scene::new(
+        r#"
+proxies:
+  - {name: JP-1, type: ss}
+  - {name: JP-2, type: ss}
+  - {name: HK-1, type: ss}
+proxy-groups:
+  - {name: East, type: url-test, proxies: [JP-1, JP-2], url: 'https://example.org/test', interval: 120, lazy: false}
+  - {name: Choose, type: select, proxies: [East, JP-2, HK-1, DIRECT, REJECT]}
+rules: ['RULE-SET,own,East', 'DOMAIN,example.org,REJECT', 'MATCH,Choose']
+rule-providers:
+  own: {type: inline, behavior: domain, payload: [example.com]}
+"#,
+        "en",
+    );
+    let source = scene.import().await;
+    let plan = scene.core().linked(&source).unwrap().unwrap();
+    let mut absent = scene.state().inspections[&source].clone();
+    absent.routing_json = None;
+    assert!(plans::extract(&scene.first(), &absent).is_none());
+    scene.fetch.body(NODES);
+    let pool = scene.import().await;
+    scene.reopen();
+    scene
+        .profiles()
+        .use_plan("subscription", &[pool.as_str().into()])
+        .await
+        .unwrap();
+    assert_eq!(scene.state().routing.plan_id.as_ref(), Some(&plan.id));
+    let ConfigSource::Composition(config) = scene.plan_config().source else {
+        panic!()
+    };
+    assert_eq!(config.sources.len(), 1);
+    assert_eq!(config.sources[0].id, pool.as_str());
+    let data: serde_json::Value = serde_json::from_str(&config.plan_json).unwrap();
+    let east = &data["groups"][0];
+    assert_eq!(east["members"]["regions"], serde_json::json!(["JP"]));
+    assert_eq!(east["type"], "url-test");
+    assert_eq!(east["options"]["interval"], 120);
+    assert_eq!(east["options"]["lazy"], false);
+    assert_eq!(data["groups"][1]["members"]["all"], true);
+    assert_eq!(
+        data["groups"][1]["members"]["others"],
+        serde_json::json!(["East", "DIRECT", "REJECT"])
+    );
+    assert_eq!(data["rules"][0]["target"], "East");
+    assert_eq!(data["rules"][1]["target"], "REJECT");
+    assert_eq!(data["fallback"], "Choose");
+    assert_eq!(data["rule_providers"]["own"]["behavior"], "domain");
+    let copy = scene
+        .profiles()
+        .create_plan("Copy", &plan.id)
+        .await
+        .unwrap();
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&scene.profiles().get_plan(&copy).await.unwrap()).unwrap();
+    doc["rules"][0]["target"] = "DIRECT".into();
+    scene
+        .profiles()
+        .update_plan(&copy, &doc.to_string())
+        .await
+        .unwrap();
+    scene.start().await;
+    scene.fetch.body(OTHER);
+    assert!(scene.profiles().update(&source).await.unwrap().applied);
+    assert_eq!(scene.reloads(), 1);
+    let refreshed = scene.core().linked(&source).unwrap().unwrap();
+    assert_eq!(refreshed.id, plan.id);
+    assert_eq!(refreshed.fallback, "REJECT");
+    assert_eq!(scene.state().routing.plan_id, Some(plan.id));
 }

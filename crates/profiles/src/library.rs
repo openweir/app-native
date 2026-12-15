@@ -107,6 +107,19 @@ impl Library {
         let list = store::Profiles(&deps.db).load()?;
         let mut routing = Routing(&deps.db).state()?;
         routing.profile_id = list.active.clone();
+        if routing.mode.as_deref() == Some("profile")
+            && let Some(active) = &list.active
+            && let Some(plan) = Routing(&deps.db)
+                .plans()?
+                .into_iter()
+                .find(|p| p.source_id.as_deref() == Some(active.as_str()))
+        {
+            routing = Routing(&deps.db).update_state(RoutingPatch {
+                mode: Some(Some("plan".into())),
+                plan_id: Some(Some(plan.id)),
+                ..Default::default()
+            })?;
+        }
         let mut refresh = updates::RefreshState::default();
         let accounts = account_ops::load(&deps, &list, &[], &mut refresh)?;
         let core = Arc::new(Core {
@@ -302,22 +315,13 @@ impl Core {
     }
 
     fn current_config(&self, state: &LibraryState) -> Result<TunnelConfig, ProfileError> {
-        if state.routing.mode.as_deref() == Some("plan") {
-            return self.plan_config(state, &self.current_plan(&state.routing)?, None);
+        if state.list.profiles.is_empty() && state.routing.mode.is_none() {
+            return Err(ProfileError::new(
+                ProfileCode::NoProfile,
+                "no active profile",
+            ));
         }
-        let id = state
-            .list
-            .active
-            .as_ref()
-            .ok_or_else(|| ProfileError::new(ProfileCode::NoProfile, "no active profile"))?;
-        self.config(ConfigSource::Yaml(self.store().read_config(id)?), Some(id))
-    }
-
-    async fn try_config(&self, mut config: TunnelConfig) -> Result<(), ProfileError> {
-        if !self.reload_if_running(&mut config).await? {
-            self.check(&config).await?;
-        }
-        Ok(())
+        self.plan_config(state, &self.current_plan(&state.routing)?, None)
     }
 
     async fn reload_if_running(&self, config: &mut TunnelConfig) -> Result<bool, ProfileError> {
@@ -341,9 +345,7 @@ impl Core {
         account_ops::project(&mut state);
         let routing_changed = {
             let old = self.state.borrow();
-            old.routing.mode != state.routing.mode
-                || old.routing.plan_id != state.routing.plan_id
-                || old.routing.resume_profile != state.routing.resume_profile
+            old.routing.mode != state.routing.mode || old.routing.plan_id != state.routing.plan_id
         };
         self.store().save(&state.list)?;
         state.routing.profile_id = state.list.active.clone();
@@ -351,7 +353,6 @@ impl Core {
             state.routing = Routing(&self.deps.db).update_state(RoutingPatch {
                 mode: Some(state.routing.mode),
                 plan_id: Some(state.routing.plan_id),
-                resume_profile: Some(state.routing.resume_profile),
                 ..Default::default()
             })?;
         }

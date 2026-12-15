@@ -224,7 +224,7 @@ impl Networks {
 pub struct Plans;
 #[module]
 impl Plans {
-    /// Read plans and current selection.
+    /// Read plans with source and readOnly metadata, and the current plan id.
     pub async fn list() -> Result<String, String> {
         run(move |host| async move { Ok(host.library.profiles.list_plans().await?) }).await
     }
@@ -246,7 +246,7 @@ impl Plans {
     pub async fn delete(id: String) -> Result<(), String> {
         run(move |host| async move { Ok(host.library.profiles.delete_plan(&id).await?) }).await
     }
-    /// Select a plan or subscription and its sources.
+    /// Select a plan and its sources. The legacy subscription alias uses the active source’s plan.
     pub async fn use_plan(id: String, sources: Vec<String>) -> Result<(), String> {
         run(move |host| async move { Ok(host.library.profiles.use_plan(&id, &sources).await?) })
             .await

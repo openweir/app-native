@@ -223,6 +223,17 @@ func TestFormats(t *testing.T) {
 		if len(inspection.GetNodes()) == 0 {
 			t.Errorf("%s: no nodes", name)
 		}
+		if inspection.HasRules != (inspection.RoutingJson != nil) {
+			t.Errorf("%s: unexpected routing presence", name)
+		}
+		if inspection.HasRules {
+			var routing map[string]any
+			if json.Unmarshal([]byte(inspection.GetRoutingJson()), &routing) != nil || routing["rules"] == nil || len(routing) != 3 {
+				t.Errorf("%s: invalid routing", name)
+			}
+		}
+		// Compare the original summary vectors separately from the routing document.
+		inspection.RoutingJson = nil
 		if got[name], err = (protojson.MarshalOptions{UseProtoNames: true}).Marshal(inspection); err != nil {
 			t.Fatal(err)
 		}

@@ -23,10 +23,19 @@ impl Core {
             .unwrap_or(base))
     }
     fn base_plan(&self) -> Result<Plan, ProfileError> {
-        match self.template()?.get("document") {
-            Some(document) => {
-                plans::from_view("default", "默认", document, json!({})).ok_or_else(invalid)
-            }
+        let template = self.template()?;
+        match template.get("document") {
+            Some(document) => plans::from_view(
+                "default",
+                "默认",
+                document,
+                json!({}),
+                template["providers"]
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            )
+            .ok_or_else(invalid),
             None => Ok(plans::default_plan("默认")),
         }
     }
@@ -44,11 +53,86 @@ impl Core {
             .find(|plan| plan.id == id)
             .ok_or_else(invalid)
     }
-    fn selected(&self) -> String {
-        let state = self.state.borrow();
-        if state.routing.mode.as_deref() == Some("profile") {
-            return "subscription".into();
+    pub(super) fn linked(&self, id: &ProfileId) -> Result<Option<Plan>, ProfileError> {
+        Ok(Routing(&self.deps.db)
+            .plans()?
+            .into_iter()
+            .find(|p| p.source_id.as_deref() == Some(id.as_str())))
+    }
+
+    pub(super) fn extracted(
+        &self,
+        profile: &Profile,
+        read: &SourceInspection,
+    ) -> Result<Option<Plan>, ProfileError> {
+        let Some(mut plan) = plans::extract(profile, read) else {
+            return Ok(None);
+        };
+        if let Some(old) = self.linked(&profile.id)? {
+            plan.id = old.id;
+            for (rule, previous) in plan.rules.iter_mut().zip(old.rules) {
+                rule.id = previous.id;
+            }
         }
+        Ok(Some(plan))
+    }
+
+    pub(super) fn unlink(&self, profile: &Profile) -> Result<(), ProfileError> {
+        if let Some(mut plan) = self.linked(&profile.id)? {
+            let store = Routing(&self.deps.db);
+            if self.selected() == plan.id {
+                plan.source_id = None;
+                plan.name.clone_from(&profile.name);
+                store.put_plan(&plan)?;
+            } else {
+                store.delete_plan(&plan.id)?;
+            }
+        }
+        Ok(())
+    }
+
+    // Opening the library is synchronous. Inspect legacy content under the library
+    // lock on first use, once the backend can answer.
+    pub(super) async fn migrate(&self) -> Result<(), ProfileError> {
+        if self.state.borrow().routing.mode.as_deref() != Some("profile") {
+            return Ok(());
+        }
+        let mut state = self.state.borrow().clone();
+        let mut selected = None;
+        if let Some(profile) = state
+            .list
+            .profiles
+            .iter()
+            .find(|p| Some(&p.id) == state.list.active.as_ref())
+        {
+            selected = self.linked(&profile.id)?;
+            if selected.is_none() {
+                if !self.deps.backend.core_available() {
+                    return Ok(());
+                }
+                if let Ok(text) = self.store().read_config(&profile.id)
+                    && let Ok(read) = self
+                        .deps
+                        .backend
+                        .inspect_source(&text, Self::info_filter(&state.routing))
+                        .await
+                {
+                    selected = self.extracted(profile, &read)?;
+                    if let Some(plan) = &selected {
+                        Routing(&self.deps.db).put_plan(plan)?;
+                    }
+                    state.inspections.insert(profile.id.clone(), read);
+                }
+            }
+        }
+        state.routing.mode = Some("plan".into());
+        state.routing.plan_id = Some(selected.map_or_else(|| "default".into(), |p| p.id));
+        self.save(state)?;
+        Ok(())
+    }
+
+    pub(super) fn selected(&self) -> String {
+        let state = self.state.borrow();
         state
             .routing
             .plan_id
@@ -57,6 +141,19 @@ impl Core {
     }
     fn editor(&self, plan: &Plan) -> Result<Value, ProfileError> {
         let mut view = plans::view(plan);
+        view["readOnly"] = json!(plan.source_id.is_some());
+        view["source"] = Value::Null;
+        if let Some(id) = &plan.source_id {
+            let state = self.state.borrow();
+            let name = state
+                .list
+                .profiles
+                .iter()
+                .find(|p| p.id.as_str() == id)
+                .map_or(&plan.name, |p| &p.name);
+            view["name"] = json!(name);
+            view["source"] = json!({"id":id,"name":name});
+        }
         if let Some(updated) =
             State(&self.deps.db).get::<f64>(&format!("plan-edited:{}", plan.id))?
         {
@@ -94,6 +191,12 @@ impl Core {
         sources: &[String],
     ) -> Result<(), ProfileError> {
         let mut state = self.state.borrow().clone();
+        let plan = if id == "subscription" {
+            self.linked(state.list.active.as_ref().ok_or_else(invalid)?)?
+                .ok_or_else(invalid)?
+        } else {
+            self.find_plan(id)?
+        };
         if !sources.is_empty() {
             if sources.iter().any(|id| {
                 !state
@@ -109,38 +212,21 @@ impl Core {
             }
             state.list.active = Some(ProfileId::new(sources[0].clone())?);
         }
-        state.routing.resume_profile = false;
+        state.routing.mode = Some("plan".into());
+        state.routing.plan_id = Some(plan.id.clone());
         state.report = None;
-        if id == "subscription" {
-            if !state.list.profiles.iter().any(|profile| {
-                Some(&profile.id) == state.list.active.as_ref() && profile.has_rules != Some(false)
-            }) {
-                return Err(invalid());
-            }
-            state.routing.mode = Some("profile".into());
-            state.routing.plan_id = None;
-            self.try_config(self.current_config(&state)?).await?;
-        } else {
-            let plan = self.find_plan(id)?;
-            state.routing.mode = Some("plan".into());
-            state.routing.plan_id = Some(id.into());
-            if !state.list.profiles.is_empty() {
-                self.apply_plan(&mut state, &plan).await?;
-            }
-            if id == "default"
-                && !Routing(&self.deps.db)
-                    .plans()?
-                    .iter()
-                    .any(|plan| plan.id == id)
-            {
-                Routing(&self.deps.db).put_plan(&plan)?;
-            }
+        if !state.list.profiles.is_empty() {
+            self.apply_plan(&mut state, &plan).await?;
         }
-        let active = state.list.active.clone();
+        if plan.id == "default"
+            && !Routing(&self.deps.db)
+                .plans()?
+                .iter()
+                .any(|p| p.id == plan.id)
+        {
+            Routing(&self.deps.db).put_plan(&plan)?;
+        }
         self.save(state)?;
-        if let Some(profile) = active {
-            State(&self.deps.db).set(&format!("plan-choice:{}", profile.as_str()), &id)?;
-        }
         Ok(())
     }
 }
@@ -160,6 +246,7 @@ impl Profiles {
                 && current["sha256"] == snapshot.digest()
             {
                 let _guard = core.lock.lock().await;
+                core.migrate().await?;
                 if current == core.template()? && current["floor"] != version {
                     current["floor"] = json!(version);
                     State(&core.deps.db).set(TEMPLATE, &current)?;
@@ -174,6 +261,7 @@ impl Profiles {
         let data: Value = serde_yaml_ng::from_slice(&body).map_err(|_| invalid())?;
         let plan = plans::parse_template("默认", &data).ok_or_else(invalid)?;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         let current = core.template()?;
         let floors = floors(&current);
         if !snapshot.needs_install(&current, &floors) {
@@ -184,7 +272,7 @@ impl Profiles {
         } else {
             floors.hard
         };
-        let saved = json!({"version":version,"floor":floor,"sha256":snapshot.digest(),"generated":snapshot.generated,"document":plans::view(&plan)});
+        let saved = json!({"version":version,"floor":floor,"sha256":snapshot.digest(),"generated":snapshot.generated,"document":plans::view(&plan),"providers":plan.rule_providers});
         let state = State(&core.deps.db);
         if state.get::<f64>("plan-edited:default")?.is_none() {
             core.write_plan(plan, true).await?;
@@ -196,6 +284,7 @@ impl Profiles {
     pub async fn set_enabled(&self, id: &ProfileId, on: bool) -> Result<(), ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         let state = core.state.borrow().clone();
         if !state.list.profiles.iter().any(|profile| &profile.id == id) {
             return Err(StoreError::UnknownProfile.into());
@@ -208,8 +297,6 @@ impl Profiles {
             .filter(|profile| {
                 if &profile.id == id {
                     on
-                } else if selected == "subscription" {
-                    Some(&profile.id) == state.list.active.as_ref()
                 } else {
                     profile.in_pool
                 }
@@ -219,20 +306,13 @@ impl Profiles {
         if sources.is_empty() {
             return Err(invalid());
         }
-        core.select_plan(
-            if selected == "subscription" && sources.len() > 1 {
-                "default"
-            } else {
-                &selected
-            },
-            &sources,
-        )
-        .await
+        core.select_plan(&selected, &sources).await
     }
     /// Ordered editor documents and the effective routing selection.
     pub async fn list_plans(&self) -> Result<String, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         let plans = core
             .catalog()?
             .iter()
@@ -244,12 +324,14 @@ impl Profiles {
     /// Read an editable plan by id.
     pub async fn get_plan(&self, id: &str) -> Result<String, ProfileError> {
         let _guard = self.core.lock.lock().await;
+        self.core.migrate().await?;
         Ok(self.core.editor(&self.core.find_plan(id)?)?.to_string())
     }
     /// Copy a saved plan or start from the bundled template.
     pub async fn create_plan(&self, name: &str, source: &str) -> Result<String, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         if name.trim().is_empty() {
             return Err(invalid());
         }
@@ -267,7 +349,11 @@ impl Profiles {
     pub async fn update_plan(&self, id: &str, document: &str) -> Result<(), ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         let old = core.find_plan(id)?;
+        if old.source_id.is_some() {
+            return Err(invalid());
+        }
         let data: Value = serde_json::from_str(document).map_err(|_| invalid())?;
         let name = if id == "default" {
             &old.name
@@ -282,25 +368,30 @@ impl Profiles {
             let name = name.to_owned();
             return core.write_plan(Plan { name, ..old }, false).await;
         }
-        let mut plan = plans::from_view(id, name, &data, old.egress).ok_or_else(invalid)?;
+        let mut plan = plans::from_view(id, name, &data, old.egress, old.rule_providers)
+            .ok_or_else(invalid)?;
         for (entry, previous) in plan.rules.iter_mut().zip(old.rules) {
             entry.id = previous.id;
         }
         core.write_plan(plan, false).await
     }
-    /// Apply a plan or the active subscription's own configuration.
+    /// Apply a plan to the selected pool.
     pub async fn use_plan(&self, id: &str, sources: &[String]) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
+        self.core.migrate().await?;
         self.core.select_plan(id, sources).await
     }
     /// Delete a user plan, switching away first if necessary.
     pub async fn delete_plan(&self, id: &str) -> Result<(), ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         if id == "default" {
             return Err(invalid());
         }
-        core.find_plan(id)?;
+        if core.find_plan(id)?.source_id.is_some() {
+            return Err(invalid());
+        }
         if core.selected() == id {
             core.select_plan("default", &[]).await?;
         }
@@ -311,6 +402,7 @@ impl Profiles {
     /// Restore the built-in template without changing the choice.
     pub async fn restore_plan(&self) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
+        self.core.migrate().await?;
         self.core.write_plan(self.core.base_plan()?, true).await
     }
 }

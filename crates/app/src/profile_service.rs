@@ -182,9 +182,6 @@ fn managed<'a>(profile: &Profile, state: &'a LibraryState) -> Option<(&'a Accoun
 }
 
 fn suggestion(state: &LibraryState, now: f64) -> Option<String> {
-    if state.routing.mode.as_deref() != Some("profile") {
-        return None;
-    }
     let active = state
         .list
         .profiles
@@ -211,15 +208,8 @@ fn suggestion(state: &LibraryState, now: f64) -> Option<String> {
             else {
                 return None;
             };
-            let has_rules = state
-                .inspections
-                .get(&profile.id)
-                .map(|read| read.has_rules)
-                .or(profile.has_rules);
-            (provider_id == &account.provider.id
-                && *remote_id != current
-                && has_rules != Some(false))
-            .then_some((*remote_id, &profile.id))
+            (provider_id == &account.provider.id && *remote_id != current)
+                .then_some((*remote_id, &profile.id))
         })
         .collect();
     let candidates: Vec<_> = account

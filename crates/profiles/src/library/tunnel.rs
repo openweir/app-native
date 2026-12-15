@@ -20,14 +20,6 @@ impl Drop for PreparedStart {
     }
 }
 
-fn has_rules(state: &LibraryState, profile: &Profile) -> Option<bool> {
-    state
-        .inspections
-        .get(&profile.id)
-        .map(|read| read.has_rules)
-        .or(profile.has_rules)
-}
-
 impl Core {
     async fn read_stored(
         &self,
@@ -42,7 +34,6 @@ impl Core {
 
     async fn read_unread(&self, state: &mut LibraryState) -> Result<(), ProfileError> {
         let mut refused = Vec::new();
-        let mut mode = state.routing.mode.as_deref();
         for profile in state
             .list
             .profiles
@@ -71,120 +62,61 @@ impl Core {
             );
             profile.has_rules = Some(inspection.has_rules);
             profile.unread = false;
-            if inspection.has_rules && state.list.active.is_none() {
+            if profile.in_pool && state.list.active.is_none() {
                 state.list.active = Some(id.clone());
             }
-            mode.get_or_insert(if inspection.has_rules {
-                "profile"
-            } else {
-                "plan"
-            });
+            if let Some(plan) = self.extracted(profile, &inspection)? {
+                Routing(&self.deps.db).put_plan(&plan)?;
+            } else if !inspection.has_rules {
+                self.unlink(profile)?;
+            }
             state.inspections.insert(id.clone(), inspection);
         }
-        if mode == Some("profile")
-            && !state.list.profiles.iter().any(|profile| {
-                Some(&profile.id) == state.list.active.as_ref()
-                    && has_rules(state, profile) != Some(false)
-            })
-        {
-            state.list.active = state
-                .list
-                .profiles
-                .iter()
-                .find(|profile| !profile.unread && has_rules(state, profile) != Some(false))
-                .map(|profile| profile.id.clone());
-            if state.list.active.is_none() {
-                mode = Some("plan");
-            }
-        }
-        if mode != state.routing.mode.as_deref() {
-            if mode == Some("plan") {
-                let plan = self.current_plan(&state.routing)?;
-                let routing = Routing(&self.deps.db);
-                if routing.plans()?.is_empty() {
-                    routing.put_plan(&plan)?;
-                }
-                state.routing.plan_id = Some(plan.id);
-            }
-            state.routing.resume_profile =
-                state.routing.mode.as_deref() == Some("profile") && mode == Some("plan");
-            state.routing.mode = mode.map(str::to_owned);
+        let readable = state.list.profiles.iter().any(|p| !p.unread && p.in_pool);
+        if state.routing.mode.is_none() && readable {
+            let plan = self.current_plan(&state.routing)?;
+            Routing(&self.deps.db).put_plan(&plan)?;
+            state.routing.mode = Some("plan".into());
+            state.routing.plan_id = Some(plan.id);
         }
         state.report = None;
         self.save(state.clone())?;
-        for (id, error) in refused {
-            if state.routing.mode.is_none()
-                || (state.routing.mode.as_deref() == Some("profile")
-                    && state.list.active.as_ref() == Some(&id))
-            {
-                return Err(error);
-            }
+        if !readable && let Some((_, error)) = refused.into_iter().next() {
+            return Err(error);
         }
         Ok(())
     }
 }
 
-fn resume_candidate(state: &LibraryState) -> Option<&ProfileId> {
-    if state.routing.mode.as_deref() != Some("plan") || !state.routing.resume_profile {
-        return None;
-    }
-    state
-        .list
-        .profiles
-        .iter()
-        .find(|profile| !profile.unread && has_rules(state, profile) == Some(true))
-        .map(|profile| &profile.id)
-}
-
 fn choice_key(state: &LibraryState) -> Option<String> {
-    if let Some(id) = resume_candidate(state) {
-        return Some(format!("choices:profile:{}", id.as_str()));
-    }
-    if state.routing.mode.as_deref() == Some("plan") {
-        Some(format!(
+    (state.routing.plan_id.is_some() || !state.list.profiles.is_empty()).then(|| {
+        format!(
             "choices:plan:{}",
-            state.routing.plan_id.as_deref().unwrap_or_default()
-        ))
-    } else {
-        state
-            .list
-            .active
-            .as_ref()
-            .or_else(|| {
-                state
-                    .list
-                    .profiles
-                    .iter()
-                    .find(|profile| profile.unread)
-                    .map(|profile| &profile.id)
-            })
-            .map(|id| format!("choices:profile:{}", id.as_str()))
-    }
+            state.routing.plan_id.as_deref().unwrap_or("default")
+        )
+    })
 }
 
 impl Tunnel {
-    /// Identity of the active profile or pooled plan for policy selections.
+    /// Resolve a legacy selection before reading a stopped tunnel's groups or rules.
+    pub async fn prepare_routing(&self) -> Result<(), ProfileError> {
+        if self.core.state.borrow().routing.mode.as_deref() == Some("profile") {
+            let _guard = self.core.lock.lock().await;
+            self.core.migrate().await?;
+        }
+        Ok(())
+    }
+
+    /// Identity of the global plan for policy selections.
     pub fn choice_key(&self) -> Option<String> {
         choice_key(&self.core.state.borrow())
     }
 
-    /// Snapshot the next start without preparing a core or marking sources as read.
+    /// Snapshot the next start without marking sources as read.
     pub fn preview_config(&self) -> Result<TunnelConfig, ProfileError> {
         let mut state = self.core.state.borrow().clone();
-        if let Some(id) = resume_candidate(&state).cloned() {
-            state.list.active = Some(id);
-            state.routing.mode = Some("profile".into());
-        } else if state.routing.mode.as_deref() == Some("plan") {
-            for profile in &mut state.list.profiles {
-                profile.unread = false;
-            }
-        } else if state.list.active.is_none() {
-            state.list.active = state
-                .list
-                .profiles
-                .iter()
-                .find(|profile| profile.unread)
-                .map(|profile| profile.id.clone());
+        for profile in &mut state.list.profiles {
+            profile.unread = false;
         }
         self.core.current_config(&state)
     }
@@ -227,9 +159,12 @@ impl Tunnel {
     pub async fn start(&self) -> Result<(), ProfileError> {
         let core = &self.core;
         let guard = core.lock.clone().lock_owned().await;
-        let mut state = core.state.borrow().clone();
+        core.migrate().await?;
+        let state = core.state.borrow().clone();
         let options = run_options(&core.deps.settings.current());
-        if !state.list.profiles.iter().any(|profile| profile.unread) {
+        if state.routing.mode.as_deref() != Some("profile")
+            && !state.list.profiles.iter().any(|profile| profile.unread)
+        {
             return self.start_config(state, options).await;
         }
         core.deps.backend.prepare_start(&options).await?;
@@ -238,6 +173,8 @@ impl Tunnel {
             guard: Some(guard),
         };
         let result = async {
+            core.migrate().await?;
+            let mut state = core.state.borrow().clone();
             core.read_unread(&mut state).await?;
             self.start_config(state, options).await
         }
@@ -251,17 +188,10 @@ impl Tunnel {
 
     async fn start_config(
         &self,
-        mut state: LibraryState,
+        state: LibraryState,
         options: RunOptions,
     ) -> Result<(), ProfileError> {
         let core = &self.core;
-        let candidate = resume_candidate(&state).cloned();
-        if let Some(id) = &candidate {
-            state.list.active = Some(id.clone());
-            state.routing.mode = Some("profile".into());
-            state.routing.resume_profile = false;
-            state.report = None;
-        }
         let mut config = core.current_config(&state)?;
         apply_ipv6(&mut config, &core.deps.settings.current());
         config.options = options;
@@ -285,11 +215,7 @@ impl Tunnel {
                 }
             }
         }
-        if candidate.is_some() {
-            core.save(state)?;
-        } else if matches!(config.source, ConfigSource::Composition(_)) {
-            core.state.send_modify(|state| state.report = report);
-        }
+        core.state.send_modify(|state| state.report = report);
         Ok(())
     }
 
@@ -406,6 +332,7 @@ impl Tunnel {
         network: &str,
     ) -> Result<client::RuleMatch, ProfileError> {
         let core = &self.core;
+        self.prepare_routing().await?;
         let config = self.preview_config()?;
         let backend = core.deps.backend.clone();
         let Some(routing) = backend.routing() else {
@@ -423,6 +350,7 @@ impl Tunnel {
     pub async fn rules(&self) -> Result<Vec<client::Rule>, ProfileError> {
         let backend = self.core.deps.backend.clone();
         let Some(routing) = backend.routing() else {
+            self.prepare_routing().await?;
             return Ok(self.configured_rules(self.preview_config()?).await);
         };
         match routing.list_rules().await {

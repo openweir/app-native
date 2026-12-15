@@ -328,10 +328,15 @@ async fn using_a_subscription_downloads_and_activates_it() {
     assert_eq!(list.active, Some(fixture.seven().id));
     assert_eq!(fixture.config(), RULES);
     assert_eq!(fixture.summary().active, Some(7));
-    assert_eq!(
-        fixture.scene.state().routing.mode.as_deref(),
-        Some("profile")
+    assert!(
+        fixture
+            .scene
+            .core()
+            .linked(&fixture.seven().id)
+            .unwrap()
+            .is_some()
     );
+    assert_eq!(fixture.scene.state().routing.mode.as_deref(), Some("plan"));
     for (key, code) in [
         (9, ProfileCode::ProviderSubscriptionExpired),
         (13, ProfileCode::ProviderSubscriptionMissing),
@@ -400,7 +405,7 @@ async fn a_providers_profile_keeps_its_name_and_has_no_link() {
 #[tokio::test]
 async fn a_rejected_successor_keeps_the_config_but_not_the_revoked_session() {
     let fixture = Fixture::new();
-    let local = fixture.scene.import().await;
+    fixture.scene.import().await;
     let id = fixture.sign().await;
     fixture.accounts().use_subscription(&id, 7).await.unwrap();
     fixture.scene.start().await;
@@ -408,7 +413,7 @@ async fn a_rejected_successor_keeps_the_config_but_not_the_revoked_session() {
         .scene
         .core()
         .store()
-        .write_override(Some(&local), "invalid: [")
+        .write_override(None, "invalid: [")
         .unwrap();
     assert!(fixture.accounts().sign_out(&id).await.is_err());
     assert_eq!(fixture.summary().state, ProviderState::SignInRequired);

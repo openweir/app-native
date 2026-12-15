@@ -203,6 +203,8 @@ const PLANS: Table = Table {
         ("name", Text),
         ("fallback", Text),
         ("egress", Json),
+        ("source_id", Nullable),
+        ("rule_providers", Json),
         ("position", Integer),
         ("created_at", Time),
     ],
@@ -332,6 +334,13 @@ impl Table {
                 if self.name == "profiles" && !portable(kind, name) {
                     continue;
                 }
+                // Plans from before subscription extraction lack these fields.
+                if self.name == "plans"
+                    && matches!(name, "source_id" | "rule_providers")
+                    && !obj.contains_key(name)
+                {
+                    continue;
+                }
                 count += 1;
                 if !obj.get(name).is_some_and(|value| field.valid(value)) {
                     return false;
@@ -358,6 +367,9 @@ impl Table {
                             }
                     }
                     "providers" => row["position"].is_u64() && row["id"] != "",
+                    "plans" => {
+                        !obj.contains_key("rule_providers") || row["rule_providers"].is_object()
+                    }
                     "plan_groups" => matches!(kind, "builtin" | "region" | "custom"),
                     "plan_rules" => {
                         matches!(kind, "service" | "category" | "domain" | "ip" | "raw")

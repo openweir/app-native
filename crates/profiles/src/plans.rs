@@ -22,6 +22,7 @@ fn builtin(id: &str, group_type: &str) -> PlanGroup {
 
 pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
     plan.id = new_id("p");
+    plan.source_id = None;
     plan.name = name.into();
     for rule in &mut plan.rules {
         rule.id = new_id("r");
@@ -30,7 +31,7 @@ pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
 }
 
 mod editor;
-pub(crate) use editor::{from_view, parse_template, view};
+pub(crate) use editor::{extract, from_view, parse_template, view};
 /// Build a plan from the same resource that generates preview fixtures.
 pub fn default_plan(name: &str) -> Plan {
     editor::template(name)
@@ -180,6 +181,7 @@ pub fn plan_json(plan: &Plan, locale: &str) -> String {
             }
         }
     }
+    providers.extend(plan.rule_providers.clone());
     if !providers.is_empty() {
         document["rule_providers"] = Value::Object(providers);
     }

@@ -7,12 +7,12 @@ impl Profiles {
     pub async fn removal(&self, id: &ProfileId) -> Result<Removal, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         let mut state = core.state.borrow().clone();
         let profile = state.list.profiles[position(&state.list, id)?].clone();
         let count = state.inspections.len();
         core.inspect_missing(&mut state).await;
-        let active = state.routing.mode.as_deref() == Some("profile")
-            && state.list.active.as_ref() == Some(id);
+        let active = state.list.active.as_ref() == Some(id);
         let successor = if active {
             successor(&state, Some(id)).cloned()
         } else {
@@ -41,6 +41,7 @@ impl Profiles {
     pub async fn remove(&self, id: &ProfileId) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let mut refresh = core.lock.lock().await;
+        core.migrate().await?;
         let mut state = core.state.borrow().clone();
         let index = position(&state.list, id)?;
         let profile = state.list.profiles.remove(index);
@@ -87,29 +88,27 @@ impl Core {
             .any(|profile| state.list.active.as_ref() == Some(&profile.id));
         if active {
             state.list.active = successor(&state, None).map(|profile| profile.id.clone());
+            if pooled
+                && let Some(next) = state
+                    .list
+                    .profiles
+                    .iter_mut()
+                    .find(|p| Some(&p.id) == state.list.active.as_ref())
+            {
+                next.in_pool = true;
+            }
         }
-        let switching = active && state.routing.mode.as_deref() == Some("profile");
-        if switching && state.list.active.is_some() {
-            core.try_config(core.current_config(&state)?).await?;
-        } else if switching || (pooled && state.routing.mode.as_deref() == Some("plan")) {
+        if pooled && core.deps.backend.core_available() {
             let plan = core.current_plan(&state.routing)?;
             let mut config = core.plan_config(&state, &plan, None)?;
             state.report = core.check(&config).await?;
             if core.reload_if_running(&mut config).await? {
                 state.report = core.state.borrow().report.clone();
             }
-            if switching {
-                let routing = Routing(&core.deps.db);
-                if routing.plans()?.is_empty() {
-                    routing.put_plan(&plan)?;
-                }
-                state.routing.mode = Some("plan".into());
-                state.routing.plan_id = Some(plan.id);
-                state.routing.resume_profile = true;
-            }
         }
         let list = core.save(state)?;
         for profile in removed {
+            core.unlink(profile)?;
             refresh.forget(&profile.id);
             core.store().delete_config(&profile.id)?;
         }
@@ -160,17 +159,15 @@ impl Profiles {
         }
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         let mut state = core.state.borrow().clone();
-        if state.routing.mode.as_deref() == Some("profile")
-            && state.list.active.is_none()
+        if state.list.active.is_none()
             && let Some(profile) = successor(&state, None)
         {
             state.list.active = Some(profile.id.clone());
             core.save(state.clone())?;
         }
-        if (state.routing.mode.as_deref() == Some("plan") || state.list.active.is_some())
-            && core.deps.backend.get_status().await?.state == RunState::Running
-        {
+        if core.deps.backend.get_status().await?.state == RunState::Running {
             core.reload_if_running(&mut core.current_config(&state)?)
                 .await?;
         }
@@ -239,15 +236,12 @@ pub(super) fn successor<'a>(
     state: &'a LibraryState,
     exclude: Option<&ProfileId>,
 ) -> Option<&'a Profile> {
-    state.list.profiles.iter().find(|profile| {
-        Some(&profile.id) != exclude
-            && state
-                .inspections
-                .get(&profile.id)
-                .map(|inspection| inspection.has_rules)
-                .or(profile.has_rules)
-                != Some(false)
-    })
+    state
+        .list
+        .profiles
+        .iter()
+        .filter(|p| Some(&p.id) != exclude)
+        .min_by_key(|p| (!p.in_pool, p.unread))
 }
 
 impl Profiles {
@@ -259,6 +253,7 @@ impl Profiles {
     ) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let mut refresh = core.lock.lock().await;
+        core.migrate().await?;
         let mut state = core.state.borrow().clone();
         let index = position(&state.list, id)?;
         let profile = &mut state.list.profiles[index];
@@ -421,6 +416,10 @@ impl Profiles {
         let id = &request.profile.id;
         let result = self.fetch_content(&request).await;
         let mut refresh = core.lock.lock().await;
+        // Restored subscriptions may not have cached content until this batch completes.
+        if !request.restoring {
+            core.migrate().await?;
+        }
         let state = core.state.borrow().clone();
         let index = position(&state.list, id)?;
         if !refresh.current(&request) {
@@ -470,6 +469,7 @@ impl Profiles {
                 Fetched::Download(body) => return Ok(Some(body)),
                 Fetched::NotModified(metadata) => {
                     let refresh = core.lock.lock().await;
+                    core.migrate().await?;
                     let mut state = core.state.borrow().clone();
                     let index = position(&state.list, id)?;
                     if !refresh.current(request) {
@@ -572,12 +572,15 @@ impl Profiles {
                 Err(StoreError::ConfigMissing) => true,
                 Err(error) => return Err(error.into()),
             };
-        let pooled = profile.in_pool && state.routing.mode.as_deref() == Some("plan");
-        let applied = changed
-            && inspection.is_some()
-            && (pooled
-                || (state.routing.mode.as_deref() == Some("profile")
-                    && state.list.active.as_ref() == Some(&id)));
+        let extracted = inspection
+            .as_ref()
+            .map(|read| core.extracted(profile, read))
+            .transpose()?
+            .flatten();
+        let selected = extracted
+            .as_ref()
+            .filter(|plan| Some(&plan.id) == state.routing.plan_id.as_ref());
+        let applied = changed && inspection.is_some() && (profile.in_pool || selected.is_some());
         let tag = download.map(|body| {
             if matches!(profile.kind, ProfileKind::Provider { .. }) {
                 if !restoring
@@ -616,8 +619,11 @@ impl Profiles {
         }
         if let Some(inspection) = inspection {
             state.inspections.insert(id.clone(), inspection);
-            if changed && pooled {
-                let plan = core.current_plan(&state.routing)?;
+            if applied {
+                let plan = match selected {
+                    Some(plan) => plan.clone(),
+                    None => core.current_plan(&state.routing)?,
+                };
                 state.report = core
                     .check(&core.plan_config(&state, &plan, Some((&id, &text)))?)
                     .await?;
@@ -628,6 +634,17 @@ impl Profiles {
         if changed {
             core.store()
                 .write_config(&id, &text, state.list.profiles[index].unread)?;
+        }
+        if state.routing.mode.is_none() && !state.list.profiles[index].unread {
+            let plan = core.current_plan(&state.routing)?;
+            Routing(&core.deps.db).put_plan(&plan)?;
+            state.routing.mode = Some("plan".into());
+            state.routing.plan_id = Some(plan.id);
+        }
+        if let Some(plan) = extracted {
+            Routing(&core.deps.db).put_plan(&plan)?;
+        } else if state.list.profiles[index].has_rules == Some(false) {
+            core.unlink(&state.list.profiles[index])?;
         }
         let list = core.save(state)?;
         if applied && !restoring {

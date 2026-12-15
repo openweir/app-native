@@ -27,12 +27,42 @@ pub(crate) fn parse_template(name: &str, data: &Value) -> Option<Plan> {
             return None;
         }
     }
+    parse_routing(name, data, &[])
+}
+
+pub(crate) fn extract(
+    profile: &store::Profile,
+    inspection: &client::SourceInspection,
+) -> Option<Plan> {
+    if !inspection.has_rules || inspection.template() {
+        return None;
+    }
+    let data: Value = serde_json::from_str(inspection.routing_json.as_deref()?).ok()?;
+    let mut plan = parse_routing(&profile.name, &data, &inspection.nodes)?;
+    plan.id = new_id("p");
+    plan.source_id = Some(profile.id.as_str().into());
+    Some(plan)
+}
+
+fn parse_routing(name: &str, data: &Value, nodes: &[client::SourceNode]) -> Option<Plan> {
+    let names: std::collections::HashMap<_, _> = nodes
+        .iter()
+        .map(|n| (n.name.as_str(), crate::regions::region_of(&n.name)))
+        .collect();
     let groups: Vec<_> = data["proxy-groups"]
-        .as_array()?
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
         .iter()
         .map(|group| {
             let mut settings = json!({});
-            for key in ["interval", "url", "tolerance"] {
+            for key in [
+                "interval",
+                "url",
+                "tolerance",
+                "timeout",
+                "lazy",
+                "strategy",
+            ] {
                 if let Some(value) = group.get(key) {
                     settings[key] = value.clone();
                 }
@@ -41,33 +71,70 @@ pub(crate) fn parse_template(name: &str, data: &Value) -> Option<Plan> {
             if let Some(pattern) = group.get("exclude-filter") {
                 members["exclude"] = json!({"mode": "regex", "pattern": pattern});
             }
+            let mut all = group["include-all"] == true || group["include-all-proxies"] == true;
+            let mut options = Vec::new();
+            let mut regions = std::collections::HashSet::new();
+            for member in group["proxies"].as_array().into_iter().flatten() {
+                if let Some(&region) = member.as_str().and_then(|name| names.get(name)) {
+                    regions.insert(region);
+                } else {
+                    options.push(member);
+                }
+            }
+            if !regions.is_empty() {
+                if regions.len() == 1 && !regions.contains("ZZ") && !all {
+                    members["regions"] = json!(regions);
+                } else {
+                    all = true;
+                }
+            }
+            if let Some(pattern) = group
+                .get("filter")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                && regions.is_empty()
+            {
+                members["name"] = json!({"mode":"regex","pattern":pattern});
+                all = false;
+            }
             json!({
                 "name": group["name"], "type": group["type"],
-                "options": group.get("proxies").cloned().unwrap_or(json!([])),
-                "nodes": group["include-all"] == true, "members": members, "settings": settings
+                "options": options,
+                "nodes": all, "members": members, "settings": settings
             })
         })
         .collect();
     let mut rules = Vec::new();
     for line in data["rules"].as_array()? {
-        let parts: Vec<_> = line.as_str()?.split(',').collect();
-        rules.push(match parts.as_slice() {
-            ["MATCH", target] => json!({"kind":"MATCH","value":"","target":target}),
-            [kind, value, target] | [kind, value, target, "no-resolve"] => {
-                json!({"kind":kind,"value":value,"target":target,"noResolve":parts.len()==4})
-            }
-            _ => return None,
-        });
+        let line = line.as_str()?.trim();
+        let body = line.strip_suffix(",no-resolve").unwrap_or(line);
+        let (clause, target) = body.rsplit_once(',')?;
+        let (kind, value) = if clause == "MATCH" {
+            ("MATCH", "")
+        } else {
+            clause.split_once(',')?
+        };
+        rules.push(json!({"kind":kind.trim(),"value":value,"target":target.trim(),"noResolve":body != line}));
     }
     from_view(
         "default",
         name,
         &json!({"groups":groups,"rules":rules}),
         json!({}),
+        data["rule-providers"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
     )
 }
 
-pub(crate) fn from_view(id: &str, name: &str, data: &Value, egress: Value) -> Option<Plan> {
+pub(crate) fn from_view(
+    id: &str,
+    name: &str,
+    data: &Value,
+    egress: Value,
+    rule_providers: serde_json::Map<String, Value>,
+) -> Option<Plan> {
     let mut groups = Vec::new();
     for group in data["groups"].as_array()? {
         let label = group["name"].as_str()?;
@@ -166,7 +233,9 @@ pub(crate) fn from_view(id: &str, name: &str, data: &Value, egress: Value) -> Op
             || kind.is_empty()
             || value.is_empty()
             || value.contains(['\r', '\n'])
-            || (kind == "RULE-SET" && resource()["rule-providers"].get(value).is_none())
+            || (kind == "RULE-SET"
+                && !rule_providers.contains_key(value)
+                && resource()["rule-providers"].get(value).is_none())
         {
             return None;
         }
@@ -185,6 +254,8 @@ pub(crate) fn from_view(id: &str, name: &str, data: &Value, egress: Value) -> Op
         groups,
         rules,
         egress,
+        source_id: None,
+        rule_providers,
     })
 }
 
@@ -226,8 +297,11 @@ pub(crate) fn view(plan: &Plan) -> Value {
                 rule["noResolve"] = json!(true);
             }
             if clause["type"] == "RULE-SET" {
-                rule["behavior"] = resource()["rule-providers"]
-                    [clause["value"].as_str().unwrap_or_default()]["behavior"]
+                let key = clause["value"].as_str().unwrap_or_default();
+                rule["behavior"] = plan
+                    .rule_providers
+                    .get(key)
+                    .unwrap_or(&resource()["rule-providers"][key])["behavior"]
                     .clone();
             }
             rules.push(rule);

@@ -137,6 +137,7 @@ impl Profiles {
         etag: Option<EntityTag>,
     ) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
+        core.migrate().await?;
         let mut state = core.state.borrow().clone();
         let id = profile.id.clone();
         let mut reload = None;
@@ -147,34 +148,24 @@ impl Profiles {
                 u32::try_from(inspection.node_count())
                     .map_err(|_| ProfileError::new(ProfileCode::TooLarge, "too many nodes"))?,
             );
+            let extracted = core.extracted(&profile, &inspection)?;
             state.inspections.insert(id.clone(), inspection);
-            state.list.profiles.push(profile);
-            let first = state.routing.mode.is_none();
-            let resume = rules
-                && state.routing.mode.as_deref() == Some("plan")
-                && state.routing.resume_profile;
-            if resume {
-                core.try_config(core.config(ConfigSource::Yaml(text.clone()), None)?)
-                    .await?;
-            }
-            if rules && (state.list.active.is_none() || resume) {
+            if state.list.active.is_none() && profile.in_pool {
                 state.list.active = Some(id.clone());
             }
-            if first || resume {
-                state.routing.mode = Some(if rules { "profile" } else { "plan" }.into());
-                state.routing.resume_profile = false;
+            state.list.profiles.push(profile);
+            let plan = core.current_plan(&state.routing)?;
+            let config = core.plan_config(&state, &plan, Some((&id, &text)))?;
+            state.report = core.check(&config).await?;
+            if state.routing.mode.is_none() {
+                Routing(&core.deps.db).put_plan(&plan)?;
+                state.routing.mode = Some("plan".into());
+                state.routing.plan_id = Some(plan.id);
+            } else {
+                reload = Some(config);
             }
-            state.report = None;
-            if state.routing.mode.as_deref() == Some("plan") {
-                let plan = core.current_plan(&state.routing)?;
-                let config = core.plan_config(&state, &plan, Some((&id, &text)))?;
-                state.report = core.check(&config).await?;
-                if first {
-                    Routing(&core.deps.db).put_plan(&plan)?;
-                    state.routing.plan_id = Some(plan.id);
-                } else {
-                    reload = Some(config);
-                }
+            if let Some(plan) = extracted {
+                Routing(&core.deps.db).put_plan(&plan)?;
             }
         } else {
             profile.unread = true;
@@ -200,63 +191,27 @@ impl Profiles {
     pub async fn activate(&self, id: &ProfileId) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
-        let mut state = core.state.borrow().clone();
-        if let Some(choice) =
-            store::State(&core.deps.db).get::<String>(&format!("plan-choice:{}", id.as_str()))?
-            && choice != "subscription"
+        core.migrate().await?;
+        if !core
+            .state
+            .borrow()
+            .list
+            .profiles
+            .iter()
+            .any(|p| &p.id == id)
         {
-            let plans = Routing(&core.deps.db).plans()?;
-            let selected = if plans.iter().any(|plan| plan.id == choice) {
-                &choice
-            } else {
-                "default"
-            };
-            core.select_plan(selected, &[id.as_str().into()]).await?;
-            return Ok(core.state.borrow().list.clone());
+            return Err(StoreError::UnknownProfile.into());
         }
-        if state.list.active.as_ref() == Some(id)
-            && state.routing.mode.as_deref() == Some("profile")
-        {
-            if !state.routing.resume_profile {
-                return Ok(state.list);
-            }
-        } else {
-            let stored_rules = state
-                .list
-                .profiles
-                .iter()
-                .find(|profile| &profile.id == id)
-                .ok_or(StoreError::UnknownProfile)?
-                .has_rules;
-            let inspected = state.inspections.len();
-            core.inspect_missing(&mut state).await;
-            if inspected != state.inspections.len() {
-                core.state.send_replace(state.clone());
-            }
-            if state
-                .inspections
-                .get(id)
-                .map(|inspection| inspection.has_rules)
-                .or(stored_rules)
-                == Some(false)
-            {
-                return Err(ProfileError::new(
-                    ProfileCode::Other("no_rules".into()),
-                    "this profile has nodes only",
-                ));
-            }
-            state.list.active = Some(id.clone());
-            state.routing.mode = Some("profile".into());
-            core.try_config(core.current_config(&state)?).await?;
-        }
-        state.routing.resume_profile = false;
-        core.save(state)
+        core.select_plan(&core.selected(), &[id.as_str().into()])
+            .await?;
+        Ok(core.state.borrow().list.clone())
     }
 
-    /// Change default-plan pool membership.
+    /// Change pool membership.
     pub async fn set_in_pool(&self, id: &ProfileId, on: bool) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        core.migrate().await?;
         let mut state = core.state.borrow().clone();
         let profile = state
             .list

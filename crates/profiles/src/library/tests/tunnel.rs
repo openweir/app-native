@@ -178,14 +178,16 @@ async fn an_import_without_a_core_is_stored_unread_and_read_at_connect() {
         scene.kernel.recorder().calls(),
         ["prepare_start", "inspect_source", "validate", "start"]
     );
-    assert!(matches!(host.config().source, ConfigSource::Yaml(text) if text == RULES));
+    assert!(
+        matches!(host.config().source, ConfigSource::Composition(plan) if plan.sources[0].yaml == RULES)
+    );
     scene.reopen();
     let state = scene.state();
     let profile = &state.list.profiles[0];
     assert!(!profile.unread);
     assert_eq!(profile.proxy_count, Some(1));
     assert_eq!(state.list.active.as_ref(), Some(&profile.id));
-    assert_eq!(state.routing.mode.as_deref(), Some("profile"));
+    assert_eq!(state.routing.mode.as_deref(), Some("plan"));
 }
 
 #[tokio::test]
@@ -255,7 +257,6 @@ async fn after_a_restart_a_nodes_only_profile_never_takes_over_the_rules() {
     state.list.profiles.remove(0);
     state.list.active = None;
     state.routing.mode = Some("plan".into());
-    state.routing.resume_profile = true;
     scene.core().save(state).unwrap();
     scene.library.tunnel.start().await.unwrap();
     assert!(matches!(host.config().source, ConfigSource::Composition(_)));
@@ -276,7 +277,9 @@ async fn an_update_the_core_refuses_at_connect_falls_back() {
         scene.core().save(state.clone()).unwrap();
     }
     scene.library.tunnel.start().await.unwrap();
-    assert!(matches!(host.config().source, ConfigSource::Yaml(text) if text == RULES));
+    assert!(
+        matches!(host.config().source, ConfigSource::Composition(plan) if plan.sources[0].yaml == RULES)
+    );
     let list = scene.state().list;
     assert!(!list.profiles[0].unread && list.update_failed.contains(&id));
     assert_eq!(list.profiles[0].has_rules, Some(true));
@@ -306,7 +309,9 @@ async fn start_tunnel_uses_the_active_profile() {
         .unwrap();
     tunnel.start().await.unwrap();
     let config = host.config();
-    assert!(matches!(config.source, ConfigSource::Yaml(text) if text == RULES));
+    assert!(
+        matches!(config.source, ConfigSource::Composition(plan) if plan.sources[0].yaml == RULES)
+    );
     let options = config.options;
     assert!(!options.tun_enabled && options.system_proxy_enabled && options.allow_lan);
     assert_eq!(
@@ -516,11 +521,10 @@ async fn a_port_the_core_cannot_open_is_not_kept() {
 }
 
 #[tokio::test]
-async fn failed_start_preserves_recovery_across_restart() {
+async fn failed_start_preserves_plan_across_restart() {
     let (mut scene, host) = setup(RULES, false, false).await;
     let mut state = scene.state();
     state.routing.mode = Some("plan".into());
-    state.routing.resume_profile = true;
     scene.core().save(state).unwrap();
     *host.reject.lock().unwrap() = Some(ErrorCode::ApplyFailed);
     assert_eq!(
@@ -529,11 +533,12 @@ async fn failed_start_preserves_recovery_across_restart() {
     );
     assert!(!host.core_available());
     scene.reopen_with(host.clone());
-    assert!(scene.state().routing.resume_profile && !scene.state().list.profiles[0].unread);
+    assert!(!scene.state().list.profiles[0].unread);
     scene.library.tunnel.start().await.unwrap();
-    assert!(!scene.state().routing.resume_profile);
-    assert_eq!(scene.state().routing.mode.as_deref(), Some("profile"));
-    assert!(matches!(host.config().source, ConfigSource::Yaml(text) if text == RULES));
+    assert_eq!(scene.state().routing.mode.as_deref(), Some("plan"));
+    assert!(
+        matches!(host.config().source, ConfigSource::Composition(plan) if plan.sources[0].yaml == RULES)
+    );
 }
 
 #[tokio::test]

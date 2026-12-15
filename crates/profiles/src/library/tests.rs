@@ -218,7 +218,7 @@ impl Scene {
     }
     async fn start(&self) {
         let config = self.core().current_config(&self.state()).unwrap();
-        assert!(matches!(&config.source, ConfigSource::Yaml(text) if text == RULES));
+        assert!(matches!(&config.source, ConfigSource::Composition(_)));
         self.kernel.start(&config).await.unwrap();
     }
     fn reopen(&mut self) {
@@ -295,7 +295,7 @@ async fn import_url_validates_and_stores() {
     );
     assert_eq!(
         scene.kernel.recorder().calls(),
-        ["inspect_source", "validate"]
+        ["inspect_source", "validate", "validate"]
     );
 }
 
@@ -443,7 +443,7 @@ async fn switching_while_running_reloads_and_keeps_tun() {
     let status = scene.kernel.get_status().await.unwrap();
     assert!(status.tun_enabled && status.system_proxy_enabled);
     assert_eq!(status.state, RunState::Running);
-    assert_eq!(scene.reloads(), 1);
+    assert_eq!(scene.reloads(), 2);
     assert_eq!(scene.stored().active, Some(next));
 }
 
@@ -475,29 +475,19 @@ async fn rejected_switch_keeps_the_old_profile() {
 }
 
 #[tokio::test]
-async fn using_a_profiles_rules_needs_some() {
-    let mut scene = Scene::new(RULES, "zh");
-    let old = scene.import().await;
+async fn activating_nodes_keeps_the_selected_plan() {
+    let scene = Scene::new(RULES, "zh");
+    let first = scene.import().await;
+    let profiles = &scene.library.profiles;
+    profiles.use_plan("subscription", &[]).await.unwrap();
+    let selected = scene.state().routing.plan_id;
+    scene.fetch.response.lock().unwrap().as_mut().unwrap().body = NODES.into();
     let next = scene.import().await;
-    scene
-        .core()
-        .store()
-        .write_config(&next, NODES, false)
-        .unwrap();
-    scene.reopen();
-    assert_eq!(
-        scene
-            .library
-            .profiles
-            .activate(&next)
-            .await
-            .err()
-            .unwrap()
-            .code(),
-        "no_rules"
-    );
-    assert!(scene.state().inspections[&old].has_rules);
-    assert!(!scene.state().inspections[&next].has_rules);
+    profiles.activate(&next).await.unwrap();
+    assert_eq!(scene.state().routing.plan_id, selected);
+    assert!(profiles.use_plan("subscription", &[]).await.is_err());
+    profiles.activate(&first).await.unwrap();
+    assert_eq!(scene.state().routing.plan_id, selected);
 }
 
 #[tokio::test]
@@ -582,7 +572,7 @@ async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
     let scene = Scene::new(NODES, "zh");
     scene.import().await;
     let state = scene.state();
-    assert!(state.list.active.is_none());
+    assert_eq!(state.list.active.as_ref(), Some(&state.list.profiles[0].id));
     assert_eq!(state.list.profiles[0].proxy_count, Some(2));
     let routing = Routing(&scene.core().deps.db);
     assert_eq!(routing.state().unwrap().mode.as_deref(), Some("plan"));
@@ -616,16 +606,16 @@ async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
 }
 
 #[tokio::test]
-async fn a_first_import_with_rules_routes_with_them() {
+async fn a_first_import_with_rules_still_uses_default() {
     let scene = Scene::new(RULES, "zh");
     let active = scene.import().await;
     scene.start().await;
     scene.fetch.response.lock().unwrap().as_mut().unwrap().body = NODES.into();
     scene.import().await;
     assert_eq!(scene.stored().active, Some(active));
-    assert_eq!(scene.state().routing.mode.as_deref(), Some("profile"));
-    assert!(Routing(&scene.core().deps.db).plans().unwrap().is_empty());
-    assert_eq!(scene.reloads(), 0);
+    assert_eq!(scene.state().routing.plan_id.as_deref(), Some("default"));
+    assert_eq!(Routing(&scene.core().deps.db).plans().unwrap().len(), 2);
+    assert_eq!(scene.reloads(), 1);
 }
 
 #[tokio::test]
@@ -671,26 +661,27 @@ async fn the_pool_follows_the_profiles() {
 }
 
 #[tokio::test]
-async fn fallback_resumes_only_when_rules_arrive() {
-    let mut scene = Scene::new(NODES, "zh");
-    scene.import().await;
-    Routing(&scene.core().deps.db)
+async fn legacy_profile_mode_extracts_missing_routing_once() {
+    let mut scene = Scene::new(RULES, "zh");
+    let first = scene.import().await;
+    let store = Routing(&scene.core().deps.db);
+    store
+        .delete_plan(&scene.core().linked(&first).unwrap().unwrap().id)
+        .unwrap();
+    store
         .update_state(RoutingPatch {
-            resume_profile: Some(true),
+            mode: Some(Some("profile".into())),
+            plan_id: Some(None),
             ..Default::default()
         })
         .unwrap();
     scene.reopen();
-    scene.kernel.start(&scene.plan_config()).await.unwrap();
-    scene.import().await;
-    assert!(scene.state().routing.resume_profile);
-    scene.fetch.response.lock().unwrap().as_mut().unwrap().body = RULES.into();
-    let active = scene.import().await;
-    assert_eq!(scene.stored().active, Some(active));
-    let routing = Routing(&scene.core().deps.db).state().unwrap();
-    assert_eq!(routing.mode.as_deref(), Some("profile"));
-    assert!(!routing.resume_profile);
-    assert_eq!(scene.reloads(), 2);
+    let list: serde_json::Value =
+        serde_json::from_str(&scene.library.profiles.list_plans().await.unwrap()).unwrap();
+    let plan = scene.core().linked(&first).unwrap().unwrap();
+    assert_eq!(list["current"], plan.id);
+    scene.reopen();
+    assert_eq!(scene.state().routing.plan_id, Some(plan.id));
 }
 
 #[tokio::test]
@@ -877,7 +868,10 @@ async fn edited_plan_routes_a_pool_and_restores() {
     profiles.restore_plan().await.unwrap();
     assert_eq!(profiles.get_plan("default").await.unwrap(), original);
     profiles.use_plan("subscription", &[]).await.unwrap();
-    assert!(matches!(scene.plan_config().source, ConfigSource::Yaml(_)));
+    assert!(matches!(
+        scene.plan_config().source,
+        ConfigSource::Composition(_)
+    ));
     profiles.delete_plan(&id).await.unwrap();
     assert!(profiles.get_plan(&id).await.is_err());
 }

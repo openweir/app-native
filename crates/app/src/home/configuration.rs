@@ -22,24 +22,62 @@ fn yaml(input: &str) -> Value {
     serde_yaml_ng::from_str(input).unwrap_or_default()
 }
 
+// Without a core preview, use the plan's conditions against the available pool.
+fn members(plan: &Value, entry: &Value, nodes: &[Value]) -> Vec<String> {
+    let conditions = &entry["members"];
+    let mut names: Vec<_> = list(&conditions["others"])
+        .iter()
+        .map(|id| {
+            list(&plan["groups"])
+                .iter()
+                .find(|g| g["id"] == *id)
+                .and_then(|g| g["name"].as_str())
+                .unwrap_or_else(|| text(id))
+                .to_owned()
+        })
+        .collect();
+    for node in nodes {
+        let name = text(&node["name"]);
+        let region = node["region"].as_str().unwrap_or_else(|| region_of(name));
+        if conditions["all"] == true
+            || list(&conditions["regions"]).iter().any(|r| r == region)
+            || list(&conditions["nodes"])
+                .iter()
+                .any(|n| n["source"] == node["source"] && n["name"] == node["original"])
+        {
+            names.push(name.to_owned());
+        }
+    }
+    if names.is_empty() {
+        names.push("DIRECT".into());
+    }
+    names
+}
+
 async fn composed(
     backend: &dyn KernelBackend,
     config: &TunnelConfig,
     source: &Composition,
 ) -> Value {
     let mut nodes = Vec::new();
+    let plan: Value = serde_json::from_str(&source.plan_json).unwrap_or_default();
     let mut groups = Vec::new();
     let mut originals = HashMap::new();
     for input in &source.sources {
         let document = yaml(&input.yaml);
-        for node in list(&document["proxies"]) {
+        for node in list(&document["proxies"])
+            .iter()
+            .filter(|node| node.is_object())
+        {
             originals.insert(
                 (input.id.as_str(), text(&node["name"]).to_owned()),
                 nodes.len(),
             );
-            nodes.push(node.clone());
+            let mut node = node.clone();
+            node["source"] = json!(input.id);
+            node["original"] = node["name"].clone();
+            nodes.push(node);
         }
-        groups.extend_from_slice(list(&document["proxy-groups"]));
         if !document["proxies"].is_array()
             && backend.core_available()
             && let Ok(read) = backend
@@ -58,7 +96,6 @@ async fn composed(
         && let Ok(Some(report)) = backend.validate(config).await
         && !report.groups.is_empty()
     {
-        let plan: Value = serde_json::from_str(&source.plan_json).unwrap_or_default();
         let raw_nodes = std::mem::take(&mut nodes);
         let mut known = HashSet::new();
         let mut pool_node = |node: &client::PoolNode| {
@@ -70,6 +107,7 @@ async fn composed(
                 .map_or(&Value::Null, |index| &raw_nodes[*index]);
             Some(
                 json!({"name":node.name, "type":node.kind, "region":node.region,
+                "source":node.source_id, "original":node.original_name,
                 "server":original["server"], "port":original["port"]}),
             )
         };
@@ -103,8 +141,8 @@ async fn composed(
                     .into_iter()
                     .chain(preview.nodes.into_iter().map(|node| node.name))
                     .collect()
-            } else if !groups.is_empty() {
-                return json!({"proxies":raw_nodes,"proxy-groups":groups});
+            } else if let Some(entry) = list(&plan["groups"]).iter().find(|g| g["id"] == group.id) {
+                members(&plan, entry, &nodes)
             } else if group.id == "proxy" {
                 report
                     .groups
@@ -127,6 +165,10 @@ async fn composed(
             previews.push(json!({"name":group.name,"type":kind,"proxies":members}));
         }
         groups = previews;
+    } else {
+        for entry in list(&plan["groups"]) {
+            groups.push(json!({"name":entry["name"],"type":entry["type"],"proxies":members(&plan,entry,&nodes)}));
+        }
     }
     json!({"proxies":nodes,"proxy-groups":groups})
 }

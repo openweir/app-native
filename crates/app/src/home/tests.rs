@@ -40,8 +40,8 @@ async fn stopped_composition_matches_the_started_plan() {
     assert_eq!(host.count("start"), 0);
     assert_eq!(host.count("list_groups"), 0);
     assert!(preview.groups[0].selectable);
-    assert_eq!(preview.groups[1].kind, "URLTest");
-    assert_eq!(preview.groups[1].regions.len(), 2);
+    assert_eq!(preview.groups.last().unwrap().kind, "URLTest");
+    assert_eq!(preview.groups.last().unwrap().regions.len(), 2);
     assert!(preview.groups[0].others.iter().any(|name| name == "DIRECT"));
     app.set_foreground(true);
     app.tunnel.connect().await.unwrap();
@@ -63,20 +63,20 @@ async fn stopped_composition_matches_the_started_plan() {
             value.source == PanelSource::Configuration
                 && value
                     .groups
-                    .get(1)
+                    .last()
                     .is_some_and(|group| group.kind == "Fallback")
         }),
     )
     .await
     .unwrap()
     .unwrap();
-    assert!(!updated.groups[1].selectable);
+    assert!(!updated.groups.last().unwrap().selectable);
 }
 
 #[tokio::test]
 async fn choices_survive_reopening_and_replay_only_manual_groups() {
     let (dir, host, app) = fixture().await;
-    assert_eq!(offline(&app).await.groups[0].now, "Tokyo");
+    assert_eq!(offline(&app).await.groups[0].now, "Auto");
     app.home
         .select_proxy("Pick".into(), "Hong Kong".into())
         .await
@@ -105,7 +105,7 @@ async fn choices_survive_reopening_and_replay_only_manual_groups() {
 }
 
 #[tokio::test]
-async fn offline_choices_are_scoped_to_the_profile_and_overrides_refresh_the_watch() {
+async fn offline_choices_follow_the_plan_and_overrides_refresh_the_watch() {
     let (dir, _, app) = fixture().await;
     let library = &app.shared._library;
     let first = library.state().borrow().list.active.clone().unwrap();
@@ -131,7 +131,7 @@ rules: ['MATCH,Pick']\n",
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         library.profiles.activate(second).await.unwrap();
         panel
-            .wait_for(|view| view.resolved_name("Pick") == Some("Tokyo"))
+            .wait_for(|view| view.resolved_name("Pick") == Some("Hong Kong"))
             .await
             .unwrap();
         library.profiles.activate(&first).await.unwrap();
@@ -141,7 +141,7 @@ rules: ['MATCH,Pick']\n",
             .unwrap();
         store::Profiles(&library.dependencies().db)
             .write_override(
-                Some(&first),
+                None,
                 "proxy-groups: [{name: New, type: fallback, proxies: [DIRECT, REJECT]}]",
             )
             .unwrap();
@@ -178,10 +178,8 @@ rules: ['MATCH,Pick']\n",
         offline(&app).await.groups[0].regions[0].nodes[0].kind,
         "Shadowsocks"
     );
-    app.home
-        .select_proxy("Pick".into(), "DIRECT".into())
-        .await
-        .unwrap();
+    let group = offline(&app).await.groups[0].name.clone();
+    app.home.select_proxy(group, "DIRECT".into()).await.unwrap();
     assert_eq!(app.home.panel().borrow().groups[0].now, "DIRECT");
     assert_eq!(host.count("select_proxy"), 0);
 }
@@ -348,9 +346,9 @@ async fn the_automatic_member_is_a_switch_in_its_group() {
     app.home.select_proxy("Pick".into(), auto).await.unwrap();
     assert_eq!(panel.borrow().groups[0].now, "Auto");
     let target = panel.borrow().resolved_name("Pick").unwrap().to_owned();
-    assert_eq!(target, "Hong Kong");
+    assert_eq!(target, "Tokyo");
     app.home.select_proxy("Pick".into(), target).await.unwrap();
-    assert_eq!(panel.borrow().groups[0].now, "Hong Kong");
+    assert_eq!(panel.borrow().groups[0].now, "Tokyo");
     assert_eq!(host.count("select_proxy"), 2);
 }
 #[test]

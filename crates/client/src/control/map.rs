@@ -595,6 +595,7 @@ impl From<pb::InspectSourceResponse> for SourceInspection {
         Self {
             nodes: value.nodes.into_iter().map(Into::into).collect(),
             has_rules: value.has_rules,
+            routing_json: value.routing_json,
             group_count: value.group_count,
             rule_count: value.rule_count,
             warnings: value.warnings.into_iter().map(Into::into).collect(),

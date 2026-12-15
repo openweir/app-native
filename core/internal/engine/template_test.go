@@ -119,7 +119,7 @@ func TestRoutingTemplate(t *testing.T) {
 	for _, warning := range inspection.GetWarnings() {
 		codes = append(codes, warning.GetCode()+" "+warning.GetDetail())
 	}
-	if !inspection.GetHasRules() || inspection.GetGroupCount() != 2 || inspection.GetRuleCount() != 2 ||
+	if inspection.GetHasRules() || inspection.RoutingJson != nil || inspection.GetGroupCount() != 2 || inspection.GetRuleCount() != 2 ||
 		!slices.Equal(codes, []string{"template_applied no_rules"}) {
 		t.Fatalf("inspection = %v", inspection)
 	}
@@ -140,7 +140,7 @@ func TestRoutingTemplate(t *testing.T) {
 	own := "proxies:\n  - {name: a, type: ss, server: a.example, port: 1, cipher: aes-128-gcm, password: p}\n" +
 		"proxy-groups:\n  - {name: P, type: select, proxies: [a]}\nrules:\n  - DOMAIN,a.example,P\n  - MATCH,P\n"
 	inspection, err = engine.InspectSource([]byte(own), "")
-	if err != nil || len(inspection.GetWarnings()) != 0 || inspection.GetGroupCount() != 1 || inspection.GetRuleCount() != 2 {
+	if err != nil || inspection.RoutingJson == nil || len(inspection.GetWarnings()) != 0 || inspection.GetGroupCount() != 1 || inspection.GetRuleCount() != 2 {
 		t.Fatalf("own rules: %v, %v", inspection, err)
 	}
 }

@@ -159,6 +159,12 @@ async fn connected() -> (DevService, TempDir, Arc<App>, u16) {
         .await
         .unwrap();
     import(&app, PROFILE).await;
+    app.shared
+        ._library
+        .profiles
+        .use_plan("subscription", &[])
+        .await
+        .unwrap();
     app.tunnel.connect().await.unwrap();
     wait(&app, |state| state.phase == Phase::Connected).await;
     (service, dir, app, port)
@@ -469,37 +475,23 @@ async fn plan_routes_a_nodes_only_subscription() {
 }
 
 #[tokio::test]
-async fn rules_recover_unless_the_user_confirms_the_plan() {
+async fn reimport_keeps_the_global_plan() {
     if !DevService::enabled() {
         return;
     }
     let service = DevService::start().await.unwrap();
-    for confirm in [false, true] {
+    {
         let dir = TempDir::new();
         let app = App::open(config(&dir, service.backend())).unwrap();
         import(&app, PROFILE).await;
         let state = app.shared._library.state();
         let id = state.borrow().list.active.clone().unwrap();
         app.profiles.remove(id.as_str().into()).await.unwrap();
-        assert!(state.borrow().routing.resume_profile);
-        if confirm {
-            store::Routing(&app.shared._library.dependencies().db)
-                .update_state(store::RoutingPatch {
-                    mode: Some(Some("plan".into())),
-                    resume_profile: Some(false),
-                    ..Default::default()
-                })
-                .unwrap();
-        }
         drop(app);
         let app = App::open(config(&dir, service.backend())).unwrap();
         import(&app, PROFILE).await;
         let state = app.shared._library.state();
-        assert_eq!(
-            state.borrow().routing.mode.as_deref(),
-            Some(if confirm { "plan" } else { "profile" })
-        );
-        assert!(!state.borrow().routing.resume_profile);
+        assert_eq!(state.borrow().routing.mode.as_deref(), Some("plan"));
     }
 }
 

@@ -50,11 +50,11 @@ impl Machine {
             ('a','订阅','subscription','https://example.org/secret',NULL,0,10,10),('b','文件','file',NULL,'/config',1,10,10);
             INSERT INTO profile_contents(profile_id,yaml,updated_at,etag,website,total) VALUES ('a','download',10,'tag-local','local-url',123456),('b','本地',11,'','',NULL);
             INSERT INTO overrides VALUES ('global','ipv6: true',10,NULL),('b','dns: {}',10,NULL);
-            INSERT INTO plans VALUES ('plan','日常','proxy','{"warp":true}',0,10,10,NULL);
+            INSERT INTO plans(id,name,fallback,egress,position,created_at,updated_at,deleted_at) VALUES ('plan','日常','proxy','{"warp":true}',0,10,10,NULL);
             INSERT INTO plan_groups(plan_id,id,kind,type,conditions,position,updated_at) VALUES ('plan','work','custom','select','{"regions":["JP"]}',0,10);
             INSERT INTO plan_rules VALUES ('rule','plan',0,0,'ip','{"items":["10.0.0.0/8"]}','work',10,NULL);
             INSERT INTO mesh_networks(id,kind,name,position,created_at,updated_at) VALUES ('mesh','tailscale','home',0,10,10);
-            UPDATE routing_state SET mode='plan',profile_id='a',plan_id='plan',info_pattern='到期',updated_at=10,resume_profile=1;
+            UPDATE routing_state SET mode='plan',profile_id='a',plan_id='plan',info_pattern='到期',updated_at=10;
             INSERT INTO settings VALUES ('language','"en"',10),('mixed_port','1080',10);
             INSERT INTO state VALUES ('machine-only','1',10);
             INSERT INTO backup_targets(id,provider,created_at,updated_at) VALUES ('target-local','drive',10,10);"#);
@@ -110,7 +110,6 @@ fn nothing_of_this_machine_goes_into_a_snapshot() {
         "123456",
         "tag-local",
         "local-url",
-        "resume_profile",
         "mixed_port",
         "machine-only",
         "target-local",
@@ -388,15 +387,21 @@ fn a_merge_brings_back_what_was_deleted_before_the_tombstones_went() {
     machine.check("SELECT count(*)=1 FROM plan_rules");
 }
 #[test]
-fn restore_resets_local_fallback_only_when_accepting_routing() {
+fn restore_changes_selection_only_when_accepting_routing() {
     for mode in [Replace, Merge] {
         for stamp in [5, 10, 15] {
             let source = Machine::populated();
-            source.run(&format!("UPDATE routing_state SET updated_at={stamp}"));
+            source.run(&format!(
+                "UPDATE routing_state SET plan_id=NULL,updated_at={stamp}"
+            ));
             let target = Machine::populated();
             target.take(&source, mode);
             assert_eq!(
-                store::Routing(&target.db).state().unwrap().resume_profile,
+                store::Routing(&target.db)
+                    .state()
+                    .unwrap()
+                    .plan_id
+                    .is_some(),
                 mode == Merge && stamp <= 10
             );
         }
@@ -561,4 +566,22 @@ fn a_sign_out_elsewhere_takes_the_providers_profiles_with_it() {
     target.check("SELECT deleted_at=4000 FROM profiles");
     target.check("SELECT deleted_at=4000 FROM overrides");
     target.check("SELECT deleted_at=30 FROM providers");
+}
+
+#[test]
+fn plan_sources_and_providers_survive_restore_and_older_snapshots_still_load() {
+    let source = Machine::populated();
+    source.run(r#"UPDATE plans SET source_id='a',rule_providers='{"news":{"behavior":"domain"}}'"#);
+    let target = Machine::new();
+    target.take(&source, Replace);
+    let plan = store::Routing(&target.db).plans().unwrap().remove(0);
+    assert_eq!(plan.source_id.as_deref(), Some("a"));
+    assert_eq!(plan.rule_providers["news"]["behavior"], "domain");
+    let mut old = source.snapshot().document;
+    let row = old.content.plans[0].as_object_mut().unwrap();
+    row.remove("source_id");
+    row.remove("rule_providers");
+    restore(&target.db, &Snapshot::new(old).unwrap(), Replace).unwrap();
+    let plan = store::Routing(&target.db).plans().unwrap().remove(0);
+    assert!(plan.source_id.is_none() && plan.rule_providers.is_empty());
 }

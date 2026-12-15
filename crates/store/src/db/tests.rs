@@ -99,7 +99,7 @@ fn a_new_database() {
         connection
             .query_one(
                 "SELECT id=1 AND mode IS NULL AND profile_id IS NULL AND plan_id IS NULL
-        AND info_pattern IS NULL AND updated_at=0 AND resume_profile=0 FROM routing_state",
+        AND info_pattern IS NULL AND updated_at=0 FROM routing_state",
                 [],
                 |row| row.get::<_, bool>(0)
             )
@@ -339,7 +339,6 @@ fn flags_are_zero_or_one() {
         "INSERT INTO profiles (id,name,kind,in_pool,position,created_at,updated_at) VALUES ('a','A','file',2,0,0,0)",
         "INSERT INTO plan_groups (plan_id,id,kind,type,hidden,position,updated_at) VALUES ('p','g','custom','select',-1,0,0)",
         "INSERT INTO plan_rules VALUES ('r','p',0,2,'ip','{}','DIRECT',0,NULL)",
-        "UPDATE routing_state SET resume_profile = 2",
         "INSERT INTO profile_contents (profile_id,yaml,has_rules,updated_at) VALUES ('p','',2,0)",
         "INSERT INTO profile_contents (profile_id,yaml,unread,updated_at) VALUES ('p','',-1,0)",
     ] {

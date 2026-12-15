@@ -128,7 +128,7 @@ pub struct ProviderRecord {
     pub updated_at: f64,
 }
 
-/// Saved routing selection and resume behavior.
+/// Saved routing selection.
 #[derive(Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct RoutingState {
@@ -136,7 +136,6 @@ pub struct RoutingState {
     pub profile_id: Option<ProfileId>,
     pub plan_id: Option<String>,
     pub info_pattern: Option<String>,
-    pub resume_profile: bool,
 }
 
 /// Stored plan, including read-only imported entries.
@@ -149,6 +148,8 @@ pub struct Plan {
     pub groups: Vec<PlanGroup>,
     pub rules: Vec<PlanRule>,
     pub egress: serde_json::Value,
+    pub source_id: Option<String>,
+    pub rule_providers: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Plan group and matching conditions.
@@ -192,7 +193,6 @@ pub struct RoutingPatch {
     pub profile_id: Option<Option<ProfileId>>,
     pub plan_id: Option<Option<String>>,
     pub info_pattern: Option<Option<String>>,
-    pub resume_profile: Option<bool>,
 }
 
 /// Borrowed database access for profiles.

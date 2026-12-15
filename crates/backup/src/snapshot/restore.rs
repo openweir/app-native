@@ -310,7 +310,7 @@ impl Writer<'_> {
         let active = row["profile_id"]
             .as_str()
             .map(|id| left.moved.get(id).map_or(id, String::as_str));
-        self.db.execute("UPDATE routing_state SET mode=?1,profile_id=?2,plan_id=?3,info_pattern=?4,resume_profile=0,
+        self.db.execute("UPDATE routing_state SET mode=?1,profile_id=?2,plan_id=?3,info_pattern=?4,
             updated_at=CASE WHEN NOT ?6 THEN ?5 WHEN (mode,profile_id,plan_id,info_pattern) IS (?1,?2,?3,?4) THEN updated_at
             WHEN updated_at=0 THEN ?5 ELSE ?7 END WHERE id=1 AND (?6 OR updated_at<?5)",
             params![
@@ -385,7 +385,16 @@ pub fn restore(db: &Database, s: &Snapshot, mode: RestoreMode) -> Result<(), Bac
         }
         writer.configs(data)?;
         writer.apply(OVERRIDES, overrides)?;
-        writer.apply(PLANS, data.plans.iter())?;
+        let mut plans = data.plans.clone();
+        for plan in plans.iter_mut().filter(|p| live(p)) {
+            if plan["rule_providers"].is_null() {
+                plan["rule_providers"] = serde_json::json!({});
+            }
+            if let Some(id) = plan["source_id"].as_str().and_then(|id| left.moved.get(id)) {
+                plan["source_id"] = Value::String(id.clone());
+            }
+        }
+        writer.apply(PLANS, plans.iter())?;
         writer.apply(GROUPS, data.groups.iter())?;
         writer.apply(RULES, data.rules.iter())?;
         writer.apply(MESH, data.mesh.iter())?;

@@ -417,6 +417,7 @@ pub struct SourceWarning {
 pub struct SourceInspection {
     pub nodes: Vec<SourceNode>,
     pub has_rules: bool,
+    pub routing_json: Option<String>,
     pub group_count: u32,
     pub rule_count: u32,
     pub warnings: Vec<SourceWarning>,
@@ -658,6 +659,7 @@ mod tests {
         let mut inspection = SourceInspection {
             nodes,
             has_rules: false,
+            routing_json: None,
             group_count: 0,
             rule_count: 0,
             warnings: vec![],

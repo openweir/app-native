@@ -105,6 +105,7 @@ impl PolicyPanel {
     /// Refresh on host, profile or preference changes. Hidden hosts can skip kernel reads.
     pub async fn refresh(&self, mode: Mode, live: bool, fetch: bool) -> Result<(), AppError> {
         let mut snapshot = self.current.lock().await;
+        self.library.tunnel.prepare_routing().await?;
         let key = self.library.tunnel.choice_key();
         let deps = self.library.dependencies();
         let switched = key != snapshot.key;
