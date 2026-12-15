@@ -14,13 +14,16 @@ const words = {
 export function mountOnBusinessLayer(App: () => JSX.Element, open?: () => Promise<OpenWeir>) {
   const ready = signal(samples || !open);
   const failure = signal<string | null>(null);
+  let starting = false;
   function start() {
+    if (starting) return;
+    starting = true;
     failure.set(null);
     open!().then(useBusinessLayer).then(() => ready.set(true), error => {
       console.warn(`business layer unavailable: ${String(error)}`);
       if (appInfo().development) ready.set(true);
       else failure.set(error && typeof error === "object" && "message" in error ? String(error.message) : String(error));
-    });
+    }).finally(() => { starting = false; });
   }
   if (!ready()) start();
   mount(() => <If when={ready()} else={
