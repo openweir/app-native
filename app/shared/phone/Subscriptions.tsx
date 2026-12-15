@@ -240,14 +240,12 @@ export function SourcePage(props: { id: string; back: () => void; bottom: number
           <If when={source()}><Cell title={t.sourceRow} value={source()} divider /></If>
           <Cell title={t.updatedRow} value={updated()} divider />
         </Group>
-        <Group note={business() ? (row()!.autoUpdate && row()!.hours ? t.autoEvery(row()!.hours!) : undefined) : t.sourcePoolNote}>
+        <Group note={[row()!.autoUpdate !== false && row()!.kind === "link" ? t.autoEvery(row()!.hours ?? 6) : "", t.poolNote].filter(Boolean).join(say(["", " "]))}>
           <Cell title={t.update} accent disabled={row()!.kind !== "link" || row()!.state === "updating"} onPress={() => void store.update(row()!)} />
           <Cell title={t.autoRow} divider trailing={<Toggle checked={row()!.autoUpdate !== false} label={t.autoRow} disabled={row()!.kind !== "link"}
             onChange={value => store.configure(row()!.id, { autoUpdate: value, inPool: row()!.inPool })} />} />
-          <If when={!business()}>
-            <Cell title={t.pool} divider trailing={<Toggle checked={row()!.inPool !== false} label={t.pool}
-              onChange={value => store.configure(row()!.id, { autoUpdate: row()!.autoUpdate, inPool: value })} />} />
-          </If>
+          <Cell title={t.pool} divider trailing={<Toggle checked={row()!.inPool !== false} label={t.pool}
+            onChange={value => store.configure(row()!.id, { autoUpdate: row()!.autoUpdate, inPool: value })} />} />
         </Group>
         <Group>
           <Cell title={t.details} chevron onPress={props.openEdit} />
@@ -342,9 +340,7 @@ export function AddPage(props: {
             choose: id => interval.set(id as Interval),
           })} />
         </If>
-        <If when={!business()}>
-          <Cell title={t.pool} divider trailing={<Toggle checked={pool()} label={t.pool} onChange={value => pool.set(value)} />} />
-        </If>
+        <Cell title={t.pool} divider trailing={<Toggle checked={pool()} label={t.pool} onChange={value => pool.set(value)} />} />
       </Group>
     </CollapsingPage>
   </View>;
@@ -368,14 +364,12 @@ export function AddTypePage(props: {
         <Cell title={t.pasteNodes} chevron divider onPress={props.openNodes} tile={<IconTile path={glyphs.paste} tint={token("tile-green")} />} />
         <Cell title={t.file} divider onPress={() => void importFile()} tile={<IconTile path={glyphs.file} tint={token("tile-orange")} />} />
       </Group>
-      <If when={!business()}>
-        <Group title={t.manualNode}>
-          <Each of={protocols}>{(protocol, index) =>
-            <Cell title={protocol().label} chevron={!unsupported(protocol().id)} divider={index() > 0} onPress={() => props.newNode(protocol().id)}
-              disabled={unsupported(protocol().id)} note={unsupported(protocol().id) ? say(common.unsupported) : undefined} />
-          }</Each>
-        </Group>
-      </If>
+      <Group title={t.manualNode}>
+        <Each of={protocols}>{(protocol, index) =>
+          <Cell title={protocol().label} chevron={!unsupported(protocol().id)} divider={index() > 0} onPress={() => props.newNode(protocol().id)}
+            disabled={unsupported(protocol().id)} note={unsupported(protocol().id) ? say(common.unsupported) : undefined} />
+        }</Each>
+      </Group>
       <ErrorNote text={error()} />
     </CollapsingPage>
   </View>;
