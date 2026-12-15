@@ -26,18 +26,30 @@ fn proxies(config: &Value) -> impl Iterator<Item = (&str, &Value)> {
         })
 }
 
+fn not_editable() -> ProfileError {
+    ProfileError::new(ProfileCode::NodeNotEditable, "this node cannot be edited")
+}
+
+fn clash(text: &str) -> Option<Value> {
+    parse(text)
+        .ok()
+        .filter(|config| config["proxies"].is_array())
+}
+
 fn proxy<'a>(config: &'a Value, name: &str) -> Result<&'a Value, ProfileError> {
     proxies(config)
         .find(|(key, _)| *key == name)
         .map(|(_, value)| value)
-        .ok_or_else(|| StoreError::UnknownProfile.into())
+        .ok_or_else(not_editable)
 }
 
-pub(super) fn apply<'a>(text: &'a str, edits: &NodeEdits) -> Result<Cow<'a, str>, ProfileError> {
+pub(super) fn apply<'a>(text: &'a str, edits: &NodeEdits) -> Cow<'a, str> {
     if edits.proxies.is_empty() {
-        return Ok(Cow::Borrowed(text));
+        return Cow::Borrowed(text);
     }
-    let mut config = parse(text)?;
+    let Some(mut config) = clash(text) else {
+        return Cow::Borrowed(text);
+    };
     let mut replaced = BTreeSet::new();
     if let Some(nodes) = config["proxies"].as_array_mut() {
         for node in nodes {
@@ -49,13 +61,18 @@ pub(super) fn apply<'a>(text: &'a str, edits: &NodeEdits) -> Result<Cow<'a, str>
             }
         }
     }
-    Ok(Cow::Owned(config.to_string()))
+    if replaced.is_empty() {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(config.to_string())
+    }
 }
 
-pub(super) fn prune(edits: &mut NodeEdits, text: &str) -> Result<(), ProfileError> {
+pub(super) fn prune(edits: &mut NodeEdits, text: &str) {
     let before = edits.proxies.len();
-    if before > 0 {
-        let config = parse(text)?;
+    if before > 0
+        && let Some(config) = clash(text)
+    {
         let names: BTreeSet<_> = proxies(&config).map(|(name, _)| name).collect();
         edits
             .proxies
@@ -63,7 +80,6 @@ pub(super) fn prune(edits: &mut NodeEdits, text: &str) -> Result<(), ProfileErro
     }
     let dropped = before - edits.proxies.len();
     edits.dropped = (dropped > 0).then_some(dropped as u32);
-    Ok(())
 }
 
 fn region(code: &str) -> String {
@@ -104,6 +120,7 @@ fn fallback(text: &str, pattern: &str) -> Result<Vec<ProfileNode>, ProfileError>
             name: name.into(),
             protocol: kind.into(),
             region: region(crate::regions::region_of(name)),
+            editable: true,
             edited: false,
         });
     }
@@ -117,7 +134,7 @@ impl Core {
         if edits.proxies.is_empty() {
             return Ok(text);
         }
-        Ok(apply(&text, &edits)?.into_owned())
+        Ok(apply(&text, &edits).into_owned())
     }
 }
 
@@ -128,7 +145,10 @@ impl Profiles {
         let state = core.state.borrow();
         updates::position(&state.list, id)?;
         let edits = core.store().node_edits(id)?;
+        let text = core.store().read_config(id)?;
         let mut nodes = if let Some(inspection) = state.inspections.get(id) {
+            let config = clash(&text).unwrap_or_default();
+            let names: BTreeSet<_> = proxies(&config).map(|(name, _)| name).collect();
             inspection
                 .nodes
                 .iter()
@@ -137,15 +157,17 @@ impl Profiles {
                     name: node.name.clone(),
                     protocol: protocol(&node.kind),
                     region: region(&node.region),
+                    editable: names.contains(node.name.as_str()),
                     edited: false,
                 })
                 .collect()
         } else {
-            let text = core.store().read_config(id)?;
-            fallback(&apply(&text, &edits)?, Core::info_filter(&state.routing))?
+            fallback(&apply(&text, &edits), Core::info_filter(&state.routing))?
         };
         for node in &mut nodes {
-            if let Some(document) = edits.proxies.get(&node.name) {
+            if node.editable
+                && let Some(document) = edits.proxies.get(&node.name)
+            {
                 node.edited = true;
                 node.protocol = document["type"].as_str().unwrap_or_default().into();
             }
@@ -157,7 +179,7 @@ impl Profiles {
         let core = &self.core;
         let _guard = core.lock.lock().await;
         updates::position(&core.state.borrow().list, id)?;
-        let config = parse(&core.store().read_config(id)?)?;
+        let config = clash(&core.store().read_config(id)?).ok_or_else(not_editable)?;
         let original = proxy(&config, name)?;
         let edits = core.store().node_edits(id)?;
         Ok(edits.proxies.get(name).unwrap_or(original).to_string())
@@ -169,12 +191,7 @@ impl Profiles {
         name: &str,
         document: &str,
     ) -> Result<(), ProfileError> {
-        let node: Value = serde_json::from_str(document).map_err(|_| invalid())?;
-        manual::validate(&node)?;
-        if node["name"] != name {
-            return Err(invalid());
-        }
-        self.change_node(id, name, Some(node)).await
+        self.change_node(id, name, Some(document)).await
     }
 
     pub async fn restore_node(&self, id: &ProfileId, name: &str) -> Result<(), ProfileError> {
@@ -185,7 +202,7 @@ impl Profiles {
         &self,
         id: &ProfileId,
         name: &str,
-        document: Option<Value>,
+        document: Option<&str>,
     ) -> Result<(), ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -196,15 +213,30 @@ impl Profiles {
             return Err(invalid());
         }
         let text = core.store().read_config(id)?;
-        proxy(&parse(&text)?, name)?;
+        proxy(&clash(&text).ok_or_else(not_editable)?, name)?;
         let mut edits = core.store().node_edits(id)?;
         if let Some(document) = document {
+            let document: Value = serde_json::from_str(document).map_err(|_| invalid())?;
+            if document["name"] != name
+                || document["type"]
+                    .as_str()
+                    .is_none_or(|kind| kind.trim().is_empty())
+            {
+                return Err(invalid());
+            }
             edits.proxies.insert(name.into(), document);
         } else if edits.proxies.remove(name).is_none() {
             return Ok(());
         }
-        let text = apply(&text, &edits)?;
+        let text = apply(&text, &edits);
         let inspection = core.read(&state.routing, profile, &text).await?;
+        if document.is_some()
+            && inspection
+                .as_ref()
+                .is_some_and(|read| !read.nodes.iter().any(|node| node.name == name))
+        {
+            return Err(invalid());
+        }
         profile.proxy_count = Some(match &inspection {
             Some(read) => read.node_count(),
             None => fallback(&text, Core::info_filter(&state.routing))?.len(),

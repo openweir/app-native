@@ -179,7 +179,7 @@ fn filter(pattern: &str) -> Result<Option<Regex>> {
 
 fn subscription(input: &str, filter: Option<&Regex>) -> Result<(SourceInspection, Value)> {
     let mut warnings = vec![];
-    let mut document = match serde_yaml_ng::from_str::<Value>(input) {
+    let mut document = match serde_yaml_ng::from_str::<Value>(&input.replace("\n\t", "\n  ")) {
         Ok(value)
             if [
                 "proxies",
@@ -208,7 +208,7 @@ fn subscription(input: &str, filter: Option<&Regex>) -> Result<(SourceInspection
     if let Some(proxies) = document["proxies"].as_array_mut() {
         proxies.retain_mut(|proxy| {
             let original = text(&proxy["name"]);
-            if original.is_empty() {
+            if original.is_empty() || proxy["port"] == 0 {
                 return false;
             }
             let name = unique(&mut taken, original, "");

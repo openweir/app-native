@@ -689,3 +689,79 @@ async fn subscription_edits_overlay_the_source_until_restored_or_removed() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn only_original_clash_names_are_editable() {
+    for source in [
+        LINK,
+        "proxies: [{name: Tokyo, type: ss}, {name: Tokyo, type: http}]",
+    ] {
+        let scene = Scene::new(source, "en");
+        let id = scene.import().await;
+        let profiles = scene.profiles();
+        let nodes = profiles.nodes(&id).await.unwrap();
+        if source != LINK {
+            assert_eq!(nodes.len(), 2);
+            assert!(nodes[0].editable);
+            assert!(profiles.node(&id, "Tokyo").await.unwrap().contains("ss"));
+        }
+        let node = nodes.last().unwrap();
+        assert!(!node.editable && !node.edited);
+        for error in [
+            profiles.node(&id, &node.name).await.unwrap_err(),
+            profiles.edit_node(&id, &node.name, "{}").await.unwrap_err(),
+            profiles.restore_node(&id, &node.name).await.unwrap_err(),
+        ] {
+            assert_eq!(error.code, ProfileCode::NodeNotEditable);
+        }
+    }
+}
+
+#[tokio::test]
+async fn provider_fields_and_saved_edits_survive_tolerant_updates() {
+    let source =
+        "proxies:\n  - {name: Tokyo, type: hysteria, up: '30 Mbps', port: '443', password: 123}\n";
+    let scene = Scene::new(source, "en");
+    let id = scene.import().await;
+    let profiles = scene.profiles();
+    let original = profiles.node(&id, "Tokyo").await.unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(&original).unwrap();
+    doc["ip-version"] = "ipv4".into();
+    let edit = doc.to_string();
+    for bad in [edit.replace("hysteria", ""), edit.replace("\"443\"", "0")] {
+        assert_eq!(
+            profiles
+                .edit_node(&id, "Tokyo", &bad)
+                .await
+                .unwrap_err()
+                .code,
+            ProfileCode::InvalidConfig
+        );
+        assert!(
+            scene
+                .core()
+                .store()
+                .node_edits(&id)
+                .unwrap()
+                .proxies
+                .is_empty()
+        );
+    }
+    profiles.edit_node(&id, "Tokyo", &edit).await.unwrap();
+    let tolerant = source.replace("  -", "\t-");
+    scene.fetch.body(&tolerant);
+    profiles.update(&id).await.unwrap();
+    assert_eq!(scene.core().effective_text(&id).unwrap(), tolerant);
+    let nodes = profiles.nodes(&id).await.unwrap();
+    assert!(!nodes[0].editable && !nodes[0].edited);
+    assert!(!scene.state().dropped_edits.contains_key(&id));
+    assert_eq!(
+        scene.core().store().node_edits(&id).unwrap().proxies["Tokyo"],
+        doc
+    );
+    scene.fetch.body(source);
+    profiles.update(&id).await.unwrap();
+    let effective: serde_json::Value =
+        serde_yaml_ng::from_str(&scene.core().effective_text(&id).unwrap()).unwrap();
+    assert_eq!(effective["proxies"][0], doc);
+}

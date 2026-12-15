@@ -80,6 +80,7 @@ profile_codes! {
     EmptyConfig => "empty_config",
     FileUnreadable => "file_unreadable",
     ConfigMissing => "config_missing",
+    NodeNotEditable => "node_not_editable",
     UnknownProfile => "unknown_profile",
     NoProfile => "no_profile",
     ProfileInUse => "profile_in_use",
@@ -181,6 +182,7 @@ pub struct ProfileNode {
     pub name: String,
     pub protocol: String,
     pub region: String,
+    pub editable: bool,
     pub edited: bool,
 }
 pub struct Profiles {

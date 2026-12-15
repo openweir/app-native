@@ -367,6 +367,8 @@ mirror! {
         protocol: String,
         /// Region code, or an empty string when unknown.
         region: String,
+        /// Whether the source contains an editable proxy with this name.
+        editable: bool,
         /// Whether this device has local settings for the proxy.
         edited: bool,
     }
@@ -972,6 +974,7 @@ impl Profiles {
                     name: node.name,
                     protocol: node.protocol,
                     region: node.region,
+                    editable: node.editable,
                     edited: node.edited,
                 })
                 .collect())

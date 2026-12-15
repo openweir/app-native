@@ -553,12 +553,12 @@ impl Profiles {
         let Content { text, download } = content;
         let mut edits = core.store().node_edits(&id)?;
         let had_edits = !edits.proxies.is_empty() || edits.dropped.is_some();
-        nodes::prune(&mut edits, &text)?;
+        nodes::prune(&mut edits, &text);
         state.dropped_edits.remove(&id);
         if let Some(count) = edits.dropped {
             state.dropped_edits.insert(id.clone(), count);
         }
-        let effective = nodes::apply(&text, &edits)?;
+        let effective = nodes::apply(&text, &edits);
         let inspection = core.read(&state.routing, profile, &effective).await?;
         let failed = state.list.update_failed.remove(&id);
         let changed = inspection.is_none()

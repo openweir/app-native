@@ -315,6 +315,8 @@ export interface ProfileNode {
   protocol: string;
   /** Region code, or an empty string when unknown. */
   region: string;
+  /** Whether the source contains an editable proxy with this name. */
+  editable: boolean;
   /** Whether this device has local settings for the proxy. */
   edited: boolean;
 }

@@ -941,11 +941,11 @@ async fn node_reads_all_fields_and_reports_missing_names() {
     );
     assert_eq!(
         profiles.node(&id, "B").await.unwrap_err().code,
-        ProfileCode::UnknownProfile
+        ProfileCode::NodeNotEditable
     );
     assert_eq!(
         profiles.restore_node(&id, "B").await.unwrap_err().code,
-        ProfileCode::UnknownProfile
+        ProfileCode::NodeNotEditable
     );
 }
 
