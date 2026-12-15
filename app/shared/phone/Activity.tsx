@@ -1,4 +1,4 @@
-import { signal, Text, token, View } from "nsh";
+import { cleanup, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Area, Plot } from "nsh/base/plot";
 import { Glyph } from "../../ui/Controls";
@@ -7,6 +7,7 @@ import { Cell, Chip, InfoButton, type ChipTone, type Choice, CollapsingPage, Gla
 import type { Skin } from "../../ui/skin";
 import { levels, type Connection, type LogEntry } from "../fixtures/activity";
 import type { HomeState } from "../state";
+import { business } from "../live";
 import { createActivity } from "../state/activity";
 import { planStore, type Rule } from "../state/plans";
 import { phoneActivityStrings } from "../strings/activity";
@@ -33,12 +34,15 @@ export function PhoneActivity(props: {
   /** A connection's page, pushed from its row. */ openConnection: (detail: ConnectionDetail) => void;
 }) {
   const state = createActivity("macos", shown);
+  business()?.App.setPage("activity");
+  cleanup(() => business()?.App.setPage("home"));
   const openConnection = props.openConnection;
   const tab = signal<"connections" | "logs">("connections");
   const route = () => props.home.mode() === "global" ? props.home.node().name : props.home.mode() === "smart" ? t.smart : t.direct;
   // Connections exist only while connected: otherwise the tab says so instead of showing zeros.
   const live = () => props.home.phase() === "on";
   const latest = () => state.samples()[state.samples().length - 1] ?? { down: 0, up: 0 };
+  const chartTop = () => Math.max(1, ...state.samples().map(sample => Math.max(sample.down, sample.up))) * 1.15;
 
   return <View class="flex-1 bg-background">
     <CollapsingPage title={say(activityTitle)} back={props.back} bottom={props.bottom} actions={<View class="flex-row gap-2">
@@ -82,7 +86,7 @@ export function PhoneActivity(props: {
             <Text class="text-muted-foreground text-[12px] ml-auto">{state.text("mobileSpeed")}</Text>
           </View>
           <Plot class="h-16 mt-2" data={state.samples().map((sample, index) => ({ index, ...sample }))} interactive={false}
-            accessibilityLabel={state.text("speed")} yScale={{ type: "linear", domain: [0, 16] }}>
+            accessibilityLabel={state.text("speed")} yScale={{ type: "linear", domain: [0, chartTop()] }}>
             <Area x="index" y1="down" y0={0} class="fill-accent-foreground/30 stroke-accent-foreground stroke-[1.5]" />
             <Area x="index" y1="up" y0={0} class="fill-warning/30 stroke-warning stroke-[1.5]" />
           </Plot>
