@@ -1,8 +1,4 @@
 //! Native openweir module. The TS adapter groups Format and SignInFlow and exposes the launch property.
-#![allow(
-    unused_variables,
-    reason = "Unavailable service methods retain their declared JS parameter names"
-)]
 mod bridge;
 mod live;
 mod place;

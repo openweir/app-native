@@ -1,7 +1,3 @@
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
 pub use backup::RestoreMode;
 use backup::{ICloudLibrary, OAuthRedirect};
 use client::{ElevatedHelper, KernelBackend};

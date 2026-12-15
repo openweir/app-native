@@ -1,7 +1,3 @@
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
 use accounts::{
     AccountSummary, Origin, Probe, ProviderApi, ProviderError, ProviderRemoval, Session,
     SignInOutcome, SignedIn, TwoFactorChallenge,

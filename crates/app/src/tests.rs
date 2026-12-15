@@ -48,7 +48,7 @@ impl LoginItem for NoLogin {
     fn status(&self) -> Result<LoginItemStatus, PlatformError> {
         Err(PlatformError::Unsupported)
     }
-    fn set_enabled(&self, on: bool) -> Result<LoginItemStatus, PlatformError> {
+    fn set_enabled(&self, _on: bool) -> Result<LoginItemStatus, PlatformError> {
         self.status()
     }
     fn open_settings(&self) {}

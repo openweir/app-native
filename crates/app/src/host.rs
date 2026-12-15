@@ -78,18 +78,19 @@ fn unavailable(message: impl Into<String>) -> KernelError {
 pub(super) fn connect_default(
     config: &mut AppConfig,
 ) -> Result<Arc<dyn KernelBackend>, KernelError> {
-    let platform = config.platform;
-    #[cfg(feature = "control")]
-    if !matches!(platform, ClientPlatform::Ios | ClientPlatform::Android) {
-        let executable = std::env::current_exe().ok();
-        return desktop::select(
-            platform,
-            std::env::var_os(desktop::DEV_SOCKET),
-            executable.as_deref(),
-        )
-        .connect(&mut config.icloud);
+    match config.platform {
+        #[cfg(feature = "control")]
+        platform @ (ClientPlatform::Windows | ClientPlatform::MacOs | ClientPlatform::Linux) => {
+            let executable = std::env::current_exe().ok();
+            desktop::select(
+                platform,
+                std::env::var_os(desktop::DEV_SOCKET),
+                executable.as_deref(),
+            )
+            .connect(&mut config.icloud)
+        }
+        _ => Err(unavailable("This platform requires an injected backend")),
     }
-    Err(unavailable("This platform requires an injected backend"))
 }
 
 #[cfg(feature = "control")]

@@ -77,12 +77,5 @@ pub fn parse(text: &str) -> Option<Link> {
         .map(|origin| Link::Provider { origin })
 }
 
-pub fn from_arguments(arguments: &[String]) -> Option<String> {
-    arguments
-        .iter()
-        .find(|arg| within_limit(arg) && is_link(arg))
-        .cloned()
-}
-
 #[cfg(test)]
 mod tests;

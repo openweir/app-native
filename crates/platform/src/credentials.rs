@@ -65,14 +65,6 @@ fn native(key: &str, operation: Operation<'_>) -> Reply {
     Err(Unavailable)
 }
 
-pub fn unavailable_key() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "secret_service"
-    } else {
-        "credentials_unavailable"
-    }
-}
-
 #[cfg(any(test, target_os = "linux"))]
 fn secret_service(address: Option<String>, run: impl FnOnce() -> Reply) -> Reply {
     address
@@ -170,13 +162,6 @@ mod tests {
         assert_eq!(
             dispatch("key", Operation::Read, |_, _| Err(Unavailable)).unwrap_err(),
             Unavailable
-        )
-    }
-    #[test]
-    fn linux_names_the_secret_service() {
-        assert_eq!(
-            unavailable_key() == "secret_service",
-            cfg!(target_os = "linux")
         )
     }
     #[test]

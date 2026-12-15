@@ -1,7 +1,3 @@
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
 use std::collections::BTreeMap;
 use store::{Profile, ProfileId, ProfileList, ProviderRecord, secrets::Secret};
 use url::Url;

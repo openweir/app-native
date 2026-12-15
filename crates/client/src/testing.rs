@@ -841,7 +841,7 @@ impl State {
 impl ExitsBackend for FakeKernel {
     async fn register_warp(
         &self,
-        via: &str,
+        _via: &str,
         protocol: WarpProtocol,
         account: Option<&WarpAccount>,
     ) -> Result<WarpAccount> {
@@ -859,7 +859,7 @@ impl ExitsBackend for FakeKernel {
             registered_at_unix_ms: 1234,
         })
     }
-    async fn list_vpn_gate(&self, via: &str) -> Result<Vec<VpnGateServer>> {
+    async fn list_vpn_gate(&self, _via: &str) -> Result<Vec<VpnGateServer>> {
         self.operation("list_vpn_gate")?.require_running()?;
         Ok(["KR", "JP", "US"]
             .into_iter()

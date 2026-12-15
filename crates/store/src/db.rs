@@ -214,7 +214,6 @@ fn migrate(connection: &mut Connection, migrations: &[&str]) -> rusqlite::Result
     }
 }
 
-#[allow(dead_code, reason = "Shared by the forthcoming list repositories")]
 pub(crate) fn sync_rows(
     transaction: &Transaction,
     table: &'static str,

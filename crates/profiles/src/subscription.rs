@@ -387,10 +387,6 @@ pub fn decode_config(body: &[u8]) -> Result<String, ProfileError> {
     Ok(text.to_owned())
 }
 
-#[allow(
-    dead_code,
-    reason = "Used by file import once library operations are implemented"
-)]
 pub(crate) fn read_config_file(path: &Path) -> Result<String, ProfileError> {
     let mut body = Vec::new();
     File::open(path)

@@ -1,8 +1,6 @@
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
-use std::{sync::Arc, time::Duration};
+#[cfg(feature = "control")]
+use std::sync::Arc;
+use std::time::Duration;
 pub mod model;
 
 pub mod error;
@@ -13,12 +11,6 @@ pub use backend::*;
 pub use error::*;
 pub use model::*;
 pub type Env = std::collections::HashMap<String, String>;
-pub fn connect_default(
-    env: &Env,
-    platform: product::ClientPlatform,
-) -> Result<Arc<dyn KernelBackend>, KernelError> {
-    todo!()
-}
 #[cfg(feature = "control")]
 pub mod transport;
 

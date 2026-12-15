@@ -1,7 +1,3 @@
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
 #[cfg(any(target_os = "linux", target_os = "macos", windows, test))]
 use std::path::Path;
 #[cfg(target_os = "linux")]
@@ -144,7 +140,6 @@ pub mod autostart {
 
 pub mod associations;
 pub mod elevation;
-pub mod single_instance;
 pub mod tray;
 pub mod system {
     use std::path::PathBuf;
@@ -206,14 +201,6 @@ pub mod system {
             found.push(tag);
         }
         found
-    }
-
-    pub fn device_name() -> String {
-        todo!()
-    }
-    #[cfg(target_os = "macos")]
-    pub fn quit_reason() -> super::QuitReason {
-        todo!()
     }
 
     #[cfg(test)]
