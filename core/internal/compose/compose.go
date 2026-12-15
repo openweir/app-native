@@ -78,6 +78,7 @@ type group struct {
 func (g *group) empty() bool { return len(g.nodes) == 0 && len(g.others) == 0 }
 
 type composer struct {
+	warnings    []*controlpb.CompositionWarning
 	plan        *Plan
 	sources     []Source
 	pool        []*node
@@ -126,6 +127,9 @@ func newComposer(composition Composition) (*composer, error) {
 	if err != nil {
 		return nil, err
 	}
+	if filter != nil && filter.timedOut {
+		c.warnings = append(c.warnings, &controlpb.CompositionWarning{Reason: "info filter timed out"})
+	}
 	c.pool, c.mesh = pool, append(c.mesh, mesh...)
 	for _, n := range c.mesh {
 		c.meshByID[n.id] = n
@@ -157,7 +161,7 @@ func assemble(composition Composition, static bool) (*Result, error) {
 	if err := yaml.Unmarshal(baseYAML, &config); err != nil {
 		return nil, fmt.Errorf("base section: %w", err)
 	}
-	result := &Result{Config: config, Report: &controlpb.CompositionReport{}}
+	result := &Result{Config: config, Report: &controlpb.CompositionReport{Warnings: c.warnings}}
 	if static {
 		c.mesh = slices.DeleteFunc(c.mesh, func(network *node) bool {
 			if network.kind == adapterTypes["tailscale"] {
@@ -399,6 +403,11 @@ func (c *composer) resolveMembers(g *group) {
 			slices.Contains(members.Sources, source) ||
 			(members.Name != nil && members.Name.matches(n.original)) {
 			chosen[i] = !(members.Exclude != nil && members.Exclude.matches(n.original))
+		}
+	}
+	for _, match := range []*NameMatch{members.Name, members.Exclude} {
+		if match != nil && match.matcher.timedOut {
+			c.warnings = append(c.warnings, &controlpb.CompositionWarning{Target: g.id, Reason: "name pattern timed out"})
 		}
 	}
 	for _, ref := range members.Nodes {

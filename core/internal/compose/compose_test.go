@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
@@ -455,5 +456,31 @@ func TestTemplateProvider(t *testing.T) {
 	result := composeOK(t, `{"version":1,"rule_providers":{"ads":{"type":"inline","behavior":"domain","payload":["ads.example"]}},"rules":[{"id":"ads","items":[{"type":"RULE-SET","value":"ads"}],"target":"REJECT"}],"fallback":"DIRECT"}`)
 	if result.Config["rule-providers"] == nil || !slices.Equal(result.Lines, []string{"RULE-SET,ads,REJECT", "MATCH,DIRECT"}) {
 		t.Fatalf("provider or rule missing: %v", result.Lines)
+	}
+}
+
+func TestPatternTimeouts(t *testing.T) {
+	data := []byte("proxies:\n  - {name: " + strings.Repeat("a", 512) + "b, type: http, server: example.org, port: 80}\n")
+	const pattern = "(a+)+$"
+	start := time.Now()
+	result, err := Compose(Composition{Sources: []Source{{ID: "s", Name: "source", YAML: data}}, InfoFilter: pattern, Plan: []byte(`{"version":1,"groups":[{"id":"g","name":"custom","kind":"custom","type":"select","members":{"name":{"mode":"regex","pattern":"(a+)+$"}}}]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatal("slow pattern matching")
+	}
+	var warnings int
+	for _, w := range result.Report.Warnings {
+		if strings.Contains(w.Reason, "timed out") {
+			warnings++
+		}
+	}
+	if warnings != 2 {
+		t.Fatalf("warnings: %v", result.Report.Warnings)
+	}
+	inspection, err := Inspect(data, pattern, nil)
+	if err != nil || len(inspection.Nodes) != 1 || inspection.Nodes[0].Info || len(inspection.Warnings) == 0 {
+		t.Fatalf("inspection: %v, %v", inspection, err)
 	}
 }

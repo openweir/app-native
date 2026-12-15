@@ -104,7 +104,7 @@ type NameMatch struct {
 	Mode    string `json:"mode"`
 	Pattern string `json:"pattern"`
 
-	re *regexp2.Regexp
+	matcher *nameMatcher
 }
 
 type NodeRef struct {
@@ -304,17 +304,16 @@ func (m *NameMatch) compile() error {
 	if m.Pattern == "" {
 		return errors.New("a name match needs a pattern")
 	}
-	re, err := regexp2.Compile(pattern, regexp2.None)
+	re, err := compilePattern(pattern)
 	if err != nil {
 		return fmt.Errorf("name pattern %q: %w", m.Pattern, err)
 	}
-	m.re = re
+	m.matcher = &nameMatcher{re: re}
 	return nil
 }
 
 func (m *NameMatch) matches(name string) bool {
-	found, _ := m.re.MatchString(name)
-	return found
+	return m.matcher.matches(name)
 }
 
 func (p *Plan) checkReference(target string) error {

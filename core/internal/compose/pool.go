@@ -117,25 +117,29 @@ func adapterType(mapping map[string]any) string {
 	return kind
 }
 
-type infoFilter struct{ re *regexp2.Regexp }
-
-func newInfoFilter(pattern string) (infoFilter, error) {
-	if pattern == "" {
-		return infoFilter{}, nil
-	}
-	re, err := regexp2.Compile(pattern, regexp2.None)
-	if err != nil {
-		return infoFilter{}, fmt.Errorf("info filter %q: %w", pattern, err)
-	}
-	return infoFilter{re}, nil
+type nameMatcher struct {
+	re       *regexp2.Regexp
+	timedOut bool
 }
 
-func (f infoFilter) matches(name string) bool {
-	if f.re == nil {
+func newInfoFilter(pattern string) (*nameMatcher, error) {
+	if pattern == "" {
+		return nil, nil
+	}
+	re, err := compilePattern(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("info filter %q: %w", pattern, err)
+	}
+	return &nameMatcher{re: re}, nil
+}
+
+func (f *nameMatcher) matches(name string) bool {
+	if f == nil || f.timedOut {
 		return false
 	}
-	found, _ := f.re.MatchString(name)
-	return found
+	found, err := f.re.MatchString(name)
+	f.timedOut = err != nil
+	return err == nil && found
 }
 
 func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlpb.InspectSourceResponse, error) {
@@ -177,10 +181,13 @@ func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlp
 			Mesh:   mesh,
 		})
 	}
+	if filter != nil && filter.timedOut {
+		out.Warnings = append(out.Warnings, &controlpb.SourceWarning{Code: "regex_timeout", Detail: "info filter timed out"})
+	}
 	return out, nil
 }
 
-func buildPool(sources []Source, filter infoFilter, taken map[string]bool) (pool, mesh []*node, err error) {
+func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool) (pool, mesh []*node, err error) {
 	for index, source := range sources {
 		parsed, err := parseSubscription(source.YAML)
 		if err != nil {

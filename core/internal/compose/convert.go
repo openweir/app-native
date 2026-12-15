@@ -523,7 +523,7 @@ func (c *converter) known(item RuleItem) bool {
 		return c.options.Categories.Geoip == nil ||
 			slices.Contains(c.options.Categories.Geoip, strings.ToLower(item.Value))
 	case "DOMAIN-REGEX", "PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX":
-		_, err := regexp2.Compile(item.Value, regexp2.None)
+		_, err := compilePattern(item.Value)
 		return err == nil
 	case "IP-CIDR", "IP-CIDR6", "SRC-IP-CIDR":
 		_, err := netip.ParsePrefix(item.Value)

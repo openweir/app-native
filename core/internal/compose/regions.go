@@ -2,9 +2,20 @@ package compose
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/dlclark/regexp2"
 )
+
+const matchTimeout = 50 * time.Millisecond
+
+func compilePattern(pattern string) (*regexp2.Regexp, error) {
+	re, err := regexp2.Compile(pattern, regexp2.None)
+	if err == nil {
+		re.MatchTimeout = matchTimeout
+	}
+	return re, err
+}
 
 type Region struct {
 	Code    string
@@ -83,6 +94,7 @@ var regionsByCode = func() map[string]*Region {
 	for _, region := range Regions {
 		if region.Pattern != "" {
 			region.re = regexp2.MustCompile(region.Pattern, regexp2.None)
+			region.re.MatchTimeout = matchTimeout
 		}
 		byCode[region.Code] = region
 	}
