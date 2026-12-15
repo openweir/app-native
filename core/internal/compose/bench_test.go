@@ -95,3 +95,17 @@ func BenchmarkCompose(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkComposeRepeatedNames(b *testing.B) {
+	data := airport(200, 0)
+	composition := Composition{Plan: []byte(`{"version":1}`)}
+	for i := range 4 {
+		id := fmt.Sprint(i)
+		composition.Sources = append(composition.Sources, Source{ID: id, Name: id, YAML: data})
+	}
+	for b.Loop() {
+		if _, err := Compose(composition); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

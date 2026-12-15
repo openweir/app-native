@@ -52,6 +52,7 @@ func (e *Engine) applyRuntime(admitted *admittedConfig) {
 	e.settleTUN()
 	e.setEntries(admitted.entries)
 	e.clearTCPDelays()
+	e.groupURLs.Clear()
 	e.runMesh(mesh)
 }
 
@@ -259,6 +260,7 @@ func (e *Engine) teardown() {
 	e.stopGeo()
 	e.setEntries(nil)
 	e.clearTCPDelays()
+	e.groupURLs.Clear()
 	proxies := tunnel.Proxies()
 	providers := tunnel.Providers()
 	ruleProviders := tunnel.RuleProviders()

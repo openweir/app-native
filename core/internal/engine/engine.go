@@ -55,6 +55,7 @@ type Engine struct {
 	tun                *hostTUN
 
 	lifecycle sync.RWMutex
+	groupURLs sync.Map
 
 	geoCancel context.CancelFunc
 	geoClient *http.Client

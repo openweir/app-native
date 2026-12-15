@@ -188,6 +188,10 @@ func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlp
 }
 
 func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool) (pool, mesh []*node, err error) {
+	var regions map[string]string
+	if len(sources) > 1 {
+		regions = make(map[string]string)
+	}
 	for index, source := range sources {
 		parsed, err := parseSubscription(source.YAML)
 		if err != nil {
@@ -211,12 +215,19 @@ func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool) (po
 				renamed[key] = value
 			}
 			renamed["name"] = name
+			region, ok := regions[original]
+			if !ok {
+				region = RegionOf(original)
+				if regions != nil {
+					regions[original] = region
+				}
+			}
 			n := &node{
 				name:     name,
 				original: original,
 				source:   index,
 				kind:     adapterType(mapping),
-				region:   RegionOf(original),
+				region:   region,
 				mapping:  renamed,
 			}
 			if meshOutbound {

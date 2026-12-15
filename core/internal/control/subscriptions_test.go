@@ -296,3 +296,42 @@ func TestPollEventsCodes(t *testing.T) {
 	})))
 	expectError(t, poll(5, id), 5, CodeUnknownSubscription)
 }
+
+func BenchmarkFilteredLog(b *testing.B) {
+	s := newSubscriptions(&sampler{})
+	defer s.close()
+	if _, err := s.subscribe(b.Context(), alice, topicLogs, controlpb.LogLevel_LOG_LEVEL_INFO); err != nil {
+		b.Fatal(err)
+	}
+	entry := &controlpb.LogEntry{Level: controlpb.LogLevel_LOG_LEVEL_DEBUG}
+	for b.Loop() {
+		s.onLog(entry)
+	}
+}
+
+func TestLogMinimumTracksSubscribers(t *testing.T) {
+	s, source, _ := newTestSubscriptions(t)
+	warning, err := s.subscribe(t.Context(), alice, topicLogs, controlpb.LogLevel_LOG_LEVEL_WARNING)
+	if err != nil {
+		t.Fatal(err)
+	}
+	debug, err := s.subscribe(t.Context(), alice, topicLogs, controlpb.LogLevel_LOG_LEVEL_DEBUG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.log(controlpb.LogLevel_LOG_LEVEL_DEBUG, "debug")
+	if events, _, err := s.poll(alice, debug, 0); err != nil || len(events) != 1 {
+		t.Fatalf("debug: %v, %v", events, err)
+	}
+	if err := s.unsubscribe(alice, debug); err != nil {
+		t.Fatal(err)
+	}
+	entry := &controlpb.LogEntry{Level: controlpb.LogLevel_LOG_LEVEL_DEBUG}
+	if n := testing.AllocsPerRun(100, func() { s.onLog(entry) }); n != 0 {
+		t.Fatalf("filtered log allocated %v times", n)
+	}
+	source.log(controlpb.LogLevel_LOG_LEVEL_WARNING, "warning")
+	if events, _, err := s.poll(alice, warning, 0); err != nil || len(events) != 1 || events[0].GetLog().Message != "warning" {
+		t.Fatalf("warning: %v, %v", events, err)
+	}
+}

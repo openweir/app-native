@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -90,10 +91,13 @@ type subscriptions struct {
 	pumpDone     chan struct{}
 	stopLogs     func()
 	logsStarting bool
+	minLogLevel  atomic.Int32
 }
 
 func newSubscriptions(engine Engine) *subscriptions {
-	return &subscriptions{engine: engine, now: time.Now, period: samplePeriod, byID: map[uint64]*subscription{}}
+	s := &subscriptions{engine: engine, now: time.Now, period: samplePeriod, byID: map[uint64]*subscription{}}
+	s.updateLogLevelLocked()
+	return s
 }
 
 func (s *subscriptions) subscribe(ctx context.Context, caller peer.Identity, kind topic, level controlpb.LogLevel) (uint64, error) {
@@ -113,6 +117,7 @@ func (s *subscriptions) subscribe(ctx context.Context, caller peer.Identity, kin
 	}
 	sub.detach = context.AfterFunc(ctx, func() { s.remove(id) })
 	s.byID[id] = sub
+	s.updateLogLevelLocked()
 	startLogs := kind == topicLogs && s.stopLogs == nil && !s.logsStarting
 	s.logsStarting = s.logsStarting || startLogs
 	if !s.pumping {
@@ -141,13 +146,18 @@ func (s *subscriptions) attachLogs() {
 	}
 }
 
-func (s *subscriptions) hasLogsLocked() bool {
+func (s *subscriptions) updateLogLevelLocked() {
+	level := controlpb.LogLevel_LOG_LEVEL_ERROR + 1
 	for _, sub := range s.byID {
 		if sub.topic == topicLogs {
-			return true
+			level = min(level, sub.minLevel)
 		}
 	}
-	return false
+	s.minLogLevel.Store(int32(level))
+}
+
+func (s *subscriptions) hasLogsLocked() bool {
+	return s.minLogLevel.Load() <= int32(controlpb.LogLevel_LOG_LEVEL_ERROR)
 }
 
 func (s *subscriptions) newIDLocked() uint64 {
@@ -214,16 +224,22 @@ func (s *subscriptions) remove(id uint64) {
 }
 
 func (s *subscriptions) sweepLocked() {
+	changed := false
 	deadline := s.now().Add(-subscriptionTTL)
 	for id, sub := range s.byID {
 		if sub.lastPoll.Before(deadline) {
 			sub.detach()
 			delete(s.byID, id)
+			changed = true
 		}
+	}
+	if changed {
+		s.updateLogLevelLocked()
 	}
 }
 
 func (s *subscriptions) releaseLogsLocked() func() {
+	s.updateLogLevelLocked()
 	if s.stopLogs == nil || s.hasLogsLocked() {
 		return func() {}
 	}
@@ -233,6 +249,9 @@ func (s *subscriptions) releaseLogsLocked() func() {
 }
 
 func (s *subscriptions) onLog(entry *controlpb.LogEntry) {
+	if int32(entry.Level) < s.minLogLevel.Load() {
+		return
+	}
 	event := &controlpb.Event{Payload: &controlpb.Event_Log{Log: entry}}
 	s.mu.Lock()
 	defer s.mu.Unlock()

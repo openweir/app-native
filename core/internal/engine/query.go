@@ -175,7 +175,12 @@ func testURL(group outboundgroup.ProxyGroup) string {
 }
 
 func (e *Engine) groupToProto(proxy C.Proxy, group outboundgroup.ProxyGroup, sort controlpb.GroupSort) *controlpb.ProxyGroup {
-	url := testURL(group)
+	cached, ok := e.groupURLs.Load(group)
+	if !ok {
+		cached = testURL(group)
+		e.groupURLs.Store(group, cached)
+	}
+	url := cached.(string)
 	members := group.Proxies()
 	out := &controlpb.ProxyGroup{
 		Name:    proxy.Name(),
@@ -186,12 +191,11 @@ func (e *Engine) groupToProto(proxy C.Proxy, group outboundgroup.ProxyGroup, sor
 	}
 	for _, member := range members {
 		entry := &controlpb.Proxy{Name: member.Name(), Type: member.Type().String()}
-		if _, tested := member.ExtraDelayHistories()[url]; tested {
-			var value uint32
-			if delay := member.LastDelayForTestUrl(url); delay != unknownDelay {
-				value = uint32(delay)
-			}
+		if delay := member.LastDelayForTestUrl(url); delay != unknownDelay {
+			value := uint32(delay)
 			entry.DelayMs = &value
+		} else if testedURL(member, url) {
+			entry.DelayMs = new(uint32)
 		}
 		if delay, tested := e.tcpDelay(member); tested {
 			entry.TcpDelayMs = &delay
@@ -207,6 +211,14 @@ func (e *Engine) groupToProto(proxy C.Proxy, group outboundgroup.ProxyGroup, sor
 		})
 	}
 	return out
+}
+
+func testedURL(member C.Proxy, url string) bool {
+	if history, ok := member.(interface{ DelayHistoryForTestUrl(string) []C.DelayHistory }); ok {
+		return len(history.DelayHistoryForTestUrl(url)) != 0
+	}
+	_, tested := member.ExtraDelayHistories()[url]
+	return tested
 }
 
 func sortableDelay(proxy *controlpb.Proxy) uint64 {
