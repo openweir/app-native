@@ -364,9 +364,6 @@ func TestAReadInAHurryDoesNotReplaceTheHost(t *testing.T) {
 func TestSchedule(t *testing.T) {
 	d := New(Options{Engine: unlinked{}})
 	defer d.Close()
-	upload := func(r *controlpb.Request) {
-		r.Method = &controlpb.Request_UploadGeo{UploadGeo: &controlpb.UploadGeoRequest{Complete: true}}
-	}
 	listGroups := func(r *controlpb.Request) {
 		r.Method = &controlpb.Request_ListGroups{ListGroups: &controlpb.ListGroupsRequest{}}
 	}
@@ -380,7 +377,6 @@ func TestSchedule(t *testing.T) {
 	}{
 		{"short inspect", inspectSource, 1400 * time.Millisecond, false, 55*time.Second - 1120*time.Millisecond, time.Second, 55 * time.Second},
 		{"full inspect", inspectSource, 55 * time.Second, false, 5 * time.Second, time.Second, 55 * time.Second},
-		{"GEO upload", upload, 13 * time.Second, false, 55*time.Second - 10400*time.Millisecond, time.Second, 55 * time.Second},
 		{"GEO categories", listGeoCategories, 2 * time.Second, false, 12*time.Second - 1600*time.Millisecond, time.Second, 12 * time.Second},
 		{"start", startRequest("proxies: []", nil), 55 * time.Second, false, 0, 20 * time.Second, 50 * time.Second},
 		{"reload", reloadRequest("proxies: []", nil), 30 * time.Second, false, 0, 20 * time.Second, 25 * time.Second},
@@ -396,9 +392,6 @@ func TestSchedule(t *testing.T) {
 		if after := test.budget - margin + grace; after != test.watchdogAfter {
 			t.Errorf("%s: the watchdog fires after %v, want %v", test.name, after, test.watchdogAfter)
 		}
-	}
-	if hostBudget("upload_geo") != hostBudget("validate") {
-		t.Error("the last GEO chunk has an ordinary read's budget")
 	}
 }
 

@@ -4,6 +4,9 @@ package openweir.control.v1;
 option go_package = "github.com/openweir/app-native/core/internal/controlpb;controlpb";
 
 message Request {
+  reserved 59, 60;
+  reserved "get_geo_update", "upload_geo";
+
   uint32 protocol_version = 1;
   uint64 id = 2;
   uint32 timeout_ms = 3;
@@ -49,12 +52,13 @@ message Request {
 
     GetMeshStatusRequest get_mesh_status = 57;
     LoginMeshRequest login_mesh = 58;
-    GetGeoUpdateRequest get_geo_update = 59;
-    UploadGeoRequest upload_geo = 60;
   }
 }
 
 message Response {
+  reserved 59, 60;
+  reserved "get_geo_update", "upload_geo";
+
   uint32 protocol_version = 1;
   uint64 id = 2;
   oneof result {
@@ -80,34 +84,10 @@ message Response {
     ListVpnGateResponse list_vpn_gate = 56;
     GetMeshStatusResponse get_mesh_status = 57;
     LoginMeshResponse login_mesh = 58;
-    GetGeoUpdateResponse get_geo_update = 59;
   }
 }
 
 message Empty {}
-
-message GetGeoUpdateRequest {}
-message GeoUpdateFile {
-  string name = 1;
-  string url = 2;
-  int64 updated_at_unix_ms = 3;
-}
-message GetGeoUpdateResponse {
-  string generation = 1;
-  uint32 interval_hours = 2;
-  repeated GeoUpdateFile files = 3;
-}
-message UploadGeoRequest {
-  string generation = 1;
-  string transfer_id = 2;
-  string name = 3;
-  uint64 size = 4;
-  string sha256 = 5;
-  uint64 offset = 6;
-  bytes data = 7;
-  bool complete = 8;
-  bool abort = 9;
-}
 
 message Error {
   string code = 1;

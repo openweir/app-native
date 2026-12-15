@@ -107,31 +107,18 @@ async fn service_host_claims_before_acting_but_not_to_read() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn geo_messages_and_background_updates_never_claim_an_owner() {
-    let (host, server) = setup(std::iter::repeat_n(error("not_claimed"), 4));
+async fn background_updates_never_claim_an_owner() {
+    let (host, server) = setup(std::iter::repeat_n(error("not_claimed"), 2));
     assert_eq!(
         host.get_info().await.err().unwrap().code,
         ErrorCode::NotClaimed
     );
-    for method in [
-        Method::GetGeoUpdate(Default::default()),
-        Method::UploadGeo(pb::UploadGeoRequest {
-            generation: "generation".into(),
-            transfer_id: "a".repeat(32),
-            name: "GeoSite.dat".into(),
-            size: 48 * 1024,
-            sha256: "b".repeat(64),
-            data: vec![b'x'; 48 * 1024],
-            ..Default::default()
-        }),
-        Method::PollEvents(Default::default()),
-    ] {
-        assert!(request(method.clone()).encoded_len() < 64 * 1024);
-        assert_eq!(
-            host.read(method).await.unwrap_err().code,
-            ErrorCode::NotClaimed
-        );
-    }
+    let method = Method::PollEvents(Default::default());
+    assert!(request(method.clone()).encoded_len() < 64 * 1024);
+    assert_eq!(
+        host.read(method).await.unwrap_err().code,
+        ErrorCode::NotClaimed
+    );
     assert!(
         !methods(&server)
             .iter()

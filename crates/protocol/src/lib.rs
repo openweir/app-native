@@ -141,8 +141,6 @@ pub enum Method {
     ListVpnGate,
     GetMeshStatus,
     LoginMesh,
-    GetGeoUpdate,
-    UploadGeo,
 }
 
 pub fn method_of(request: &pb::Request) -> Option<Method> {
@@ -185,8 +183,6 @@ pub fn method_of(request: &pb::Request) -> Option<Method> {
         Wire::ListVpnGate(_) => Method::ListVpnGate,
         Wire::GetMeshStatus(_) => Method::GetMeshStatus,
         Wire::LoginMesh(_) => Method::LoginMesh,
-        Wire::GetGeoUpdate(_) => Method::GetGeoUpdate,
-        Wire::UploadGeo(_) => Method::UploadGeo,
     })
 }
 
@@ -205,14 +201,14 @@ pub mod budget {
         use Method::*;
         Duration::from_secs(match method {
             Validate | Start | Reload | InspectSource | PreviewGroup | MatchRule
-            | ConvertToPlan | ExportPlan | UploadGeo => 60,
+            | ConvertToPlan | ExportPlan => 60,
             Stop | Claim | SetSystemProxy | LoginMesh => 30,
             RegisterWarp | HealthCheck | TestDelay | UpdateProvider => 120,
             ListVpnGate => 75,
             GetInfo | GetStatus | SetMode | ListGroups | GetGroup | SelectProxy | ListProviders
             | ListRules | CloseConnection | CloseAllConnections | FlushFakeIp | FlushDnsCache
             | SubscribeLogs | SubscribeTraffic | SubscribeConnections | PollEvents
-            | Unsubscribe | ListGeoCategories | GetMeshStatus | GetGeoUpdate => 15,
+            | Unsubscribe | ListGeoCategories | GetMeshStatus => 15,
         })
     }
 

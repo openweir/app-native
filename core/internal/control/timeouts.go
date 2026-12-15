@@ -37,8 +37,7 @@ func tooLate(work context.Context, least time.Duration) bool {
 
 func hostBudget(method string) time.Duration {
 	switch method {
-	case "validate", "start", "reload", "inspect_source", "preview_group", "match_rule", "convert_to_plan", "export_plan",
-		"upload_geo":
+	case "validate", "start", "reload", "inspect_source", "preview_group", "match_rule", "convert_to_plan", "export_plan":
 		return 55 * time.Second
 	case "stop", "claim", "set_system_proxy", "login_mesh":
 		return 25 * time.Second
@@ -65,7 +64,7 @@ func requestBudget(request *controlpb.Request) time.Duration {
 func serialized(request *controlpb.Request) bool {
 	switch request.Method.(type) {
 	case *controlpb.Request_Claim, *controlpb.Request_Validate, *controlpb.Request_Start,
-		*controlpb.Request_UploadGeo, *controlpb.Request_GetGeoUpdate, *controlpb.Request_ListGeoCategories,
+		*controlpb.Request_ListGeoCategories,
 		*controlpb.Request_Reload, *controlpb.Request_Stop, *controlpb.Request_SetSystemProxy,
 		*controlpb.Request_SetMode, *controlpb.Request_SelectProxy, *controlpb.Request_UpdateProvider,
 		*controlpb.Request_CloseConnection, *controlpb.Request_CloseAllConnections,
@@ -82,7 +81,7 @@ func discardable(request *controlpb.Request) bool {
 	switch request.Method.(type) {
 	case *controlpb.Request_Validate, *controlpb.Request_InspectSource, *controlpb.Request_PreviewGroup,
 		*controlpb.Request_MatchRule, *controlpb.Request_ConvertToPlan, *controlpb.Request_ExportPlan,
-		*controlpb.Request_ListGeoCategories, *controlpb.Request_GetGeoUpdate, *controlpb.Request_UploadGeo:
+		*controlpb.Request_ListGeoCategories:
 		return true
 	case *controlpb.Request_Claim:
 		return !request.GetClaim().GetTakeOver()

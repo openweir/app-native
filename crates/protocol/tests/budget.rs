@@ -21,6 +21,6 @@ fn budget_table_per_method() {
         SubscribeConnections: 15, PollEvents: 15, Unsubscribe: 15, InspectSource: 60,
         ListGeoCategories: 15, PreviewGroup: 60, MatchRule: 60, ConvertToPlan: 60,
         ExportPlan: 60, RegisterWarp: 120, ListVpnGate: 75, GetMeshStatus: 15,
-        LoginMesh: 30, GetGeoUpdate: 15, UploadGeo: 60,
+        LoginMesh: 30,
     }
 }
