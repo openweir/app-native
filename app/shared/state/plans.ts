@@ -20,7 +20,7 @@ import { profileView } from "./subscriptions";
 // undo an edit), so it is copied to be changed.
 
 export type Group = TemplateGroup & {
-  members?: { name?: { mode: string; pattern: string }; nodes?: { source: string; name: string }[]; regions?: string[]; sources?: string[]; exclude?: { mode: string; pattern: string } };
+  members?: { name?: { mode: string; pattern: string }; nodes?: { source: string; name: string }[]; node_order?: { name: string; after: number }[]; regions?: string[]; sources?: string[]; exclude?: { mode: string; pattern: string } };
   settings?: Record<string, unknown>;
 };
 export type Rule = TemplateRule;

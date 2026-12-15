@@ -741,7 +741,7 @@ export declare const Place: PlaceModule;
 
 /** Ordered routing plans. Documents cross the bridge as JSON to retain arbitrary member conditions. */
 export interface PlansModule {
-  /** Read plans and current selection. */
+  /** Read plans with source and readOnly metadata, and the current plan id. */
   list(): Promise<string>;
   /** Read a plan. */
   get(id: string): Promise<string>;
@@ -751,7 +751,7 @@ export interface PlansModule {
   update(id: string, document: string): Promise<void>;
   /** Delete a user plan. */
   delete(id: string): Promise<void>;
-  /** Select a plan or subscription and its sources. */
+  /** Select a plan and its sources. The legacy subscription alias uses the active source’s plan. */
   usePlan(id: string, sources: (string)[]): Promise<void>;
   /** Restore the bundled default. */
   restore(): Promise<void>;

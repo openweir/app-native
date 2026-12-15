@@ -431,11 +431,17 @@ async fn automatic_updates_follow_the_interval() {
         .profiles
         .remove(1)
         .id;
+    // Adding the second subscription changes the running pool.
+    let after_import = scene.reloads();
+    assert_eq!(after_import, 1);
     scene.fetch.body(OTHER);
     scene.due(43199.0).await;
     assert_eq!(scene.fetch.count(), 2);
+    assert_eq!(scene.reloads(), after_import);
     let result = scene.due(1.0).await;
     assert!(result.changed && result.applied);
+    let after_first = scene.reloads();
+    assert_eq!(after_first - after_import, 1);
     scene
         .profiles()
         .set_auto_update(&first, false)
@@ -446,12 +452,14 @@ async fn automatic_updates_follow_the_interval() {
         .set_auto_update(&second, true)
         .await
         .unwrap();
-    scene.due(46800.0).await;
+    assert_eq!(scene.reloads(), after_first);
+    let result = scene.due(46800.0).await;
+    assert!(result.changed && result.applied);
     assert_eq!(
         *scene.fetch.requests.lock().unwrap(),
         [URL, NEXT, URL, NEXT]
     );
-    assert_eq!(scene.reloads(), 1);
+    assert_eq!(scene.reloads() - after_first, 1);
 }
 
 #[tokio::test]
