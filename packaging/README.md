@@ -67,7 +67,7 @@ or PR. CI can also run manually.
 A push to `main` or a manual release starts the release workflow. With Actions read access,
 `GITHUB_TOKEN` looks up the latest push run of `ci.yml` for the exact SHA on any branch.
 A successful run clears the gate immediately. Pending runs are polled every 30 seconds for up
-to three hours. Failure, cancellation or timeout blocks tagging. If no run exists (for example,
+to three hours. Failure or timeout blocks tagging. If the run was cancelled or no run exists (for example,
 a docs-only tip or a new merge commit), the release calls CI and requires it to pass.
 
 This repository versions independently

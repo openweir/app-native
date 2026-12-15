@@ -74,9 +74,11 @@ fi
 # grants the system-extension packet tunnel the app and the tunnel sign with.
 profile() { # <secret name> <bundle id>
   local name=$1
-  unbase64 "${!name}" > "$work/$name.der" &&
-    openssl smime -inform DER -verify -noverify -in "$work/$name.der" -out "$work/$name.plist" 2>/dev/null ||
-    { fail "$name is not a base64 provisioning profile"; return; }
+  if ! unbase64 "${!name}" > "$work/$name.der" ||
+    ! openssl smime -inform DER -verify -noverify -in "$work/$name.der" -out "$work/$name.plist" 2>/dev/null; then
+    fail "$name is not a base64 provisioning profile"
+    return
+  fi
   if python3 - "$name" "$work/$name.plist" "$APPLE_TEAM_ID.$2" "$work/cert.der" <<'PY'; then ok "$name"; else failed=$((failed + 1)); fi
 import datetime, os, plistlib, sys
 name, plist, app_id, cert = sys.argv[1:]
@@ -144,12 +146,16 @@ for attempt in range(3):
             print(response.status)
         break
     except urllib.error.HTTPError as error:
-        print(error.code)
-        break
+        status = error.code
+        if status != 429 and not 500 <= status < 600:
+            print(status)
+            break
     except OSError:
-        time.sleep(5)
+        status = 0
+    if attempt < 2:
+        time.sleep(5 * 2**attempt)
 else:
-    print(0)
+    print(status)
 PY
 )
   case $status in

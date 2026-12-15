@@ -37,14 +37,14 @@ while read -r module file licence; do
   [[ $text == *"$phrase"* ]] || fail "$module's $file no longer states $licence"
 done < <(tr -d '\r' < go-licenses-notices.txt) # a Windows checkout may end its lines with CRLF
 
-for module in $(awk 'NF > 1 { print $2 }' <<< "$deps" | sort -u); do
+while read -r module; do
   [[ $listed == *" $module "* ]] && continue
   for entry in ${bare[@]+"${bare[@]}"}; do
     if [[ $module == "$entry"* ]]; then
       fail "$module starts with the listed $entry, so go-licenses would skip it: check its licence and list it"
     fi
   done
-done
+done < <(awk 'NF > 1 { print $2 }' <<< "$deps" | sort -u)
 
 "$go_licenses" check "$package" "${ignore[@]}" --disallowed_types forbidden,unknown || failed=1
 exit "$failed"
