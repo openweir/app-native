@@ -1,5 +1,8 @@
 use fancy_regex::Regex;
-use std::sync::LazyLock;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
 
 const OTHER: &str = "ZZ";
 #[allow(clippy::approx_constant, reason = "Geographic latitude in degrees")]
@@ -60,6 +63,21 @@ static COMPILED: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
 });
 
 pub fn region_of(name: &str) -> &'static str {
+    static CACHE: LazyLock<Mutex<HashMap<String, &'static str>>> = LazyLock::new(Default::default);
+    let cache = || CACHE.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(&code) = cache().get(name) {
+        return code;
+    }
+    let code = classify(name);
+    let mut entries = cache();
+    if entries.len() >= 8192 {
+        entries.clear();
+    }
+    entries.insert(name.into(), code);
+    code
+}
+
+fn classify(name: &str) -> &'static str {
     COMPILED
         .iter()
         .find(|(_, pattern)| pattern.is_match(name).unwrap_or(false))
