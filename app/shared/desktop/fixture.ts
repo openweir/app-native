@@ -14,6 +14,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   const signedIn = signal(params.meshLogin !== true);
   let nodesFail = params.nodesFailOnce === true;
   let settingsFail = params.settingsFailOnce === true;
+  const readOnly = params.nodesReadOnly === true;
   const mesh = (): MeshNetwork[] => !running() ? [] : signedIn()
     ? [{ name: "家里", id: "home", kind: "Tailscale", state: "online", loginUrl: "", addresses: ["100.101.102.103"], peerCount: 3, nodeId: "", networkName: "", error: "" }]
     : [{ name: "家里", id: "home", kind: "Tailscale", state: "needsLogin", loginUrl: "https://login.example.org/a", addresses: [], peerCount: 0, nodeId: "", networkName: "", error: "" }];
@@ -57,7 +58,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
     Profiles: {
       ...base.Profiles,
       async nodes(id) {
-        if (!nodesFail) return base.Profiles.nodes(id);
+        if (!nodesFail) return (await base.Profiles.nodes(id)).map(node => readOnly ? { ...node, editable: false } : node);
         nodesFail = false;
         throw { code: "io", message: "profile unreadable", retryable: true };
       },

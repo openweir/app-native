@@ -141,6 +141,19 @@ export function liveTests(platform: Platform) {
     await app.waitFor("id:node-provider:demo-0");
   });
 
+  test("live: a subscription whose nodes cannot be edited lists them without a node page to open", async () => {
+    const app = await launch(platform, { nodesReadOnly: true });
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:plan-example.org-1-nodes");
+    await app.press("id:plan-example.org-1-nodes");
+    await app.waitFor("id:node-provider:demo-0");
+    await app.press("id:node-provider:demo-0");
+    await app.clock!.runFor(300);
+    expect(app.count("id:node-server")).toBe(0);
+    expect(app.count("id:node-provider:demo-0")).toBe(1);
+  });
+
   test("live: an IP stack the business layer refuses goes back to the saved choice", async () => {
     const app = await launch(platform, { settingsFailOnce: true });
     await app.clock!.runFor(600);

@@ -422,6 +422,7 @@ export interface ProfileNode {
   protocol: string
   region: string
   edited: boolean
+  editable: boolean
 }
 
 export interface Profiles {

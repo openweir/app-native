@@ -68,7 +68,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
   const savedNodes = signal<Record<string, Node[]>>({});
   const listed = new Map<string, string>();
   const savedNode = (entry: Api.ProfileNode): Node =>
-    ({ name: entry.name, protocol: protocolLabel(entry.protocol), region: businessHome().regionOf(entry.region), edited: entry.edited });
+    ({ name: entry.name, protocol: protocolLabel(entry.protocol), region: businessHome().regionOf(entry.region), edited: entry.edited, editable: entry.editable });
   const sampleEdits = signal<Record<string, Record<string, NodeSettings>>>({});
   const editedLists = new Map<string, { base: Node[]; edits: Record<string, NodeSettings>; list: Node[] }>();
   function withSampleEdits(id: string, base: Node[]): Node[] {

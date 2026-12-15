@@ -2,7 +2,7 @@ import { initialValues, protocolOf, type NodeSettings, type Values } from "../pr
 import { zh } from "../zh";
 
 export interface Region { readonly name: string; index: number; code: string; point: number[]; landIndex: number | null }
-export interface Node { region: Region; name: string; protocol: string; latency?: number | null; edited?: boolean }
+export interface Node { region: Region; name: string; protocol: string; latency?: number | null; edited?: boolean; editable?: boolean }
 
 const codes = ["HK", "JP", "SG", "TW", "US"];
 

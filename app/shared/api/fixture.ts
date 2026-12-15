@@ -191,7 +191,7 @@ export function createFixture(): Api.OpenWeir {
       await Plans.usePlan(current, ids);
     },
     async nodes(id) {
-      return proxiesOf(id).map(node => ({ name: String(node.name), protocol: String(node.type), edited: !!edits.get(id)?.has(String(node.name)),
+      return proxiesOf(id).map(node => ({ name: String(node.name), protocol: String(node.type), edited: !!edits.get(id)?.has(String(node.name)), editable: true,
         region: regions.find(region => String(node.name).startsWith(region.name))?.code ?? "" }));
     },
     async node(id, name) { return JSON.stringify(proxyNamed(id, name)); },
