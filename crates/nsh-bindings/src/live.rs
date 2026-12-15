@@ -391,18 +391,24 @@ impl From<&app::BackupView> for BackupView {
     }
 }
 
+impl From<app::FileInfo> for FileInfo {
+    fn from(info: app::FileInfo) -> Self {
+        Self {
+            legacy: info.legacy,
+            created_at: info.created_at,
+            device: info.device,
+            app_version: info.app_version,
+            profiles: f64::from(info.profiles),
+            plans: f64::from(info.plans),
+        }
+    }
+}
+
 impl From<app::BackupEntry> for BackupEntry {
     fn from(entry: app::BackupEntry) -> Self {
         Self {
             id: entry.id,
-            info: FileInfo {
-                legacy: entry.info.legacy,
-                created_at: entry.info.created_at,
-                device: entry.info.device,
-                app_version: entry.info.app_version,
-                profiles: f64::from(entry.info.profiles),
-                plans: f64::from(entry.info.plans),
-            },
+            info: entry.info.into(),
             size: entry.size as f64,
         }
     }
@@ -417,7 +423,6 @@ pub(super) fn restore_mode(mode: RestoreMode) -> app::RestoreMode {
 
 /// The page's preference changes as the application applies them: to the running tunnel, the
 /// login item and the system proxy first, then the store (the desktops, D160).
-#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 pub(super) fn settings_patch(patch: SettingsPatch) -> Result<app::SettingsPatch, String> {
     let port = match patch.mixed_port {
         Some(port) if port.fract() != 0.0 || !(1.0..=65535.0).contains(&port) => {

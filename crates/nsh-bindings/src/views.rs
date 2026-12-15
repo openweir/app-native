@@ -1,33 +1,5 @@
 use super::*;
 
-pub(super) fn policy(host: &'static Services) -> &'static app::PolicyPanel {
-    static POLICY: std::sync::OnceLock<app::PolicyPanel> = std::sync::OnceLock::new();
-    POLICY.get_or_init(|| {
-        let mut library = host.library.state();
-        library.mark_changed();
-        let mut edits = host.library.dependencies().db.policy_changes();
-        let mut tunnel = TUNNEL.subscribe();
-        host.runtime.spawn(async move {
-            loop {
-                let (changed, reload) = tokio::select! {
-                    changed = edits.changed() => (changed, true),
-                    changed = library.changed() => (changed, true),
-                    changed = tunnel.changed() => (changed, false),
-                };
-                if changed.is_err() {
-                    return;
-                }
-                let state = tunnel.borrow_and_update().clone();
-                let live = state.phase == Phase::Connected;
-                let _ = policy(host)
-                    .refresh(state.mode.into(), live, live || reload)
-                    .await;
-            }
-        });
-        app::PolicyPanel::new(host.library.clone())
-    })
-}
-
 impl From<&app::HomePanel> for HomePanel {
     fn from(panel: &app::HomePanel) -> Self {
         Self {
@@ -181,54 +153,6 @@ impl From<&app::SettingsView> for SettingsView {
     }
 }
 
-macro_rules! preference {
-    ($kind:ident: $default:ident => $initial:literal, $($variant:ident => $value:literal),+) => {
-        impl $kind {
-            fn stored(self) -> String { match self { Self::$default => $initial.into(), $(Self::$variant => $value.into(),)+ } }
-        }
-    };
-}
-
-preference!(LanguagePref: System=>"system", Zh=>"zh", En=>"en");
-preference!(Appearance: System=>"system", Light=>"light", Dark=>"dark");
-preference!(CloseAction: Hide=>"tray", Quit=>"quit");
-preference!(TunStack: Profile=>"profile", System=>"system", Mixed=>"mixed", Mips=>"mips", Gvisor=>"gvisor");
-preference!(DelayTest: Http=>"http", Tcp=>"tcp");
-preference!(PerAppMode: Off=>"off", Include=>"include", Exclude=>"exclude");
-
-impl TryFrom<SettingsPatch> for store::SettingsPatch {
-    type Error = String;
-    fn try_from(value: SettingsPatch) -> Result<Self, String> {
-        if value
-            .mixed_port
-            .is_some_and(|port| port.fract() != 0. || !(1024.0..=65535.).contains(&port))
-        {
-            return Err("invalid_port".into());
-        }
-        Ok(Self {
-            language: value.language.map(LanguagePref::stored),
-            appearance: value.appearance.map(Appearance::stored),
-            close_action: value.close_action.map(CloseAction::stored),
-            launch_at_login: value.launch_at_login,
-            mode: None,
-            tun: value.tun,
-            system_proxy: value.system_proxy,
-            mixed_port: value.mixed_port.map(|port| port as u16),
-            allow_lan: value.allow_lan,
-            tun_stack: value.tun_stack.map(TunStack::stored),
-            include_all_networks: value.include_all_networks,
-            warp_protocol: value.warp_protocol,
-            delay_test: value.delay_test.map(DelayTest::stored),
-            per_app_mode: value.per_app_mode.map(PerAppMode::stored),
-            per_app_packages: value.per_app_packages,
-            notifications: value.notifications,
-            tunnel_settings: value.tunnel_settings,
-            network_settings: value.network_settings,
-            desktop_settings: value.desktop_settings,
-        })
-    }
-}
-
 /// The credential-store key of one of the app's own secrets (D155): `tunnel.` or `network.` and a
 /// short name, kept apart from the business layer's own credentials under `settings.`.
 pub(super) fn secret_key(key: &str) -> Result<String, String> {
@@ -245,19 +169,6 @@ pub(super) fn secret_key(key: &str) -> Result<String, String> {
         return Err("invalid_key".into());
     }
     Ok(format!("settings.{key}"))
-}
-
-pub(super) async fn snapshot(path: String) -> Result<backup::Snapshot, app::AppError> {
-    use tokio::io::AsyncReadExt;
-    let file = tokio::fs::File::open(path)
-        .await
-        .map_err(|_| backup::BackupError::NotFound)?;
-    let mut bytes = Vec::new();
-    file.take(64 * 1024 * 1024 + 1)
-        .read_to_end(&mut bytes)
-        .await
-        .map_err(|_| backup::BackupError::InvalidFormat)?;
-    Ok(backup::Snapshot::decode(&bytes)?)
 }
 
 #[cfg(test)]

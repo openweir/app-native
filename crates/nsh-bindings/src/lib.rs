@@ -8,7 +8,7 @@ mod live;
 mod place;
 mod signin;
 mod views;
-use bridge::{Command, TUNNEL, bridge, run, services, tunnel};
+use bridge::{Command, bridge, run, services, tunnel};
 pub use bridge::{Services, install_services};
 pub use ffi;
 use nsh_core::prelude::{
@@ -706,8 +706,7 @@ impl Tunnel {
         if let Some(app) = app::App::try_global() {
             return bridge(app.tunnel.state(), |state| state.into());
         }
-        let _ = tunnel(Command::Refresh).await;
-        bridge(TUNNEL.subscribe(), Clone::clone)
+        signal(TunnelState::unavailable())
     }
 
     /// Start the active configuration.
@@ -824,11 +823,6 @@ impl Home {
         if let Some(app) = live::app() {
             return live::watch(app.home.panel(), |value| HomePanel::from(value));
         }
-        if let Ok(host) = services() {
-            let panel = views::policy(host);
-            let _ = tunnel(Command::Refresh).await;
-            return bridge(panel.subscribe(), |panel| panel.into());
-        }
         signal(HomePanel {
             source: PanelSource::Configuration,
             mode: Mode::Rule,
@@ -838,14 +832,12 @@ impl Home {
 
     /// Select a member of a manual group.
     pub async fn select_proxy(group: String, proxy: String) -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app
-                .home
-                .select_proxy(group, proxy)
-                .await
-                .map_err(live::code);
-        }
-        run(|host| async move { views::policy(host).select(&group, &proxy).await }).await
+        live::app()
+            .ok_or("unavailable")?
+            .home
+            .select_proxy(group, proxy)
+            .await
+            .map_err(live::code)
     }
 
     /// Measure delays for one group or all groups.
@@ -858,11 +850,12 @@ impl Home {
             timeout: whole(options.timeout),
             concurrency: whole(options.concurrency) as usize,
         });
-        let result = if let Some(app) = live::app() {
-            app.home.measure(group, options).await.map_err(live::code)?
-        } else {
-            run(|host| async move { views::policy(host).measure(group, options).await }).await?
-        };
+        let result = live::app()
+            .ok_or("unavailable")?
+            .home
+            .measure(group, options)
+            .await
+            .map_err(live::code)?;
         Ok(DelayResult {
             method: result.method,
             fallback: result.fallback,
@@ -1265,20 +1258,12 @@ impl Settings {
 
     /// Persist changed fields only.
     pub async fn update(patch: SettingsPatch) -> Result<(), String> {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        if let Some(app) = live::app() {
-            return app
-                .settings
-                .update(live::settings_patch(patch)?)
-                .await
-                .map_err(live::code);
-        }
-        let patch = store::SettingsPatch::try_from(patch)?;
-        run(|host| async move {
-            host.settings.update(patch)?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .settings
+            .update(live::settings_patch(patch)?)
+            .await
+            .map_err(live::code)
     }
 
     /// Read one of the app's own secrets (a password or key a settings document leaves out, D155)
@@ -1362,26 +1347,22 @@ impl Activity {
 
     /// Close the named connection.
     pub async fn close_connection(id: String) -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app.activity.close_connection(id).await.map_err(live::code);
-        }
-        run(|host| async move {
-            host.backend.close_connection(&id).await?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .activity
+            .close_connection(id)
+            .await
+            .map_err(live::code)
     }
 
     /// Close every connection.
     pub async fn close_all() -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app.activity.close_all().await.map_err(live::code);
-        }
-        run(|host| async move {
-            host.backend.close_all_connections().await?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .activity
+            .close_all()
+            .await
+            .map_err(live::code)
     }
 
     /// Read matching lines after the cursor.
@@ -1465,69 +1446,33 @@ impl Backup {
 
     /// Write a portable snapshot.
     pub async fn export_file(path: String) -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app.backup.export_file(path).await.map_err(live::code);
-        }
-        run(|host| async move {
-            use tokio::io::AsyncWriteExt;
-            let snapshot =
-                backup::export(&host.db, std::env::consts::OS, env!("CARGO_PKG_VERSION"))?;
-            let mut options = tokio::fs::OpenOptions::new();
-            options.create_new(true).write(true);
-            #[cfg(unix)]
-            options.mode(0o600);
-            let storage = |_: std::io::Error| backup::BackupError::Storage(String::new());
-            let mut file = options.open(path).await.map_err(storage)?;
-            file.write_all(&snapshot.encode()).await.map_err(storage)?;
-            file.sync_all().await.map_err(storage)?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .backup
+            .export_file(path)
+            .await
+            .map_err(live::code)
     }
 
     /// Preview a current or legacy backup.
     pub async fn inspect_file(path: String) -> Result<FileInfo, String> {
-        run(|host| async move {
-            let info = views::snapshot(path).await?.info();
-            Ok(FileInfo {
-                legacy: false,
-                created_at: info.created_at,
-                device: info.device,
-                app_version: info.app_version,
-                profiles: info.counts.profiles as f64,
-                plans: info.counts.plans as f64,
-            })
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .backup
+            .inspect_file(path)
+            .await
+            .map(Into::into)
+            .map_err(live::code)
     }
 
     /// Restore a confirmed file using the selected policy.
     pub async fn restore_file(path: String, mode: RestoreMode) -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app
-                .backup
-                .restore_file(path, live::restore_mode(mode))
-                .await
-                .map_err(live::code);
-        }
-        run(|host| async move {
-            let snapshot = views::snapshot(path).await?;
-            let mode = match mode {
-                RestoreMode::Replace => backup::RestoreMode::Replace,
-                RestoreMode::Merge => backup::RestoreMode::Merge,
-            };
-            host.library
-                .profiles
-                .restore(Box::new(move || {
-                    backup::restore(&host.db, &snapshot, mode)
-                        .map_err(|err| store::StoreError::Unusable(err.code().into()))?;
-                    host.settings.reload()?;
-                    Ok(())
-                }))
-                .await?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .backup
+            .restore_file(path, live::restore_mode(mode))
+            .await
+            .map_err(live::code)
     }
 
     /// Enable Apple cloud backup.
