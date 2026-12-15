@@ -320,6 +320,36 @@ async fn start_tunnel_uses_the_active_profile() {
     );
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[tokio::test]
+async fn desktop_ipv6_follows_start_and_pending_settings() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let tunnel = &scene.library.tunnel;
+    tunnel.start().await.unwrap();
+    let check = |expected: bool| {
+        let config = host.config();
+        let patch: serde_yaml_ng::Value =
+            serde_yaml_ng::from_str(config.overrides.last().unwrap()).unwrap();
+        assert_eq!(patch["ipv6"].as_bool(), Some(expected));
+        assert_eq!(patch["dns"]["ipv6"].as_bool(), Some(expected));
+    };
+    check(false);
+    for (document, expected) in [
+        (r#"{"ipv6":true}"#, true),
+        (r#"{"ipv6":"true"}"#, false),
+        ("{", false),
+    ] {
+        tunnel
+            .apply_settings(&Settings {
+                tunnel_settings: document.into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        check(expected);
+    }
+}
+
 #[tokio::test]
 async fn switches_reload_or_wait_for_the_next_start() {
     let (scene, host) = setup(RULES, true, false).await;

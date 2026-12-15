@@ -40,6 +40,31 @@ impl From<KernelError> for ProfileError {
     }
 }
 
+/// Only desktop builds own the kernel IPv6 override.
+pub fn desktop_ipv6(document: &str) -> Option<bool> {
+    if !cfg!(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux"
+    )) {
+        return None;
+    }
+    Some(
+        serde_json::from_str::<serde_json::Value>(document)
+            .ok()
+            .and_then(|value| value.get("ipv6")?.as_bool())
+            .unwrap_or(false),
+    )
+}
+
+fn apply_ipv6(config: &mut TunnelConfig, settings: &Settings) {
+    if let Some(on) = desktop_ipv6(&settings.tunnel_settings) {
+        config
+            .overrides
+            .push(format!("ipv6: {on}\ndns:\n  ipv6: {on}"));
+    }
+}
+
 /// Project settings into platform-neutral kernel options.
 pub fn run_options(settings: &Settings) -> RunOptions {
     RunOptions {
@@ -300,7 +325,9 @@ impl Core {
         if status.state != RunState::Running {
             return Ok(false);
         }
-        config.options = run_options(&self.deps.settings.current());
+        let settings = self.deps.settings.current();
+        apply_ipv6(config, &settings);
+        config.options = run_options(&settings);
         config.options.tun_enabled = status.tun_enabled;
         config.options.system_proxy_enabled = status.system_proxy_enabled;
         let report = self.deps.backend.reload(config).await?;

@@ -263,6 +263,7 @@ impl Tunnel {
             state.report = None;
         }
         let mut config = core.current_config(&state)?;
+        apply_ipv6(&mut config, &core.deps.settings.current());
         config.options = options;
         let report = core.deps.backend.start(&config).await.map_err(|error| {
             self.switch_error(
@@ -341,9 +342,10 @@ impl Tunnel {
             return Ok(());
         }
         let mut config = core.current_config(&core.state.borrow())?;
-        if let Some(settings) = settings {
-            config.options = run_options(settings);
-        }
+        let current = core.deps.settings.current();
+        let settings = settings.unwrap_or(&current);
+        apply_ipv6(&mut config, settings);
+        config.options = run_options(settings);
         config.options.tun_enabled = tun.unwrap_or(status.tun_enabled);
         config.options.system_proxy_enabled = status.system_proxy_enabled;
         let report = core.deps.backend.reload(&config).await.map_err(|error| {
