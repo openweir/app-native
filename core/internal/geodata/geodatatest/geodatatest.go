@@ -1,5 +1,3 @@
-// Package geodatatest writes small GEO data files, so tests that compose GEOSITE and GEOIP
-// rules never make mihomo download the real ones.
 package geodatatest
 
 import (
@@ -27,9 +25,6 @@ func Client(server *httptest.Server) *http.Client {
 	return &http.Client{Transport: loopback{server}}
 }
 
-// Sites and IPs are the categories Write puts in the files. mihomo checks the files with
-// "cn", the base section's DNS reads "cn" and "private", and the DNS of the OpenWeir panel's
-// template (testdata/openweir-template.yaml) reads "geolocation-!cn".
 var (
 	Sites = map[string][]string{
 		"cn":              {"example.cn", "baidu.com"},
@@ -45,7 +40,6 @@ var (
 	}
 )
 
-// Write writes GeoSite.dat and GeoIP.dat into dir, a mihomo home.
 func Write(dir string) error {
 	sites := &router.GeoSiteList{}
 	for code, domains := range Sites {

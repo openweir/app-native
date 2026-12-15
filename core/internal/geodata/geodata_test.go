@@ -45,9 +45,7 @@ func TestCategoriesOfMissingAndBrokenFiles(t *testing.T) {
 	}
 }
 
-// Upper-case codes, as v2fly's lists write them, read as rules write them.
 func TestCategoryNamesLowerCase(t *testing.T) {
-	// GeoSiteList{entry: [GeoSite{country_code: "GOOGLE"}, GeoSite{country_code: "CN"}]}
 	data := []byte{0x0a, 0x08, 0x0a, 0x06, 'G', 'O', 'O', 'G', 'L', 'E', 0x0a, 0x04, 0x0a, 0x02, 'C', 'N'}
 	names, err := categoryNames(data)
 	if err != nil {

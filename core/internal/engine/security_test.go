@@ -33,14 +33,10 @@ import (
 	"github.com/openweir/app-native/core/internal/tunclean"
 )
 
-// Regression tests for the requirements of docs/architecture.md §3.3, in order.
-
-// #1: no build carries the cmfa tag, which turns IsSafePath into "always true".
 func TestSecurity1NoCMFABuild(t *testing.T) {
 	if features.CMFA {
 		t.Fatal("this binary was built with the cmfa tag")
 	}
-	// cmfa.go joins the package only under the tag, and does not type-check.
 	tagged := build.Default
 	tagged.BuildTags = []string{"cmfa"}
 	if ok, err := tagged.MatchFile(".", "cmfa.go"); err != nil || !ok {
@@ -62,7 +58,6 @@ func TestSecurity1NoCMFABuild(t *testing.T) {
 	}
 }
 
-// #2: the controller fields are cleared last, after the overrides, in every mode.
 func TestSecurity2ControllerIsAlwaysCleared(t *testing.T) {
 	const controller = `
 external-controller: 0.0.0.0:9090
@@ -89,8 +84,6 @@ secret: hunter2
 		}
 	}
 
-	// And through Start, which hands the admitted configuration to hub.ApplyConfig: that
-	// starts whatever controller the configuration names (#3 starts one the same way).
 	engine := openEngine(t, admission.TunNone)
 	dir, err := os.MkdirTemp("", "md-ctl-")
 	if err != nil {
@@ -105,7 +98,6 @@ secret: hunter2
 		t.Fatal(err)
 	}
 	defer engine.Stop()
-	// Controllers start in the background, a requested one within milliseconds.
 	for deadline := time.Now().Add(300 * time.Millisecond); time.Now().Before(deadline); {
 		if listening(api) || unixListening(socket) {
 			t.Fatal("the started core opened the controller its profile asked for")
@@ -114,8 +106,6 @@ secret: hunter2
 	}
 }
 
-// #3: embed mode is on, so even a controller started by mistake cannot restart the
-// process, rewrite the configuration or upgrade the core.
 func TestSecurity3EmbedModeGuardsAStrayController(t *testing.T) {
 	openEngine(t, admission.TunNone)
 	dir, err := os.MkdirTemp("", "md-ctl-")
@@ -124,7 +114,6 @@ func TestSecurity3EmbedModeGuardsAStrayController(t *testing.T) {
 	}
 	defer os.RemoveAll(dir)
 	socket := filepath.Join(dir, "c.sock")
-	// The one controller these tests start, on purpose and through route, not the pipeline.
 	route.ReCreateServer(&route.Config{UnixAddr: socket})
 	defer stopStrayController(t, socket)
 
@@ -175,7 +164,6 @@ func TestSecurity3EmbedModeGuardsAStrayController(t *testing.T) {
 	}
 }
 
-// stopStrayController closes the controller and checks that its listener was released.
 func stopStrayController(t *testing.T, socket string) {
 	route.ReCreateServer(&route.Config{})
 	for deadline := time.Now().Add(5 * time.Second); unixListening(socket); {
@@ -196,8 +184,6 @@ func unixListening(socket string) bool {
 	return true
 }
 
-// #4: provider paths stay local by the platform's own rules, and IsSafePath stays on
-// behind them: no SKIP_SAFE_PATH_CHECK, no SAFE_PATHS.
 func TestSecurity4ProviderPathsStayInHome(t *testing.T) {
 	escapes := []string{"../outside.yaml", "providers/../../outside.yaml", filepath.Join(os.TempDir(), "abs.yaml")}
 	if runtime.GOOS == "windows" {
@@ -232,7 +218,6 @@ func TestSecurity4ProviderPathsStayInHome(t *testing.T) {
 	}
 }
 
-// #5: node selections are stored, so a restart (and the next boot) returns to them.
 func TestSecurity5SelectionSurvivesRestart(t *testing.T) {
 	profile := profileOf(minimal + "profile: {store-selected: false}\n")
 	profile.Overrides = [][]byte{[]byte("profile: {store-selected: false}\n")}
@@ -262,16 +247,11 @@ func TestSecurity5SelectionSurvivesRestart(t *testing.T) {
 	if group.GetNow() != "direct-b" {
 		t.Fatalf("after a restart PROXY uses %q, want direct-b", group.GetNow())
 	}
-	// Leave the stored choice where the other tests expect it.
 	if err := engine.SelectProxy("PROXY", "direct-a"); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// #6 (docs/mesh.md §4): mesh outbounds only go out. Their state stays in the home
-// directory, and EasyTier's options that serve other devices are off, wherever the
-// outbound comes from: the profile, an override, a provider's payload, or what a
-// provider loads and rewrites later.
 func TestSecurity6MeshOutboundsOnlyGoOut(t *testing.T) {
 	escapes := []string{"../outside", filepath.Join(os.TempDir(), "mesh-state")}
 	for _, outbound := range []string{
@@ -280,9 +260,6 @@ func TestSecurity6MeshOutboundsOnlyGoOut(t *testing.T) {
 		"{name: et, type: easytier, network-name: n, network-secret: s, peers: ['tcp://198.51.100.1:11010'], state-dir: '%s'}",
 	} {
 		for _, path := range escapes {
-			// A profile's own outbound goes through subconv (D54), which drops the state
-			// directory of Tailscale and ZeroTier as the client's setting: whatever it keeps,
-			// nothing outside the home gets through.
 			source := "mixed-port: 7890\nproxies:\n  - " + fmt.Sprintf(outbound, path) + "\nrules: ['MATCH,DIRECT']\n"
 			if admitted, err := admitProfile(profileOf(source), noTUN); err == nil {
 				for _, raw := range admitted.doc["proxies"].([]any) {
@@ -293,7 +270,6 @@ func TestSecurity6MeshOutboundsOnlyGoOut(t *testing.T) {
 			} else if !errors.Is(err, ErrInvalidConfig) {
 				t.Errorf("%s: admit = %v", fmt.Sprintf(outbound, path), err)
 			}
-			// An override's, which subconv does not read, meets mihomo's own path check.
 			profile := profileOf(minimal)
 			profile.Overrides = [][]byte{[]byte("prepend-proxies:\n  - " + fmt.Sprintf(outbound, path) + "\n")}
 			_, err := admit(profile, admission.TunNone)
@@ -301,8 +277,6 @@ func TestSecurity6MeshOutboundsOnlyGoOut(t *testing.T) {
 				t.Errorf("%s: admit = %v, want ErrInvalidConfig", fmt.Sprintf(outbound, path), err)
 				continue
 			}
-			// Without with_gvisor mihomo refuses every Tailscale outbound, so only the
-			// other two show the path check here.
 			if strings.Contains(outbound, "tailscale") && !features.WithGVisor {
 				continue
 			}
@@ -353,8 +327,6 @@ proxy-providers:
 		}
 	}
 
-	// What the remote provider loads goes through its expressions, the guard last: an
-	// outbound they make an EasyTier one, or one that came as one, ends up serving nobody.
 	override := providers["remote"].(map[string]any)["override"].(map[string]any)
 	if _, ok := providers["inline"].(map[string]any)["override"]; ok {
 		t.Error("an inline provider without expressions got the guard")
@@ -380,11 +352,6 @@ proxy-providers:
 	}
 }
 
-// #7: the Linux service's TUN stays on the product's device, route table and rule priorities,
-// so its -cleanup removes exactly what a crashed TUN left (D67), and it takes the whole
-// machine's traffic (D66): neither the profile nor an override moves them, picks users, apps
-// or interfaces, or opens redir and tproxy ports; and should mihomo ever read otherwise,
-// Verify refuses the configuration. The TUN tests run it on a real TUN (tun_pins_linux_test.go).
 func TestSecurity7LinuxTUNStaysPinned(t *testing.T) {
 	pins := tunclean.Pins{Device: product.LinuxTunDevice, Table: product.LinuxRouteTable, RuleIndex: product.LinuxRuleIndex}
 	host := admission.Host{Tun: admission.TunOwned, Pins: pins}
@@ -443,8 +410,6 @@ tun:
 		}
 	}
 
-	// Verify checks what mihomo parsed, not what the patch wrote: each of these, slipped in
-	// after the patch, fails the configuration.
 	prepared, err := admission.Prepare(admission.Profile{Config: []byte(minimal), Options: admission.RunOptions{TUN: true}}, host)
 	if err != nil {
 		t.Fatal(err)
@@ -485,8 +450,6 @@ tun:
 		}
 	}
 
-	// The engine takes pins for owned mode only, and only pins that keep the clean-up off
-	// the kernel's tables and rules.
 	for _, options := range []Options{
 		{HomeDir: testHome, Tun: admission.TunNone, Pins: pins},
 		{HomeDir: testHome, Tun: admission.TunFD, TunFD: -1, Pins: pins},

@@ -45,7 +45,6 @@ func TestSingBoxSubscriptionsBecomeProfiles(t *testing.T) {
 	if parsed.proxies[1]["type"] != "naive" {
 		t.Fatalf("Naive converted to %v", parsed.proxies[1]["type"])
 	}
-	// The profile carries the subscription's own groups and rules over the base section.
 	profile := parsed.profile
 	rules, _ := profile["rules"].([]any)
 	if len(rules) != 2 || rules[0] != "DOMAIN-SUFFIX,cn,DIRECT" || rules[1] != "MATCH,Proxy" {
@@ -62,8 +61,6 @@ func TestSingBoxSubscriptionsBecomeProfiles(t *testing.T) {
 	}
 }
 
-// A subscription in a format OpenWeir's own clients write, with an item of each kind that
-// mihomo would refuse: the rest is read, and the warnings name what was left out.
 const someItemsLeftOut = `mixed-port: 7890
 dns: {enable: true, ipv6: false}
 proxies:
@@ -107,7 +104,6 @@ func TestSomeItemsLeftOut(t *testing.T) {
 		t.Fatalf("inspection = %v", inspection)
 	}
 
-	// The profile keeps its own settings, and the group the nodes that are left.
 	read, err := Normalize([]byte(someItemsLeftOut), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -119,12 +115,10 @@ func TestSomeItemsLeftOut(t *testing.T) {
 	if !slices.Equal(group["proxies"].([]any), []any{"香港 01", "新加坡 01", "DIRECT"}) {
 		t.Fatalf("group = %v", group)
 	}
-	// ConvertToPlan reads the rules as written, and says why it leaves each one out.
 	if rules, _ := read.Rules.([]any); len(rules) != 4 {
 		t.Fatalf("rules as written = %v", read.Rules)
 	}
 
-	// In the pool, the source brings the nodes it has.
 	composed, err := Compose(Composition{
 		Sources: []Source{{ID: "a", Name: "A", YAML: []byte(someItemsLeftOut)}},
 		Plan:    []byte(`{"version": 1}`),
@@ -138,7 +132,6 @@ func TestSomeItemsLeftOut(t *testing.T) {
 }
 
 func TestProfilesThatOnlyRoute(t *testing.T) {
-	// Every request DIRECT: no proxies, which subconv alone takes for no subscription.
 	read, err := Normalize([]byte("mode: rule\nallow-lan: true\nrules:\n  - DOMAIN,a.example,REJECT\n  - MATCH,DIRECT\n"), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +140,6 @@ func TestProfilesThatOnlyRoute(t *testing.T) {
 	if !slices.Equal(rules, []any{"DOMAIN,a.example,REJECT", "MATCH,DIRECT"}) || read.Profile["allow-lan"] != true || !read.HasRules() {
 		t.Fatalf("read %+v", read)
 	}
-	// Groups and no rules: the MATCH subconv adds is not routing of the subscription's own.
 	inspection, err := Inspect([]byte("proxies:\n  - {name: a, type: ss, server: s.example, port: 1, cipher: aes-128-gcm, password: p}\n"+
 		"proxy-groups:\n  - {name: P, type: select, proxies: [a]}\n"), "", nil)
 	if err != nil || inspection.GetHasRules() || inspection.GetRuleCount() != 1 {
@@ -170,10 +162,6 @@ func TestNotSubscriptions(t *testing.T) {
 	}
 }
 
-// Subscriptions in every format subconv reads, from its own vectors (github.com/openweir/
-// subconv's testdata at v0.5.0): what InspectSource answers for each is in
-// testdata/formats.json, which -update rewrites. The engine's TestEveryFormatIsAdmitted
-// checks that mihomo loads each.
 const formatsDir, formatsPath = "testdata/formats", "testdata/formats.json"
 
 var formats = map[string]subconv.Format{
@@ -232,7 +220,6 @@ func TestFormats(t *testing.T) {
 				t.Errorf("%s: invalid routing", name)
 			}
 		}
-		// Compare the original summary vectors separately from the routing document.
 		inspection.RoutingJson = nil
 		if got[name], err = (protojson.MarshalOptions{UseProtoNames: true}).Marshal(inspection); err != nil {
 			t.Fatal(err)

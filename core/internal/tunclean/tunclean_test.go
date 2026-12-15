@@ -33,8 +33,6 @@ func TestPinsRefuseTheKernelsTablesAndRules(t *testing.T) {
 	}
 }
 
-// The kernel refuses these names or, for %d, picks a name of its own; resolvectl would read
-// a leading dash as an option.
 func TestPinsRefuseWhatIsNoInterfaceName(t *testing.T) {
 	for _, device := range []string{".", "..", "tun/0", "tun:0", "tun 0", "tun\t0", "tun%d", "-h", "--help"} {
 		if (Pins{Device: device, Table: 9347, RuleIndex: 9347}).Validate() == nil {
@@ -48,8 +46,6 @@ func TestPinsRefuseWhatIsNoInterfaceName(t *testing.T) {
 	}
 }
 
-// sing-tun writes its rules from the index to ten above it, the last its exclusions jump to,
-// and removes that range itself (tun_linux.go, unsetRules).
 func TestPinsHoldTheElevenRulesFromTheIndex(t *testing.T) {
 	pins := Pins{Device: "openweir0", Table: 9347, RuleIndex: 9347}
 	held := 0
@@ -66,7 +62,6 @@ func TestPinsHoldTheElevenRulesFromTheIndex(t *testing.T) {
 			t.Errorf("HoldsRule(%d) = %v", priority, !want)
 		}
 	}
-	// The last valid index keeps its last rule before main's.
 	last := Pins{Device: "openweir0", Table: 9347, RuleIndex: 32766 - RuleSpan - 1}
 	if err := last.Validate(); err != nil || last.HoldsRule(32766) || !last.HoldsRule(32765) {
 		t.Fatalf("%+v: %v", last, err)

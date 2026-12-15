@@ -2,11 +2,6 @@
 
 package engine
 
-// UDP through the TUN, the way games and QUIC take it: the owned-TUN and fd-mode tests send
-// datagrams from this process to OPENWEIR_TUN_UDP_TARGET, an echo server in md-srv that the
-// routes reach through the TUN, first DIRECT and then through a node. The sizes go past the
-// veth's MTU and past the TUN's own, so IP fragments meet mihomo's stack both ways.
-
 import (
 	"net"
 	"net/netip"
@@ -37,15 +32,11 @@ func udpTarget(t *testing.T) netip.AddrPort {
 	return target
 }
 
-// tunUDPSizes are a byte, QUIC's initial datagram, a full Ethernet frame, more than the veth
-// carries in one frame, the most the TUN carries in one packet, and more than that. The
-// system stack gets no answer to a datagram the TUN has to fragment, in either mode, where
-// the other stacks carry it (docs/architecture.md §3.1), so it stops at one packet.
 func tunUDPSizes() []int {
 	conf := listener.GetTunConf()
 	mtu := conf.MTU
 	if mtu == 0 {
-		mtu = 9000 // sing_tun's default
+		mtu = 9000
 	}
 	whole := int(mtu) - 20 - 8
 	if conf.Stack == C.TunSystem {
@@ -54,8 +45,6 @@ func tunUDPSizes() []int {
 	return []int{1, 1200, 1472, 4000, whole, whole + 1000}
 }
 
-// udpThroughTUN exchanges every size with the echo server from a socket of this process,
-// which the routes send into the TUN, and checks that mihomo carried the datagrams.
 func udpThroughTUN(t *testing.T, engine *Engine, target netip.AddrPort) {
 	t.Helper()
 	conn, err := net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(target))
@@ -91,8 +80,6 @@ func udpThroughTUN(t *testing.T, engine *Engine, target netip.AddrPort) {
 	}
 }
 
-// bindToDevice binds a socket to the named link, as mihomo binds its own dials, so the
-// node's relay leaves past the TUN.
 func bindToDevice(name string) func(network, address string, c syscall.RawConn) error {
 	return func(_, _ string, c syscall.RawConn) error {
 		var err error
@@ -103,10 +90,6 @@ func bindToDevice(name string) func(network, address string, c syscall.RawConn) 
 	}
 }
 
-// udpThroughTUNNode reloads the engine onto a node and exchanges UDP through the TUN again:
-// an override sends everything in profile through the node. The node runs in this process
-// on loopback, which mihomo reaches over lo whatever the TUN routes, and relays to the echo
-// server over outbound, as a real node relays from its own network.
 func udpThroughTUNNode(t *testing.T, engine *Engine, target netip.AddrPort, outbound string, profile admission.Profile) {
 	t.Helper()
 	tunnel := &nodeTunnel{remote: netip.PrefixFrom(target.Addr(), 32), control: bindToDevice(outbound)}

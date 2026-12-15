@@ -16,7 +16,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// Reasons a converted rule is left out (SkippedRule.reason).
 const (
 	SkipRuleSet    = "rule_set"
 	SkipSubRule    = "sub_rule"
@@ -25,34 +24,23 @@ const (
 	SkipInvalid    = "invalid"
 )
 
-// builtinAliases are the group names that merge into the built-in groups, in either language.
 var builtinAliases = map[string]string{
 	"节点选择": GroupProxy, "Proxy": GroupProxy,
 	"自动选择": GroupAuto, "Auto": GroupAuto,
 }
 
-// Categories are the GEO data's category names, lower-cased; a nil list is not checked.
 type Categories struct {
 	Geosite, Geoip []string
 }
 
-// Conversion is what Convert reads besides the YAML.
 type Conversion struct {
-	// SourceID is the pool's subscription the YAML came from; empty for a configuration
-	// imported on its own.
 	SourceID   string
 	Locale     string
 	InfoFilter string
-	// Categories leave out GEOSITE and GEOIP rules whose category the data does not have,
-	// which mihomo would refuse.
 	Categories Categories
-	// Template reads the routing template that a subscription without usable rules of its
-	// own routes by (Normalize); nil converts the subscription's own.
-	Template *rules.Client
+	Template   *rules.Client
 }
 
-// The UI's rule entry kinds (docs/routing.md §8.5): the core only reads the items, but the
-// conversion picks the kind the routing page edits them with.
 const (
 	entryDomain   = "domain"
 	entryIP       = "ip"
@@ -60,36 +48,18 @@ const (
 	entryRaw      = "raw"
 )
 
-// uiDomain is a domain as the routing page's domain list accepts it (models/plans.py).
 var uiDomain = regexp.MustCompile(`^[\p{L}\p{N}\p{M}_-]+(\.[\p{L}\p{N}\p{M}_-]+)*$`)
 
-// converter turns one configuration into a plan.
 type converter struct {
-	options Conversion
-	plan    *Plan
-	out     *controlpb.ConvertToPlanResponse
-	// ids maps the configuration's group names to the plan's group ids.
-	ids map[string]string
-	// nodes are the configuration's node names in order; eligible are the ones the pool
-	// takes, with their regions.
+	options  Conversion
+	plan     *Plan
+	out      *controlpb.ConvertToPlanResponse
+	ids      map[string]string
 	nodes    []string
 	eligible map[string]string
-	// mesh are the mesh outbounds' names, which rules may target but no group holds.
-	mesh []string
+	mesh     []string
 }
 
-// Convert makes a plan from a subscription's or a mihomo configuration's groups and rules
-// (ConvertToPlan, docs/routing.md §4.7):
-//
-//   - groups become custom groups, except those named as a built-in group, which merge into
-//     it: whatever named them names the built-in group, which keeps its own members;
-//   - GEOSITE and GEOIP become category entries; DOMAIN, DOMAIN-SUFFIX and DOMAIN-KEYWORD
-//     domain entries; IP-CIDR and IP-CIDR6 IP-range entries; neighbouring rules of one kind
-//     with the same target share an entry, which matches as they did;
-//   - other rules stay as raw entries, one each; MATCH becomes the fallback;
-//   - RULE-SET and SUB-RULE need the configuration's rule-providers and sub-rules, which a
-//     plan does not hold, so they are skipped, as are rules after MATCH and rules with a
-//     target that is neither a group nor an outbound.
 func Convert(data []byte, options Conversion) (*controlpb.ConvertToPlanResponse, error) {
 	switch options.Locale {
 	case "":
@@ -110,8 +80,6 @@ func Convert(data []byte, options Conversion) (*controlpb.ConvertToPlanResponse,
 	if err != nil {
 		return nil, err
 	}
-	// A mihomo profile's rules as written: the converter says why it leaves each one out,
-	// where the conversion would only drop it (Normalized.Rules).
 	written := parsed.profile["rules"]
 	if parsed.read.Rules != nil {
 		written = parsed.read.Rules
@@ -134,7 +102,6 @@ func Convert(data []byte, options Conversion) (*controlpb.ConvertToPlanResponse,
 		c.nodes = append(c.nodes, name)
 		switch {
 		case isMesh(mapping):
-			// Not a pool node; rules reach it by its own target.
 			c.mesh = append(c.mesh, name)
 		case !filter.matches(name):
 			c.eligible[name] = RegionOf(name)
@@ -151,7 +118,6 @@ func Convert(data []byte, options Conversion) (*controlpb.ConvertToPlanResponse,
 	if err != nil {
 		return nil, err
 	}
-	// The plan must read back as the core reads plans; anything else is a fault here.
 	if _, err := ParsePlan(plan); err != nil {
 		return nil, fmt.Errorf("the converted plan: %w", err)
 	}
@@ -194,15 +160,12 @@ func ruleLines(raw any) ([]string, error) {
 	return out, nil
 }
 
-// planID is an id for the plan's n-th group or rule, in the style the UI makes its own.
 func planID(prefix string, n int, label string) string {
 	hash := fnv.New64a()
 	fmt.Fprintf(hash, "%d\x00%s", n, label)
 	return fmt.Sprintf("%s-%012x", prefix, hash.Sum64()&0xffffffffffff)
 }
 
-// nameGroups gives every group an id, and the custom ones a name the plan accepts: one no
-// built-in, region or other group takes, without commas or line breaks.
 func (c *converter) nameGroups(groups []map[string]any) {
 	taken := map[string]bool{providerPrefix: true}
 	for _, name := range reservedNames {
@@ -249,7 +212,6 @@ func (c *converter) nameGroups(groups []map[string]any) {
 	}
 }
 
-// convertedName keeps a custom group's plan name in its mapping while converting.
 const convertedName = "\x00plan-name"
 
 func (c *converter) group(raw map[string]any) *PlanGroup {
@@ -309,15 +271,11 @@ func (c *converter) group(raw map[string]any) *PlanGroup {
 		c.pick(members, picked)
 	}
 	if !validPattern(members.Name) || !validPattern(members.Exclude) {
-		// A filter mihomo's own syntax reads but the plan cannot use: the group keeps its
-		// other members.
 		members.Name, members.Exclude = nil, nil
 	}
 	return planned
 }
 
-// pick adds the nodes a group lists by name: all of the pool's nodes as "all", whole regions
-// as regions, and the rest as picked nodes of the source, or by exact names without one.
 func (c *converter) pick(members *Members, picked []string) {
 	var listed []string
 	for _, name := range picked {
@@ -418,7 +376,6 @@ func appendNew(list []string, item string) []string {
 	return append(list, item)
 }
 
-// splitFilter reads mihomo's filter list: patterns separated by backticks.
 func splitFilter(raw any) []string {
 	text, _ := raw.(string)
 	var out []string
@@ -441,7 +398,6 @@ func alternation(patterns []string) string {
 	return strings.Join(parts, "|")
 }
 
-// regionWithPattern is the region whose table pattern a filter is, as Export writes them.
 func regionWithPattern(filter string) string {
 	for _, region := range Regions {
 		if region.Pattern != "" && region.Pattern == filter {
@@ -483,7 +439,6 @@ func parseRule(line string) (kind, payload, target string, params []string) {
 	return
 }
 
-// rules converts the rule lines in order.
 func (c *converter) rules(lines []string) {
 	matched := false
 	for _, line := range lines {
@@ -524,9 +479,8 @@ func (c *converter) rules(lines []string) {
 		for _, param := range params {
 			switch {
 			case !strings.EqualFold(param, "no-resolve"):
-				item.Type = "" // a parameter the plan has no field for
+				item.Type = ""
 			case slices.Contains(resolvingTypes, kind):
-				// Other types ignore it, as mihomo does.
 				item.NoResolve = true
 			}
 		}
@@ -551,7 +505,6 @@ func (c *converter) target(name string) (string, bool) {
 	}
 	switch {
 	case name == warpName(localeZH) || name == warpName(localeEN):
-		// The names ExportPlan gives the exits.
 		return EgressWarp, true
 	case name == vpnGateName(localeZH) || name == vpnGateName(localeEN):
 		return EgressVpnGate, true
@@ -561,8 +514,6 @@ func (c *converter) target(name string) (string, bool) {
 	return "", false
 }
 
-// known leaves out the rules mihomo would refuse that are cheap to spot here: categories
-// the GEO data does not have, and regular expressions and ranges that do not parse.
 func (c *converter) known(item RuleItem) bool {
 	switch item.Type {
 	case "GEOSITE":
@@ -581,8 +532,6 @@ func (c *converter) known(item RuleItem) bool {
 	return true
 }
 
-// add puts a rule in the plan: with the entry before it when both are domains, or both IP
-// ranges alike in no-resolve, with one target; in an entry of its own otherwise.
 func (c *converter) add(item RuleItem, target string) {
 	kind := entryRaw
 	switch item.Type {

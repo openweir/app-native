@@ -12,7 +12,6 @@ import (
 	"github.com/openweir/app-native/core/internal/warp"
 )
 
-// warpEngine registers with fixed answers and keeps what it was asked.
 type warpEngine struct {
 	unlinked
 	profile *admission.Profile
@@ -59,7 +58,6 @@ func TestRegisterWarp(t *testing.T) {
 		t.Fatalf("asked for %+v via %q", fake.request, fake.via)
 	}
 
-	// Cloudflare's refusals are operation_failed with its text, worth another try.
 	fake.err = fmt.Errorf("%w (Cloudflare: 429 error code: 1015)", warp.ErrRateLimited)
 	failed := call(t, dispatcher, registerWarp(2, &controlpb.RegisterWarpRequest{Via: "节点选择"}))
 	expectError(t, failed, 2, CodeOperationFailed)
@@ -77,7 +75,6 @@ func TestRegisterWarp(t *testing.T) {
 	}
 }
 
-// The device rides in every composition the UI sends.
 func TestCompositionCarriesTheWarpDevice(t *testing.T) {
 	fake := &warpEngine{}
 	dispatcher := New(Options{Engine: fake, HostMethods: true})
@@ -94,7 +91,6 @@ func TestCompositionCarriesTheWarpDevice(t *testing.T) {
 	}
 }
 
-// Registration needs the running configuration's groups, on every host.
 func TestRegisterWarpNeedsARunningCore(t *testing.T) {
 	for _, host := range []bool{true, false} {
 		dispatcher := New(Options{Engine: core, HostMethods: host})

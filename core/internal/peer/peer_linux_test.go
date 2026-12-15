@@ -14,7 +14,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// dialEnv makes the test binary a client that connects to the socket it names and exits.
 const dialEnv = "OPENWEIR_TEST_PEER_DIAL"
 
 func TestMain(m *testing.M) {
@@ -28,8 +27,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// installation stands in for /opt/openweir with files of the test's own user, and for
-// procfs with fake data for the processes that run them.
 type installation struct {
 	top, ui, service, proc string
 }
@@ -49,7 +46,6 @@ func install(t *testing.T) installation {
 	return i
 }
 
-// mkdir makes dir with no write for the group or others, whatever the umask.
 func mkdir(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -74,7 +70,6 @@ func (i installation) clients() clients {
 	return clients{proc: i.proc, owner: uint32(os.Getuid()), top: i.top, ui: i.ui, service: i.service}
 }
 
-// runs fakes procfs for pid running executable as uid, started start ticks after boot.
 func (i installation) runs(t *testing.T, pid int, executable string, uid uint32, start uint64) {
 	t.Helper()
 	dir := filepath.Join(i.proc, strconv.Itoa(pid))
@@ -85,8 +80,6 @@ func (i installation) runs(t *testing.T, pid int, executable string, uid uint32,
 		t.Fatal(err)
 	}
 	status := fmt.Sprintf("Name:\topenweir\nUmask:\t0022\nState:\tS (sleeping)\nUid:\t%d\t%d\t%d\t%d\nGid:\t0\t0\t0\t0\n", uid, uid, uid, uid)
-	// The state (field 3), fields 4 to 21, starttime (22) and a few more; the name has what
-	// trips a naive parser.
 	fields := strings.Repeat("0 ", 18)
 	stat := fmt.Sprintf("%d (open weir) x) S %s%d 0 0 0\n", pid, fields, start)
 	for name, content := range map[string]string{"status": status, "stat": stat} {
@@ -96,8 +89,6 @@ func (i installation) runs(t *testing.T, pid int, executable string, uid uint32,
 	}
 }
 
-// The UI is anyone's but root's, and the service's executable root's alone, as the helper
-// an administrator confirmed through pkexec.
 func TestLinuxClientsAreTheUIAndTheHelper(t *testing.T) {
 	i := install(t)
 	other := filepath.Join(i.top, "opt", "openweir", "other")
@@ -133,8 +124,6 @@ func TestLinuxClientsAreTheUIAndTheHelper(t *testing.T) {
 	}
 }
 
-// What the caller runs must be root's file at the installed path, in directories that only
-// root may change, or another user could have put their own program there.
 func TestLinuxClientsRunRootsInstallation(t *testing.T) {
 	for name, change := range map[string]func(t *testing.T, i *installation, c *clients){
 		"someone else's files": func(t *testing.T, i *installation, c *clients) { c.owner++ },
@@ -185,8 +174,6 @@ func TestLinuxClientsRunRootsInstallation(t *testing.T) {
 	})
 }
 
-// By name a process may run the installed path while it runs another file: one that another
-// user mounted over it in a mount namespace of their own, or the one there before an upgrade.
 func TestLinuxClientsRunTheFileAtThePathNow(t *testing.T) {
 	i := install(t)
 	c := i.clients()
@@ -222,11 +209,8 @@ func replace(t *testing.T, path string, create func() error) {
 	}
 }
 
-// socketPair connects to a new socket from this process, or from a child process that has
-// exited by the time the connection is accepted, and returns the accepted end.
 func socketPair(t *testing.T, fromChild bool) (net.Conn, int) {
 	t.Helper()
-	// A short path: a socket's must fit in 108 bytes.
 	dir, err := os.MkdirTemp("", "peer-")
 	if err != nil {
 		t.Fatal(err)
@@ -260,14 +244,11 @@ func socketPair(t *testing.T, fromChild bool) (net.Conn, int) {
 	return conn, pid
 }
 
-// kernels runs test with the pidfd from SO_PEERPIDFD, and as on kernels before it (6.5).
 func kernels(t *testing.T, test func(t *testing.T, beforePeerPidfd bool)) {
 	t.Run("SO_PEERPIDFD", func(t *testing.T) { test(t, false) })
 	t.Run("pidfd_open", func(t *testing.T) { test(t, true) })
 }
 
-// On a real socket the caller is this process: the kernel's uid and pid, with procfs faked to
-// say that it runs the UI. The connection holds the caller's pidfd until it closes.
 func TestLinuxClientVerifierOnASocket(t *testing.T) {
 	kernels(t, func(t *testing.T, beforePeerPidfd bool) {
 		i := install(t)
@@ -303,7 +284,6 @@ func TestLinuxClientVerifierOnASocket(t *testing.T) {
 	})
 }
 
-// Before SO_PEERPIDFD the pid the socket reports may have gone to a process started since.
 func TestLinuxClientsStartedBeforeTheyConnected(t *testing.T) {
 	i := install(t)
 	conn, pid := socketPair(t, false)
@@ -315,7 +295,6 @@ func TestLinuxClientsStartedBeforeTheyConnected(t *testing.T) {
 	}
 }
 
-// A caller that has exited is turned away, even though procfs says its pid runs the UI.
 func TestLinuxClientsThatExitedAreTurnedAway(t *testing.T) {
 	kernels(t, func(t *testing.T, beforePeerPidfd bool) {
 		i := install(t)
@@ -335,7 +314,6 @@ func TestStartTimeReadsPastTheCommandName(t *testing.T) {
 	if start, err := i.clients().startTime(100); err != nil || start != 4242 {
 		t.Fatalf("start = %d, %v", start, err)
 	}
-	// This process's real start time is in the unit of bootTicks: it began before now.
 	start, err := clients{proc: "/proc"}.startTime(os.Getpid())
 	if err != nil {
 		t.Fatal(err)

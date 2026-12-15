@@ -1,12 +1,3 @@
-// Package owner is the Windows service's owner (docs/architecture.md §5.4): who may use the
-// core, their mihomo home, what the service keeps there to bring the tunnel back when they
-// sign in again (§5.2), and their system proxy (§5.5).
-//
-// One service process serves one owner. mihomo opens cache.db in its home once per process
-// (§3.2), so a claim by another user records them in owner.json and restarts the service,
-// which opens the engine in their home. The package itself runs anywhere; the Windows and
-// Linux parts come in through Platform, and users are SIDs on Windows and decimal uids on
-// Linux (validUserID).
 package owner
 
 import (
@@ -21,24 +12,17 @@ import (
 	"strings"
 )
 
-// The layout under the service's root, %ProgramData%\OpenWeir (§5.1).
 const (
 	recordFile = "owner.json"
 	usersDir   = "users"
 )
 
-// Record is owner.json: the owner's SID and the session they last claimed or signed in from.
-// On Linux SID holds the owner's decimal uid, and their session is that uid too: the service
-// follows logind's users, not their sessions (docs/architecture.md "Linux").
 type Record struct {
-	SID     string `json:"sid"`
-	Session uint32 `json:"session"`
-	// LogonTime scopes recovery to the login that last connected, not a reused session ID.
-	LogonTime int64 `json:"logon_time,omitempty"`
+	SID       string `json:"sid"`
+	Session   uint32 `json:"session"`
+	LogonTime int64  `json:"logon_time,omitempty"`
 }
 
-// ValidSID accepts the string form of a SID ("S-1-5-21-…"), which names the owner's home
-// directory, so nothing else may get through.
 func ValidSID(sid string) bool {
 	parts, ok := strings.CutPrefix(sid, "S-1-")
 	if !ok || parts == "" {
@@ -52,9 +36,6 @@ func ValidSID(sid string) bool {
 	return true
 }
 
-// ValidUID accepts a Linux uid in decimal ("1000"), which names the owner's home directory as
-// a SID does on Windows. It refuses what would name another directory for the same uid, such
-// as leading zeros, and (uid_t)-1, which is no one.
 func ValidUID(uid string) bool {
 	if uid == "" || len(uid) > 10 || strings.Trim(uid, "0123456789") != "" || (uid[0] == '0' && uid != "0") {
 		return false
@@ -63,12 +44,10 @@ func ValidUID(uid string) bool {
 	return err == nil && number != math.MaxUint32
 }
 
-// Home is the owner's mihomo home under root.
 func Home(root, sid string) string {
 	return filepath.Join(root, usersDir, sid)
 }
 
-// LoadRecord reads owner.json; false when the service has no owner yet.
 func LoadRecord(root string) (Record, bool, error) {
 	raw, err := os.ReadFile(filepath.Join(root, recordFile))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -87,7 +66,6 @@ func LoadRecord(root string) (Record, bool, error) {
 	return record, true, nil
 }
 
-// SaveRecord replaces owner.json.
 func SaveRecord(root string, record Record) error {
 	raw, err := json.Marshal(record)
 	if err != nil {
@@ -96,8 +74,6 @@ func SaveRecord(root string, record Record) error {
 	return writeFile(filepath.Join(root, recordFile), raw)
 }
 
-// RemoveRecord deletes owner.json, leaving the service with no owner; nothing to delete is no
-// error.
 func RemoveRecord(root string) error {
 	if err := os.Remove(filepath.Join(root, recordFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -105,8 +81,6 @@ func RemoveRecord(root string) error {
 	return nil
 }
 
-// writeFile replaces path in one step: a new file that only this process opened, then a
-// rename over the old one, so a crash leaves either version and never half of one.
 func writeFile(path string, data []byte) error {
 	temporary, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {

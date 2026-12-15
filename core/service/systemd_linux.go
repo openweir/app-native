@@ -13,21 +13,13 @@ import (
 	"github.com/openweir/app-native/core/internal/product"
 )
 
-// What the service needs of systemd is small enough to write here rather than add a
-// dependency: the listening socket of <LinuxUnit>.socket, passed as in sd_listen_fds(3), and
-// READY=1 once it serves, sent as in sd_notify(3).
-
-// listenFDsStart is SD_LISTEN_FDS_START, the first descriptor systemd passes.
 const listenFDsStart = 3
 
-// procNetUnix lists the Unix sockets in the service's network namespace.
 const procNetUnix = "/proc/net/unix"
 
 var errNotActivated = fmt.Errorf("systemd passed no socket: run %s.service, or -system -foreground from a root terminal",
 	product.LinuxUnit)
 
-// systemdListener takes the socket systemd passed. The variables that pass it go, so that no
-// child process takes the socket for its own; the descriptor itself is closed on exec.
 func systemdListener() (net.Listener, error) {
 	pid, fds := os.Getenv("LISTEN_PID"), os.Getenv("LISTEN_FDS")
 	for _, name := range []string{"LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"} {
@@ -39,7 +31,6 @@ func systemdListener() (net.Listener, error) {
 	return listenerFrom(listenFDsStart)
 }
 
-// passedSockets checks that systemd passed process pid one socket, which <LinuxUnit>.socket has.
 func passedSockets(listenPID, listenFDs string, pid int) error {
 	switch {
 	case listenPID == "" && listenFDs == "":
@@ -52,10 +43,8 @@ func passedSockets(listenPID, listenFDs string, pid int) error {
 	return nil
 }
 
-// listenerFrom serves the listening Unix socket at descriptor fd, which it takes over.
 func listenerFrom(fd int) (net.Listener, error) {
 	file := os.NewFile(uintptr(fd), "socket from systemd")
-	// The listener has a duplicate, closed on exec.
 	defer file.Close()
 	listener, err := net.FileListener(file)
 	if err != nil {
@@ -68,10 +57,6 @@ func listenerFrom(fd int) (net.Listener, error) {
 	return listener, nil
 }
 
-// listenItself listens on path as <LinuxUnit>.socket does, for -foreground: its directory is
-// 0755 and the socket 0666, since every user's UI connects and the peer check decides whom to
-// serve. It refuses a socket that something listens on, the socket unit's in particular:
-// removing it would leave the unit listening where no one can connect.
 func listenItself(path, sockets string) (net.Listener, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -106,7 +91,6 @@ func listenItself(path, sockets string) (net.Listener, error) {
 	return listener, nil
 }
 
-// listenedOn says whether sockets, /proc/net/unix, lists a listening socket bound to path.
 func listenedOn(sockets, path string) (bool, error) {
 	content, err := os.ReadFile(sockets)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -115,8 +99,6 @@ func listenedOn(sockets, path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	// Num RefCount Protocol Flags Type St Inode Path, where Flags has __SO_ACCEPTCON for a
-	// listening socket.
 	const acceptConnections = 0x10000
 	for line := range strings.SplitSeq(string(content), "\n") {
 		fields := strings.Fields(line)
@@ -130,9 +112,6 @@ func listenedOn(sockets, path string) (bool, error) {
 	return false, nil
 }
 
-// notify sends state to systemd on socket, the NOTIFY_SOCKET it gave a Type=notify service;
-// without one, as in the foreground, there is no one to tell. An address that starts with @
-// is in the abstract namespace, which net reads the same way.
 func notify(socket, state string) error {
 	if socket == "" {
 		return nil

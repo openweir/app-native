@@ -72,7 +72,6 @@ func TestTruncatedPayload(t *testing.T) {
 	}
 }
 
-// Skip keeps the first bytes of a payload and reads past the rest, leaving the next frame.
 func TestSkipKeepsTheHeadAndFindsTheNextFrame(t *testing.T) {
 	var buffer bytes.Buffer
 	for _, payload := range []string{"head and a long tail", "next"} {
@@ -91,7 +90,6 @@ func TestSkipKeepsTheHeadAndFindsTheNextFrame(t *testing.T) {
 	if next, err := Read(&buffer, KindRequest); err != nil || string(next) != "next" {
 		t.Fatalf("next frame = %q, %v", next, err)
 	}
-	// A payload shorter than the head comes back whole.
 	short := bytes.NewReader([]byte("ab"))
 	if head, err := Skip(short, 2, make([]byte, 4)); err != nil || string(head) != "ab" {
 		t.Fatalf("short head = %q, %v", head, err)

@@ -18,20 +18,10 @@ const (
 
 type connectionKey struct{}
 
-// minimumWork is the least time serialized work needs left as it starts. The watchdog takes
-// a mutation that outlives its deadline for a hung core, and the UI may pass a deadline
-// only a millisecond away, so work with less time left than this never starts and times
-// out instead.
 const minimumWork = time.Second
 
-// minimumApply is what Start and Reload, and the service's resume, need left as they enter
-// the core: applying a profile opens the ports, the TUN and the DNS server, and loads
-// providers, which may download. One that starts with seconds left would only run out its
-// deadline inside mihomo, and the watchdog would replace the host, taking the tunnel down
-// with it. Tests shorten it.
 var minimumApply = 20 * time.Second
 
-// minimum is the least time method needs left to start.
 func minimum(method string) time.Duration {
 	switch method {
 	case "start", "reload":
@@ -40,16 +30,11 @@ func minimum(method string) time.Duration {
 	return minimumWork
 }
 
-// tooLate says whether serialized work should no longer start with the time it has left.
 func tooLate(work context.Context, least time.Duration) bool {
 	deadline, ok := work.Deadline()
 	return ok && time.Until(deadline) < least
 }
 
-// hostBudget is bounded independently of anything the caller asks for. The core gets a
-// smaller budget, and the UI leaves another margin around this host budget. The last chunk
-// of a GEO upload reads, hashes and parses up to 256 MiB, as long as a large configuration
-// takes to admit.
 func hostBudget(method string) time.Duration {
 	switch method {
 	case "validate", "start", "reload", "inspect_source", "preview_group", "match_rule", "convert_to_plan", "export_plan",
@@ -77,9 +62,6 @@ func requestBudget(request *controlpb.Request) time.Duration {
 	return budget
 }
 
-// serialized requests take the operation lock. Besides the mutations, that is every method
-// which takes the engine's lifecycle lock: a read waiting behind a 50-second Start would
-// outlive its own deadline inside the engine, and the watchdog would take it for a hung core.
 func serialized(request *controlpb.Request) bool {
 	switch request.Method.(type) {
 	case *controlpb.Request_Claim, *controlpb.Request_Validate, *controlpb.Request_Start,
@@ -96,16 +78,6 @@ func serialized(request *controlpb.Request) bool {
 	}
 }
 
-// discardable serialized requests take the operation lock, but nothing they do is left half
-// done when they return after their caller gave up: the checks and previews that run
-// mihomo's parser, the GEO reads that wait for the engine's lifecycle lock, a GEO upload,
-// which persists nothing once its deadline passed, and a claim, which makes no one the owner
-// once its deadline passed while logind was asked. A take-over is not one: late, it may have
-// stopped the other user's tunnel without making the caller its owner. One that runs late
-// keeps the lock until it returns and its answer is dropped. The watchdog takes it for a hung
-// core only once it outlived its method's host budget, whatever shorter deadline the caller
-// gave it: a parse or logind does not speed up for a caller in a hurry, and replacing the
-// host would take the tunnel down for a read.
 func discardable(request *controlpb.Request) bool {
 	switch request.Method.(type) {
 	case *controlpb.Request_Validate, *controlpb.Request_InspectSource, *controlpb.Request_PreviewGroup,
@@ -128,12 +100,6 @@ func (d *Dispatcher) fail(failure operation.Failure) {
 	})
 }
 
-// schedule is how a request with budget runs: the executor it waits for, the margin kept
-// from its budget for the answer, how long past its deadline the work may run before the
-// watchdog takes it for a hung core, and the least time it needs left to start at all.
-// A read, like discardable work, counts as hung only once it outlived its method's host
-// budget: every verified caller may read with a deadline a millisecond away, and scheduling
-// alone can outlast that.
 func (d *Dispatcher) schedule(request *controlpb.Request, budget time.Duration) (executor *operation.Executor, margin, grace, least time.Duration) {
 	margin = min(5*time.Second, budget/5)
 	method := methodName(request)
@@ -155,13 +121,9 @@ func (d *Dispatcher) execute(callerCtx context.Context, caller peer.Identity, re
 	method := methodName(request)
 	budget := requestBudget(request)
 	executor, margin, grace, least := d.schedule(request, budget)
-	// Serialized work without the time to run is refused outright, so a Stop that could not
-	// stop the core does not keep its intent either.
 	if budget <= 0 || budget-margin < least {
 		return engineFailure(context.DeadlineExceeded)
 	}
-	// Keep the connection's lifetime for subscriptions. The operation deadline must not
-	// destroy a successfully created subscription when its request returns.
 	ctx, cancel := context.WithTimeout(callerCtx, budget)
 	defer cancel()
 	detach := context.AfterFunc(d.lifetime, cancel)
@@ -184,7 +146,6 @@ func (d *Dispatcher) execute(callerCtx context.Context, caller peer.Identity, re
 			if d.unresponsive.Load() {
 				return nil, operation.ErrUnresponsive
 			}
-			// Waiting for its turn may have used up serialized work's time.
 			if least != 0 && tooLate(work, least) {
 				return nil, context.DeadlineExceeded
 			}
@@ -203,11 +164,6 @@ func connectionContext(ctx context.Context) context.Context {
 	return ctx
 }
 
-// runLifecycle is the same admission and watchdog for service-initiated operations:
-// sign-in, sign-out, sleep and wake must serialize with requests from the UI too.
-// Cancelling ctx, or closing the dispatcher, withdraws an operation still waiting for its
-// turn. One that has started is waited for, so the host learns how it ended: an automatic
-// resume keeps its crash-loop guard until its Start is over, not just abandoned.
 func (d *Dispatcher) runLifecycle(ctx context.Context, method string, run func(context.Context) error) error {
 	if d.unresponsive.Load() {
 		return operation.ErrUnresponsive

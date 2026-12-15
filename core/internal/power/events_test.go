@@ -8,7 +8,7 @@ import (
 func TestNotificationsOfOneWakeAreCoalesced(t *testing.T) {
 	q := NewQueue()
 	q.Publish(Suspend)
-	q.Publish(Suspend) // SCM and Powrprof can both report it
+	q.Publish(Suspend)
 	q.Publish(ResumeAutomatic)
 	q.Publish(ResumeUser)
 	if event := q.Latest(); event.Cycle != 1 || event.Sleeping {
@@ -55,7 +55,7 @@ func TestFastTransitionsKeepTheLatestCycleWhileConsumerIsBusy(t *testing.T) {
 	if got := q.Latest(); got.Cycle != 1000 || got.Sleeping {
 		t.Fatal(got)
 	}
-	q.Publish(10) // battery/AC changes are not sleep
+	q.Publish(10)
 	select {
 	case <-q.Changed():
 		t.Fatal("ordinary power change triggered recovery")

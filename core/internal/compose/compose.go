@@ -1,7 +1,3 @@
-// Package compose assembles a mihomo configuration from the node pool and a plan, for
-// "my plan" routing (docs/routing.md §8). The result goes through the admission pipeline
-// (internal/admission) like any profile: the overrides, the platform patches and the
-// security items still apply after it.
 package compose
 
 import (
@@ -20,22 +16,15 @@ import (
 //go:embed base.yaml
 var baseYAML []byte
 
-// Composition is what Validate, Start and Reload carry instead of a profile.
 type Composition struct {
-	Sources []Source
-	// InfoFilter matches the names of information nodes, which stay out of the pool.
+	Sources    []Source
 	InfoFilter string
 	Plan       []byte
-	// Warp is the WARP exit's device; without it the exit is unavailable (docs/exits.md §3.3).
-	Warp *controlpb.WarpAccount
-	// VpnGate are the VPN Gate exit's servers, as the UI picked them; without any the exit
-	// is unavailable (docs/exits.md §5.3).
-	VpnGate []*controlpb.VpnGateServer
-	// Mesh are the networks the user added in the app (docs/mesh.md §10.3).
-	Mesh []*controlpb.MeshNetwork
+	Warp       *controlpb.WarpAccount
+	VpnGate    []*controlpb.VpnGateServer
+	Mesh       []*controlpb.MeshNetwork
 }
 
-// FromMessage is the request's node pool and plan, or nil when it carries config_yaml.
 func FromMessage(request *controlpb.Composition) *Composition {
 	if request == nil {
 		return nil
@@ -57,8 +46,6 @@ func FromMessage(request *controlpb.Composition) *Composition {
 	return out
 }
 
-// Result is a composed configuration with its report. Lines[i] is the rule
-// Report.Rules[i] describes, as the configuration writes it.
 type Result struct {
 	Config map[string]any
 	Report *controlpb.CompositionReport
@@ -66,60 +53,45 @@ type Result struct {
 }
 
 const (
-	ReasonRegionEmpty = "region_empty"
-	ReasonGroupEmpty  = "group_empty"
-	// The target exit has nothing to run on, or the target mesh outbound is gone: the
-	// entry rejects its connections rather than go out some other way (decision D21).
+	ReasonRegionEmpty       = "region_empty"
+	ReasonGroupEmpty        = "group_empty"
 	ReasonEgressUnavailable = "egress_unavailable"
 	ReasonMeshMissing       = "mesh_missing"
-	// An exit's via group has no members, so the exit goes through "proxy" meanwhile.
-	ReasonViaEmpty = "via_empty"
-	// An option of a mesh outbound that serves other devices was turned off (docs/mesh.md §4).
-	ReasonMeshRestricted = "mesh_restricted"
+	ReasonViaEmpty          = "via_empty"
+	ReasonMeshRestricted    = "mesh_restricted"
 
 	providerPrefix = "pool:"
-	// compatible is mihomo's stand-in for a group without members; it rejects.
-	compatible = "COMPATIBLE"
+	compatible     = "COMPATIBLE"
 )
 
-// group is a group of the generated configuration.
 type group struct {
-	id     string
-	name   string
-	kind   controlpb.GroupKind
-	region string
-	plan   *PlanGroup
-	nodes  []*node
-	others []string // names of the group's other members
-	// otherIDs are the ids of the other members, in the same order.
+	id       string
+	name     string
+	kind     controlpb.GroupKind
+	region   string
+	plan     *PlanGroup
+	nodes    []*node
+	others   []string
 	otherIDs []string
 }
 
 func (g *group) empty() bool { return len(g.nodes) == 0 && len(g.others) == 0 }
 
 type composer struct {
-	plan    *Plan
-	sources []Source
-	pool    []*node
-	groups  []*group
-	byID    map[string]*group
-	// mesh are the mesh outbounds: the networks of the composition, then the pool's. They
-	// are by their plan id too.
-	mesh     []*node
-	meshByID map[string]*node
-	warp     *controlpb.WarpAccount
-	// warpUsed is set once a rule goes to the WARP exit and it has a device.
-	warpUsed bool
-	vpnGate  []*controlpb.VpnGateServer
-	// vpnGateUsed is set once a rule goes to the VPN Gate exit and it has servers.
+	plan        *Plan
+	sources     []Source
+	pool        []*node
+	groups      []*group
+	byID        map[string]*group
+	mesh        []*node
+	meshByID    map[string]*node
+	warp        *controlpb.WarpAccount
+	warpUsed    bool
+	vpnGate     []*controlpb.VpnGateServer
 	vpnGateUsed bool
-	// share names the exits and mesh outbounds whether or not they run here: an exported
-	// plan goes to configurations that bring their own.
-	share bool
+	share       bool
 }
 
-// newComposer reads the plan and the sources, and works out the pool and every group's
-// members.
 func newComposer(composition Composition) (*composer, error) {
 	plan, err := ParsePlan(composition.Plan)
 	if err != nil {
@@ -147,7 +119,6 @@ func newComposer(composition Composition) (*composer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("plan: %w", err)
 	}
-	// The networks are named before the nodes: the user chose their names.
 	if c.mesh, err = networkNodes(composition.Mesh, taken); err != nil {
 		return nil, err
 	}
@@ -168,8 +139,6 @@ func newComposer(composition Composition) (*composer, error) {
 	return c, nil
 }
 
-// Compose assembles the configuration: the base section, one inline provider per
-// source, the groups and the rules.
 func Compose(composition Composition) (*Result, error) {
 	return assemble(composition, false)
 }
@@ -208,11 +177,7 @@ func assemble(composition Composition, static bool) (*Result, error) {
 	if len(c.plan.Providers) > 0 {
 		config["rule-providers"] = c.plan.Providers
 	}
-	// The mesh outbounds and the exits are outbounds of their own: no provider holds them,
-	// so no group's use and filter takes them in.
 	var proxies []any
-	// Provider members always follow explicit proxies. Ordered groups therefore
-	// need their matched nodes available by name, even on desktop.
 	listed := make(map[*node]bool)
 	for _, g := range c.groups {
 		if g.ordered() {
@@ -267,8 +232,6 @@ func (c *composer) poolNode(n *node) *controlpb.PoolNode {
 	}
 }
 
-// Preview works out one group's members for the group editor (PreviewGroup). A region
-// without nodes has no group, and so no members.
 func Preview(composition Composition, groupID string) (*controlpb.PreviewGroupResponse, error) {
 	c, err := newComposer(composition)
 	if err != nil {
@@ -306,7 +269,6 @@ func checkSources(sources []Source) error {
 	return nil
 }
 
-// builtinName is a built-in group's name when the plan gives none.
 func builtinName(id, locale string) string {
 	names := map[string][2]string{GroupProxy: {"节点选择", "Proxy"}, GroupAuto: {"自动选择", "Auto"}}
 	if locale == localeEN {
@@ -317,16 +279,11 @@ func builtinName(id, locale string) string {
 
 func regionCode(id string) string { return strings.TrimPrefix(id, regionPrefix) }
 
-// groupNames settles every name a group may take, before the pool takes node names: the
-// built-in and custom groups, and every region of the table whether it has nodes or not.
-// Names must be unique, and differ from the providers'.
 func (c *composer) groupNames() (map[string]bool, error) {
 	taken := map[string]bool{}
 	for _, name := range reservedNames {
 		taken[name] = true
 	}
-	// The exits' names are the plan's whether they run or not, so turning one on renames
-	// nothing. The VPN Gate servers' names come with the composition.
 	taken[warpName(c.plan.Locale)] = true
 	taken[vpnGateName(c.plan.Locale)] = true
 	for _, server := range c.vpnGate {
@@ -363,7 +320,6 @@ func (c *composer) groupNames() (map[string]bool, error) {
 	return taken, nil
 }
 
-// name is the generated name of the built-in or region group id.
 func (c *composer) name(id string) string {
 	if planned := c.plan.group(id); planned != nil && planned.Name != "" {
 		return planned.Name
@@ -375,8 +331,6 @@ func (c *composer) name(id string) string {
 	return builtinName(id, c.plan.Locale)
 }
 
-// layOutGroups orders the groups as the configuration lists them: the built-in groups, the
-// regions that have nodes in table order, then the custom groups in plan order.
 func (c *composer) layOutGroups() {
 	add := func(g *group) {
 		c.groups = append(c.groups, g)
@@ -436,8 +390,6 @@ func (c *composer) layOutGroups() {
 	}
 }
 
-// resolveMembers applies docs/routing.md §4.5: regions, sources and the name match add
-// up, the exclusion takes away, and the picked nodes and other members join regardless.
 func (c *composer) resolveMembers(g *group) {
 	members := g.plan.Members
 	chosen := make([]bool, len(c.pool))
@@ -478,7 +430,6 @@ func (c *composer) resolveMembers(g *group) {
 		case slices.Contains(outbounds, other):
 			add(other, other)
 		default:
-			// A region without nodes has no group to join.
 			if member, ok := c.byID[other]; ok {
 				add(member.id, member.name)
 			}
@@ -488,7 +439,6 @@ func (c *composer) resolveMembers(g *group) {
 
 func providerName(source Source) string { return providerPrefix + source.ID }
 
-// providers turns each source with nodes into an inline provider.
 func (c *composer) providers() map[string]any {
 	providers := map[string]any{}
 	for index, source := range c.sources {
@@ -505,8 +455,6 @@ func (c *composer) providers() map[string]any {
 	return providers
 }
 
-// exactFilter matches exactly the given names, as mihomo's group filter reads it: the
-// backtick separates filters, so it is spelled out as \x60.
 func exactFilter(nodes []*node) string {
 	names := make([]string, len(nodes))
 	for i, n := range nodes {
@@ -531,7 +479,6 @@ func (g *group) orderedNames() []string {
 		slots[last] = append(slots[last], remaining[pos.Name]...)
 		delete(remaining, pos.Name)
 	}
-	// New matches, including those from a replacement pool, keep pool order.
 	for _, n := range g.nodes {
 		if _, ok := remaining[n.original]; ok {
 			slots[last] = append(slots[last], n.name)
@@ -568,9 +515,6 @@ func (c *composer) groupConfigs(report *controlpb.CompositionReport, static bool
 				}
 			}
 			config["use"] = use
-			// Members are names, so the generated configuration holds what the plan computed;
-			// a filter that mihomo evaluated on its own could not leave out the exclusions
-			// while keeping the picked nodes (docs/routing.md §8.5).
 			if len(g.nodes) != len(c.pool) {
 				config["filter"] = exactFilter(g.nodes)
 			}
@@ -617,11 +561,6 @@ func (c *composer) applyOptions(config map[string]any, planned *PlanGroup) {
 	}
 }
 
-// target is the name a rule entry's target has in the configuration. A region without
-// nodes or a group without members cannot take traffic, so the entry goes to the "proxy"
-// group meanwhile and the report says so. An exit or a mesh outbound that is not there
-// rejects instead: going out through a node is what the user picked them to avoid, and
-// a node cannot reach the user's own networks anyway.
 func (c *composer) target(entryID, target string, report *controlpb.CompositionReport) string {
 	if slices.Contains(outbounds, target) {
 		return target
@@ -680,7 +619,6 @@ func (c *composer) target(entryID, target string, report *controlpb.CompositionR
 	return c.byID[GroupProxy].name
 }
 
-// rules expands the enabled entries in order, one rule per item, and ends with the fallback.
 func (c *composer) rules(result *Result) []any {
 	var rules []any
 	add := func(entryID, kind, payload, target, line string) {

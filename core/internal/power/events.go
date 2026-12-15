@@ -1,6 +1,3 @@
-// Package power coalesces Windows suspend/resume notifications without doing recovery
-// work on an SCM or Powrprof callback. Remembering the cycle as well as the latest state
-// means a fast sleep+wake is not lost when the consumer has not read the sleep event yet.
 package power
 
 import (
@@ -11,9 +8,9 @@ import (
 )
 
 const (
-	Suspend         = uint32(4) // PBT_APMSUSPEND
+	Suspend         = uint32(4)
 	ResumeCritical  = uint32(6)
-	ResumeUser      = uint32(7) // PBT_APMRESUMESUSPEND
+	ResumeUser      = uint32(7)
 	ResumeAutomatic = uint32(18)
 )
 
@@ -54,8 +51,6 @@ func (q *Queue) Publish(kind uint32) {
 		next.Sleeping = true
 	case ResumeAutomatic, ResumeUser, ResumeCritical:
 		if q.initialized && !next.Sleeping {
-			// Automatic/user wake are two notifications of one wake, even if user
-			// activity comes much later. Critical resume can have no preceding sleep.
 			if kind != ResumeCritical || q.now().Sub(q.lastResume) < 2*time.Second {
 				return
 			}
@@ -76,9 +71,6 @@ func (q *Queue) Publish(kind uint32) {
 	}
 }
 
-// NetworkAvailable checks local link/address readiness, not internet reachability. It
-// sends no probe traffic. Recovery calls it after removing its own TUN, so that TUN's
-// address cannot stand in for a working uplink. Start still reports any provider failure.
 func NetworkAvailable() bool {
 	interfaces, err := net.Interfaces()
 	if err != nil {

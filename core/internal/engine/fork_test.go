@@ -19,7 +19,6 @@ func forkNode(cfg *config.Config) C.Proxy {
 	if proxy := cfg.Proxies["node"]; proxy != nil {
 		return proxy
 	}
-	// Composed sources are inline providers, rather than top-level proxies.
 	for _, provider := range cfg.Providers {
 		for _, proxy := range provider.Proxies() {
 			if proxy.Name() == "node" {
@@ -45,9 +44,6 @@ func forkProfile(t *testing.T, node map[string]any, composed bool) admission.Pro
 	}}
 }
 
-// forkRefuses reports whether the fork itself refuses node. A subscription's nodes reach it
-// through subconv (D54), which leaves out or repairs what mihomo would refuse, so the node
-// goes in an override, which subconv does not read, on top of a source of the same kind.
 func forkRefuses(t *testing.T, node map[string]any, composed bool) bool {
 	t.Helper()
 	override, err := yaml.Marshal(map[string]any{"prepend-proxies": []any{node}})
@@ -86,7 +82,6 @@ func TestForkAnyTLSRealitySurvivesAdmissionAndComposition(t *testing.T) {
 		if !bytes.Contains(raw, []byte("support-x25519mlkem768: false")) {
 			t.Fatalf("explicit REALITY legacy choice was lost: %s", raw)
 		}
-		// The fork must reject an incompatible security configuration, not ignore it.
 		node["ech-opts"] = map[string]any{"enable": true}
 		if !forkRefuses(t, node, composed) {
 			t.Fatal("accepted ECH together with REALITY")
@@ -151,7 +146,7 @@ func TestForkSnellSurvivesAdmissionAndComposition(t *testing.T) {
 			{6, "mode", "invalid"},
 			{6, "psk", "short"},
 			{6, "obfs-opts", map[string]any{"mode": "tls"}},
-			{4, "userkey", "openweir-client"}, // v6 only
+			{4, "userkey", "openweir-client"},
 			{6, "userkey", strings.Repeat("k", 256)},
 		} {
 			node := map[string]any{
@@ -201,8 +196,6 @@ rules: ["MATCH,DIRECT"]
 	if listener.Address() != "outbound://home-link" {
 		t.Fatalf("reverse virtual listener became a local socket: %s", listener.Address())
 	}
-	// "My plan" uses inline providers. The fork requires reverse outbounds in
-	// static proxies, so unsupported placement must be rejected, not discarded.
 	node := map[string]any{"name": "node", "type": "vless-reverse"}
 	if _, err := admitProfile(forkProfile(t, node, true), noTUN); err == nil {
 		t.Fatal("accepted a reverse outbound inside a composed provider")

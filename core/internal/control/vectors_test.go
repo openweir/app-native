@@ -18,8 +18,6 @@ import (
 	"github.com/openweir/app-native/core/internal/peer"
 )
 
-// vectorEngine answers the shared vectors' requests with fixed results and keeps what it
-// was asked, so the vectors stay independent of mihomo and the region table.
 type vectorEngine struct {
 	unlinked
 	profile    *admission.Profile
@@ -111,8 +109,6 @@ func (e *vectorEngine) ListGeoCategories() (*controlpb.ListGeoCategoriesResponse
 	}, nil
 }
 
-// TestSharedVectors answers the requests Python encodes and must produce the exact
-// response bytes Python expects (testdata/control-vectors.json).
 func TestSharedVectors(t *testing.T) {
 	raw, err := os.ReadFile("../../testdata/control-vectors.json")
 	if err != nil {

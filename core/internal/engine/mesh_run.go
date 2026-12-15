@@ -16,29 +16,16 @@ import (
 	"github.com/openweir/app-native/core/internal/compose"
 )
 
-// Mesh outbounds run for as long as their configuration does (docs/mesh.md §10.4). mihomo
-// starts one at its first connection and, when a reload replaces it, leaves the old one to
-// the garbage collector, so a Tailscale or ZeroTier node could run twice on one state
-// directory for a while. The engine keeps the one that runs when a reload leaves its
-// settings as they were, and closes the others before the new configuration applies. It
-// starts the networks the user added in the app as soon as it applies a configuration;
-// the mesh outbounds a subscription or a profile brings start at their first connection,
-// as mihomo has them, since nothing the user did asked them to join their networks.
-
-// meshKinds are the mesh outbounds' types in the configuration.
 var meshKinds = []string{"tailscale", "zerotier", "easytier"}
 
-// meshOutbound is a mesh outbound of the running configuration.
 type meshOutbound struct {
-	name string
-	// adapter is the outbound as mihomo wraps it, which a reload hands on to the next
-	// configuration when the settings are the same.
+	name        string
 	adapter     C.ProxyAdapter
-	fingerprint string // the settings as the configuration wrote them
+	fingerprint string
 
 	mu       sync.Mutex
-	id       string // the mesh id when a composition made it; a reload may change it
-	startErr error  // why the last start failed; nil once it starts
+	id       string
+	startErr error
 }
 
 func (m *meshOutbound) setID(id string) {
@@ -65,9 +52,6 @@ func (m *meshOutbound) lastStartErr() error {
 	return m.startErr
 }
 
-// startMesh starts a mesh outbound without making a connection: mihomo's three each start
-// in DialContext before they wait for the network, so with a cancelled context the call
-// comes back once the start is done. Tests replace it.
 var startMesh = func(outbound C.ProxyAdapter) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -81,8 +65,6 @@ var startMesh = func(outbound C.ProxyAdapter) error {
 	return err
 }
 
-// meshFingerprints are the mesh outbounds among the configuration's proxies, in order, with
-// their settings as canonical JSON.
 func meshFingerprints(doc map[string]any) (names []string, fingerprints map[string]string) {
 	fingerprints = map[string]string{}
 	items, _ := doc["proxies"].([]any)
@@ -96,7 +78,6 @@ func meshFingerprints(doc map[string]any) (names []string, fingerprints map[stri
 		if name == "" || !slices.Contains(meshKinds, kind) {
 			continue
 		}
-		// encoding/json writes mapping keys in order.
 		data, err := json.Marshal(proxy)
 		if err != nil {
 			continue
@@ -107,24 +88,18 @@ func meshFingerprints(doc map[string]any) (names []string, fingerprints map[stri
 	return names, fingerprints
 }
 
-// meshRun is what applying a configuration does to the mesh outbounds.
 type meshRun struct {
 	order    []string
 	next     map[string]*meshOutbound
-	fresh    []*meshOutbound  // the app's networks, to start once applied
-	replaced []C.ProxyAdapter // the running ones the configuration no longer has
-	// networks are the ids of the composition's networks, whose state stays; nil when the
-	// configuration is no composition, which leaves every state as it is.
+	fresh    []*meshOutbound
+	replaced []C.ProxyAdapter
 	networks []string
 }
 
-// adoptMesh prepares the configuration's mesh outbounds before it is applied: an outbound
-// whose settings are the ones running takes over the running outbound, and the one mihomo
-// parsed for it closes before it ever starts.
 func (e *Engine) adoptMesh(admitted *admittedConfig) *meshRun {
 	order, fingerprints := meshFingerprints(admitted.doc)
 	ids := map[string]string{}
-	networks := map[string]bool{} // the composition's own networks, which have no source
+	networks := map[string]bool{}
 	for _, mesh := range admitted.report.GetMesh() {
 		ids[mesh.GetName()] = mesh.GetId()
 		networks[mesh.GetName()] = mesh.GetSourceId() == ""
@@ -141,8 +116,6 @@ func (e *Engine) adoptMesh(admitted *admittedConfig) *meshRun {
 		}
 		run.order = append(run.order, name)
 		if old := running[name]; old != nil && old.fingerprint == fingerprints[name] {
-			// Every group of the new configuration, GLOBAL among them, holds this Proxy, so
-			// the running outbound goes into it rather than into the proxy table alone.
 			parsed := proxy.ProxyAdapter
 			proxy.ProxyAdapter = old.adapter
 			_ = parsed.Close()
@@ -165,16 +138,12 @@ func (e *Engine) adoptMesh(admitted *admittedConfig) *meshRun {
 	return run
 }
 
-// closeReplaced closes the outbounds the configuration replaces, before it applies: once
-// it does, a connection may start a successor on the state they hold.
 func closeReplaced(run *meshRun) {
 	for _, outbound := range run.replaced {
 		_ = outbound.Close()
 	}
 }
 
-// runMesh follows hub.ApplyConfig: the state of networks the composition no longer has
-// goes, and the app's networks start.
 func (e *Engine) runMesh(run *meshRun) {
 	e.meshMu.Lock()
 	e.mesh, e.meshOrder = run.next, run.order
@@ -182,8 +151,6 @@ func (e *Engine) runMesh(run *meshRun) {
 	if run.networks != nil {
 		pruneMeshState(e.home, run.networks)
 	}
-	// Taken now: a start still under way once the configuration has moved on keeps the
-	// function it began with.
 	start := startMesh
 	for _, outbound := range run.fresh {
 		e.meshStarts.Go(func() {
@@ -195,8 +162,6 @@ func (e *Engine) runMesh(run *meshRun) {
 	}
 }
 
-// closeMesh closes every mesh outbound, as the configuration stops, and waits for the
-// starts still under way.
 func (e *Engine) closeMesh() {
 	e.meshMu.Lock()
 	running := e.mesh
@@ -208,7 +173,6 @@ func (e *Engine) closeMesh() {
 	e.meshStarts.Wait()
 }
 
-// meshOutbounds are the running mesh outbounds in configuration order.
 func (e *Engine) meshOutbounds() []*meshOutbound {
 	e.meshMu.Lock()
 	defer e.meshMu.Unlock()
@@ -225,9 +189,6 @@ func (e *Engine) meshOutbound(name string) *meshOutbound {
 	return e.mesh[name]
 }
 
-// pruneMeshState removes the state directories under the home's mesh directory that
-// belong to no network of keep: a removed network's login and identity go with it. Only
-// directories named like a network id are touched.
 func pruneMeshState(home string, keep []string) {
 	root := filepath.Join(home, compose.MeshStateRoot)
 	entries, err := os.ReadDir(root)

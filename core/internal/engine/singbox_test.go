@@ -6,8 +6,6 @@ import (
 	"github.com/openweir/app-native/core/internal/admission"
 )
 
-// A sing-box subscription, converted by github.com/openweir/subconv, must be a profile mihomo
-// itself accepts: parsed by executor.ParseWithBytes and verified by the admission pipeline.
 const singBoxProfile = `{
   "outbounds": [
     { "type": "selector", "tag": "Proxy", "outbounds": ["Auto", "SS", "VLESS REALITY", "Trojan WS", "direct"] },

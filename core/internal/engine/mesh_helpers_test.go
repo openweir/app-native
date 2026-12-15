@@ -16,7 +16,6 @@ func mustPrefix(t *testing.T, text string) netip.Prefix {
 	return prefix
 }
 
-// zeroTierPeers are a root, a device with a path and one without.
 func zeroTierPeers() []ZT.PeerStatus {
 	return []ZT.PeerStatus{
 		{Role: ZT.PeerRolePlanet, Paths: []ZT.PeerPath{{}}},

@@ -6,8 +6,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// Kept separate from the base Engine interface for protocol-vector engines which do
-// not own a writable data home. Authorization still runs in dispatch before this.
 type geoEngine interface {
 	GetGeoUpdate() (*controlpb.GetGeoUpdateResponse, error)
 	UploadGeo(context.Context, *controlpb.UploadGeoRequest) error

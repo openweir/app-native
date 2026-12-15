@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// A service that restarts for a new owner exits cleanly when its helper will start it again,
-// and with an error when the helper did not start: only that makes the SCM's recovery start
-// it. A stop the SCM asked for is clean.
 func TestRestartWithoutItsHelperExitsWithAnError(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

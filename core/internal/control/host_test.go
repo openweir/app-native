@@ -19,7 +19,6 @@ import (
 	"github.com/openweir/app-native/core/internal/sysproxy"
 )
 
-// fakeHost owns the service for owner and records what the dispatcher tells it.
 type fakeHost struct {
 	owner         string
 	claimErr      error
@@ -31,10 +30,8 @@ type fakeHost struct {
 	recoveryError string
 	proxyErr      error
 	stopErr       error
-	// tookOver lists who asked to take over; the owner package decides who may.
-	tookOver []string
-	// claimTakes is how long the platform takes to say whether a caller may claim.
-	claimTakes time.Duration
+	tookOver      []string
+	claimTakes    time.Duration
 }
 
 func (h *fakeHost) Ownership(caller peer.Identity) controlpb.Ownership {
@@ -141,7 +138,6 @@ func getStatus(r *controlpb.Request) {
 	r.Method = &controlpb.Request_GetStatus{GetStatus: &controlpb.GetStatusRequest{}}
 }
 
-// Only the owner reaches the core; everyone may ask GetInfo and Claim (§5.4).
 func TestHostAdmitsTheOwner(t *testing.T) {
 	host := &fakeHost{owner: "S-1-5-21-1"}
 	dispatcher := New(Options{Engine: unlinked{}, HostMethods: true, Host: host})
@@ -178,7 +174,6 @@ func TestHostAdmitsTheOwner(t *testing.T) {
 	expectError(t, callAs(t, dispatcher, ctx, other, request(32, claimRequest)), 32, CodeOwnedByOtherUser)
 }
 
-// A service without an owner has no engine yet, and answers GetInfo all the same.
 func TestHostWithoutAnEngine(t *testing.T) {
 	host := &fakeHost{owner: "S-1-5-21-1"}
 	dispatcher := New(Options{HostMethods: true, Host: host})
@@ -187,15 +182,12 @@ func TestHostWithoutAnEngine(t *testing.T) {
 	if info.GetCoreVersion() != engine.Version() || info.GetState() != controlpb.RunState_RUN_STATE_STOPPED {
 		t.Fatalf("info = %v", info)
 	}
-	// Even an owner the host lets through finds no engine until the new process opens it.
 	expectError(t, callAs(t, dispatcher, context.Background(), peer.Identity{UserID: "S-1-5-21-1"}, request(2, getStatus)), 2, CodeNotClaimed)
 	if dispatcher.Running() {
 		t.Fatal("running without an engine")
 	}
 }
 
-// Start, Reload and Resume hand the host what the core took; Stop and Suspend tell it the
-// tunnel went down, for good or until the owner signs in again.
 func TestHostKeepsWhatTheCoreRuns(t *testing.T) {
 	host := &fakeHost{owner: "S-1-5-21-1"}
 	dispatcher := New(Options{Engine: core, HostMethods: true, Host: host})
@@ -237,7 +229,6 @@ func TestHostKeepsWhatTheCoreRuns(t *testing.T) {
 	if err := dispatcher.ResumeContext(ctx, host.applied[0]); err != nil || !dispatcher.Running() || len(host.applied) != 3 {
 		t.Fatalf("resume: %v, applied %d", err, len(host.applied))
 	}
-	// Resuming a running core leaves it alone.
 	if err := dispatcher.ResumeContext(ctx, host.applied[0]); err != nil || len(host.applied) != 3 {
 		t.Fatalf("second resume: %v, applied %d", err, len(host.applied))
 	}
@@ -247,8 +238,6 @@ func TestHostKeepsWhatTheCoreRuns(t *testing.T) {
 	}
 }
 
-// Claim leaves the core to its owner; a take-over (decision D5b) has the host stop it, under
-// the lock that Claim already holds.
 func TestHostTakeOver(t *testing.T) {
 	host := &fakeHost{owner: "S-1-5-21-1"}
 	dispatcher := New(Options{Engine: core, HostMethods: true, Host: host})
@@ -271,11 +260,9 @@ func TestHostTakeOver(t *testing.T) {
 	if len(host.tookOver) != 1 || host.tookOver[0] != admin.UserID || dispatcher.Running() {
 		t.Fatalf("took over for %v, running %v", host.tookOver, dispatcher.Running())
 	}
-	// Taking over the development server is claiming it: its user owns it already.
 	expectOK(t, call(t, development(t), request(4, takeOverRequest)))
 }
 
-// The development server's only user is its owner.
 func TestDevelopmentOwnership(t *testing.T) {
 	info := call(t, development(t), request(1, getInfo)).GetGetInfo()
 	if info.GetOwnership() != controlpb.Ownership_OWNERSHIP_CALLER {
@@ -285,8 +272,6 @@ func TestDevelopmentOwnership(t *testing.T) {
 
 var _ server.Gate = (*Dispatcher)(nil)
 
-// The server refuses a large request from anyone but the owner unread; the answer is the
-// one any method but GetInfo and Claim gets them, under the request's own id.
 func TestRefusalOfALargeRequest(t *testing.T) {
 	host := &fakeHost{owner: "S-1-5-21-1"}
 	d := New(Options{Engine: unlinked{}, HostMethods: true, Host: host})
@@ -306,17 +291,12 @@ func TestRefusalOfALargeRequest(t *testing.T) {
 		}
 		expectError(t, decode(t, refusal(head)), 1<<40, code)
 	}
-	// A head without the id still gets an answer, for request 0.
 	expectError(t, decode(t, d.Refusal(peer.Identity{UserID: "idle"})([]byte{0xff})), 0, CodeNotClaimed)
-	// Hosts without owners take requests of any size.
 	if development(t).Refusal(peer.Identity{UserID: "501"}) != nil {
 		t.Fatal("the development server refuses large requests")
 	}
 }
 
-// The host's failures used to come back as operation_failed with English the UI could only
-// show as it was. Each now has a code the UI words itself; a start whose system proxy
-// failed says that the tunnel is up.
 func TestHostFailuresHaveTheirOwnCodes(t *testing.T) {
 	host := &fakeHost{owner: "S-1-5-21-1"}
 	dispatcher := New(Options{Engine: core, HostMethods: true, Host: host})
@@ -338,7 +318,6 @@ func TestHostFailuresHaveTheirOwnCodes(t *testing.T) {
 	reloaded := callAs(t, dispatcher, ctx, owner, request(2, reloadRequest(profileYAML(port), withProxy)))
 	expectError(t, reloaded, 2, CodeStartedWithoutSystemProxy)
 	expectError(t, callAs(t, dispatcher, ctx, owner, request(3, systemProxyRequest(true))), 3, CodeSystemProxyFailed)
-	// A Linux desktop that keeps its proxy settings nowhere the service can set them.
 	host.proxyErr = fmt.Errorf("read the owner's proxy settings: %w", sysproxy.ErrUnsupportedDesktop)
 	unsupported := callAs(t, dispatcher, ctx, owner, request(3, systemProxyRequest(true)))
 	expectError(t, unsupported, 3, CodeSystemProxyUnavailable)
@@ -357,12 +336,10 @@ func TestHostFailuresHaveTheirOwnCodes(t *testing.T) {
 	host.claimErr = errors.New("record the owner: disk full")
 	expectError(t, callAs(t, dispatcher, ctx, admin, request(5, claimRequest)), 5, CodeClaimFailed)
 	expectError(t, callAs(t, dispatcher, ctx, admin, request(6, takeOverRequest)), 6, CodeTakeOverFailed)
-	// A refusal stays a refusal, wrapped or not.
 	host.claimErr = fmt.Errorf("taking over needs an administrator's rights: %w", ErrOwnedByOtherUser)
 	expectError(t, callAs(t, dispatcher, ctx, admin, request(7, takeOverRequest)), 7, CodeOwnedByOtherUser)
 }
 
-// A port another program holds is named, for the UI to say in its own words.
 func TestPortInUseIsNamed(t *testing.T) {
 	dispatcher := development(t)
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
@@ -378,7 +355,6 @@ func TestPortInUseIsNamed(t *testing.T) {
 	}
 }
 
-// providerEngine fails to update its providers.
 type providerEngine struct {
 	unlinked
 	err error

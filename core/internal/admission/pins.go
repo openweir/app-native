@@ -9,12 +9,6 @@ import (
 	"github.com/openweir/app-native/core/internal/tunclean"
 )
 
-// unpinnedTunKeys are the TUN options that pins delete (§3.3 #7). The UID, Android-user,
-// package and interface lists choose whose traffic the TUN takes, and the TUN is the whole
-// machine's (D66): as root the service would otherwise route the other users' traffic, or
-// leave it out, as the owner's profile says. The address sets, marks and fallback rule are
-// auto-redirect's, which owned mode turns off; the fallback rule would also sit outside the
-// pinned rules, where the clean-up does not look.
 var unpinnedTunKeys = []string{
 	"include-uid",
 	"include-uid-range",
@@ -36,12 +30,6 @@ func pinned(pins tunclean.Pins) bool {
 	return pins != tunclean.Pins{}
 }
 
-// pinTun holds the owned TUN to the host's pins (D67): the device, sing-tun's route table and
-// the first of its rules, which tunclean removes after a crash, so the next start and the
-// service's -cleanup find the TUN's leftovers where they look. redir-port and tproxy-port go to
-// 0: they only receive what firewall rules send them, which the service never writes, and as
-// root they would open ports the owner chose. Like the rest of the patch it comes after the
-// overrides.
 func pinTun(doc map[string]any, tun map[string]any, pins tunclean.Pins) {
 	tun["device"] = pins.Device
 	tun["iproute2-table-index"] = pins.Table
@@ -53,7 +41,6 @@ func pinTun(doc map[string]any, tun map[string]any, pins tunclean.Pins) {
 	doc["tproxy-port"] = 0
 }
 
-// verifyPins checks that mihomo read the pins and nothing that pinTun deletes.
 func verifyPins(tun LC.Tun, redirPort, tproxyPort int, pins tunclean.Pins) error {
 	if tun.Device != pins.Device || tun.IPRoute2TableIndex != pins.Table || tun.IPRoute2RuleIndex != pins.RuleIndex {
 		return fmt.Errorf("the TUN is %q with table %d and rules from %d, want %q, %d and %d",

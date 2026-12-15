@@ -14,24 +14,15 @@ import (
 	"github.com/openweir/app-native/core/internal/sysproxy"
 )
 
-// What the service keeps in the owner's home besides mihomo's own files (§5.1). Only SYSTEM
-// writes there; the owner may read it.
 const (
-	// profileFile is the last profile the core took, as Start carries it: the source (a
-	// subscription's YAML or a composition), the overrides and the run options.
-	profileFile = "profile.json"
-	// stateFile holds was_running: whether the tunnel comes back at the next sign-in.
-	stateFile = "state.json"
-	// proxyFile holds the owner's own proxy settings while the service's are in place, so
-	// that they come back even after a crash.
+	profileFile       = "profile.json"
+	stateFile         = "state.json"
 	proxyFile         = "proxy.json"
 	resumeAttemptFile = "resume-attempt.json"
 )
 
 type kept struct{ home string }
 
-// An unfinished automatic start survives a process crash. On the next start it blocks
-// another automatic attempt until the user connects, preventing an SCM crash loop.
 func (k kept) resumeInterrupted() bool {
 	_, err := os.Stat(k.path(resumeAttemptFile))
 	return err == nil
@@ -61,7 +52,6 @@ type state struct {
 
 func (k kept) path(name string) string { return filepath.Join(k.home, name) }
 
-// profile is nil when the owner never started the core.
 func (k kept) profile() (*controlpb.StartRequest, error) {
 	raw, err := os.ReadFile(k.path(profileFile))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -99,7 +89,6 @@ func (k kept) setWasRunning(running bool) error {
 	return writeFile(k.path(stateFile), raw)
 }
 
-// previousProxy is the owner's own proxy settings, while the service's are in place.
 func (k kept) previousProxy() (sysproxy.Settings, bool, error) {
 	raw, err := os.ReadFile(k.path(proxyFile))
 	if errors.Is(err, fs.ErrNotExist) {

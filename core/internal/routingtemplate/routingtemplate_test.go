@@ -36,7 +36,6 @@ rules:
   - MATCH,Proxy
 `
 
-// branch serves a rules branch with template, counting the requests; down makes it fail.
 func branch(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Bool) {
 	t.Helper()
 	sum := sha256.Sum256([]byte(template))
@@ -72,7 +71,6 @@ func TestRefreshKeepsTheTemplateAndReadsItOffline(t *testing.T) {
 	hosts := []rules.Host{{Base: server.URL, Operator: "test"}}
 	source := New(dir, hosts, server.Client())
 
-	// Before a refresh the client has no template, and asks no host.
 	if _, err := source.Client().Template(context.Background()); err == nil || requests.Load() != 0 {
 		t.Fatalf("template before a refresh: %v, %d requests", err, requests.Load())
 	}
@@ -88,12 +86,10 @@ func TestRefreshKeepsTheTemplateAndReadsItOffline(t *testing.T) {
 	if requests.Load() != asked {
 		t.Fatal("the client went to the network")
 	}
-	// A second refresh within RefreshEvery asks nothing.
 	source.Refresh()
 	if requests.Load() != asked {
 		t.Fatal("refreshed again at once")
 	}
-	// A new Source on the same directory, as after a restart, has the template.
 	if got, err := New(dir, hosts, server.Client()).Client().Template(context.Background()); err != nil || got.Version != 7 {
 		t.Fatalf("after a restart: %+v, %v", got, err)
 	}

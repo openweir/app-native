@@ -19,9 +19,6 @@ import (
 	"github.com/openweir/app-native/core/internal/routingtemplate"
 )
 
-// Every format subconv reads becomes a profile mihomo loads (D54): the samples of
-// compose's testdata/formats, admitted as a subscription's own rules. They carry the fork's
-// protocols, Naive among them, so the native-tag CI build runs this too (TestFork*).
 func TestForkEveryFormatIsAdmitted(t *testing.T) {
 	const dir = "../compose/testdata/formats"
 	entries, err := os.ReadDir(dir)
@@ -36,11 +33,9 @@ func TestForkEveryFormatIsAdmitted(t *testing.T) {
 		admitted, err := admitProfile(admission.Profile{Config: data}, noTUN)
 		switch {
 		case err != nil && !features.WithNaive && strings.Contains(err.Error(), "naive support is not included"):
-			// The native-tag CI build loads Naive nodes; ordinary test builds have none.
 			t.Logf("%s: %v", entry.Name(), err)
 			continue
 		case err != nil && strings.Contains(err.Error(), "not found in GeoSite.dat"):
-			// The test home's GEO data has fewer categories than the release files.
 			t.Logf("%s: %v", entry.Name(), err)
 			continue
 		case err != nil:
@@ -53,8 +48,6 @@ func TestForkEveryFormatIsAdmitted(t *testing.T) {
 	}
 }
 
-// A routing template as the rules branch serves it, without rule providers, which mihomo
-// would download.
 const routingTemplate = `proxy-groups:
   - name: "🚀 Proxy"
     type: select
@@ -68,7 +61,6 @@ rules:
   - "MATCH,🚀 Proxy"
 `
 
-// serveTemplate serves a rules branch with routingTemplate.
 func serveTemplate(t *testing.T) *httptest.Server {
 	t.Helper()
 	sum := sha256.Sum256([]byte(routingTemplate))
@@ -93,9 +85,6 @@ func serveTemplate(t *testing.T) *httptest.Server {
 	return server
 }
 
-// A subscription without rules of its own routes by subconv's routing template (D54): the
-// engine gets it as it inspects a subscription, keeps it in the home, and reads it from there
-// when it admits the subscription, with no host answering.
 func TestRoutingTemplate(t *testing.T) {
 	server := serveTemplate(t)
 	cache := filepath.Join(testHome, routingtemplate.Dir)
@@ -136,7 +125,6 @@ func TestRoutingTemplate(t *testing.T) {
 		admitted.cfg.Proxies["🚀 Proxy"] == nil || admitted.cfg.Proxies["HK 01"] == nil {
 		t.Fatalf("rules %v, proxies %v", admitted.cfg.Rules, admitted.cfg.Proxies)
 	}
-	// Rules of its own, all of which convert, stay.
 	own := "proxies:\n  - {name: a, type: ss, server: a.example, port: 1, cipher: aes-128-gcm, password: p}\n" +
 		"proxy-groups:\n  - {name: P, type: select, proxies: [a]}\nrules:\n  - DOMAIN,a.example,P\n  - MATCH,P\n"
 	inspection, err = engine.InspectSource([]byte(own), "")

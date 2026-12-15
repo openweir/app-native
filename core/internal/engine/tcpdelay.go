@@ -11,21 +11,11 @@ import (
 	C "github.com/metacubex/mihomo/constant"
 )
 
-// TCP delay tests (D32) time the TCP handshake with a node's server. mihomo has no such
-// test and keeps no history for it, so the engine keeps the results until the next
-// configuration applies.
-
 const (
-	// tcpTestConcurrency is how many handshakes a group's test runs at once.
 	tcpTestConcurrency = 32
-	// maxGroupNesting bounds the walk from a group down to the node it uses.
-	maxGroupNesting = 8
+	maxGroupNesting    = 8
 )
 
-// tcpTypes are the node types that always reach their server over TCP. The others have
-// no TCP server to dial: Hysteria, Hysteria2, TUIC, WireGuard and ShadowQUIC run over UDP;
-// Mieru, OpenVPN, MASQUE and TrustTunnel may, by their options; the mesh outbounds have no
-// single server.
 var tcpTypes = map[C.AdapterType]bool{
 	C.Shadowsocks:  true,
 	C.ShadowsocksR: true,
@@ -40,17 +30,11 @@ var tcpTypes = map[C.AdapterType]bool{
 	C.Sudoku:       true,
 }
 
-// tcpResult is a node's last TCP test: the server it dialled and the delay in
-// milliseconds, 0 when the handshake failed.
 type tcpResult struct {
 	addr  string
 	delay uint32
 }
 
-// tcpNode is the node a TCP test of proxy dials: proxy itself, or the node a group uses
-// now. There is none for a group that spreads its connections (load-balance), and none
-// for what has no TCP server of its own (tcpTypes, DIRECT, REJECT) or reaches it through
-// another proxy (dialer-proxy), whose path a direct handshake would not follow.
 func tcpNode(proxy C.Proxy) (C.Proxy, bool) {
 	for range maxGroupNesting {
 		group, ok := groupOf(proxy)
@@ -87,8 +71,6 @@ func (e *Engine) recordTCPDelay(node C.Proxy, delay uint32) {
 	e.tcpDelays[node.Name()] = tcpResult{addr: node.Addr(), delay: delay}
 }
 
-// tcpDelay is the last TCP result of proxy, or of the node a group uses now. A result
-// for another server, as before a provider update, does not count.
 func (e *Engine) tcpDelay(proxy C.Proxy) (uint32, bool) {
 	node, ok := tcpNode(proxy)
 	if !ok {
@@ -103,9 +85,6 @@ func (e *Engine) tcpDelay(proxy C.Proxy) (uint32, bool) {
 	return result.delay, true
 }
 
-// testTCP measures the members of groups, each node once, a few at a time. A node whose
-// turn the deadline comes before keeps its last result; one it cuts short failed, as in
-// mihomo's URL test.
 func (e *Engine) testTCP(ctx context.Context, groups []C.Proxy) {
 	seen := map[string]bool{}
 	var nodes []C.Proxy
@@ -136,9 +115,6 @@ func (e *Engine) testTCP(ctx context.Context, groups []C.Proxy) {
 	wg.Wait()
 }
 
-// dialTCP times a handshake with node's server, dialled as mihomo's outbounds dial: on
-// the interface they bind to, so the TUN does not take it. The name is looked up first,
-// with the resolver the dial uses, so the delay leaves the lookup out. 0 is a failure.
 func dialTCP(ctx context.Context, node C.Proxy) uint32 {
 	addr := node.Addr()
 	host, _, err := net.SplitHostPort(addr)

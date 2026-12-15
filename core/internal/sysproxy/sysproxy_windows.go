@@ -13,9 +13,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The service writes HKEY_CURRENT_USER as its owner, which needs the predefined handle to
-// follow the thread's token rather than stay cached on SYSTEM's hive; as in sing-box's
-// boxdd (platform_windows.go).
 var (
 	wininet                     = windows.NewLazySystemDLL("wininet.dll")
 	internetSetOption           = wininet.NewProc("InternetSetOptionW")
@@ -35,8 +32,6 @@ const (
 	perConnAutoConfigURL = 4
 )
 
-// perConnOption is INTERNET_PER_CONN_OPTIONW: a DWORD and a union of a DWORD, a string and a
-// FILETIME, which uint64 lines up with on 64- and 32-bit Windows alike.
 type perConnOption struct {
 	option uint32
 	value  uint64
@@ -44,7 +39,6 @@ type perConnOption struct {
 
 func (o *perConnOption) text() **uint16 { return (**uint16)(unsafe.Pointer(&o.value)) }
 
-// perConnOptionList is INTERNET_PER_CONN_OPTION_LISTW; a nil connection is the default one.
 type perConnOptionList struct {
 	size        uint32
 	connection  *uint16
@@ -53,7 +47,6 @@ type perConnOptionList struct {
 	options     *perConnOption
 }
 
-// Read returns the proxy settings of the user signed in to session.
 func Read(session uint32) (Settings, error) {
 	var settings Settings
 	err := asUser(session, func() (err error) {
@@ -63,7 +56,6 @@ func Read(session uint32) (Settings, error) {
 	return settings, err
 }
 
-// Write sets the proxy settings of the user signed in to session and tells WinINet.
 func Write(session uint32, settings Settings) error {
 	return asUser(session, func() error { return write(settings) })
 }
@@ -75,8 +67,6 @@ var uncachePredefined = sync.OnceValue(func() error {
 	return nil
 })
 
-// asUser runs fn on a thread that impersonates the user signed in to session, so that
-// HKEY_CURRENT_USER, where WinINet keeps the settings, is theirs and not SYSTEM's.
 func asUser(session uint32, fn func() error) error {
 	if err := uncachePredefined(); err != nil {
 		return fmt.Errorf("disable the predefined registry cache: %w", err)
@@ -102,8 +92,6 @@ func asUser(session uint32, fn func() error) error {
 		}
 		err := fn()
 		if revert := windows.RevertToSelf(); revert != nil {
-			// The thread keeps the user's identity, so it must not run anything else:
-			// a goroutine that returns while locked takes its thread with it.
 			done <- errors.Join(err, fmt.Errorf("stop impersonating the user: %w", revert))
 			return
 		}
@@ -135,7 +123,6 @@ func read() (Settings, error) {
 	}, nil
 }
 
-// take copies a string WinINet allocated and frees it.
 func take(text **uint16) string {
 	if *text == nil {
 		return ""
@@ -168,7 +155,6 @@ func write(settings Settings) error {
 	if result == 0 {
 		return fmt.Errorf("write the proxy settings: %w", err)
 	}
-	// Running programs pick the change up when told; WinINet re-reads on the next request.
 	for _, option := range []uintptr{optionSettingsChanged, optionRefresh} {
 		if result, _, err := internetSetOption.Call(0, option, 0, 0); result == 0 {
 			return fmt.Errorf("announce the proxy settings: %w", err)

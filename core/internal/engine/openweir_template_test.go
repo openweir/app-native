@@ -1,12 +1,5 @@
 package engine
 
-// The OpenWeir panel's template (testdata/openweir-template.yaml): an
-// OpenWeir provider serves it to the app's `OpenWeir/<version> (<platform>) clash.meta` (D48),
-// on a subscription link and on the signed-in config endpoint alike. These tests hold the core
-// to admitting it whole, so that a change on either side that breaks provider subscriptions
-// fails here. The names start with TestFork so that the native-tag CI builds, which have
-// Naive, run them too.
-
 import (
 	"os"
 	"path/filepath"
@@ -27,12 +20,10 @@ import (
 
 const (
 	openweirTemplatePath = "../../testdata/openweir-template.yaml"
-	// The template's built-in routing: the panel's built-in client routing.
-	openweirGroups    = 28
-	openweirProviders = 67
-	openweirRules     = 69
-	// The template's mixed port; the app's setting takes its place.
-	openweirMixedPort = 9347
+	openweirGroups       = 28
+	openweirProviders    = 67
+	openweirRules        = 69
+	openweirMixedPort    = 9347
 )
 
 type openweirNode struct {
@@ -41,8 +32,6 @@ type openweirNode struct {
 	region string
 }
 
-// openweirNodes are the template's placeholder nodes in its order, one for every shape
-// node.openweir writes.
 var openweirNodes = []openweirNode{
 	{"日本 01", C.Vless, "JP"}, {"日本 02", C.Vmess, "JP"}, {"日本 03", C.Trojan, "JP"}, {"日本 04", C.Vless, "JP"},
 	{"香港 01", C.Shadowsocks, "HK"}, {"香港 02", C.ShadowsocksR, "HK"}, {"香港 03", C.Hysteria2, "HK"},
@@ -54,9 +43,6 @@ var openweirNodes = []openweirNode{
 
 var naiveLine = regexp.MustCompile(`(?m)^  - \{"name":"([^"]+)",[^\n]*"type":"naive"[^\n]*\n`)
 
-// openweirTemplate reads the template, and the nodes of it this build runs. Ordinary test
-// builds lack Naive, whose nodes mihomo refuses there, so they are taken out with their group
-// memberships; the native-tag CI builds and the release builds keep them.
 func openweirTemplate(t *testing.T) (source []byte, nodes []openweirNode) {
 	t.Helper()
 	data, err := os.ReadFile(openweirTemplatePath)
@@ -96,8 +82,6 @@ func nodeNames(nodes []openweirNode) []string {
 	return names
 }
 
-// The core reads the template as it is, through subconv (D54): no node, group, rule or rule
-// provider left out or renamed, and its own routing, not the routing template.
 func TestForkOpenWeirTemplateReadsWhole(t *testing.T) {
 	source, nodes := openweirTemplate(t)
 	read, err := compose.Normalize(source, nil)
@@ -124,29 +108,23 @@ func TestForkOpenWeirTemplateReadsWhole(t *testing.T) {
 	if got := len(profile["rule-providers"].(map[string]any)); got != openweirProviders {
 		t.Errorf("%d rule providers, want %d", got, openweirProviders)
 	}
-	// What subconv does not convert stays the template's own.
 	if profile["mixed-port"] != openweirMixedPort || profile["geodata-mode"] != true {
 		t.Errorf("mixed-port %v, geodata-mode %v", profile["mixed-port"], profile["geodata-mode"])
 	}
 }
 
-// openweirCase is one way a host runs the template.
 type openweirCase struct {
-	name      string
-	mode      admission.TunMode
-	options   admission.RunOptions
-	overrides [][]byte
-	// port is the mixed port the configuration ends up with.
-	port int
-	// extraRules come from the overrides, ahead of the template's.
+	name       string
+	mode       admission.TunMode
+	options    admission.RunOptions
+	overrides  [][]byte
+	port       int
 	extraRules int
 }
 
 func TestForkOpenWeirTemplateIsAdmitted(t *testing.T) {
 	extensionHasIPv6(t)
 	source, nodes := openweirTemplate(t)
-	// Overrides as the UI passes them, the global one first: a port of their own, which the
-	// app's setting still beats, and a rule.
 	overrides := [][]byte{
 		[]byte("mixed-port: 7891\nlog-level: warning\ndns: {nameserver: [https://1.1.1.1/dns-query]}\n"),
 		[]byte("prepend-rules: ['DOMAIN-SUFFIX,corp.example,DIRECT']\n"),
@@ -163,7 +141,6 @@ func TestForkOpenWeirTemplateIsAdmitted(t *testing.T) {
 			overrides: overrides, port: 17890, extraRules: 1},
 		{name: "overrides, TUN off", mode: admission.TunOwned, options: admission.RunOptions{MixedPort: app},
 			overrides: overrides, port: 17890, extraRules: 1},
-		// Without the app's port, the override's wins over the template's.
 		{name: "overrides, no app port", mode: admission.TunNone, overrides: overrides, port: 7891, extraRules: 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -197,7 +174,7 @@ func checkOpenWeirTemplate(t *testing.T, c openweirCase, cfg *config.Config, nod
 			groups++
 		}
 	}
-	if groups != openweirGroups+1 { // and mihomo's GLOBAL
+	if groups != openweirGroups+1 {
 		t.Errorf("%d groups, want %d and GLOBAL", groups, openweirGroups)
 	}
 	names := nodeNames(nodes)
@@ -228,8 +205,6 @@ func checkOpenWeirTemplate(t *testing.T, c openweirCase, cfg *config.Config, nod
 	}
 
 	general := cfg.General
-	// The app's mixed port takes the place of the template's 9347, and the mixed port is the
-	// only inbound: nothing else listens, on 9347 or anywhere.
 	if general.MixedPort != c.port {
 		t.Errorf("mixed-port = %d, want %d", general.MixedPort, c.port)
 	}
@@ -244,7 +219,6 @@ func checkOpenWeirTemplate(t *testing.T, c openweirCase, cfg *config.Config, nod
 	if general.AllowLan != c.options.AllowLAN {
 		t.Errorf("allow-lan = %v, want %v", general.AllowLan, c.options.AllowLAN)
 	}
-	// The template's DNS, sniffing and profile settings stay, but for what fd mode pins.
 	dns := cfg.DNS
 	if !dns.Enable || dns.EnhancedMode != C.DNSFakeIP || len(dns.NameServerPolicy) != 1 {
 		t.Errorf("dns enable %v mode %v policy %v", dns.Enable, dns.EnhancedMode, dns.NameServerPolicy)
@@ -257,8 +231,6 @@ func checkOpenWeirTemplate(t *testing.T, c openweirCase, cfg *config.Config, nod
 	}
 }
 
-// With a routing template at hand, as the engine always has one, the template is inspected as
-// the UI shows it, and keeps its own routing when it runs.
 func TestForkOpenWeirTemplateKeepsItsRouting(t *testing.T) {
 	source, nodes := openweirTemplate(t)
 	server := serveTemplate(t)
@@ -272,7 +244,6 @@ func TestForkOpenWeirTemplateKeepsItsRouting(t *testing.T) {
 	}
 	t.Cleanup(func() { engine.Close() })
 
-	// Reading needs no Naive: the inspection reads the whole template in every build.
 	whole, err := os.ReadFile(openweirTemplatePath)
 	if err != nil {
 		t.Fatal(err)
@@ -313,7 +284,6 @@ func TestForkOpenWeirTemplateKeepsItsRouting(t *testing.T) {
 	checkOpenWeirTemplate(t, openweirCase{port: 17890}, admitted.cfg, nodes)
 }
 
-// With "my plan" (docs/routing.md §8) the template's nodes go to the pool, all of them.
 func TestForkOpenWeirTemplateFeedsThePool(t *testing.T) {
 	source, nodes := openweirTemplate(t)
 	admitted, err := admitProfile(admission.Profile{Composition: &compose.Composition{
@@ -341,7 +311,6 @@ func TestForkOpenWeirTemplateFeedsThePool(t *testing.T) {
 	}
 }
 
-// forkNodeNamed finds a node of a composed configuration, which keeps them in providers.
 func forkNodeNamed(cfg *config.Config, name string) C.Proxy {
 	for _, provider := range cfg.Providers {
 		for _, proxy := range provider.Proxies() {

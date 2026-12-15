@@ -11,7 +11,6 @@ import (
 	"github.com/dlclark/regexp2"
 )
 
-// PlanVersion is the plan format this core reads (docs/routing.md §8.5).
 const PlanVersion = 1
 
 const (
@@ -22,80 +21,56 @@ const (
 	kindRegion  = "region"
 	kindCustom  = "custom"
 
-	// The built-in groups' ids. Region groups are "region:" and the region code.
 	GroupProxy   = "proxy"
 	GroupAuto    = "auto"
 	regionPrefix = "region:"
-	// allRegions stands for every region group in members.others.
-	allRegions = "region:*"
+	allRegions   = "region:*"
 
-	// FallbackEntry is the entry id of the fallback rule, MATCH.
 	FallbackEntry = "fallback"
 
-	// EgressWarp is the WARP exit as a rule target (docs/exits.md §3.3); its settings are in
-	// the plan's egress.warp.
-	EgressWarp = "egress:warp"
-	// EgressVpnGate is the VPN Gate exit as a rule target (docs/exits.md §5.3); its settings
-	// are in the plan's egress.vpngate.
+	EgressWarp    = "egress:warp"
 	EgressVpnGate = "egress:vpngate"
-	// meshPrefix names a mesh outbound as a rule target: "mesh:<subscription id>/<name in
-	// the subscription>" (docs/mesh.md §3), or "mesh:<network id>" for a network the user
-	// added in the app (§10.3).
-	meshPrefix = "mesh:"
+	meshPrefix    = "mesh:"
 )
 
 var groupTypes = []string{"select", "url-test", "fallback", "load-balance"}
 
 var loadBalanceStrategies = []string{"consistent-hashing", "round-robin", "sticky-sessions"}
 
-// outbounds are mihomo's built-in outbounds that a rule or a group may name.
 var outbounds = []string{"DIRECT", "REJECT", "REJECT-DROP"}
 
-// reservedNames are taken in mihomo's proxy table, so no group or node may use them.
 var reservedNames = []string{"DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE", "GLOBAL"}
 
-// Plan is the JSON the UI sends: groups, rule entries and the fallback. Fields the core
-// does not know are ignored, so the UI may keep its own (such as a service id) in them.
 type Plan struct {
 	Providers map[string]any `json:"rule_providers,omitempty"`
 	Version   int            `json:"version"`
 	Locale    string         `json:"locale"`
-	// TestURL is the delay test URL of every group that does not set its own.
-	TestURL  string      `json:"test_url,omitempty"`
-	Groups   []PlanGroup `json:"groups,omitempty"`
-	Rules    []RuleEntry `json:"rules,omitempty"`
-	Fallback string      `json:"fallback"`
-	Egress   Egress      `json:"egress,omitzero"`
+	TestURL   string         `json:"test_url,omitempty"`
+	Groups    []PlanGroup    `json:"groups,omitempty"`
+	Rules     []RuleEntry    `json:"rules,omitempty"`
+	Fallback  string         `json:"fallback"`
+	Egress    Egress         `json:"egress,omitzero"`
 }
 
-// Egress holds what the plan says of the chained exits (docs/exits.md §7.1); the
-// exits' accounts, endpoints and servers come with the composition instead.
 type Egress struct {
 	Warp    ExitSettings    `json:"warp,omitzero"`
 	VpnGate VpnGateSettings `json:"vpngate,omitzero"`
 }
 
 type ExitSettings struct {
-	// Via is the group whose node the exit connects through: a group id, "proxy" when empty.
 	Via string `json:"via,omitempty"`
 }
 
-// VpnGateSettings choose the VPN Gate exit's servers (docs/exits.md §5.2). The UI picks them
-// from the list by the countries and the count; the core only reads how the exit's group
-// shares out the sites.
 type VpnGateSettings struct {
 	Via       string   `json:"via,omitempty"`
-	Countries []string `json:"countries,omitempty"` // ISO 3166 codes
-	Count     int      `json:"count,omitempty"`     // servers to use, at most MaxVpnGateServers
-	Mode      string   `json:"mode,omitempty"`      // VpnGatePerSite (the default) or VpnGateSingle
+	Countries []string `json:"countries,omitempty"`
+	Count     int      `json:"count,omitempty"`
+	Mode      string   `json:"mode,omitempty"`
 }
 
 const (
-	// VpnGatePerSite hashes each site to one of the servers; VpnGateSingle uses the first
-	// that works (docs/exits.md §5.3).
-	VpnGatePerSite = "per-site"
-	VpnGateSingle  = "single"
-	// MaxVpnGateServers bounds the count, to spare the volunteers' servers.
+	VpnGatePerSite    = "per-site"
+	VpnGateSingle     = "single"
 	MaxVpnGateServers = 10
 )
 
@@ -109,40 +84,29 @@ type PlanGroup struct {
 	Options GroupOptions `json:"options,omitzero"`
 }
 
-// Members chooses a built-in or custom group's members (docs/routing.md §4.5): the nodes
-// in any of the regions, from any of the sources or whose names match, less those that
-// Exclude matches; then the picked nodes and the other members, which Exclude never removes.
-// All starts from every node in the pool instead.
 type Members struct {
-	All     bool       `json:"all,omitempty"`
-	Regions []string   `json:"regions,omitempty"`
-	Sources []string   `json:"sources,omitempty"`
-	Name    *NameMatch `json:"name,omitempty"`
-	Exclude *NameMatch `json:"exclude,omitempty"`
-	Nodes   []NodeRef  `json:"nodes,omitempty"`
-	// Others are group ids, "region:*" for every region group, DIRECT, REJECT or REJECT-DROP.
+	All       bool           `json:"all,omitempty"`
+	Regions   []string       `json:"regions,omitempty"`
+	Sources   []string       `json:"sources,omitempty"`
+	Name      *NameMatch     `json:"name,omitempty"`
+	Exclude   *NameMatch     `json:"exclude,omitempty"`
+	Nodes     []NodeRef      `json:"nodes,omitempty"`
 	Others    []string       `json:"others,omitempty"`
 	NodeOrder []NodePosition `json:"node_order,omitempty"`
 }
 
-// NodePosition records how many explicit members preceded a subscription node.
-// It orders matches without selecting nodes outside the group's conditions.
 type NodePosition struct {
 	Name  string `json:"name"`
 	After int    `json:"after"`
 }
 
-// NameMatch tests node names as the subscription wrote them: a keyword, ignoring case,
-// or a regular expression in mihomo's syntax (regexp2).
 type NameMatch struct {
-	Mode    string `json:"mode"` // "keyword" or "regex"
+	Mode    string `json:"mode"`
 	Pattern string `json:"pattern"`
 
 	re *regexp2.Regexp
 }
 
-// NodeRef picks a node by its source and its name in that source, which a rename for a
-// clashing name does not change.
 type NodeRef struct {
 	Source string `json:"source"`
 	Name   string `json:"name"`
@@ -150,35 +114,29 @@ type NodeRef struct {
 
 type GroupOptions struct {
 	URL       string `json:"url,omitempty"`
-	Interval  int    `json:"interval,omitempty"`  // seconds between delay tests
-	Tolerance int    `json:"tolerance,omitempty"` // url-test: milliseconds a faster node must win by
-	Timeout   int    `json:"timeout,omitempty"`   // milliseconds per delay test
-	Lazy      *bool  `json:"lazy,omitempty"`      // test only while the group is in use; mihomo's default is true
-	Strategy  string `json:"strategy,omitempty"`  // load-balance only
+	Interval  int    `json:"interval,omitempty"`
+	Tolerance int    `json:"tolerance,omitempty"`
+	Timeout   int    `json:"timeout,omitempty"`
+	Lazy      *bool  `json:"lazy,omitempty"`
+	Strategy  string `json:"strategy,omitempty"`
 }
 
-// RuleEntry is one line of the rule list: an intent the core expands into one rule per item.
 type RuleEntry struct {
-	ID string `json:"id"`
-	// Kind is the UI's: "service", "category", "domain", "ip" or "raw". The core only reads
-	// the items.
+	ID      string     `json:"id"`
 	Kind    string     `json:"kind,omitempty"`
-	Enabled *bool      `json:"enabled,omitempty"` // absent means enabled
+	Enabled *bool      `json:"enabled,omitempty"`
 	Items   []RuleItem `json:"items"`
 	Target  string     `json:"target"`
 }
 
 func (e *RuleEntry) enabled() bool { return e.Enabled == nil || *e.Enabled }
 
-// RuleItem is one mihomo rule without its target: GEOSITE,telegram or IP-CIDR,1.0.0.0/8.
 type RuleItem struct {
 	Type      string `json:"type"`
 	Value     string `json:"value"`
 	NoResolve bool   `json:"no_resolve,omitempty"`
 }
 
-// itemTypes are the rule types an item may have: every one that needs nothing outside the
-// rules, so not RULE-SET or SUB-RULE, and not MATCH, which only the fallback writes.
 var itemTypes = []string{
 	"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-REGEX", "DOMAIN-WILDCARD", "GEOSITE",
 	"GEOIP", "IP-CIDR", "IP-CIDR6", "IP-SUFFIX", "IP-ASN",
@@ -189,14 +147,10 @@ var itemTypes = []string{
 	"AND", "OR", "NOT",
 }
 
-// commaTypes may hold commas in their value; mihomo then reads the target from the end
-// and takes no parameters (rules/common.ParseRulePayload).
 var commaTypes = []string{"AND", "OR", "NOT", "DOMAIN-REGEX", "PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX"}
 
-// resolvingTypes match the destination IP and take no-resolve.
 var resolvingTypes = []string{"GEOIP", "IP-CIDR", "IP-CIDR6", "IP-SUFFIX", "IP-ASN"}
 
-// ParsePlan reads and checks a plan. Errors name the group or entry at fault.
 func ParsePlan(data []byte) (*Plan, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, errors.New("the plan is empty")
@@ -290,7 +244,6 @@ func (p *Plan) checkGroups() error {
 	return nil
 }
 
-// checkName keeps a name usable in a rule: mihomo splits rules at commas and trims spaces.
 func checkName(name string) error {
 	switch {
 	case strings.TrimSpace(name) != name || name == "":
@@ -364,8 +317,6 @@ func (m *NameMatch) matches(name string) bool {
 	return found
 }
 
-// checkReference accepts what a rule or a group may point at: a group the plan or the core
-// defines, a region, every region, or a built-in outbound.
 func (p *Plan) checkReference(target string) error {
 	switch {
 	case slices.Contains(outbounds, target), target == GroupProxy, target == GroupAuto, target == allRegions:
@@ -416,9 +367,6 @@ func (p *Plan) checkRules() error {
 	return nil
 }
 
-// checkTarget accepts what a rule or the fallback may send traffic to: what a group may
-// hold, but not every region at once, and also the exits and mesh outbounds, which no group
-// holds.
 func (p *Plan) checkTarget(target string) error {
 	switch name, isMesh := strings.CutPrefix(target, meshPrefix); {
 	case target == allRegions:
@@ -435,8 +383,6 @@ func (p *Plan) checkTarget(target string) error {
 	return p.checkReference(target)
 }
 
-// checkEgress accepts a group, built-in, region or custom, as an exit's via, and the VPN
-// Gate exit's choice of servers.
 func (p *Plan) checkEgress() error {
 	for _, exit := range []struct{ label, via string }{
 		{"warp", p.Egress.Warp.Via}, {"vpngate", p.Egress.VpnGate.Via},
@@ -490,7 +436,6 @@ func (item *RuleItem) check() error {
 	return nil
 }
 
-// line is the item as a mihomo rule with its target.
 func (item *RuleItem) line(target string) string {
 	line := item.Type + "," + item.Value + "," + target
 	if item.NoResolve {

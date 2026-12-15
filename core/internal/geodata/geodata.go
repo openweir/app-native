@@ -1,4 +1,3 @@
-// Package geodata downloads mihomo's GEO databases and reads their category names.
 package geodata
 
 import (
@@ -16,15 +15,11 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// Both GeoSiteList and GeoIPList hold their entries in field 1, and each entry its
-// category in field 1 (mihomo's component/geodata/router/config.proto).
 const (
 	entryField    protowire.Number = 1
 	categoryField protowire.Number = 1
 )
 
-// Categories lists the categories in the GeoSite.dat or GeoIP.dat at path, lower-cased
-// and sorted as rules write them. A missing file has none.
 func Categories(path string) (*controlpb.GeoCategories, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -49,7 +44,6 @@ func Categories(path string) (*controlpb.GeoCategories, error) {
 	}, nil
 }
 
-// categoryNames walks the list without decoding the domains and IP ranges.
 func categoryNames(data []byte) ([]string, error) {
 	var names []string
 	for len(data) > 0 {

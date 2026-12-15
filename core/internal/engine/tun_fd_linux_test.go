@@ -2,11 +2,6 @@
 
 package engine
 
-// The fd-mode test plays the macOS extension on Linux: it creates a TUN, gives it the
-// network admission.FDNetwork names, routes the target into it and hands the descriptor
-// to an engine in fd mode. Like the owned-TUN test it compiles only with -tags tuntest,
-// runs only with OPENWEIR_TUN_TEST=1 and refuses the host's namespace (tun_linux_test.go).
-
 import (
 	"context"
 	"fmt"
@@ -41,7 +36,6 @@ func TestFDTUN(t *testing.T) {
 	if target == "" || outbound == "" {
 		t.Fatal("OPENWEIR_TUN_TARGET names the HTTP server outside the namespace, OPENWEIR_TUN_OUTBOUND the link to it")
 	}
-	// The UDP echo server is on the HTTP server's host, which hostTUNDevice routes into the TUN.
 	udp := udpTarget(t)
 	stacks := strings.Split(os.Getenv("OPENWEIR_TUN_STACKS"), ",")
 	if stacks[0] == "" {
@@ -49,7 +43,6 @@ func TestFDTUN(t *testing.T) {
 	}
 	for _, stack := range stacks {
 		t.Run(stack, func(t *testing.T) { fdTUN(t, stack, target, udp, outbound) })
-		// The stacks NetworkExtension breaks once the tunnel includes all networks (D19).
 		if stack == "system" || stack == "mixed" {
 			t.Run(stack+" including all networks", func(t *testing.T) { fdTUNAllNetworks(t, stack, target, udp, outbound) })
 		}
@@ -84,8 +77,6 @@ func fdTUN(t *testing.T, stack, target string, udp netip.AddrPort, outbound stri
 		}
 	}()
 
-	// mihomo's own dials leave through the link to the server, as the extension's bypass
-	// its tunnel; the hosts entry answers the query that the TUN's DNS address receives.
 	source := func(hijack string) admission.Profile {
 		return admission.Profile{Config: []byte(fmt.Sprintf(`mode: rule
 log-level: debug
@@ -105,7 +96,7 @@ tun: {stack: %s, dns-hijack: [%s]}
 	if !engine.Status().GetTunEnabled() {
 		t.Fatal("status reports the TUN off")
 	}
-	requireTUNDescriptors(t, 2) // the host's and mihomo's duplicate
+	requireTUNDescriptors(t, 2)
 	throughTUN(t, engine, target)
 	if addresses := lookupThroughTUN(t, "through-tun.test"); len(addresses) != 1 || addresses[0] != address.Hostname() {
 		t.Fatalf("the TUN's DNS address answered %v", addresses)
@@ -113,7 +104,6 @@ tun: {stack: %s, dns-hijack: [%s]}
 	udpThroughTUN(t, engine, udp)
 	udpThroughTUNNode(t, engine, udp, outbound, profile)
 
-	// Unchanged TUN settings keep mihomo's TUN and its duplicate.
 	running := listener.LastTunConf.FileDescriptor
 	if _, err := engine.Reload(profile); err != nil {
 		t.Fatal(err)
@@ -121,7 +111,6 @@ tun: {stack: %s, dns-hijack: [%s]}
 	if again := listener.LastTunConf.FileDescriptor; again != running {
 		t.Fatalf("Reload replaced the duplicate: %d -> %d", running, again)
 	}
-	// Changed ones get a new duplicate; mihomo closes the old one.
 	if _, err := engine.Reload(source("'0.0.0.0:53'")); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +120,6 @@ tun: {stack: %s, dns-hijack: [%s]}
 	requireTUNDescriptors(t, 2)
 	throughTUN(t, engine, target)
 
-	// Stop leaves the host's descriptor, and so its TUN, in place for the next Start.
 	if err := engine.Stop(); err != nil {
 		t.Fatal(err)
 	}
@@ -150,8 +138,6 @@ tun: {stack: %s, dns-hijack: [%s]}
 	requireTUNDescriptors(t, 1)
 }
 
-// fdTUNAllNetworks runs a stack that NetworkExtension breaks once the tunnel includes all
-// networks (D19): the engine runs the default fd stack in its place, and traffic still flows.
 func fdTUNAllNetworks(t *testing.T, stack, target string, udp netip.AddrPort, outbound string) {
 	address, err := url.Parse(target)
 	if err != nil {
@@ -183,9 +169,6 @@ dns: {nameserver: ['udp://127.0.0.1:1'], enhanced-mode: redir-host}
 	udpThroughTUN(t, engine, udp)
 }
 
-// hostTUNDevice does what the extension and NetworkExtension do: a TUN with
-// admission.FDNetwork's addresses and a route that sends the target into it. The
-// descriptor is closed, and the TUN removed, when the test ends.
 func hostTUNDevice(t *testing.T, targetHost string) int {
 	t.Helper()
 	fd, err := unix.Open("/dev/net/tun", unix.O_RDWR|unix.O_CLOEXEC, 0)
@@ -230,7 +213,6 @@ func waitForDevice(t *testing.T, name string, present bool) {
 	}
 }
 
-// requireTUNDescriptors counts this process's descriptors on /dev/net/tun.
 func requireTUNDescriptors(t *testing.T, want int) {
 	t.Helper()
 	entries, err := os.ReadDir("/proc/self/fd")
@@ -248,7 +230,6 @@ func requireTUNDescriptors(t *testing.T, want int) {
 	}
 }
 
-// lookupThroughTUN asks the address the extension makes the system's resolver.
 func lookupThroughTUN(t *testing.T, name string) []string {
 	t.Helper()
 	server := net.JoinHostPort(admission.FDNetwork.DNSServer().String(), "53")

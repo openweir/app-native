@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// A reader of state.json holds it open while a Stop writes was_running. The write waits for
-// the reader instead of failing, which would leave was_running true.
 func TestWriteFileWaitsForAReaderToLetGo(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, stateFile)

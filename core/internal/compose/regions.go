@@ -6,33 +6,22 @@ import (
 	"github.com/dlclark/regexp2"
 )
 
-// Region is one row of the region table (docs/routing.md §5.3). The UI only receives the
-// code and names regions itself; the names here name the generated region groups.
 type Region struct {
-	Code   string // ISO 3166-1 alpha-2; OtherRegion for nodes no row matches
-	Flag   string
-	NameZH string
-	NameEN string
-	// Pattern finds the region in a node name, with mihomo's regular expressions
-	// (regexp2). Codes match in upper case only and not inside a word, so "US" finds
-	// "US 01" and "US01" but not "RUSSIA" or "plus".
+	Code    string
+	Flag    string
+	NameZH  string
+	NameEN  string
 	Pattern string
 
 	re *regexp2.Regexp
 }
 
-// OtherRegion collects the nodes that no row of the table matches (CLDR's "unknown region").
 const OtherRegion = "ZZ"
 
-// code matches region codes as words of their own: not after or before another letter,
-// so digits may follow ("HK01").
 func code(alternatives string) string {
 	return `(?<![A-Za-z])(?:` + alternatives + `)(?![A-Za-z])`
 }
 
-// Regions is the table in the order it is searched: the first row that matches a node name
-// wins, so a node belongs to one region only. The order settles names that mention two
-// places, such as "香港 IPLC 日本" or "🇨🇳 台湾".
 var Regions = []*Region{
 	{Code: "HK", Flag: "🇭🇰", NameZH: "香港", NameEN: "Hong Kong",
 		Pattern: `🇭🇰|香港|港|(?i:hong ?kong)|` + code("HK|HKG")},
@@ -53,7 +42,6 @@ var Regions = []*Region{
 	{Code: "CA", Flag: "🇨🇦", NameZH: "加拿大", NameEN: "Canada",
 		Pattern: `🇨🇦|加拿大|多伦多|多倫多|温哥华|溫哥華|蒙特利尔|(?i:canada|toronto|vancouver|montreal)|` + code("CA|CAN")},
 	{Code: "GB", Flag: "🇬🇧", NameZH: "英国", NameEN: "United Kingdom",
-		// Not "GB", which names gigabytes far more often ("剩余 12 GB").
 		Pattern: `🇬🇧|英国|英國|伦敦|倫敦|(?i:united ?kingdom|britain|london)|` + code("UK|GBR")},
 	{Code: "FR", Flag: "🇫🇷", NameZH: "法国", NameEN: "France",
 		Pattern: `🇫🇷|法国|法國|巴黎|(?i:france|paris)|` + code("FR|FRA")},
@@ -85,8 +73,6 @@ var Regions = []*Region{
 		Pattern: `🇧🇷|巴西|圣保罗|聖保羅|(?i:brazil|s[aã]o ?paulo)|` + code("BR|BRA")},
 	{Code: "AE", Flag: "🇦🇪", NameZH: "阿联酋", NameEN: "United Arab Emirates",
 		Pattern: `🇦🇪|阿联酋|阿聯酋|迪拜|杜拜|(?i:emirates|dubai)|` + code("AE|UAE")},
-	// Last of the countries: "中国" often travels with another place ("中国香港"), and "CN2"
-	// names a carrier's line, not the region.
 	{Code: "CN", Flag: "🇨🇳", NameZH: "中国", NameEN: "China",
 		Pattern: `🇨🇳|中国|中國|大陆|大陸|回国|回國|(?i:mainland ?china)|(?<![A-Za-z])CN(?![A-Za-z0-9])`},
 	{Code: OtherRegion, Flag: "🌐", NameZH: "其他地区", NameEN: "Other regions"},
@@ -103,7 +89,6 @@ var regionsByCode = func() map[string]*Region {
 	return byCode
 }()
 
-// RegionOf returns the code of the first region whose pattern finds name, or OtherRegion.
 func RegionOf(name string) string {
 	for _, region := range Regions {
 		if region.re == nil {
@@ -124,7 +109,6 @@ func regionByCode(code string) (*Region, error) {
 	return region, nil
 }
 
-// groupName names a region's group in the plan's language.
 func (r *Region) groupName(locale string) string {
 	if locale == localeEN {
 		return r.Flag + " " + r.NameEN

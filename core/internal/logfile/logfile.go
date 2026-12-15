@@ -1,7 +1,3 @@
-// Package logfile writes a log that moves aside whenever it outgrows its limit, not only
-// when its program starts: the Windows service runs for months, and anything that makes
-// it log, such as a client connecting again and again, would otherwise fill the disk
-// (docs/architecture.md §5.1).
 package logfile
 
 import (
@@ -9,7 +5,6 @@ import (
 	"sync"
 )
 
-// File is a log of at most limit bytes, with the one before it at path.1.
 type File struct {
 	path  string
 	limit int64
@@ -17,13 +12,9 @@ type File struct {
 	mu     sync.Mutex
 	file   *os.File
 	closed bool
-	// size is what file holds, or what was written since a move aside failed.
-	size int64
+	size   int64
 }
 
-// Open appends to the log at path. Once a write would take it past limit, the log moves to
-// path.1, replacing what was there, and starts over; a log already past limit moves at the
-// first write.
 func Open(path string, limit int64) (*File, error) {
 	f := &File{path: path, limit: limit}
 	if err := f.open(0); err != nil {
@@ -66,9 +57,6 @@ func (f *File) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// rotate moves the log aside. Another program may hold it open so that it cannot move, an
-// editor say; then it starts over in place, and failing that it grows by another limit
-// before the next try.
 func (f *File) rotate() {
 	f.file.Close()
 	f.file = nil
@@ -80,7 +68,6 @@ func (f *File) rotate() {
 	}
 }
 
-// Close closes the log.
 func (f *File) Close() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

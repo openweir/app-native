@@ -21,9 +21,6 @@ import (
 	"github.com/openweir/app-native/core/internal/sysproxy"
 )
 
-// machine stands in for Windows or Linux: who is signed in to which session, each user's
-// proxy settings, the service restarts asked for, and who may not claim. The users, alice and
-// bob, are of this system's kind (ids_*_test.go).
 type machine struct {
 	secured  map[string]string
 	sessions map[uint32]string
@@ -31,7 +28,7 @@ type machine struct {
 	restarts int
 	logons   map[uint32]int64
 	refused  map[string]error
-	asked    func() // called as MayClaim answers
+	asked    func()
 }
 
 func newMachine() *machine {
@@ -95,21 +92,18 @@ func (m *machine) MayClaim(_ context.Context, caller peer.Identity) error {
 	return m.refused[caller.UserID]
 }
 
-// fakeCore is the dispatcher's side: Resume and Suspend report back as the dispatcher does.
 type fakeCore struct {
-	host    *Service
-	running bool
-	resumed []*controlpb.StartRequest
-	stops   int // a take-over's stops
-	stopErr error
-	// resumeErr is what a resume fails with, as when the core cannot open its ports.
+	host          *Service
+	running       bool
+	resumed       []*controlpb.StartRequest
+	stops         int
+	stopErr       error
 	resumeErr     error
 	failedResumes int
 }
 
 func (c *fakeCore) Running() bool { return c.running }
 
-// stop is what the dispatcher hands TakeOver: the engine's Stop, under the lock it holds.
 func (c *fakeCore) stop() error {
 	c.stops++
 	if c.stopErr != nil {
@@ -148,8 +142,6 @@ func (c *fakeCore) SuspendContext(ctx context.Context) error {
 	return c.Suspend()
 }
 
-// start runs the service as a new process would: Open, then Attach, whose sign-in it waits
-// for.
 func start(t *testing.T, root string, m *machine) (*Service, *fakeCore, string) {
 	t.Helper()
 	service, home, err := Open(context.Background(), root, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -162,14 +154,11 @@ func start(t *testing.T, root string, m *machine) (*Service, *fakeCore, string) 
 	return service, core, home
 }
 
-// settle waits until the service has handled the sign-ins and sign-outs it was told of.
 func settle(t *testing.T, s *Service) {
 	t.Helper()
 	eventually(t, func() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.sessionJobs) == 0 })
 }
 
-// signIn and signOut report a sign-in or a sign-out as the SCM does, and wait for the service
-// to handle it.
 func signIn(t *testing.T, s *Service, session uint32) {
 	t.Helper()
 	s.SessionChanged(session, true)
@@ -182,8 +171,6 @@ func signOut(t *testing.T, s *Service, session uint32) {
 	settle(t, s)
 }
 
-// current and supersede stand in for the dispatcher's stop generation, which the tests
-// here leave alone: every start is current, and a Stop supersedes nothing.
 func current() bool { return true }
 
 func supersede() {}
@@ -192,7 +179,6 @@ func as(sid string, session uint32) peer.Identity {
 	return peer.Identity{UserID: sid, SessionID: session}
 }
 
-// elevated is sid with an administrator's rights, as the take-over helper runs.
 func elevated(sid string, session uint32) peer.Identity {
 	return peer.Identity{UserID: sid, SessionID: session, Administrator: true}
 }
@@ -232,8 +218,6 @@ func TestValidUID(t *testing.T) {
 	}
 }
 
-// The platform decides who may become the owner from where they are (D66 on Linux); the owner
-// claiming again is not asked, nor is anyone told no when the service restarts anyway.
 func TestClaimNeedsThePlatformsLeave(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	notHere := errors.New("not at this machine")
@@ -259,8 +243,6 @@ func TestClaimNeedsThePlatformsLeave(t *testing.T) {
 	}
 }
 
-// A claim whose caller gave up while the platform was asked makes no one the owner: the
-// dispatcher drops its late answer, so it must have changed nothing.
 func TestAClaimPastItsDeadlineMakesNoOwner(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	service, _, _ := start(t, root, m)
@@ -277,13 +259,11 @@ func TestAClaimPastItsDeadlineMakesNoOwner(t *testing.T) {
 	}
 }
 
-// Nor one whose deadline passes while it waits its turn to record the owner.
 func TestAClaimThatWaitedPastItsDeadlineMakesNoOwner(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	service, _, _ := start(t, root, m)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	// Someone else holds the service from the platform's answer until past the deadline.
 	m.asked = func() {
 		service.mu.Lock()
 		go func() {
@@ -301,8 +281,6 @@ func TestAClaimThatWaitedPastItsDeadlineMakesNoOwner(t *testing.T) {
 	}
 }
 
-// A process opens mihomo in one owner's home for its whole life (§3.2): the first claim,
-// and any claim by someone else, records the new owner and restarts the service.
 func TestClaimRestartsForANewOwner(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	service, _, home := start(t, root, m)
@@ -347,7 +325,6 @@ func TestClaimRestartsForANewOwner(t *testing.T) {
 	if err := service.Admit(as(bob, 2)); !errors.Is(err, control.ErrNotClaimed) {
 		t.Fatalf("admit another user: %v", err)
 	}
-	// The owner claiming from another session moves the session the service uses.
 	if err := service.Claim(context.Background(), as(alice, 3)); err != nil || m.restarts != 1 {
 		t.Fatalf("owner's claim = %v after %d restarts", err, m.restarts)
 	}
@@ -384,7 +361,6 @@ func TestOtherUserWaitsForTheTunnel(t *testing.T) {
 	}
 }
 
-// Service recovery preserves a connection only within the same Windows logon.
 func TestTunnelRecoveryIsScopedToLogon(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -411,7 +387,6 @@ func TestTunnelRecoveryIsScopedToLogon(t *testing.T) {
 			if !(kept{home}).wasRunning() {
 				t.Fatal("connection intent was not kept")
 			}
-			// No Close or sign-out: model a crash or an abrupt power loss.
 			m.sessions = map[uint32]string{tc.session: alice}
 			m.logons = map[uint32]int64{tc.session: tc.logon}
 			service, core, _ = start(t, root, m)
@@ -439,7 +414,6 @@ func TestNewLoginWaitsForExplicitConnection(t *testing.T) {
 	if err := service.Applied(profile(false), current); err != nil {
 		t.Fatal(err)
 	}
-	// The service starts before anyone has signed in.
 	m.sessions = map[uint32]string{}
 	service, core, _ = start(t, root, m)
 	m.sessions[2] = bob
@@ -448,7 +422,6 @@ func TestNewLoginWaitsForExplicitConnection(t *testing.T) {
 		t.Fatal("resumed for another user")
 	}
 	m.sessions[4] = alice
-	// A power event before SessionLogon finishes cannot bypass logon verification.
 	if service.ResumeAllowed() {
 		t.Fatal("recovery allowed before logon verification")
 	}
@@ -456,7 +429,7 @@ func TestNewLoginWaitsForExplicitConnection(t *testing.T) {
 	if len(core.resumed) != 0 || (kept{home}).wasRunning() {
 		t.Fatal("resumed at a new login")
 	}
-	core.running = true // explicit UI start, including an enabled login task
+	core.running = true
 	if err := service.Applied(profile(false), current); err != nil {
 		t.Fatal(err)
 	}
@@ -491,7 +464,6 @@ func TestLegacyOwnerDoesNotRecoverAcrossLogin(t *testing.T) {
 	if err := service.Applied(profile(false), current); err != nil {
 		t.Fatal(err)
 	}
-	// Old versions kept no logon timestamp. Fail closed until the UI connects.
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -524,7 +496,6 @@ func TestStopIntentIsKeptBeforeTheCoreCanStop(t *testing.T) {
 	if !core.running || (kept{home}).wasRunning() || service.ResumeAllowed() {
 		t.Fatal("stop intent was not kept independently of core cleanup")
 	}
-	// The core may be stuck, so recovery replaces the process instead of stopping it.
 	_, restarted, _ := start(t, root, m)
 	if restarted.running || len(restarted.resumed) != 0 {
 		t.Fatal("service recovery undid the user's disconnect")
@@ -567,8 +538,6 @@ func TestSystemProxyIsTheOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Signing out leaves the service unable to write the owner's settings; their next
-	// sign-in restores those settings before a new explicit connection.
 	delete(m.sessions, 1)
 	signOut(t, service, 1)
 	if _, saved, _ := (kept{home}).previousProxy(); !saved || service.SystemProxyEnabled() {
@@ -586,7 +555,6 @@ func TestSystemProxyIsTheOwners(t *testing.T) {
 	if !core.running || m.proxies[alice] != sysproxy.Core(9347) {
 		t.Fatalf("running %v, proxy %+v after sign-in", core.running, m.proxies[alice])
 	}
-	// The service stopping gives them back too, and its next start takes them again.
 	service.Close()
 	if m.proxies[alice] != theirs || !(kept{home}).wasRunning() {
 		t.Fatalf("proxy %+v after the service stopped", m.proxies[alice])
@@ -604,10 +572,6 @@ func TestSystemProxyIsTheOwners(t *testing.T) {
 	}
 }
 
-// The system proxy an earlier version pointed at its old port (7890 before 9347, D53) is the
-// service's own, not the owner's: the next connect points it at the port in use, and turning
-// it off gives the owner no proxy rather than one to a port nothing opens. So for settings
-// an earlier version kept as the owner's.
 func TestAStaleSystemProxyOfOursIsReplaced(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
@@ -646,7 +610,7 @@ func TestAStaleSystemProxyOfOursIsReplaced(t *testing.T) {
 		t.Fatalf("alice's proxy = %+v restored from what an earlier version kept", m.proxies[alice])
 	}
 	for _, settings := range []sysproxy.Settings{
-		{Flags: sysproxy.Direct | sysproxy.Proxy, Server: "127.0.0.1:7890"}, // a Clash client's
+		{Flags: sysproxy.Direct | sysproxy.Proxy, Server: "127.0.0.1:7890"},
 		{Flags: sysproxy.Direct | sysproxy.Proxy, Server: "proxy.example:7890", Bypass: sysproxy.Bypass},
 	} {
 		if sysproxy.Ours(settings) {
@@ -655,8 +619,6 @@ func TestAStaleSystemProxyOfOursIsReplaced(t *testing.T) {
 	}
 }
 
-// A former owner whose settings could not be restored before someone else claimed the
-// service gets them back at their next sign-in.
 func TestFormerOwnerGetsTheirProxyBack(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
@@ -686,8 +648,6 @@ func TestFormerOwnerGetsTheirProxyBack(t *testing.T) {
 	}
 }
 
-// A tunnel that does not come back after a crash takes the system proxy the crashed process
-// left with it, which points at a port nothing listens on: the owner gets theirs back.
 func TestFailedResumeGivesTheProxyBack(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
@@ -700,7 +660,6 @@ func TestFailedResumeGivesTheProxyBack(t *testing.T) {
 	if err := service.Applied(profile(true), current); err != nil {
 		t.Fatal(err)
 	}
-	// A crash: no Close. The next process's core cannot open the mixed port.
 	service, _, err := Open(context.Background(), root, m, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -719,9 +678,6 @@ func TestFailedResumeGivesTheProxyBack(t *testing.T) {
 	}
 }
 
-// A claim by someone else names them the owner before the process exits for them. As it
-// exits, the settings it kept in the former owner's home still go back to her, at once if she
-// is signed in, or else at her next sign-in; the claimant's own settings stay as they are.
 func TestClaimRestartGivesTheProxyToTheFormerOwner(t *testing.T) {
 	for _, signedIn := range []bool{false, true} {
 		t.Run(fmt.Sprintf("signed in %v", signedIn), func(t *testing.T) {
@@ -737,7 +693,6 @@ func TestClaimRestartGivesTheProxyToTheFormerOwner(t *testing.T) {
 			if err := service.Applied(profile(true), current); err != nil {
 				t.Fatal(err)
 			}
-			// Her sign-out stops the tunnel, but the service cannot write her settings then.
 			delete(m.sessions, 1)
 			signOut(t, service, 1)
 			m.sessions[2], m.proxies[bob] = bob, bobs
@@ -745,7 +700,7 @@ func TestClaimRestartGivesTheProxyToTheFormerOwner(t *testing.T) {
 				t.Fatalf("claim = %v", err)
 			}
 			if signedIn {
-				m.sessions[3] = alice // before the service heard of it
+				m.sessions[3] = alice
 			}
 			service.Close()
 			if m.proxies[bob] != bobs {
@@ -778,9 +733,6 @@ func TestClaimRestartGivesTheProxyToTheFormerOwner(t *testing.T) {
 	}
 }
 
-// An administrator takes over another user's running tunnel (decision D5b): it stops as
-// after Stop, its owner gets their proxy settings back, and the service restarts for the
-// administrator. Anyone else still waits.
 func TestAdministratorTakesOver(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
@@ -828,8 +780,6 @@ func TestAdministratorTakesOver(t *testing.T) {
 		t.Fatalf("admit the former owner while restarting: %v", err)
 	}
 
-	// The new process serves bob; alice's UI sees his tunnel the usual way, and hers does
-	// not come back when she signs in again.
 	service, core, home = start(t, root, m)
 	if home != Home(root, bob) {
 		t.Fatalf("home = %q", home)
@@ -846,7 +796,6 @@ func TestAdministratorTakesOver(t *testing.T) {
 	if len(core.resumed) != 0 {
 		t.Fatalf("resumed %v", core.resumed)
 	}
-	// With nothing to take over, a take-over is a claim: of a stopped tunnel, or of one's own.
 	if err := service.TakeOver(context.Background(), elevated(bob, 4), core.stop); err != nil || core.stops != 0 {
 		t.Fatalf("the owner's take-over = %v after %d stops", err, core.stops)
 	}
@@ -856,8 +805,6 @@ func TestAdministratorTakesOver(t *testing.T) {
 	}
 }
 
-// A former owner who is not signed in when an administrator takes over gets their proxy
-// settings back at their next sign-in, as after signing out (D5).
 func TestTakeOverKeepsTheProxyForTheNextSignIn(t *testing.T) {
 	root, m := t.TempDir(), newMachine()
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
@@ -870,7 +817,6 @@ func TestTakeOverKeepsTheProxyForTheNextSignIn(t *testing.T) {
 	if err := service.Applied(profile(true), current); err != nil {
 		t.Fatal(err)
 	}
-	// Her session went away without a sign-out the service heard of.
 	delete(m.sessions, 1)
 	m.sessions[2] = bob
 	if err := service.TakeOver(context.Background(), elevated(bob, 2), core.stop); !errors.Is(err, control.ErrRestarting) {

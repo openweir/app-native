@@ -9,7 +9,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// The networks a user might add, one of each kind.
 func testNetworks() []*controlpb.MeshNetwork {
 	return []*controlpb.MeshNetwork{
 		{Id: "ts1", Name: "家里", Network: &controlpb.MeshNetwork_Tailscale{Tailscale: &controlpb.TailscaleNetwork{
@@ -66,7 +65,6 @@ func TestNetworksAreOutboundsOfTheirOwn(t *testing.T) {
 	if !slices.Equal(mesh, want) {
 		t.Fatalf("report.mesh = %q", mesh)
 	}
-	// No group takes them in, and no provider holds them.
 	if groups := marshalled(t, result.Config["proxy-groups"]); strings.Contains(groups, "家里") {
 		t.Fatalf("a group holds a network: %s", groups)
 	}
@@ -136,11 +134,11 @@ func TestNetworkNamesComeBeforeTheNodes(t *testing.T) {
 		names[m.Id] = m.Name
 	}
 	for id, want := range map[string]string{
-		"mesh:zt1": "公司 · ZeroTier",  // a group has the name
-		"mesh:ts2": "家里 · Tailscale", // an earlier network has it
-		"mesh:ts3": "香港 01",          // the node gives way
+		"mesh:zt1": "公司 · ZeroTier",
+		"mesh:ts2": "家里 · Tailscale",
+		"mesh:ts3": "香港 01",
 		"mesh:ts4": "WARP 出口 · Tailscale",
-		"mesh:zt2": "公司 · ZeroTier 2", // and the name with its type too
+		"mesh:zt2": "公司 · ZeroTier 2",
 	} {
 		if names[id] != want {
 			t.Errorf("%s is named %q, want %q", id, names[id], want)
@@ -158,7 +156,7 @@ func TestNetworkNamesComeBeforeTheNodes(t *testing.T) {
 func TestNetworkVia(t *testing.T) {
 	networks := testNetworks()
 	networks[0].Via = "region:HK"
-	networks[1].Via = "region:KR" // no nodes there
+	networks[1].Via = "region:KR"
 	networks[2].Via = "custom-gone"
 	result, err := composeNetworks(t, `{"version": 1}`, networks)
 	if err != nil {

@@ -8,8 +8,6 @@ import (
 	"github.com/openweir/app-native/core/internal/geodata"
 )
 
-// ListGeoCategories reads the categories of the GEO data in the home directory, the
-// files GEOSITE and GEOIP rules use.
 func (e *Engine) ListGeoCategories() (*controlpb.ListGeoCategoriesResponse, error) {
 	e.lifecycle.Lock()
 	defer e.lifecycle.Unlock()
@@ -24,8 +22,6 @@ func (e *Engine) ListGeoCategories() (*controlpb.ListGeoCategoriesResponse, erro
 	return &controlpb.ListGeoCategoriesResponse{Geosite: sites, Geoip: ips}, nil
 }
 
-// categories are the GEO data's categories, or nil lists, which check nothing, for a kind
-// the home has no data of.
 func (e *Engine) categories() compose.Categories {
 	var categories compose.Categories
 	if sites, err := geodata.Categories(C.Path.GeoSite()); err == nil && len(sites.Names) != 0 {

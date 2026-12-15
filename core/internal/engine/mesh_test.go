@@ -21,7 +21,6 @@ import (
 	"github.com/openweir/app-native/core/internal/porttest"
 )
 
-// Networks whose peers nothing ever dials: the tests replace startMesh.
 func easyTierNetwork(id, name, secret string) *controlpb.MeshNetwork {
 	return &controlpb.MeshNetwork{Id: id, Name: name, Network: &controlpb.MeshNetwork_Easytier{Easytier: &controlpb.EasyTierNetwork{
 		NetworkName: "lab", NetworkSecret: secret, Peers: []string{"tcp://198.51.100.1:11010"}}}}
@@ -38,8 +37,6 @@ func meshProfile(port int, networks ...*controlpb.MeshNetwork) admission.Profile
 	return admission.Profile{Composition: composed, Options: admission.RunOptions{MixedPort: uint16(port)}}
 }
 
-// fakeStarts stands in for startMesh, counting the starts by outbound name and failing
-// those in failing.
 type fakeStarts struct {
 	mu      sync.Mutex
 	started []string
@@ -63,8 +60,6 @@ func replaceStartMesh(t *testing.T) *fakeStarts {
 	return fake
 }
 
-// waitStartErr waits until the engine has recorded why the outbound name did not start: the
-// fake reports the start before it returns, and the engine records the failure after.
 func waitStartErr(t *testing.T, engine *Engine, name string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -79,8 +74,6 @@ func waitStartErr(t *testing.T, engine *Engine, name string) {
 	}
 }
 
-// waitStarts waits for n starts and returns every start so far, sorted. The starts' results
-// may not be recorded yet; waitStartErr waits for a failure.
 func (f *fakeStarts) waitStarts(t *testing.T, n int) []string {
 	t.Helper()
 	for range n {
@@ -95,7 +88,6 @@ func running(name string) C.ProxyAdapter {
 	return tunnel.Proxies()[name].Adapter()
 }
 
-// closedEasyTier says whether the EasyTier outbound inside adapter has been closed.
 func closedEasyTier(t *testing.T, adapter C.ProxyAdapter) bool {
 	t.Helper()
 	inner, ok := unwrapOutbound(adapter).(*outbound.EasyTier)
@@ -115,7 +107,6 @@ func closedEasyTier(t *testing.T, adapter C.ProxyAdapter) bool {
 	return *closed
 }
 
-// The pinned mihomo builds the outbounds a composition makes of the networks.
 func TestNetworksAreOutboundsMihomoBuilds(t *testing.T) {
 	networks := []*controlpb.MeshNetwork{easyTierNetwork("et", "实验室", "s"), zeroTierNetwork("zt", "公司")}
 	if features.WithGVisor {
@@ -152,14 +143,12 @@ func TestMeshOutboundsStartAndCarryOver(t *testing.T) {
 	}
 	first, second := running("一"), running("二")
 
-	// The same networks again: the running outbounds stay, and nothing starts.
 	if _, err := engine.Reload(meshProfile(port, easyTierNetwork("et1", "一", "s"), easyTierNetwork("et2", "二", "s"))); err != nil {
 		t.Fatal(err)
 	}
 	if running("一") != first || running("二") != second {
 		t.Fatal("a reload with the same settings replaced a mesh outbound")
 	}
-	// GLOBAL holds the Proxy the table holds, so it reaches the running outbound too.
 	global, _ := groupOf(tunnel.Proxies()["GLOBAL"])
 	for _, member := range global.Proxies() {
 		if member.Name() == "一" && member.Adapter() != first {
@@ -170,7 +159,6 @@ func TestMeshOutboundsStartAndCarryOver(t *testing.T) {
 		t.Fatal("a kept outbound was closed")
 	}
 
-	// A new secret replaces the first; the second goes with its network.
 	if _, err := engine.Reload(meshProfile(port, easyTierNetwork("et1", "一", "new"))); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +191,6 @@ func TestMeshStateOfRemovedNetworksGoes(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	// Validate never touches the state.
 	if _, err := engine.Validate(meshProfile(0, easyTierNetwork("kept", "留下", "s"))); err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +251,6 @@ func TestMeshStatus(t *testing.T) {
 	}
 }
 
-// The probes read v1.19.33's fields; a mihomo that moved one fails here first.
 func TestMeshProbesFindTheirFields(t *testing.T) {
 	zeroTier, err := outbound.NewZeroTier(outbound.ZeroTierOption{Name: "zt", Network: "8056c2e21c000001"})
 	if err != nil {
@@ -289,7 +275,6 @@ func TestMeshProbesFindTheirFields(t *testing.T) {
 	if instance, err := easyTierInstance(easyTier); err != nil || instance != nil {
 		t.Fatalf("easyTierInstance = %v, %v", instance, err)
 	}
-	// mihomo wraps each outbound it parses.
 	if unwrapOutbound(outbound.NewAutoCloseProxyAdapter(easyTier)) != C.ProxyAdapter(easyTier) {
 		t.Fatal("unwrapOutbound did not find the outbound")
 	}
@@ -343,9 +328,6 @@ func TestEasyTierAddress(t *testing.T) {
 	}
 }
 
-// A subscription's mesh outbounds start at their first connection, as mihomo has them; only
-// the networks the user added start at once. And a subscription's EasyTier outbound never
-// listens for peers (docs/mesh.md §4).
 func TestSubscriptionMeshOutboundsWaitForTraffic(t *testing.T) {
 	starts := replaceStartMesh(t)
 	engine := openEngine(t, admission.TunNone)
@@ -378,7 +360,6 @@ proxies:
 	if want := []string{"mesh:m/机房 listeners", "mesh:m/机房 no-listener"}; !slices.Equal(restricted, want) {
 		t.Fatalf("restricted %v", restricted)
 	}
-	// Still a status for each: the lazy ones as starting until something uses them.
 	statuses, err := engine.MeshStatus(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -388,7 +369,6 @@ proxies:
 	}
 }
 
-// MeshStatus runs beside reloads: the go test -race of the mesh tests watches it.
 func TestMeshStatusDuringReloads(t *testing.T) {
 	replaceStartMesh(t)
 	engine := openEngine(t, admission.TunNone)

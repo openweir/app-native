@@ -19,20 +19,10 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// How the mesh outbounds stand (GetMeshStatus, LoginMesh; docs/mesh.md §10.5). mihomo
-// v1.19.33 keeps the tsnet server, the ZeroTier runtime and the EasyTier instance in
-// unexported fields and offers no way to ask them, so the probes read those fields with
-// reflect, under the outbounds' own locks. Each field is checked by name and type: a
-// mihomo that moved one makes the probe fail with an error rather than read the wrong
-// memory, and the tests that check every field against the pinned version fail first.
-
-// meshProbeTimeout bounds what one outbound may take to answer.
 const meshProbeTimeout = 2 * time.Second
 
-// meshLoginTimeout bounds the wait for a login URL.
 const meshLoginTimeout = 20 * time.Second
 
-// MeshStatus describes the running configuration's mesh outbounds, in its order.
 func (e *Engine) MeshStatus(ctx context.Context) ([]*controlpb.MeshStatus, error) {
 	if !e.running() {
 		return nil, ErrNotRunning
@@ -51,8 +41,6 @@ func (e *Engine) MeshStatus(ctx context.Context) ([]*controlpb.MeshStatus, error
 	return statuses, nil
 }
 
-// LoginMesh gives the URL that logs the outbound in: a Tailscale login it starts, or a
-// ZeroTier network's single sign-on.
 func (e *Engine) LoginMesh(ctx context.Context, name string) (string, error) {
 	if !e.running() {
 		return "", ErrNotRunning
@@ -100,8 +88,6 @@ func (m *meshOutbound) status(ctx context.Context) *controlpb.MeshStatus {
 	if err != nil {
 		status.State, status.Error = controlpb.MeshState_MESH_STATE_FAILED, err.Error()
 	} else if status.State == controlpb.MeshState_MESH_STATE_STARTING {
-		// Still starting, unless the start failed: ZeroTier's runtime and EasyTier's
-		// instance stay empty then, and only the start said why.
 		if startErr := m.lastStartErr(); startErr != nil {
 			status.State, status.Error = controlpb.MeshState_MESH_STATE_FAILED, startErr.Error()
 		}
@@ -109,7 +95,6 @@ func (m *meshOutbound) status(ctx context.Context) *controlpb.MeshStatus {
 	return status
 }
 
-// unwrapOutbound is the outbound inside mihomo's wrapper, which closes it once collected.
 func unwrapOutbound(wrapped C.ProxyAdapter) C.ProxyAdapter {
 	value := reflect.ValueOf(wrapped)
 	if value.Kind() != reflect.Pointer || value.Elem().Kind() != reflect.Struct {
@@ -125,8 +110,6 @@ func unwrapOutbound(wrapped C.ProxyAdapter) C.ProxyAdapter {
 	return wrapped
 }
 
-// fieldValue is the field name of the struct that pointer points to, as a value that may
-// be read whether the field is exported or not.
 func fieldValue(pointer reflect.Value, name string) (reflect.Value, error) {
 	if pointer.Kind() != reflect.Pointer || pointer.IsNil() || pointer.Elem().Kind() != reflect.Struct {
 		return reflect.Value{}, fmt.Errorf("%s is no pointer to a struct", pointer.Type())
@@ -138,7 +121,6 @@ func fieldValue(pointer reflect.Value, name string) (reflect.Value, error) {
 	return reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem(), nil
 }
 
-// fieldOf is a pointer to the field name of *owner, which must have type T.
 func fieldOf[T any](owner any, name string) (*T, error) {
 	field, err := fieldValue(reflect.ValueOf(owner), name)
 	if err != nil {
@@ -150,22 +132,18 @@ func fieldOf[T any](owner any, name string) (*T, error) {
 	return field.Addr().Interface().(*T), nil
 }
 
-// hostPrefix writes an address of the device as a one-address prefix.
 func hostPrefix(address netip.Addr) string {
 	return netip.PrefixFrom(address, address.BitLen()).String()
 }
 
-// zeroTierSnapshot is what the ZeroTier outbound keeps under its stateMu.
 type zeroTierSnapshot struct {
-	node       *ZT.Node // nil until it starts
+	node       *ZT.Node
 	config     ZT.NetworkConfigData
-	joined     bool // the network's stack is up
+	joined     bool
 	networkErr error
 	authURL    string
 }
 
-// zeroTierState copies the outbound's network state. stateMu is never held while calling
-// into the node, as zerotier.go's lock rules say, so the node is asked afterwards.
 func zeroTierState(z *outbound.ZeroTier) (zeroTierSnapshot, error) {
 	var state zeroTierSnapshot
 	mu, err := fieldOf[sync.RWMutex](z, "stateMu")
@@ -220,14 +198,12 @@ func zeroTierStatus(z *outbound.ZeroTier, status *controlpb.MeshStatus) error {
 	return nil
 }
 
-// describeZeroTier fills in the status of a started node.
 func describeZeroTier(state zeroTierSnapshot, nodeID string, peers func() []ZT.PeerStatus, status *controlpb.MeshStatus) {
 	status.NodeId = nodeID
 	switch {
 	case state.authURL != "":
 		status.State, status.LoginUrl = controlpb.MeshState_MESH_STATE_NEEDS_LOGIN, state.authURL
 	case state.networkErr != nil && strings.Contains(state.networkErr.Error(), "access denied"):
-		// The controller has not authorized the node yet.
 		status.State = controlpb.MeshState_MESH_STATE_WAITING
 	case state.networkErr != nil:
 		status.State, status.Error = controlpb.MeshState_MESH_STATE_FAILED, state.networkErr.Error()
@@ -266,12 +242,11 @@ func easyTierStatus(ctx context.Context, e *outbound.EasyTier, status *controlpb
 	}
 	info, err := instance.ShowNodeInfo(ctx)
 	if err != nil {
-		// The instance may be restarting; the next look tells.
 		return nil
 	}
 	address := easyTierAddress(info.GetIpv4Addr())
 	if address == "" {
-		return nil // waiting for the network to assign one
+		return nil
 	}
 	status.State = controlpb.MeshState_MESH_STATE_ONLINE
 	status.Addresses = []string{address}
@@ -285,7 +260,6 @@ func easyTierStatus(ctx context.Context, e *outbound.EasyTier, status *controlpb
 	return nil
 }
 
-// easyTierAddress reads EasyTier's "10.144.144.1/24", or a bare address, as a prefix.
 func easyTierAddress(text string) string {
 	if prefix, err := netip.ParsePrefix(text); err == nil {
 		return prefix.String()

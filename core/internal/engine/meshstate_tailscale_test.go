@@ -15,8 +15,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// The Tailscale probe reads v1.19.33's fields, and leaves an outbound that has not started
-// alone: asking tsnet then would start a second server.
 func TestMeshTailscaleProbeFindsItsFields(t *testing.T) {
 	tailscale, err := outbound.NewTailscale(outbound.TailscaleOption{Name: "ts", StateDir: "mesh/probe"})
 	if err != nil {

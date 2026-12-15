@@ -12,12 +12,8 @@ import (
 	"github.com/openweir/app-native/core/internal/sysproxy"
 )
 
-// helper is the take-over helper that pkexec runs as root for an administrator on Linux (D66).
 var helper = peer.Identity{UserID: superuser, SessionID: 0, Administrator: true}
 
-// The helper ends the owner's claim instead of taking the tunnel over: it stops as after Stop,
-// its owner gets their proxy settings back, and the service restarts with no owner, for the
-// administrator's UI to claim as on a fresh install. Root never becomes the owner.
 func TestRootEndsTheOwnersClaim(t *testing.T) {
 	dir, m := t.TempDir(), newMachine()
 	if err := SaveRecord(dir, Record{SID: alice, Session: 1000}); err != nil {
@@ -31,7 +27,6 @@ func TestRootEndsTheOwnersClaim(t *testing.T) {
 	if err := service.Applied(profile(true), current); err != nil {
 		t.Fatal(err)
 	}
-	// The helper never asks the platform, whose gate is for owners: it has no session.
 	m.refused = map[string]error{superuser: errors.New("root has no session")}
 
 	if err := service.Claim(context.Background(), helper); err == nil || errors.Is(err, control.ErrRestarting) {
@@ -68,7 +63,6 @@ func TestRootEndsTheOwnersClaim(t *testing.T) {
 	}
 	service.Close()
 
-	// The new process has no owner; the administrator's UI claims as anyone may.
 	service, core, home = start(t, dir, m)
 	if home != "" {
 		t.Fatalf("home = %q", home)
@@ -81,8 +75,6 @@ func TestRootEndsTheOwnersClaim(t *testing.T) {
 	}
 }
 
-// With no tunnel up there is nothing to take over: the helper changes nothing, and the
-// administrator's UI claims the stopped tunnel as anyone may.
 func TestRootLeavesAStoppedTunnelAlone(t *testing.T) {
 	dir, m := t.TempDir(), newMachine()
 	service, core, _ := start(t, dir, m)
@@ -100,7 +92,6 @@ func TestRootLeavesAStoppedTunnelAlone(t *testing.T) {
 	if record, ok, _ := LoadRecord(dir); !ok || record.SID != alice {
 		t.Fatalf("record = %+v", record)
 	}
-	// Someone with an administrator's rights but not root takes over as on Windows.
 	if evicts(elevated(bob, 1001)) || evicts(as(superuser, 0)) {
 		t.Fatal("evicts a caller other than the helper")
 	}

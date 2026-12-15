@@ -1,12 +1,3 @@
-// Package vpngate reads VPN Gate's server list for the VPN Gate exit (docs/exits.md §5).
-// VPN Gate is an academic experiment of the University of Tsukuba: volunteers run the
-// servers, and the project publishes the list as CSV for anyone to build a client with. The
-// core fetches it through one of its groups, so VPN Gate sees the node's address and not the
-// user's.
-//
-// The list comes from the network, so its OpenVPN configurations are untrusted: only the
-// options the outbound needs are read, and a server whose configuration mihomo would refuse,
-// or that needs what is not read, is left out rather than failing the whole configuration.
 package vpngate
 
 import (
@@ -33,27 +24,19 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// API is the list in the form VPN Gate offers to "make your own VPN Gate client app".
 const API = "https://www.vpngate.net/api/iphone/"
 
-// Timeout bounds the download: the list is over a megabyte and VPN Gate's site is slow.
 const Timeout = 60 * time.Second
 
 const (
-	// maxList bounds what is read of the answer, and messageLength what an error quotes.
 	maxList       = 16 << 20
 	messageLength = 512
-	// MaxServers and MaxAnswer keep the servers well inside a response frame (8 MiB): the
-	// list is read up to 16 MiB, and a padded row must not take the connection down.
-	MaxServers = 500
-	MaxAnswer  = 6 << 20
-	// maxConfig bounds a server's OpenVPN configuration; VPN Gate's are about 6 KiB.
-	maxConfig = 64 << 10
-	// maxOperator bounds the operator's name, which the UI shows.
-	maxOperator = 128
+	MaxServers    = 500
+	MaxAnswer     = 6 << 20
+	maxConfig     = 64 << 10
+	maxOperator   = 128
 )
 
-// The columns read, by the names of the list's header line.
 const (
 	columnHost     = "HostName"
 	columnIP       = "IP"
@@ -70,13 +53,8 @@ const (
 
 var required = []string{columnHost, columnIP, columnScore, columnCountry, columnConfig}
 
-// restricted is how an operator says a server is for academic use only; the project's own
-// servers say so (docs/exits.md §5.1), so the exit leaves them to that use. It is looked for
-// in the operator's name and message as written, with case, punctuation and spacing evened
-// out (folded).
 const restricted = "academic use only"
 
-// NewClient is an HTTP client whose connections go out through dial, bounded by Timeout.
 func NewClient(dial func(ctx context.Context, network, address string) (net.Conn, error)) *http.Client {
 	return &http.Client{
 		Timeout: Timeout,
@@ -87,7 +65,6 @@ func NewClient(dial func(ctx context.Context, network, address string) (net.Conn
 	}
 }
 
-// List downloads the list at url and reads it as Parse does.
 func List(ctx context.Context, client *http.Client, url string) ([]*controlpb.VpnGateServer, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -111,8 +88,6 @@ func List(ctx context.Context, client *http.Client, url string) ([]*controlpb.Vp
 	return Parse(data)
 }
 
-// Parse reads the list: the TCP OpenVPN servers mihomo can dial, best score first, at most
-// MaxServers. A list without its header line is an error; servers it cannot use are left out.
 func Parse(data []byte) ([]*controlpb.VpnGateServer, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	var columns map[string]int
@@ -157,11 +132,9 @@ func Parse(data []byte) ([]*controlpb.VpnGateServer, error) {
 	return within(servers), nil
 }
 
-// within keeps the best servers that fit MaxServers and MaxAnswer.
 func within(servers []*controlpb.VpnGateServer) []*controlpb.VpnGateServer {
 	size := 0
 	for n, server := range servers {
-		// The field's tag and length come on top of the message itself.
 		size += proto.Size(server) + 8
 		if n == MaxServers || size > MaxAnswer {
 			return servers[:n]
@@ -177,7 +150,6 @@ func fields(line string) ([]string, error) {
 	return reader.Read()
 }
 
-// indexOf maps the header's column names to their positions; nil without the columns read.
 func indexOf(header []string) map[string]int {
 	columns := map[string]int{}
 	for i, name := range header {
@@ -191,7 +163,6 @@ func indexOf(header []string) map[string]int {
 	return columns
 }
 
-// read takes a server from a row of the list; false for one the exit cannot use.
 func read(row []string, columns map[string]int) (*controlpb.VpnGateServer, bool) {
 	field := func(name string) string {
 		if i, ok := columns[name]; ok && i < len(row) {
@@ -237,8 +208,6 @@ func read(row []string, columns map[string]int) (*controlpb.VpnGateServer, bool)
 	}, true
 }
 
-// validHost keeps the host name usable in an outbound's name: letters, digits, dots,
-// hyphens and underscores.
 func validHost(host string) bool {
 	if host == "" || len(host) > 64 {
 		return false
@@ -257,8 +226,6 @@ func validCountry(code string) bool {
 	return len(code) == 2 && code[0] >= 'A' && code[0] <= 'Z' && code[1] >= 'A' && code[1] <= 'Z'
 }
 
-// fold evens out text for a match: lower case, and every run of characters other than
-// letters and digits (spaces, tabs, underscores, punctuation, control characters) one space.
 func fold(text string) string {
 	words := strings.FieldsFunc(strings.ToLower(strings.ToValidUTF8(text, " ")), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
@@ -266,7 +233,6 @@ func fold(text string) string {
 	return strings.Join(words, " ")
 }
 
-// clean is a name as the UI may show it: valid UTF-8 without control characters, cut short.
 func clean(text string) string {
 	text = strings.Map(func(r rune) rune {
 		if r < ' ' || r == 0x7f {
@@ -280,7 +246,6 @@ func clean(text string) string {
 	return strings.TrimSpace(text)
 }
 
-// count reads a column the list may leave as "-" or empty; 0 then, and for nonsense.
 func count(text string, bits int) uint64 {
 	value, err := strconv.ParseUint(text, 10, bits)
 	if err != nil {
@@ -289,13 +254,8 @@ func count(text string, bits int) uint64 {
 	return value
 }
 
-// blocks are the inline files read; a configuration with another one needs what the exit
-// does not take, such as tls-crypt.
 var blocks = []string{"ca", "cert", "key", "tls-auth"}
 
-// Convert reads an OpenVPN client configuration as mihomo's openvpn outbound takes it. Only
-// TCP servers at a public IP address are taken: TCP needs nothing of the via node but TCP,
-// and an address keeps DNS out of the way (docs/exits.md §5.2). An error says why not.
 func Convert(config string) (*controlpb.OpenVpnOptions, error) {
 	if len(config) > maxConfig {
 		return nil, errors.New("the configuration is larger than 64 KiB")
@@ -341,7 +301,7 @@ func Convert(config string) (*controlpb.OpenVpnOptions, error) {
 			}
 		case "remote":
 			if remote != "" {
-				continue // the first one is used
+				continue
 			}
 			if len(args) < 2 {
 				return nil, errors.New("remote needs a host and a port")
@@ -419,8 +379,6 @@ func setRemote(options *controlpb.OpenVpnOptions, remote string) error {
 	return nil
 }
 
-// special are the special-purpose ranges of RFC 6890 and IANA's registries that it updates:
-// none of them is a server on the Internet. 198.18.0.0/15 is also mihomo's fake-ip pool.
 var special = func() []netip.Prefix {
 	var prefixes []netip.Prefix
 	for _, text := range []string{
@@ -436,11 +394,8 @@ var special = func() []netip.Prefix {
 	return prefixes
 }()
 
-// globalUnicast is IPv6's global unicast space, outside of which nothing is public.
 var globalUnicast = netip.MustParsePrefix("2000::/3")
 
-// public reports whether address may be a server on the Internet: unicast, and in none of
-// the special-purpose ranges.
 func public(address netip.Addr) bool {
 	address = address.Unmap()
 	if !address.IsValid() || address.Zone() != "" || !address.IsGlobalUnicast() {
@@ -457,7 +412,6 @@ func public(address netip.Addr) bool {
 	return true
 }
 
-// check holds the options to what the pinned mihomo accepts, and to TCP.
 func check(options *controlpb.OpenVpnOptions) error {
 	config := &ovpn.ClientConfig{
 		RemoteHost:   options.GetServer(),
@@ -482,12 +436,10 @@ func check(options *controlpb.OpenVpnOptions) error {
 	if len(config.Cert) == 0 {
 		return errors.New("the server wants a user name and a password")
 	}
-	// What the outbound would read, so the composition writes what was checked.
 	options.Proto, options.Cipher, options.Auth, options.CompLzo = config.Proto, config.Cipher, config.Auth, config.CompLZO
 	return nil
 }
 
-// quote is VPN Gate's text as an error message holds it: trimmed, and cut short.
 func quote(text []byte) string {
 	quoted := strings.TrimSpace(strings.ToValidUTF8(string(text), "�"))
 	if len(quoted) > messageLength {

@@ -8,7 +8,6 @@ import (
 	LC "github.com/metacubex/mihomo/listener/config"
 )
 
-// hostTUN stands in on hosts without fd mode; the Windows service creates its own TUN.
 type hostTUN struct{}
 
 func newHostTUN(int) (*hostTUN, error) {

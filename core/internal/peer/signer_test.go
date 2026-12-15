@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// certificate is a self-signed DER certificate for commonName with the given extended key
-// usages; none leaves out the extension.
 func certificate(t *testing.T, commonName string, usages ...asn1.ObjectIdentifier) []byte {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -52,7 +50,6 @@ func identifier(t *testing.T, dotted string) asn1.ObjectIdentifier {
 
 var codeSigning = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 3, 3}
 
-// A release's signer, as a signed build links into product.WindowsSigner and WindowsSignerEKU.
 const (
 	testSigner    = "OpenWeir"
 	testSignerEKU = "1.3.6.1.4.1.311.97.0"
@@ -61,12 +58,10 @@ const (
 func TestSignerNeedsTheNameAndTheProfilesUsage(t *testing.T) {
 	release := Signer{Name: testSigner, EKU: testSignerEKU}
 	profile := identifier(t, testSignerEKU)
-	// As Artifact Signing issues them: code signing and the certificate profile's own usage.
 	ours := certificate(t, testSigner, codeSigning, profile)
 	if err := release.check(testSigner, ours); err != nil {
 		t.Fatalf("OpenWeir's certificate: %v", err)
 	}
-	// Another organization verified under the same name gets its own profile's usage.
 	namesake := certificate(t, testSigner, codeSigning, identifier(t, "1.3.6.1.4.1.311.97.1.2.3.4"))
 	if err := release.check(testSigner, namesake); err == nil || !strings.Contains(err.Error(), "without the extended key usage") {
 		t.Fatalf("a namesake's certificate: %v", err)

@@ -20,7 +20,6 @@ import (
 	"github.com/openweir/app-native/core/internal/vpngate/vpngatetest"
 )
 
-// fakeVpnGateList serves a list of two servers on loopback and counts the downloads.
 func fakeVpnGateList(t *testing.T) *atomic.Int32 {
 	t.Helper()
 	var calls atomic.Int32
@@ -39,7 +38,6 @@ func fakeVpnGateList(t *testing.T) *atomic.Int32 {
 	return &calls
 }
 
-// The list goes out through the group it names: a group that rejects stops it.
 func TestListVpnGateGoesThroughTheGroup(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	calls := fakeVpnGateList(t)
@@ -82,8 +80,6 @@ const vpnGateRulePlan = `{"version": 1, "rules": [
 	{"id": "ip", "items": [{"type": "DOMAIN-SUFFIX", "value": "ifconfig.me"}], "target": "egress:vpngate"}],
 	"egress": {"vpngate": {"via": "region:HK", "mode": "%s"}}}`
 
-// The pinned mihomo builds the servers and the group the composition writes from what
-// ListVpnGate reads, in both ways of sharing out the sites.
 func TestVpnGateExitIsWhatMihomoBuilds(t *testing.T) {
 	var servers []*controlpb.VpnGateServer
 	for i, host := range []string{"vpn1", "vpn2"} {
@@ -120,7 +116,6 @@ func TestVpnGateExitIsWhatMihomoBuilds(t *testing.T) {
 		}
 	}
 
-	// Without servers the rule rejects; the configuration still runs.
 	admitted, err := admitProfile(admission.Profile{Composition: composition(fmt.Sprintf(vpnGateRulePlan, "per-site"))}, noTUN)
 	if err != nil {
 		t.Fatal(err)

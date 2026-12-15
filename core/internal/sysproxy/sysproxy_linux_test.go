@@ -15,9 +15,6 @@ import (
 	"testing"
 )
 
-// fakeDesktop stands in for a user's desktop behind systemd-run: GSettings' proxy keys, by
-// name relative to gnomeSchema (nil without the schema), and kioslaverc's [Proxy Settings]. It
-// runs the service's scripts as gsettings, kreadconfig and kwriteconfig would.
 type fakeDesktop struct {
 	gnome, kde map[string]string
 	tools      map[string]bool
@@ -35,8 +32,6 @@ func (f *fakeDesktop) desktops() desktops {
 	return desktops{run: f.run, tools: installed, exists: func(path string) bool { return f.tools[path] }}
 }
 
-// freshGNOME is what GSettings holds for a user who never changed their proxy, with keys the
-// service leaves alone.
 func freshGNOME() map[string]string {
 	return map[string]string{
 		"mode": "'none'", "autoconfig-url": "''", "ignore-hosts": "['localhost', '127.0.0.0/8', '::1']",
@@ -107,7 +102,6 @@ func (f *fakeDesktop) run(_ context.Context, user string, argv []string) ([]byte
 	return []byte(out.String()), nil
 }
 
-// managed is the part of a GNOME store the service reads and writes.
 func managed(gnome map[string]string) map[string]string {
 	kept := map[string]string{}
 	for _, name := range gnomeKeys {
@@ -116,8 +110,6 @@ func managed(gnome map[string]string) map[string]string {
 	return kept
 }
 
-// The service keeps exactly what each store held, puts its own settings in every store, and
-// gives the user exactly theirs back, through proxy.json; keys KDE did not have go again.
 func TestReadSetAndGiveBack(t *testing.T) {
 	desktop := newDesktop()
 	desktop.gnome = freshGNOME()
@@ -161,7 +153,6 @@ func TestReadSetAndGiveBack(t *testing.T) {
 		t.Fatalf("read the service's own as %+v, %v", ours, err)
 	}
 
-	// As proxy.json keeps them.
 	raw, err := json.Marshal(Owned(theirs))
 	if err != nil {
 		t.Fatal(err)
@@ -181,8 +172,6 @@ func TestReadSetAndGiveBack(t *testing.T) {
 	}
 }
 
-// A KDE store with none of the keys set is kept as empty, and giving it back deletes what the
-// service set.
 func TestAnEmptyStoreIsGivenBackEmpty(t *testing.T) {
 	desktop := newDesktop()
 	delete(desktop.tools, installed.gsettings)
@@ -208,8 +197,6 @@ func TestAnEmptyStoreIsGivenBackEmpty(t *testing.T) {
 	}
 }
 
-// Settings the service left behind, by a crash, are never given back as the user's: a store
-// that holds them gets no proxy instead.
 func TestOursAreNeverGivenBack(t *testing.T) {
 	desktop := newDesktop()
 	desktop.gnome = freshGNOME()
@@ -228,7 +215,6 @@ func TestOursAreNeverGivenBack(t *testing.T) {
 		t.Fatalf("gave back GNOME's mode %s, KDE's type %s", desktop.gnome["mode"], desktop.kde["ProxyType"])
 	}
 
-	// The user changed KDE's settings while GNOME's were still the service's: KDE's are theirs.
 	if err := d.write("alice", Core(7890)); err != nil {
 		t.Fatal(err)
 	}
@@ -245,10 +231,9 @@ func TestOursAreNeverGivenBack(t *testing.T) {
 	}
 }
 
-// Without GNOME's schema or KDE's tools the desktop has nowhere for the settings.
 func TestUnsupportedDesktop(t *testing.T) {
 	desktop := newDesktop()
-	desktop.tools = map[string]bool{installed.gsettings: true} // the schema is not installed
+	desktop.tools = map[string]bool{installed.gsettings: true}
 	d := desktop.desktops()
 	if _, err := d.read("alice"); !errors.Is(err, ErrUnsupportedDesktop) {
 		t.Fatalf("read = %v", err)
@@ -256,7 +241,7 @@ func TestUnsupportedDesktop(t *testing.T) {
 	if err := d.write("alice", Core(9347)); !errors.Is(err, ErrUnsupportedDesktop) {
 		t.Fatalf("write = %v", err)
 	}
-	desktop.tools = map[string]bool{installed.kde[0][0]: true} // a reader without a writer
+	desktop.tools = map[string]bool{installed.kde[0][0]: true}
 	if _, err := d.read("alice"); !errors.Is(err, ErrUnsupportedDesktop) {
 		t.Fatalf("read = %v", err)
 	}
@@ -270,8 +255,6 @@ func TestUnsupportedDesktop(t *testing.T) {
 	}
 }
 
-// What is not the service's own reads as WinINet would hold it, and a store without a
-// snapshot gets its form of that.
 func TestDeriveAndEncode(t *testing.T) {
 	g, k := gnome{}, kde{}
 	for _, settings := range []Settings{
@@ -307,7 +290,6 @@ func TestDeriveAndEncode(t *testing.T) {
 	}
 }
 
-// systemd's manager expands $NAME in a command's arguments, so every $ goes as $$.
 func TestSystemdRunArgs(t *testing.T) {
 	got := systemdRunArgs("alice", []string{"/bin/sh", "-c", `echo "$1" ${HOME} $$`, "sh", "a$b"})
 	want := []string{"--user", "--machine=alice@.host", "--wait", "--pipe", "--quiet", "--collect", "--",
@@ -317,8 +299,6 @@ func TestSystemdRunArgs(t *testing.T) {
 	}
 }
 
-// The scripts themselves, run by /bin/sh against stand-ins for gsettings, kreadconfig5,
-// kwriteconfig5 and dbus-send that keep the settings in files.
 func TestScripts(t *testing.T) {
 	if _, err := os.Stat(installed.shell); err != nil {
 		t.Skip("no /bin/sh")

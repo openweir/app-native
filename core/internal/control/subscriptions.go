@@ -15,18 +15,11 @@ import (
 	"github.com/openweir/app-native/core/internal/peer"
 )
 
-// Subscriptions are pulled, not pushed (docs/architecture.md §4.4): each one buffers its
-// events until PollEvents takes them, drops the oldest when full and expires when nobody
-// polls it for subscriptionTTL.
 const (
 	subscriptionTTL  = 30 * time.Second
 	maxSubscriptions = 64
 	samplePeriod     = time.Second
-	// maxPollBytes keeps a PollEvents response well under the 8 MiB frame limit; events
-	// past it wait for the next poll.
-	maxPollBytes = 4 << 20
-	// maxSnapshotBytes bounds one connection snapshot, which a poll returns whole: tens of
-	// thousands of connections would otherwise make a single event over the frame limit.
+	maxPollBytes     = 4 << 20
 	maxSnapshotBytes = maxPollBytes
 )
 
@@ -38,8 +31,6 @@ const (
 	topicConnections
 )
 
-// capacity bounds each buffer: about ten minutes of traffic samples, and a few
-// connection snapshots because every snapshot supersedes the previous one.
 var capacity = map[topic]int{topicLogs: 1024, topicTraffic: 600, topicConnections: 4}
 
 var (
@@ -52,7 +43,6 @@ type ring struct {
 	head, size int
 }
 
-// push appends an event and reports whether the oldest one had to go.
 func (r *ring) push(event *controlpb.Event) bool {
 	if r.size == len(r.items) {
 		r.items[r.head] = event
@@ -79,8 +69,7 @@ type subscription struct {
 	buffer   ring
 	dropped  uint64
 	lastPoll time.Time
-	// detach stops the subscription from ending with its connection.
-	detach func() bool
+	detach   func() bool
 }
 
 func (s *subscription) push(event *controlpb.Event) {
@@ -94,13 +83,12 @@ type subscriptions struct {
 	now    func() time.Time
 	period time.Duration
 
-	mu       sync.Mutex
-	byID     map[uint64]*subscription
-	pumping  bool
-	stopPump chan struct{}
-	pumpDone chan struct{}
-	stopLogs func()
-	// logsStarting is set while a goroutine attaches to mihomo's logger outside mu.
+	mu           sync.Mutex
+	byID         map[uint64]*subscription
+	pumping      bool
+	stopPump     chan struct{}
+	pumpDone     chan struct{}
+	stopLogs     func()
 	logsStarting bool
 }
 
@@ -108,8 +96,6 @@ func newSubscriptions(engine Engine) *subscriptions {
 	return &subscriptions{engine: engine, now: time.Now, period: samplePeriod, byID: map[uint64]*subscription{}}
 }
 
-// subscribe starts a subscription owned by caller. It also ends when ctx does, which
-// on the Windows pipe is when the connection closes.
 func (s *subscriptions) subscribe(ctx context.Context, caller peer.Identity, kind topic, level controlpb.LogLevel) (uint64, error) {
 	s.mu.Lock()
 	s.sweepLocked()
@@ -142,9 +128,6 @@ func (s *subscriptions) subscribe(ctx context.Context, caller peer.Identity, kin
 	return id, nil
 }
 
-// attachLogs starts watching mihomo's logger. It runs without mu: attaching takes
-// mihomo's own lock, which mihomo holds while it waits for a watcher that may be
-// waiting for mu.
 func (s *subscriptions) attachLogs() {
 	stop := s.engine.WatchLogs(s.onLog)
 	s.mu.Lock()
@@ -171,7 +154,6 @@ func (s *subscriptions) newIDLocked() uint64 {
 	for {
 		var raw [8]byte
 		_, _ = rand.Read(raw[:])
-		// Keep ids within 53 bits so they survive any JSON tooling unchanged.
 		id := binary.LittleEndian.Uint64(raw[:]) & (1<<53 - 1)
 		if _, taken := s.byID[id]; id != 0 && !taken {
 			return id
@@ -231,7 +213,6 @@ func (s *subscriptions) remove(id uint64) {
 	stop()
 }
 
-// sweepLocked drops subscriptions nobody polled within subscriptionTTL.
 func (s *subscriptions) sweepLocked() {
 	deadline := s.now().Add(-subscriptionTTL)
 	for id, sub := range s.byID {
@@ -242,9 +223,6 @@ func (s *subscriptions) sweepLocked() {
 	}
 }
 
-// releaseLogsLocked detaches from mihomo's logger once no log subscription is left. The
-// returned function does the detaching and must run without s.mu, because the log
-// goroutine it waits for may be waiting for s.mu itself.
 func (s *subscriptions) releaseLogsLocked() func() {
 	if s.stopLogs == nil || s.hasLogsLocked() {
 		return func() {}
@@ -265,8 +243,6 @@ func (s *subscriptions) onLog(entry *controlpb.LogEntry) {
 	}
 }
 
-// pump samples traffic and connections once a period for the subscriptions that want
-// them, and expires idle subscriptions. It exits when none are left.
 func (s *subscriptions) pump(stop <-chan struct{}, done chan<- struct{}) {
 	defer close(done)
 	ticker := time.NewTicker(s.period)
@@ -293,7 +269,6 @@ func (s *subscriptions) pump(stop <-chan struct{}, done chan<- struct{}) {
 		s.mu.Unlock()
 		release()
 
-		// Every subscriber shares one sample; nothing mutates an event once published.
 		samples := map[topic]*controlpb.Event{}
 		if wanted[topicTraffic] {
 			samples[topicTraffic] = &controlpb.Event{Payload: &controlpb.Event_Traffic{Traffic: s.engine.Traffic()}}
@@ -312,9 +287,6 @@ func (s *subscriptions) pump(stop <-chan struct{}, done chan<- struct{}) {
 	}
 }
 
-// capSnapshot keeps the connections of snapshot that fit in limit bytes. The engine lists
-// them oldest first, so the newest are the ones left out: the rows the connections page
-// shows, and the rates it works out across polls, stay with the same connections.
 func capSnapshot(snapshot *controlpb.ConnectionSnapshot, limit int) *controlpb.ConnectionSnapshot {
 	size := 0
 	for i, connection := range snapshot.GetConnections() {
@@ -326,7 +298,6 @@ func capSnapshot(snapshot *controlpb.ConnectionSnapshot, limit int) *controlpb.C
 	return snapshot
 }
 
-// close ends every subscription and waits for the background work to stop.
 func (s *subscriptions) close() {
 	s.mu.Lock()
 	for id, sub := range s.byID {

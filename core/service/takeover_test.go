@@ -13,7 +13,6 @@ import (
 	"github.com/openweir/app-native/core/internal/product"
 )
 
-// answer serves one request on conn with response, and hands back the request.
 func answer(t *testing.T, conn net.Conn, response *controlpb.Response) <-chan *controlpb.Request {
 	t.Helper()
 	requests := make(chan *controlpb.Request, 1)
@@ -47,8 +46,6 @@ func failure(code string) *controlpb.Response {
 	return &controlpb.Response{Result: &controlpb.Response_Error{Error: &controlpb.Error{Code: code, Message: "no"}}}
 }
 
-// The helper asks for a take-over (decision D5b); the service restarting for its new owner,
-// or already being the caller's, means it worked.
 func TestRequestTakeOver(t *testing.T) {
 	for _, tc := range []struct {
 		response *controlpb.Response

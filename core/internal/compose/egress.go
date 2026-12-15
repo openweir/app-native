@@ -10,11 +10,8 @@ import (
 	"github.com/openweir/app-native/core/internal/warp"
 )
 
-// warpDNS resolves the names that go through WARP inside its tunnel, so the node never
-// sees the queries (docs/exits.md §3.1).
 var warpDNS = []any{"1.1.1.1", "2606:4700:4700::1111"}
 
-// warpName is the WARP exit's outbound, a name no group or node may take.
 func warpName(locale string) string {
 	if locale == localeEN {
 		return "WARP exit"
@@ -22,9 +19,6 @@ func warpName(locale string) string {
 	return "WARP 出口"
 }
 
-// warpOutbound is the WARP exit as mihomo's masque or wireguard outbound, dialing out
-// through the plan's via group (docs/exits.md §3.3). The fields follow the pinned
-// mihomo's MasqueOption and WireGuardOption.
 func (c *composer) warpOutbound(report *controlpb.CompositionReport) (map[string]any, error) {
 	account := c.warp
 	server, port, err := warp.SplitEndpoint(account.GetEndpoint())
@@ -58,7 +52,6 @@ func (c *composer) warpOutbound(report *controlpb.CompositionReport) (map[string
 	}
 	switch account.GetProtocol() {
 	case controlpb.WarpProtocol_WARP_PROTOCOL_UNSPECIFIED, controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2:
-		// HTTP/2 needs only TCP from the node; without network, mihomo speaks HTTP/3.
 		outbound["network"] = "h2"
 	case controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H3:
 	case controlpb.WarpProtocol_WARP_PROTOCOL_WIREGUARD:
@@ -76,9 +69,6 @@ func (c *composer) warpOutbound(report *controlpb.CompositionReport) (map[string
 	return outbound, nil
 }
 
-// via is the name of the group the exit dials through, given as the plan's group id. A
-// group without members cannot carry it, so the exit goes through "proxy" meanwhile and the
-// report says so; that changes the hop, not who sees what.
 func (c *composer) via(exit, id string, report *controlpb.CompositionReport) string {
 	if id == "" {
 		id = GroupProxy
@@ -94,25 +84,17 @@ func (c *composer) via(exit, id string, report *controlpb.CompositionReport) str
 	return c.byID[GroupProxy].name
 }
 
-// vpnGateDNS resolves the names that go through VPN Gate inside the tunnel: sites answer for
-// the exit's country, and the node never sees the queries.
 var vpnGateDNS = []any{"1.1.1.1", "8.8.8.8"}
 
-// The VPN Gate exit's group checks its servers quickly, since a failed connection is not
-// tried again elsewhere (docs/exits.md §5.3), and only while something goes through it.
 const (
-	vpnGateInterval       = 120  // seconds
-	vpnGateTimeout        = 5000 // milliseconds
-	vpnGateMaxFailedTimes = 2
-	// An OpenVPN handshake through the node may outlast a delay test; the outbound goes on
-	// with it in the background, so the next test finds the tunnel up.
-	vpnGateHandshakeTimeout = 15 // seconds
-	// Keepalive as VPN Gate's servers ask of OpenVPN's own client, so a dead tunnel restarts.
-	vpnGatePing        = 10 // seconds
-	vpnGatePingRestart = 60 // seconds
+	vpnGateInterval         = 120
+	vpnGateTimeout          = 5000
+	vpnGateMaxFailedTimes   = 2
+	vpnGateHandshakeTimeout = 15
+	vpnGatePing             = 10
+	vpnGatePingRestart      = 60
 )
 
-// vpnGateName is the VPN Gate exit's group, a name no group or node may take.
 func vpnGateName(locale string) string {
 	if locale == localeEN {
 		return "VPN Gate exit"
@@ -120,13 +102,10 @@ func vpnGateName(locale string) string {
 	return "VPN Gate 出口"
 }
 
-// vpnGateServerName names a server's outbound by its country and the list's host name.
 func vpnGateServerName(server *controlpb.VpnGateServer) string {
 	return "VPN Gate " + server.GetCountry() + " " + server.GetHostName()
 }
 
-// checkVpnGate keeps the servers usable as outbounds: each once, with a name a rule can hold
-// and its OpenVPN options. mihomo checks the options themselves as it loads them.
 func checkVpnGate(servers []*controlpb.VpnGateServer) error {
 	seen := map[string]bool{}
 	for _, server := range servers {
@@ -144,11 +123,6 @@ func checkVpnGate(servers []*controlpb.VpnGateServer) error {
 	return nil
 }
 
-// vpnGateExit is the VPN Gate exit (docs/exits.md §5.3): an openvpn outbound per server,
-// dialing out through the plan's via group, and the group that rules name. "per-site" is a
-// load-balance group that hashes each site to a server, so a site keeps its address and
-// only the sites of a server that failed move; "single" uses the first server that works.
-// Both leave out the servers their health check found dead.
 func (c *composer) vpnGateExit(report *controlpb.CompositionReport) ([]any, map[string]any) {
 	settings := c.plan.Egress.VpnGate
 	via := c.via(EgressVpnGate, settings.Via, report)

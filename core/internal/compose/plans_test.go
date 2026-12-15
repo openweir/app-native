@@ -20,7 +20,6 @@ func nodeNames(nodes []*controlpb.PoolNode) []string {
 	return names
 }
 
-// The preview is the composed group: the same nodes, and the other members by id.
 func TestPreviewIsTheComposedGroup(t *testing.T) {
 	plan := `{"version": 1, "groups": [
 		{"id": "cheap", "kind": "custom", "name": "低倍率", "members": {
@@ -34,7 +33,6 @@ func TestPreviewIsTheComposedGroup(t *testing.T) {
 	if got, want := nodeNames(preview.GetNodes()), []string{"香港 01", "US-LA 0.1x", "香港 01 2", "香港 01 · 机场 B"}; !slices.Equal(got, want) {
 		t.Errorf("nodes = %v, want %v", got, want)
 	}
-	// KR has no nodes, so no group.
 	if got, want := preview.GetOthers(), []string{"auto", "region:HK", "region:JP", "region:US", "region:ZZ", "REJECT"}; !slices.Equal(got, want) {
 		t.Errorf("others = %v, want %v", got, want)
 	}
@@ -109,11 +107,9 @@ func TestExportWritesConditions(t *testing.T) {
 		cheap["exclude-filter"] != `0\.1x` || cheap["interval"] != 600 || cheap["type"] != "url-test" {
 		t.Errorf("低倍率 = %v", cheap)
 	}
-	// "Other regions" has no pattern, so Mars 1 is listed; the pick by its original name.
 	if got := cheap["proxies"]; !slices.Equal(anyStrings(got), []string{"DIRECT", "US-LA 0.1x", "Mars 1"}) {
 		t.Errorf("低倍率 proxies = %v", got)
 	}
-	// Both of B's nodes by the names B gave them.
 	if got := exportedGroup(t, doc, "只用 B"); got["include-all"] != nil ||
 		!slices.Equal(anyStrings(got["proxies"]), []string{"香港 01", "Mars 1"}) {
 		t.Errorf("只用 B = %v", got)
@@ -253,18 +249,14 @@ func TestConvert(t *testing.T) {
 	}
 	id := func(name string) string { return groups[name].ID }
 	for name, want := range map[string]string{
-		// Every node of a region is that region.
-		"香港节点": `{"regions":["HK"]}`,
-		"日本节点": `{"regions":["JP"]}`,
-		// Some nodes of two regions are picked nodes of the source.
-		"低倍率": `{"nodes":[{"source":"sub","name":"日本 02 0.1x"},{"source":"sub","name":"香港 01"}]}`,
-		// The region's own group name is taken.
+		"香港节点":    `{"regions":["HK"]}`,
+		"日本节点":    `{"regions":["JP"]}`,
+		"低倍率":     `{"nodes":[{"source":"sub","name":"日本 02 0.1x"},{"source":"sub","name":"香港 01"}]}`,
 		"🇭🇰 香港 2": `{"nodes":[{"source":"sub","name":"香港 01"}]}`,
 		"Netflix": fmt.Sprintf(`{"others":["proxy",%q,"DIRECT"]}`, id("香港节点")),
 		"美国":      `{"name":{"mode":"regex","pattern":"(?i)美国|US"},"exclude":{"mode":"regex","pattern":"0\\.1x"}}`,
 		"全部":      `{"all":true}`,
-		// A group never lists itself.
-		"苹果": `{"others":["DIRECT","proxy"]}`,
+		"苹果":      `{"others":["DIRECT","proxy"]}`,
 	} {
 		if got := members(name); got != want {
 			t.Errorf("%s members = %s, want %s", name, got, want)
@@ -342,7 +334,6 @@ func TestConvertRefusals(t *testing.T) {
 	}
 }
 
-// GEO categories the data lacks are left out when the core knows its categories.
 func TestConvertChecksCategories(t *testing.T) {
 	converted, plan := convertOK(t, "rules:\n  - GEOSITE,cn,DIRECT\n  - GEOSITE,netflix,DIRECT\n  - GEOIP,CN,DIRECT\n",
 		Conversion{Categories: Categories{Geosite: []string{"cn"}, Geoip: []string{"cn"}}})
@@ -351,8 +342,6 @@ func TestConvertChecksCategories(t *testing.T) {
 	}
 }
 
-// A subscription of 400 rules: the summary adds up, and the plan composes into the rules
-// the subscription had, less the skipped ones, in order and with the same targets.
 func TestConvertFourHundredRules(t *testing.T) {
 	var source strings.Builder
 	source.WriteString(`proxies:
@@ -397,7 +386,6 @@ rules:
 	if converted.GetRuleCount() != 400 || converted.GetGroupCount() != 3 || converted.GetMergedGroupCount() != 1 {
 		t.Fatalf("summary = %v", converted)
 	}
-	// 40 RULE-SET rules go; DST-PORT and PROCESS-NAME, 80, stay raw.
 	if len(converted.GetSkipped()) != 40 || converted.GetRawRuleCount() != 80 {
 		t.Fatalf("skipped %d, raw %d", len(converted.GetSkipped()), converted.GetRawRuleCount())
 	}
@@ -443,7 +431,6 @@ func btoi(b bool) int {
 	return 0
 }
 
-// An exported plan converts back into regions and conditions.
 func TestExportConvertsBack(t *testing.T) {
 	plan := `{"version": 1, "groups": [
 		{"id": "cheap", "kind": "custom", "name": "低倍率", "members": {

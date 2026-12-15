@@ -22,7 +22,6 @@ const cheapPlan = `{"version": 1, "groups": [
 	  "regions": ["HK"], "exclude": {"mode": "keyword", "pattern": "0.1X"},
 	  "nodes": [{"source": "a", "name": "🇯🇵 东京 01"}], "others": ["DIRECT"]}}]}`
 
-// The editor's preview lists the members mihomo's group gets (docs/routing.md §10).
 func TestPreviewMatchesTheComposedGroup(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	preview, err := engine.PreviewGroup(*composition(cheapPlan), "cheap")
@@ -77,11 +76,9 @@ func TestMatchRuleOnADraft(t *testing.T) {
 		{"WWW.Example.com.", false, 1, "web", "DOMAIN-SUFFIX", []string{"🇯🇵 日本"}},
 		{"10.1.2.3", false, 2, "lan", "IP-CIDR", []string{"DIRECT"}},
 		{"api.telegram.org", false, 3, "tg", "GEOSITE", []string{"REJECT"}},
-		// The empty region's rule goes to 节点选择 meanwhile.
 		{"kr.example", false, 4, "kr", "DOMAIN", []string{"节点选择"}},
 		{"blocked.example", false, 0, "", "DOMAIN", []string{"REJECT"}},
 		{"other.example", true, 5, "quic", "NETWORK", []string{"REJECT"}},
-		// mihomo's hosts table has localhost before any rule looks.
 		{"localhost", false, 6, "local", "IP-CIDR", []string{"自动选择"}},
 		{"other.example", false, 7, compose.FallbackEntry, "MATCH", []string{"节点选择"}},
 	} {
@@ -109,7 +106,6 @@ func TestMatchRuleOnADraft(t *testing.T) {
 		matched.GetMatched() || !slices.Equal(matched.GetChain(), []string{"DIRECT"}) {
 		t.Errorf("no rule matched: %v, %v", matched, err)
 	}
-	// A profile's rules end with a MATCH (subconv, D54), DIRECT when it has no groups.
 	nothing.Overrides = nil
 	if matched, err := engine.MatchRule(MatchRequest{Draft: nothing, Host: "else.example"}); err != nil ||
 		!matched.GetMatched() || matched.GetRule().GetType() != "MATCH" || !slices.Equal(matched.GetChain(), []string{"DIRECT"}) {
@@ -117,7 +113,6 @@ func TestMatchRuleOnADraft(t *testing.T) {
 	}
 }
 
-// The rule test says what an actual connection matches, down to the node (docs/routing.md §10).
 func TestMatchRuleAgreesWithConnections(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	server, release := slowTarget(t)
@@ -215,7 +210,6 @@ func TestExportPlan(t *testing.T) {
 			t.Errorf("the generated configuration lacks %q", want)
 		}
 	}
-	// No TUN on this host, and no node's password.
 	if strings.Contains(text, "hunter2") || strings.Contains(text, "cipher") || !strings.Contains(text, "c.example") ||
 		strings.Contains(text, "tun:\n    enable: true") {
 		t.Errorf("the generated configuration:\n%s", text)
@@ -229,7 +223,6 @@ func TestExportPlan(t *testing.T) {
 	}
 }
 
-// What the generated configuration shows of a node.
 func TestReduceNodes(t *testing.T) {
 	doc := map[string]any{
 		"proxies": []any{map[string]any{"name": "a", "type": "ss", "server": "s", "port": 1, "password": "secret"}},

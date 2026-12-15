@@ -44,7 +44,6 @@ func TestTheDevelopmentServerKeepsItsFlags(t *testing.T) {
 	}
 }
 
-// The modes are only selected here: run as root, they would serve, clean up or take over.
 func TestTheReleaseModesAreSelected(t *testing.T) {
 	for _, args := range [][]string{
 		{"-system"},
@@ -98,7 +97,6 @@ func TestTheStateRootIsSystemds(t *testing.T) {
 	}
 }
 
-// Only pkexec runs the take-over helper, once an administrator confirmed it.
 func TestTheTakeOverHelperRunsThroughPkexec(t *testing.T) {
 	for _, uid := range []string{"", "root", "-1"} {
 		if err := ranByPkexec("-take-over", uid); err == nil {
@@ -110,8 +108,6 @@ func TestTheTakeOverHelperRunsThroughPkexec(t *testing.T) {
 	}
 }
 
-// The helper sends Claim{take_over} on the service's socket; service_restarting means the
-// service let go of the owner.
 func TestTheTakeOverHelperAsksTheService(t *testing.T) {
 	socket := filepath.Join(shortDir(t), "control.sock")
 	if err := takeOver(socket); err == nil {
@@ -140,7 +136,6 @@ func TestTheTakeOverHelperAsksTheService(t *testing.T) {
 			defer conn.Close()
 			requests := answer(t, conn, tc.response)
 			request := <-requests
-			// answer closes requests once the response is written.
 			for range requests {
 			}
 			served <- request
@@ -155,15 +150,10 @@ func TestTheTakeOverHelperAsksTheService(t *testing.T) {
 	}
 }
 
-// ownerless stands in for the Linux platform of a service that has no owner yet, which asks
-// it for its state directories only; the embedded nil Platform answers anything else with a
-// panic.
 type ownerless struct{ owner.Platform }
 
 func (ownerless) SecureDir(dir, _ string) error { return os.MkdirAll(dir, 0o700) }
 
-// fakeMachine stands in for root's machine: a listener of the test's own, any caller verified as
-// uid 1000, no logind. ready is told once the service serves.
 func fakeMachine(t *testing.T, ready func() error) (net.Listener, system) {
 	t.Helper()
 	dir := shortDir(t)
@@ -185,8 +175,6 @@ func fakeMachine(t *testing.T, ready func() error) (net.Listener, system) {
 	}
 }
 
-// With no owner yet the service tells systemd it is ready, answers GetInfo on its socket, and
-// ends cleanly when systemd stops it.
 func TestTheSystemServiceServesItsSocket(t *testing.T) {
 	ready := make(chan struct{})
 	listener, machine := fakeMachine(t, func() error { close(ready); return nil })
@@ -242,7 +230,6 @@ func TestTheSystemServiceServesItsSocket(t *testing.T) {
 	}
 }
 
-// Had systemd not heard of it, it would stop the service; failing to tell is an error at once.
 func TestTheSystemServiceEndsWhenSystemdCannotBeTold(t *testing.T) {
 	refused := errors.New("refused")
 	listener, machine := fakeMachine(t, func() error { return refused })

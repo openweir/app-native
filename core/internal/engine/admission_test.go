@@ -1,8 +1,5 @@
 package engine
 
-// The admission pipeline end to end, through mihomo's parser: these tests check the
-// configuration mihomo read. internal/admission tests the steps that need no parser.
-
 import (
 	"errors"
 	"net"
@@ -21,7 +18,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// admit runs profile through the pipeline as an engine of mode would.
 func admit(profile admission.Profile, mode admission.TunMode) (*config.Config, error) {
 	result, err := admitProfile(profile, admission.Host{Tun: mode})
 	if err != nil {
@@ -43,8 +39,6 @@ func profileOf(source string) admission.Profile {
 	return admission.Profile{Config: []byte(source)}
 }
 
-// requireLoopback accepts host:port, or the comma-separated list a multi-port listener
-// reports, when the host is a loopback address.
 func requireLoopback(addresses string) error {
 	for address := range strings.SplitSeq(addresses, ",") {
 		host, _, err := net.SplitHostPort(address)
@@ -59,8 +53,6 @@ func requireLoopback(addresses string) error {
 }
 
 const minimal = "mixed-port: 7890\nproxies: []\nrules: ['MATCH,DIRECT']\n"
-
-// The development guardrails (docs/architecture.md §11): each test pins one of them.
 
 func TestNoTUNClearsTun(t *testing.T) {
 	cfg := admitted(t, admission.TunNone, profileOf(minimal+`
@@ -212,8 +204,6 @@ func TestOwnedTUNRejectsAStackThisBuildLacks(t *testing.T) {
 	}
 }
 
-// The settings page's stack (D3) wins over the profile and the overrides: the patches
-// come after them.
 func TestRunOptionsChooseTheStack(t *testing.T) {
 	profile := profileOf(minimal + "tun: {stack: mips}\n")
 	profile.Overrides = [][]byte{[]byte("tun: {stack: mips}\n")}
@@ -259,9 +249,7 @@ sniffer: {enable: false, force-domain: [a.example], sniff: {HTTP: {ports: [80]}}
 dns: {enable: true, ipv6: true, nameserver: [1.1.1.1, 8.8.8.8]}
 `)
 	profile.Overrides = [][]byte{
-		// The global override comes first ...
 		[]byte("mode: direct\nsniffer: {enable: true}\ndns: {nameserver: [9.9.9.9]}\nsocks-port: 7891\n"),
-		// ... and the profile's own override wins over it.
 		[]byte("mode: rule\nsniffer: {force-domain: [b.example]}\n"),
 		[]byte("# only a comment\n"),
 		nil,
@@ -270,7 +258,6 @@ dns: {enable: true, ipv6: true, nameserver: [1.1.1.1, 8.8.8.8]}
 	if cfg.General.Mode.String() != "rule" || cfg.General.LogLevel.String() != "debug" || cfg.General.SocksPort != 7891 {
 		t.Errorf("mode=%s log-level=%s socks-port=%d", cfg.General.Mode, cfg.General.LogLevel, cfg.General.SocksPort)
 	}
-	// Mappings merge key by key; lists replace whole.
 	if !cfg.Sniffer.Enable || len(cfg.Sniffer.Sniffers) == 0 {
 		t.Errorf("sniffer = %+v; the mappings did not merge", cfg.Sniffer)
 	}
@@ -279,8 +266,6 @@ dns: {enable: true, ipv6: true, nameserver: [1.1.1.1, 8.8.8.8]}
 	}
 }
 
-// The lists an override extends reach mihomo; internal/admission's test of the same name
-// checks every insert key on the document.
 func TestOverridesExtendLists(t *testing.T) {
 	profile := profileOf(minimal)
 	profile.Overrides = [][]byte{[]byte("prepend-rules: ['DOMAIN,first.example,REJECT']\n")}
@@ -312,9 +297,8 @@ func TestAdmissionRejectsBrokenInput(t *testing.T) {
 		"not a mapping": profileOf("- a\n- b\n"),
 		"bad yaml":      profileOf("proxies: [\n"),
 		"bad listeners": profileOf(minimal + "listeners: {a: b}\n"),
-		// subconv leaves such a rule out of a profile (D54); an override's reaches mihomo.
-		"unknown rule": {Config: []byte(minimal), Overrides: [][]byte{[]byte("rules: ['MATCH,NOWHERE']\n")}},
-		"nothing read": profileOf("proxies: 3\n"),
+		"unknown rule":  {Config: []byte(minimal), Overrides: [][]byte{[]byte("rules: ['MATCH,NOWHERE']\n")}},
+		"nothing read":  profileOf("proxies: 3\n"),
 	} {
 		if _, err := admit(profile, admission.TunNone); !errors.Is(err, ErrInvalidConfig) {
 			t.Errorf("%s: admit = %v, want ErrInvalidConfig", name, err)
@@ -322,13 +306,6 @@ func TestAdmissionRejectsBrokenInput(t *testing.T) {
 	}
 }
 
-// fd mode (docs/architecture.md §3.1): the macOS extension owns the TUN, its addresses,
-// routes and DNS; mihomo's TUN only reads and writes packets on the network
-// admission.FDNetwork names.
-
-// extensionHasIPv6 stands in for the utun's own address. mihomo gives the TUN an IPv6
-// address only when the system has a global one; in the extension the utun carries
-// admission.FDNetwork.Inet6, while CI runners have no IPv6 at all.
 func extensionHasIPv6(t *testing.T) {
 	t.Setenv("SKIP_SYSTEM_IPV6_CHECK", "true")
 }
@@ -399,14 +376,11 @@ func TestFDModeRejectsAStackThisBuildLacks(t *testing.T) {
 	}
 }
 
-// D19: NetworkExtension breaks the system and mixed stacks once the extension's tunnel
-// includes all networks, so fd mode runs gVisor instead, or mips in a build without it.
 func TestFDModeReplacesStacksThatBreakAllNetworks(t *testing.T) {
 	want := C.TunMips
 	if features.WithGVisor {
 		want = C.TunGvisor
 	}
-	// stack admits profile on a host of mode whose tunnel includes all networks.
 	stack := func(mode admission.TunMode, profile admission.Profile) C.TUNStack {
 		t.Helper()
 		admitted, err := admitProfile(profile, admission.Host{Tun: mode, IncludeAllNetworks: true})
@@ -428,7 +402,6 @@ func TestFDModeReplacesStacksThatBreakAllNetworks(t *testing.T) {
 	if got := stack(admission.TunFD, profileOf(minimal+"tun: {stack: mips}\n")); got != C.TunMips {
 		t.Errorf("mips works there, yet became %v", got)
 	}
-	// Without the setting the user's stack stays, and outside fd mode it means nothing.
 	system := profileOf(minimal + "tun: {stack: system}\n")
 	if got := admitted(t, admission.TunFD, system).General.Tun.Stack; got != C.TunSystem {
 		t.Errorf("without includeAllNetworks: stack = %v, want System", got)
@@ -439,7 +412,6 @@ func TestFDModeReplacesStacksThatBreakAllNetworks(t *testing.T) {
 	}
 }
 
-// The engine logs what the pipeline replaced, with its own prefix: here the fd stack.
 func TestAdmissionLogsTheReplacedStack(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	var mu sync.Mutex

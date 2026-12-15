@@ -48,10 +48,6 @@ func (files geoFiles) need(kind string, dat bool) bool {
 	return file.modified.IsZero()
 }
 
-// With external downloads enabled, mihomo's GEO constructors still initialize and
-// test-load their databases during parsing. Defer the whole dependent rule (even
-// NOT), not its leaves, and the same matchers in DNS/sniffing. Keep the original
-// prepared YAML for in-place reapplication; never re-fetch a profile or template.
 func (files geoFiles) deferGeo(raw *config.RawConfig) {
 	raw.GeoAutoUpdate = false
 	missing := func(kind string) bool { return files.need(kind, raw.GeodataMode) }

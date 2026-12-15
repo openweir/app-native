@@ -10,10 +10,7 @@ import (
 	"testing"
 )
 
-// The development socket takes the user running the server, by the uid the kernel reports
-// for the other end, and turns anyone else away.
 func TestUnixSocketVerifier(t *testing.T) {
-	// A short path: macOS limits a socket's to 104 bytes, which t.TempDir() may overrun.
 	dir, err := os.MkdirTemp("", "peer-")
 	if err != nil {
 		t.Fatal(err)

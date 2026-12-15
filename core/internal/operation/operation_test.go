@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// A deadline whose cancellation callback has not run yet, as can happen when a runtime
-// is busy or the OS coalesces timers. Checking Err alone would still admit this work.
 type laggingDeadline struct {
 	context.Context
 	deadline time.Time
@@ -72,7 +70,7 @@ func TestStuckMutationReturnsAndRejectsLaterWork(t *testing.T) {
 	release, finished := make(chan struct{}), make(chan struct{})
 	_, err := Run(executor, context.Background(), "start", 20*time.Millisecond, 0, func(context.Context) (int, error) {
 		defer close(finished)
-		<-release // a library that ignores cancellation
+		<-release
 		return 42, nil
 	})
 	if !errors.Is(err, context.DeadlineExceeded) || !executor.Unresponsive() {
@@ -180,7 +178,6 @@ func TestGateCancelledWaiterCannotAcquireLater(t *testing.T) {
 	gate.Unlock()
 }
 
-// Wait outlasts work whose caller gave up on it: the worker owns its slot until it returns.
 func TestWaitOutlastsAbandonedWork(t *testing.T) {
 	executor := New(2, nil)
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -215,7 +212,6 @@ func TestWaitOutlastsAbandonedWork(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("Wait did not return once the work did")
 	}
-	// The slots are free again.
 	if _, err := Run(executor, context.Background(), "next", time.Second, 0, func(context.Context) (int, error) {
 		return 1, nil
 	}); err != nil {

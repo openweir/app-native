@@ -9,7 +9,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// vpnGateServer is a server as ListVpnGate hands it out; nothing dials it here.
 func vpnGateServer(host, country, ip string) *controlpb.VpnGateServer {
 	return &controlpb.VpnGateServer{
 		HostName: host,
@@ -81,13 +80,11 @@ func TestVpnGateExitSharesOutSitesOverItsServers(t *testing.T) {
 	if string(group) != wantGroup {
 		t.Fatalf("group = %s\nwant %s", group, wantGroup)
 	}
-	// The exit is no group of the plan's: the report lists the plan's groups only.
 	for _, g := range result.Report.Groups {
 		if g.Name == "VPN Gate 出口" {
 			t.Fatal("the exit's group is in the report")
 		}
 	}
-	// The pool's groups never take the servers.
 	for _, raw := range result.Config["proxy-groups"].([]any) {
 		g := raw.(map[string]any)
 		if g["name"] != "VPN Gate 出口" && strings.Contains(g["name"].(string)+groupMembers(g), "vpn1") {
@@ -120,8 +117,6 @@ func TestVpnGateExitWithOneServerAtATime(t *testing.T) {
 	}
 }
 
-// No servers: the rules that name the exit reject (D21); servers without such a rule make
-// neither outbounds nor the group.
 func TestVpnGateExitWithoutServersRejects(t *testing.T) {
 	result, err := composeVpnGate(t, vpnGatePlanWith(`, "fallback": "egress:vpngate"`), nil)
 	if err != nil {
@@ -176,7 +171,6 @@ func TestVpnGateSettingsAreChecked(t *testing.T) {
 			t.Errorf("%s: %v", extra, err)
 		}
 	}
-	// What the UI sends is the servers it picked: each once, with its options.
 	twice := append(vpnGateServers(), vpnGateServer("vpn1", "JP", "203.0.113.9"))
 	if _, err := composeVpnGate(t, vpnGatePlanWith(""), twice); err == nil || !strings.Contains(err.Error(), "twice") {
 		t.Fatalf("a server twice: %v", err)
@@ -186,7 +180,6 @@ func TestVpnGateSettingsAreChecked(t *testing.T) {
 	if _, err := composeVpnGate(t, vpnGatePlanWith(""), bare); err == nil || !strings.Contains(err.Error(), "OpenVPN") {
 		t.Fatalf("a server without options: %v", err)
 	}
-	// The exit is no group a group may hold.
 	if _, err := ParsePlan([]byte(`{"version": 1, "groups": [{"id": "g", "kind": "custom", "name": "G",
 		"members": {"others": ["egress:vpngate"]}}]}`)); err == nil {
 		t.Fatal("the exit as a member")
@@ -219,7 +212,6 @@ func TestVpnGateNamesAreReserved(t *testing.T) {
 	}
 }
 
-// An exported plan names the exit, and converting it back finds it again.
 func TestExportAndConvertKeepTheVpnGateExit(t *testing.T) {
 	exported, err := Export(Composition{Sources: sources(), InfoFilter: testInfoFilter, Plan: []byte(vpnGatePlanWith(""))})
 	if err != nil {

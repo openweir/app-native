@@ -2,11 +2,6 @@
 
 package engine
 
-// The owned-TUN test creates a real TUN, so it only ever runs inside a network
-// namespace (docs/architecture.md §11): it compiles only with -tags tuntest, runs only
-// with OPENWEIR_TUN_TEST=1, and refuses the host's namespace. CI builds the
-// namespaces; see the tun job in .github/workflows/ci.yml.
-
 import (
 	"fmt"
 	"io"
@@ -80,9 +75,6 @@ func ownedTUN(t *testing.T, stack, target string, udp netip.AddrPort, outbound s
 	}()
 
 	baseline := networkState(t)
-	// dns-mode disabled: otherwise sing-tun hands the TUN's DNS to systemd-resolved with
-	// resolvectl, which the namespace does not isolate. resolvectl turns mdtun0 into an
-	// index here, and resolved applies it to the host's interface with that index.
 	profile := admission.Profile{Config: []byte(fmt.Sprintf(`mode: rule
 log-level: debug
 proxies: []
@@ -102,18 +94,13 @@ tun:
 		t.Fatal("status reports the TUN off")
 	}
 
-	// The test's own request is not mihomo's, so the routes send it into the TUN;
-	// mihomo's DIRECT dial is bound to the veth and leaves through it. The target must be
-	// off the namespace's link: auto-route leaves on-link destinations to the main table.
 	throughTUN(t, engine, target)
-	// UDP takes the TUN too, DIRECT and through a node; the TUN stays as the node comes in.
 	udpThroughTUN(t, engine, udp)
 	udpThroughTUNNode(t, engine, udp, outbound, profile)
 	if again := waitForInterface(t, true); again != index {
 		t.Fatalf("the node rebuilt the TUN: index %d -> %d", index, again)
 	}
 
-	// An unchanged TUN survives a reload.
 	if _, err := engine.Reload(profile); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +108,6 @@ tun:
 		t.Fatalf("Reload rebuilt the TUN: index %d -> %d", index, again)
 	}
 
-	// Turning the TUN off removes it and its routes while the core keeps running.
 	profile.Options.TUN = false
 	if _, err := engine.Reload(profile); err != nil {
 		t.Fatal(err)
@@ -145,11 +131,6 @@ tun:
 	}
 }
 
-// throughTUN fetches the target, which the routes send into the TUN, and checks that
-// mihomo carried the traffic. mihomo counts the bytes it relays once it has passed them
-// on, and with gVisor the response can reach the client before its bytes are counted, so
-// the counts get a moment to catch up. A request that went around the TUN never shows up
-// in them.
 func throughTUN(t *testing.T, engine *Engine, target string) {
 	t.Helper()
 	before := engine.Traffic()
@@ -200,7 +181,6 @@ func waitForInterface(t *testing.T, present bool) int {
 	}
 }
 
-// networkState is everything the TUN may touch: links, policy rules and every table.
 func networkState(t *testing.T) string {
 	t.Helper()
 	var state strings.Builder

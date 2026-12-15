@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestWriteAndRestore changes the runner's own system proxy, which CI allows (only CI: a
-// developer's Windows machine keeps its settings), and puts it back. The impersonation
-// around it needs SYSTEM, so the service's VM test covers that part.
 func TestWriteAndRestore(t *testing.T) {
 	if os.Getenv("GITHUB_ACTIONS") != "true" {
 		t.Skip("changes the system proxy; runs on CI only")

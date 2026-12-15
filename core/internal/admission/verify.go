@@ -15,9 +15,6 @@ import (
 	"github.com/metacubex/mihomo/listener/inbound"
 )
 
-// Verify checks the configuration mihomo parsed from prepared.YAML against what the patches
-// promised, and fails closed if mihomo read something they missed. Its errors wrap
-// ErrInvalidConfig.
 func Verify(cfg *config.Config, prepared *Prepared) error {
 	if err := verify(cfg, prepared.Host, prepared.Options); err != nil {
 		return invalidConfig(err)
@@ -66,7 +63,6 @@ func verify(cfg *config.Config, host Host, options RunOptions) error {
 			return err
 		}
 	}
-	// Without with_gvisor these stacks only fail once mihomo opens the TUN.
 	if stack := general.Tun.Stack; general.Tun.Enable && !features.WithGVisor &&
 		(stack == C.TunGvisor || stack == C.TunMixed) {
 		return fmt.Errorf("tun.stack %s needs a build with the with_gvisor tag", stack)
@@ -117,8 +113,6 @@ func takesOverSystem(listener C.InboundListener) bool {
 	return false
 }
 
-// verifyFDTun checks that mihomo's TUN matches the network the extension set up, leaves
-// routing and the system's DNS to it, and runs a stack its tunnel allows.
 func verifyFDTun(tun LC.Tun, allNetworks bool) error {
 	if tun.AutoRoute || tun.AutoRedirect || tun.AutoDetectInterface || tun.StrictRoute {
 		return errors.New("fd mode leaves routing to the host")
@@ -129,8 +123,6 @@ func verifyFDTun(tun LC.Tun, allNetworks bool) error {
 	if !slices.Equal(tun.Inet4Address, []netip.Prefix{FDNetwork.Inet4}) {
 		return fmt.Errorf("the TUN's IPv4 address is %v, want %s", tun.Inet4Address, FDNetwork.Inet4)
 	}
-	// mihomo drops the IPv6 address when ipv6 is off; the extension still routes IPv6
-	// into the tunnel, where it goes nowhere.
 	if len(tun.Inet6Address) != 0 && !slices.Equal(tun.Inet6Address, []netip.Prefix{FDNetwork.Inet6}) {
 		return fmt.Errorf("the TUN's IPv6 address is %v, want %s", tun.Inet6Address, FDNetwork.Inet6)
 	}
@@ -140,7 +132,6 @@ func verifyFDTun(tun LC.Tun, allNetworks bool) error {
 	return nil
 }
 
-// requireLoopback accepts host:port, or the comma-separated list a multi-port listener reports.
 func requireLoopback(addresses string) error {
 	for address := range strings.SplitSeq(addresses, ",") {
 		host, _, err := net.SplitHostPort(address)

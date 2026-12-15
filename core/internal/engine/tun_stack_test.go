@@ -1,14 +1,5 @@
 package engine
 
-// UDP through mihomo's TUN stacks without a TUN on the machine. The test plays the system on
-// the far side of the TUN: it writes IP packets into a device in memory, as an application's
-// datagrams reach the TUN, and reads what the stack writes back. The stack, mihomo's TUN
-// handler and the running engine are the ones the hosts use, put together as sing_tun.New
-// puts them; only the device is a stand-in, shaped like the Windows service's wintun or the
-// macOS extension's utun so the stack takes each host's way of reading and writing. The
-// owned-TUN and fd-mode tests in CI run the same exchanges on a real TUN
-// (tun_udp_linux_test.go).
-
 import (
 	"bytes"
 	"context"
@@ -38,8 +29,6 @@ import (
 	"github.com/openweir/app-native/core/internal/porttest"
 )
 
-// memoryTUN is a TUN device in memory: in holds the system's packets for the stack, out
-// the stack's packets for the system.
 type memoryTUN struct {
 	in, out chan []byte
 	done    chan struct{}
@@ -73,7 +62,6 @@ func (d *memoryTUN) Close() error {
 	return nil
 }
 
-// wintunDevice reads as wintun does, a packet at a time from its ring.
 type wintunDevice struct{ *memoryTUN }
 
 func (d wintunDevice) ReadPacket() ([]byte, func(), error) {
@@ -85,15 +73,10 @@ func (d wintunDevice) ReadPacket() ([]byte, func(), error) {
 	}
 }
 
-// utunDevice reads as a utun with recvmsg_x does, in batches of buffers with the four-byte
-// address family header ahead of each packet, and takes writes with that header: mihomo's
-// defaults on macOS (recvmsgx on, sendmsgx off).
 type utunDevice struct{ *memoryTUN }
 
 const utunBatch = 16
 
-// utunHeader is the address family ahead of every packet on a utun, on every system the
-// test runs on (tun.PacketOffset is 4 on Darwin only).
 const utunHeader = 4
 
 func (d utunDevice) BatchSize() int { return utunBatch }
@@ -138,9 +121,9 @@ func (d utunDevice) Write(p []byte) (int, error) {
 		return 0, errors.New("utun write without a packet")
 	}
 	family, packet := p[:utunHeader], p[utunHeader:]
-	want := byte(2) // AF_INET on Darwin
+	want := byte(2)
 	if packet[0]>>4 == 6 {
-		want = 30 // AF_INET6
+		want = 30
 	}
 	if !bytes.Equal(family, []byte{0, 0, 0, want}) {
 		return 0, fmt.Errorf("utun family header %x for an IPv%d packet", family, packet[0]>>4)
@@ -151,13 +134,11 @@ func (d utunDevice) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// datagram is one UDP datagram as the system sees it on the TUN.
 type datagram struct {
 	source, destination netip.AddrPort
 	payload             []byte
 }
 
-// ipChecksum is the Internet checksum of data, folded onto sum.
 func ipChecksum(sum uint32, data []byte) uint16 {
 	for ; len(data) >= 2; data = data[2:] {
 		sum += uint32(binary.BigEndian.Uint16(data))
@@ -171,7 +152,6 @@ func ipChecksum(sum uint32, data []byte) uint16 {
 	return ^uint16(sum)
 }
 
-// pseudoHeaderSum starts the UDP checksum with the IP pseudo-header.
 func pseudoHeaderSum(source, destination netip.Addr, length int) uint32 {
 	var sum uint32
 	for _, address := range [][]byte{source.AsSlice(), destination.AsSlice()} {
@@ -196,8 +176,6 @@ func udpSegment(d datagram) []byte {
 	return segment
 }
 
-// packets writes d as the system sends it into a TUN of the given MTU: one IP packet, or
-// fragments of at most mtu bytes when the datagram is larger.
 func packets(d datagram, mtu int, id uint32) [][]byte {
 	segment := udpSegment(d)
 	source, destination := d.source.Addr(), d.destination.Addr()
@@ -252,8 +230,6 @@ func packets(d datagram, mtu int, id uint32) [][]byte {
 	return out
 }
 
-// tunReader takes the stack's packets off the device as the system's IP layer does: it checks
-// each against the MTU and its checksums, puts fragments together and hands on the datagrams.
 type tunReader struct {
 	mtu       int
 	datagrams chan datagram
@@ -265,7 +241,7 @@ type tunReader struct {
 type partialDatagram struct {
 	source, destination netip.Addr
 	pieces              map[int][]byte
-	total               int // the reassembled length once the last fragment is in, else -1
+	total               int
 }
 
 func readTUN(device *memoryTUN, mtu int) *tunReader {
@@ -378,10 +354,6 @@ func (r *tunReader) takeProblems() []string {
 	return problems
 }
 
-// stackExchange sends every datagram into the TUN at once, as an application with that many
-// datagrams in flight does, and waits for each echo: from the address it went to, back to
-// the port it came from, with the same bytes. It returns how many came back. Reversed sends
-// each datagram's fragments last first, as some systems do.
 func stackExchange(device *memoryTUN, reader *tunReader, mtu int, sent []datagram, reversed bool) (int, error) {
 	waiting := map[string]datagram{}
 	for i, d := range sent {
@@ -425,8 +397,6 @@ func newDatagram(source, destination netip.AddrPort, size int) datagram {
 	return datagram{source: source, destination: destination, payload: payload}
 }
 
-// tunStack runs a stack on device with mihomo's TUN handler on the running engine's tunnel,
-// as sing_tun.New does with the TUN's addresses and MTU in fd mode.
 func tunStack(t *testing.T, name string, device tun.Tun, mtu uint32, recvMsgX bool) {
 	t.Helper()
 	handler, err := sing.NewListenerHandler(sing.ListenerConfig{Tunnel: tunnel.Tunnel, Type: C.TUN})
@@ -465,15 +435,8 @@ func tunStack(t *testing.T, name string, device tun.Tun, mtu uint32, recvMsgX bo
 	})
 }
 
-// loopbackDatagramMax is the largest datagram the test's sockets on loopback send: macOS
-// refuses UDP datagrams over net.inet.udp.maxdgram, 9216 bytes, with "message too long".
 const loopbackDatagramMax = 9000
 
-// TestUDPThroughTUNStacks sends UDP through the mips stack, which the settings default to,
-// through a node: datagrams up to and past the TUN's MTU, so fragments go into the stack and
-// come out of it, IPv6 among them, a burst like a QUIC flight and many flows at once. The
-// MTU is 9000, mihomo's default and the fd mode's (admission.FDNetwork), and 1500, a TUN set
-// to Ethernet's. gVisor needs the device's own link endpoint, which the stand-in lacks.
 func TestUDPThroughTUNStacks(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	var mu sync.Mutex
@@ -486,7 +449,6 @@ func TestUDPThroughTUNStacks(t *testing.T) {
 	defer stopLogs()
 	echo := udpEcho(t)
 	server := target(t)
-	// The applications aim at addresses on the internet; the node relays them to the echo.
 	remote4, remote6 := netip.MustParseAddr("203.0.113.10"), netip.MustParseAddr("2001:db8::10")
 	tunnel := &nodeTunnel{addresses: map[netip.Addr]netip.Addr{remote4: echo.Addr(), remote6: echo.Addr()}}
 	node := startNode(t, vlessNode(), tunnel)

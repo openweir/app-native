@@ -14,10 +14,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// The mesh networks the user added in the app (docs/mesh.md §10.3): each one an outbound of
-// its own, generated here from Composition.Mesh, that keeps its state in the core's home.
-
-// MeshStateRoot is the directory of the core's home that holds a directory per network.
 const MeshStateRoot = "mesh"
 
 var (
@@ -25,16 +21,10 @@ var (
 	zeroTierIDPattern = regexp.MustCompile(`^[0-9A-Fa-f]{16}$`)
 )
 
-// NetworkStateDir is where the network keeps its state, relative to the core's home.
 func NetworkStateDir(id string) string { return path.Join(MeshStateRoot, id) }
 
-// IsNetworkID says whether id may name a network: it becomes a directory name.
 func IsNetworkID(id string) bool { return networkIDPattern.MatchString(id) }
 
-// networkNodes checks the networks and makes each an outbound, in order. A network takes
-// its own name unless a group, the WARP exit or an earlier network has it; then it gets
-// " · " and its type, and a number if that is taken too. The names go into taken, before
-// the pool's.
 func networkNodes(networks []*controlpb.MeshNetwork, taken map[string]bool) ([]*node, error) {
 	seen := map[string]bool{}
 	var nodes []*node
@@ -83,19 +73,14 @@ func networkNodes(networks []*controlpb.MeshNetwork, taken map[string]bool) ([]*
 	return nodes, nil
 }
 
-// networkOutbound is the network as mihomo's outbound, without its name and dialer-proxy;
-// the fields follow the pinned mihomo's TailscaleOption, ZeroTierOption and EasyTierOption.
-// It also gives the outbound's adapter type.
 func networkOutbound(network *controlpb.MeshNetwork) (map[string]any, string, error) {
 	stateDir := NetworkStateDir(network.GetId())
 	switch kind := network.GetNetwork().(type) {
 	case *controlpb.MeshNetwork_Tailscale:
 		settings := kind.Tailscale
 		outbound := map[string]any{
-			"type":      "tailscale",
-			"state-dir": stateDir,
-			// Routes other devices announce reach through this outbound only; the system's
-			// routes stay as they are.
+			"type":          "tailscale",
+			"state-dir":     stateDir,
 			"accept-routes": true,
 			"udp":           true,
 		}
@@ -141,13 +126,11 @@ func networkOutbound(network *controlpb.MeshNetwork) (map[string]any, string, er
 			peers[i] = peer
 		}
 		outbound := map[string]any{
-			"type":           "easytier",
-			"network-name":   settings.GetNetworkName(),
-			"network-secret": settings.GetNetworkSecret(),
-			"peers":          peers,
-			"state-dir":      stateDir,
-			// Only an outbound (docs/mesh.md §10.6): no peer connects to it, and it is no
-			// one's exit.
+			"type":             "easytier",
+			"network-name":     settings.GetNetworkName(),
+			"network-secret":   settings.GetNetworkSecret(),
+			"peers":            peers,
+			"state-dir":        stateDir,
 			"no-listener":      true,
 			"enable-exit-node": false,
 			"udp":              true,
@@ -172,9 +155,6 @@ func setNonEmpty(mapping map[string]any, key, value string) {
 	}
 }
 
-// networkVia is the name of the group the network dials through, or "" to dial directly.
-// A group without members cannot carry it, so it goes through "proxy" meanwhile and the
-// report says so, as the WARP exit does.
 func (c *composer) networkVia(n *node, report *controlpb.CompositionReport) string {
 	if n.via == "" {
 		return ""
@@ -190,9 +170,6 @@ func (c *composer) networkVia(n *node, report *controlpb.CompositionReport) stri
 	return c.byID[GroupProxy].name
 }
 
-// checkVia accepts what a network may dial through: a group's id. A group the plan in use
-// does not have is no error, since the network belongs to the device and not to a plan;
-// networkVia passes it to "proxy" then.
 func checkVia(via string) error {
 	switch {
 	case via == "":

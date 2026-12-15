@@ -119,7 +119,6 @@ func TestPoolDropsInfoNodesAndRenamesClashes(t *testing.T) {
 		"a/香港 01 → 香港 01 HK Shadowsocks",
 		"a/🇯🇵 东京 02 → 🇯🇵 东京 02 JP Trojan",
 		"a/US-LA 0.1x → US-LA 0.1x US Vmess",
-		// subconv numbers the second 香港 01 of source a, so that both are nodes (D54).
 		"a/香港 01 2 → 香港 01 2 HK Shadowsocks",
 		"b/香港 01 → 香港 01 · 机场 B HK Http",
 		"b/Mars 1 → Mars 1 ZZ Http",
@@ -150,7 +149,6 @@ func TestDefaultGroups(t *testing.T) {
 		[]string{"自动选择", "🇭🇰 香港", "🇯🇵 日本", "🇺🇸 美国", "🌐 其他地区", "DIRECT"}) || proxy["use"] != nil {
 		t.Fatalf("节点选择 = %v", proxy)
 	}
-	// Every node: the providers, no filter.
 	auto := groupConfig(t, result, "自动选择")
 	if auto["type"] != "url-test" || auto["filter"] != nil || len(auto["use"].([]any)) != 2 {
 		t.Fatalf("自动选择 = %v", auto)
@@ -179,8 +177,6 @@ func TestEnglishNamesAndRegionSettings(t *testing.T) {
 	}
 }
 
-// docs/routing.md §4.5: regions, sources and names add up; the exclusion takes away; the
-// picked nodes and the other members join regardless.
 func TestCustomGroupMembers(t *testing.T) {
 	result := composeOK(t, `{"version": 1, "groups": [
 		{"id": "g", "kind": "custom", "name": "我的组", "type": "fallback",
@@ -190,11 +186,9 @@ func TestCustomGroupMembers(t *testing.T) {
 		             "others": ["auto", "region:US", "region:KR", "DIRECT"]},
 		 "options": {"url": "http://127.0.0.1/t", "interval": 60, "tolerance": 30, "lazy": false}}]}`)
 	group := groupConfig(t, result, "我的组")
-	// JP from a; everything from b less Mars, which the pick brings back; US-LA is excluded.
 	if group["filter"] != `^(?:🇯🇵\ 东京\ 02|香港\ 01\ ·\ 机场\ B|Mars\ 1)$` {
 		t.Errorf("filter = %v", group["filter"])
 	}
-	// No KR nodes, so no KR group to join.
 	if !slices.Equal(group["proxies"].([]string), []string{"自动选择", "🇺🇸 美国", "DIRECT"}) {
 		t.Errorf("proxies = %v", group["proxies"])
 	}
@@ -207,11 +201,6 @@ func TestCustomGroupMembers(t *testing.T) {
 	}
 }
 
-// A picked node is its subscription's id and the name the subscription gave it
-// (docs/routing.md §8.5): a rename for a clash keeps it, an update that keeps the name keeps
-// it, and the same name in another subscription is another node. A node the pool no longer
-// has drops out without an error; a group left with nothing holds COMPATIBLE and its rules go
-// to "proxy", as for any group without members.
 func TestPickedNodes(t *testing.T) {
 	plan := `{"version": 1, "groups": [
 		{"id": "picked", "kind": "custom", "name": "挑选", "type": "fallback",
@@ -223,7 +212,6 @@ func TestPickedNodes(t *testing.T) {
 		"rules": [{"id": "r", "items": [{"type": "DOMAIN", "value": "a.example"}], "target": "stale"}],
 		"fallback": "picked"}`
 	updated := sources()
-	// The update moves the picked node and adds one before it; the name still finds it.
 	updated[1].YAML = []byte(`
 proxies:
   - {name: Mars 2, type: http, server: g.example, port: 8}
@@ -238,13 +226,11 @@ proxies:
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		// In the pool's order, from both subscriptions.
 		picked := groupConfig(t, result, "挑选")
 		if picked["filter"] != `^(?:US-LA\ 0\.1x|香港\ 01\ ·\ 机场\ B)$` ||
 			!slices.Equal(picked["use"].([]any), []any{"pool:a", "pool:b"}) {
 			t.Errorf("%s: 挑选 = %v", name, picked)
 		}
-		// Gone, from a subscription that is gone, and an information node.
 		stale := groupConfig(t, result, "失效")
 		if !slices.Equal(stale["proxies"].([]any), []any{"COMPATIBLE"}) || stale["use"] != nil {
 			t.Errorf("%s: 失效 = %v", name, stale)
@@ -295,7 +281,6 @@ func TestRulesExpandInOrder(t *testing.T) {
 	if !slices.Equal(warnings, []string{"kr region_empty region:KR", "e group_empty empty"}) {
 		t.Fatalf("warnings = %v", warnings)
 	}
-	// A group without members holds mihomo's stand-in, as mihomo would.
 	if empty := groupConfig(t, result, "空组"); !slices.Equal(empty["proxies"].([]any), []any{"COMPATIBLE"}) ||
 		empty["url"] != "http://127.0.0.1/204" {
 		t.Fatalf("空组 = %v", empty)
@@ -330,14 +315,11 @@ func TestBaseSection(t *testing.T) {
 	if _, ok := config["proxies"]; ok {
 		t.Fatal("the nodes belong in the providers")
 	}
-	// OpenWeir's port (D53) when RunOptions.mixed_port leaves the configuration's.
 	if port, _ := config["mixed-port"].(int); port != 9347 {
 		t.Fatalf("mixed-port = %v, want 9347", config["mixed-port"])
 	}
 }
 
-// Under the TUN with fake-ip DNS, the base section's TLS and HTTP sniffing only feed the rules
-// (SniffFor, docs/routing.md §8.6); without it they give the node the name to resolve.
 func TestSniffFor(t *testing.T) {
 	overrides := func(config map[string]any) []any {
 		sniff := config["sniffer"].(map[string]any)["sniff"].(map[string]any)
@@ -359,7 +341,6 @@ func TestSniffFor(t *testing.T) {
 	if got := overrides(config); !slices.Equal(got, []any{false, false, false}) {
 		t.Fatalf("under the TUN = %v", got)
 	}
-	// Without fake-ip DNS the TUN gets addresses, and the override stays.
 	config = composeOK(t, `{"version": 1}`).Config
 	config["dns"].(map[string]any)["enhanced-mode"] = "redir-host"
 	SniffFor(config, true)
@@ -428,7 +409,6 @@ func TestInspect(t *testing.T) {
 	if node := inspection.Nodes[2]; node.Name != "剩余流量：10 GB" || !node.Info || node.Type != "Shadowsocks" {
 		t.Fatalf("info node = %v", node)
 	}
-	// Share links, base64-encoded as subscriptions serve them.
 	links := "trojan://secret@t.example:443#%F0%9F%87%B8%F0%9F%87%AC%20SG%2001\n" +
 		"ss://YWVzLTEyOC1nY206eA@s.example:8388#Tokyo\n"
 	inspection, err = Inspect([]byte(base64.StdEncoding.EncodeToString([]byte(links))), "", nil)

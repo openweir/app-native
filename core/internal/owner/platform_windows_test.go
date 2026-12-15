@@ -21,7 +21,6 @@ func currentUser(t *testing.T) *windows.SID {
 	return user.User.Sid
 }
 
-// openUp lets the test remove what secureDir locked away from it.
 func openUp(t *testing.T, dir string) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -46,8 +45,6 @@ func securityOf(t *testing.T, dir string) string {
 	return descriptor.String()
 }
 
-// ace is an access entry as Windows writes it back, which may name a SID by its alias: the
-// runner's built-in Administrator comes back as "LA".
 func ace(t *testing.T, entry string) string {
 	t.Helper()
 	descriptor, err := windows.SecurityDescriptorFromString("D:" + entry)
@@ -67,7 +64,6 @@ func TestSecureDir(t *testing.T) {
 		!strings.Contains(got, "(A;OICI;FA;;;SY)") || !strings.Contains(got, "(A;OICI;FA;;;BA)") {
 		t.Fatalf("root = %s", got)
 	}
-	// Securing again keeps a directory the service made.
 	if err := secureDir(root, ""); err != nil {
 		t.Fatal(err)
 	}

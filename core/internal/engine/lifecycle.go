@@ -19,8 +19,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// Validate runs the admission pipeline without applying the result. A composition
-// comes back with its report; a profile's own YAML with none.
 func (e *Engine) Validate(profile admission.Profile) (*controlpb.CompositionReport, error) {
 	e.lifecycle.Lock()
 	defer e.lifecycle.Unlock()
@@ -34,7 +32,6 @@ func (e *Engine) Validate(profile admission.Profile) (*controlpb.CompositionRepo
 	return admitted.report, nil
 }
 
-// apply puts an admitted configuration in place and keeps what goes with it.
 func (e *Engine) apply(admitted *admittedConfig) {
 	e.stopGeo()
 	e.applyRuntime(admitted)
@@ -51,7 +48,6 @@ func (e *Engine) applyRuntime(admitted *admittedConfig) {
 	e.runMesh(mesh)
 }
 
-// prepareTUN gives mihomo the descriptor its TUN runs on in fd mode, right before apply.
 func (e *Engine) prepareTUN(cfg *config.Config) error {
 	if e.tun == nil {
 		return nil
@@ -59,14 +55,12 @@ func (e *Engine) prepareTUN(cfg *config.Config) error {
 	return e.tun.prepare(&cfg.General.Tun, listener.LastTunConf)
 }
 
-// settleTUN lets go of a duplicate mihomo no longer runs on, after each change to its TUN.
 func (e *Engine) settleTUN() {
 	if e.tun != nil {
 		e.tun.settle(listener.LastTunConf)
 	}
 }
 
-// Start applies a profile to a stopped core.
 func (e *Engine) Start(profile admission.Profile) (*controlpb.CompositionReport, error) {
 	e.lifecycle.Lock()
 	defer e.lifecycle.Unlock()
@@ -100,7 +94,6 @@ func (e *Engine) Start(profile admission.Profile) (*controlpb.CompositionReport,
 	return admitted.report, nil
 }
 
-// Reload applies a profile in place. mihomo keeps the TUN when its settings are unchanged.
 func (e *Engine) Reload(profile admission.Profile) (*controlpb.CompositionReport, error) {
 	e.lifecycle.Lock()
 	defer e.lifecycle.Unlock()
@@ -115,7 +108,6 @@ func (e *Engine) Reload(profile admission.Profile) (*controlpb.CompositionReport
 		return nil, err
 	}
 	cfg := admitted.cfg
-	// The core keeps the profile it runs, and its ports, when a new port is taken.
 	if err := probePorts(cfg); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrApplyFailed, err)
 	}
@@ -124,7 +116,6 @@ func (e *Engine) Reload(profile admission.Profile) (*controlpb.CompositionReport
 	}
 	e.apply(admitted)
 	if err := checkApplied(cfg); err != nil {
-		// The rest of the profile applied; the core keeps running and reports the gap.
 		e.mu.Lock()
 		e.lastError = err
 		e.mu.Unlock()
@@ -136,7 +127,6 @@ func (e *Engine) Reload(profile admission.Profile) (*controlpb.CompositionReport
 	return admitted.report, nil
 }
 
-// Stop returns the core to its idle state. Stopping a stopped core does nothing.
 func (e *Engine) Stop() error {
 	e.lifecycle.Lock()
 	defer e.lifecycle.Unlock()
@@ -157,12 +147,9 @@ func (e *Engine) Stop() error {
 type inboundPort struct {
 	name       string
 	want, have int
-	udp        bool // the inbound also listens for UDP on the port
+	udp        bool
 }
 
-// InboundError names the inbounds of a configuration that did not open: ports by their key
-// and number ("mixed-port 7890"), and "TUN". Missing is data the UI shows in its own words;
-// Err is why, when the engine knows it rather than only mihomo's log.
 type InboundError struct {
 	Missing []string
 	Err     error
@@ -181,7 +168,6 @@ func (p inboundPort) unopened(err error) error {
 	return &InboundError{Missing: []string{fmt.Sprintf("%s %d", p.name, p.want)}, Err: err}
 }
 
-// inboundPorts pairs the ports cfg asks for with the ones open now.
 func inboundPorts(cfg *config.Config) []inboundPort {
 	general := cfg.General
 	ports := listener.GetPorts()
@@ -194,10 +180,6 @@ func inboundPorts(cfg *config.Config) []inboundPort {
 	}
 }
 
-// probePorts opens and closes each inbound port that cfg adds, so that a port another
-// program holds fails the request with the reason before anything changes.
-// hub.ApplyConfig closes the old port before it opens the new one and only logs why
-// that failed, which would leave a running core without its port.
 func probePorts(cfg *config.Config) error {
 	general := cfg.General
 	ports := inboundPorts(cfg)
@@ -226,7 +208,6 @@ func probePorts(cfg *config.Config) error {
 	return nil
 }
 
-// inboundAddress is where mihomo's listener package opens an inbound (its genAddr).
 func inboundAddress(bindAddress string, port int, allowLAN bool) string {
 	switch {
 	case !allowLAN:
@@ -237,8 +218,6 @@ func inboundAddress(bindAddress string, port int, allowLAN bool) string {
 	return net.JoinHostPort(bindAddress, strconv.Itoa(port))
 }
 
-// checkApplied reports what hub.ApplyConfig only logged: an inbound port or the TUN
-// that could not open.
 func checkApplied(cfg *config.Config) error {
 	general := cfg.General
 	var missing []string
@@ -256,9 +235,6 @@ func checkApplied(cfg *config.Config) error {
 	return nil
 }
 
-// idleConfig closes every inbound, the TUN and the DNS server and drops the proxies,
-// keeping the mode so a later Start resumes it. Its one rule makes it a profile that routes,
-// which the admission pipeline reads like any other (compose.Normalize).
 func idleConfig() (*config.Config, error) {
 	source := fmt.Sprintf("mode: %s\nlog-level: %s\nrules: [MATCH,DIRECT]\n", tunnel.Mode(), log.Level())
 	admitted, err := admitProfile(admission.Profile{Config: []byte(source)}, admission.Host{Tun: admission.TunNone})
@@ -268,8 +244,6 @@ func idleConfig() (*config.Config, error) {
 	return admitted.cfg, nil
 }
 
-// teardown takes the running configuration down. executor.Shutdown alone is meant for
-// process exit: it closes the TUN but leaves the ports, DNS server and providers.
 func (e *Engine) teardown() {
 	e.stopGeo()
 	e.setEntries(nil)
@@ -290,8 +264,6 @@ func (e *Engine) teardown() {
 		_ = c.Close()
 		return true
 	})
-	// mihomo leaves the outbounds to the garbage collector, which closes them from
-	// finalizers some time later; with their connections gone, they close now.
 	for _, proxy := range proxies {
 		_ = proxy.Close()
 	}
@@ -306,8 +278,6 @@ func (e *Engine) teardown() {
 	}
 }
 
-// closeInbounds closes the plain proxy listeners as part of teardown, before applying
-// the idle configuration and closing the outbounds.
 func closeInbounds() {
 	listener.PatchInboundListeners(nil, tunnel.Tunnel, true)
 	listener.ReCreateHTTP(0, tunnel.Tunnel)

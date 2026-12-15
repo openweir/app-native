@@ -38,10 +38,6 @@ func (s *Service) resumeAllowedLocked() bool {
 		s.owner != nil && s.profile != nil && len(s.platform.SignedIn(s.owner.SID)) > 0
 }
 
-// resume records an automatic attempt before entering the core. If the process dies
-// there, a replacement service stays up but leaves the tunnel down for an explicit retry.
-// The guard goes once the attempt is over: Applied clears it, and so does any error but a
-// missed deadline here, since ResumeContext returns only after a Start it began ended.
 func (s *Service) resume(ctx context.Context, profile *controlpb.StartRequest) error {
 	s.mu.Lock()
 	if !s.resumeAllowedLocked() {
@@ -77,17 +73,10 @@ func (s *Service) RecoveryStatus() (controlpb.RecoveryState, string) {
 	return s.power.status, s.power.errorCode
 }
 
-// PowerChanged schedules work and returns. Native/SCM callbacks only update the queue;
-// this method does not wait for network readiness or a library operation either.
 func (s *Service) PowerChanged(event power.Event) {
 	s.powerChanged(event)
 }
 
-// Sleep is logind's onSleep for the Linux service (logind.Watch): the machine going to sleep
-// (true) or waking (false) is a power event, as Windows' suspend and resume notices are.
-// Going to sleep it returns once the tunnel is down, or after sleepWait, since logind.Watch
-// holds the machine back with its delay lock until then; waking it only schedules the
-// recovery. Watch calls it from one goroutine, which numbers the cycles in order.
 func (s *Service) Sleep(sleeping bool) {
 	if sleeping {
 		s.sleeps.Publish(power.Suspend)
@@ -107,8 +96,6 @@ func (s *Service) Sleep(sleeping bool) {
 	}
 }
 
-// powerChanged is PowerChanged; what it returns closes once the work it scheduled for event
-// is over, at once when it scheduled none.
 func (s *Service) powerChanged(event power.Event) <-chan struct{} {
 	done := make(chan struct{})
 	s.mu.Lock()
@@ -206,7 +193,6 @@ func (s *Service) recoverPower(ctx context.Context, generation uint64, sid strin
 	if !s.powerCurrent(ctx, generation, sid, true) {
 		return
 	}
-	// Reset stale sockets and the old TUN even when a critical wake had no sleep notice.
 	if err := s.core.SuspendContext(ctx); err != nil {
 		if ctx.Err() == nil {
 			s.finishPower(generation, "suspend_failed")
@@ -257,8 +243,6 @@ func (s *Service) recoverPower(ctx context.Context, generation uint64, sid strin
 			break
 		}
 		if err != nil && s.running() {
-			// The core may be up although applying the owner's system proxy failed.
-			// Resume leaves an already-running core alone, so reset before retrying.
 			if stopErr := s.core.SuspendContext(ctx); stopErr != nil {
 				s.finishPower(generation, "suspend_failed")
 				return

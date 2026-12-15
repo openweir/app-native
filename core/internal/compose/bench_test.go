@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// airport is a subscription as airports serve them, as tests/e2e/test_plans_ui.py has it:
-// nodes in four regions, a few groups, and rules of the kinds the conversion merges into
-// entries and of the kinds it keeps raw, then MATCH.
 func airport(nodes, rules int) []byte {
 	regions := []string{"🇭🇰 香港", "🇯🇵 日本", "🇸🇬 新加坡", "🇺🇸 美国"}
 	names := make([]string, nodes)
@@ -49,7 +46,6 @@ var sizes = []struct {
 	nodes, rules int
 }{{"rules=400", 40, 400}, {"rules=4000", 200, 4000}}
 
-// BenchmarkInspect is reading a subscription as it is imported or updated (InspectSource).
 func BenchmarkInspect(b *testing.B) {
 	for _, size := range sizes {
 		data := airport(size.nodes, size.rules)
@@ -64,7 +60,6 @@ func BenchmarkInspect(b *testing.B) {
 	}
 }
 
-// BenchmarkConvert is 以此创建我的方案 (ConvertToPlan).
 func BenchmarkConvert(b *testing.B) {
 	for _, size := range sizes {
 		data := airport(size.nodes, size.rules)
@@ -79,8 +74,6 @@ func BenchmarkConvert(b *testing.B) {
 	}
 }
 
-// BenchmarkCompose is what every Validate, Start and Reload of my plan does first: the pool
-// and the converted plan made into a configuration.
 func BenchmarkCompose(b *testing.B) {
 	for _, size := range sizes {
 		data := airport(size.nodes, size.rules)

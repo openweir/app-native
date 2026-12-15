@@ -1,5 +1,3 @@
-// Package crashlog keeps runtime panic/fatal output on the local machine. A service
-// uses the current owner's protected home; system-extension output stays in its container.
 package crashlog
 
 import (
@@ -21,13 +19,6 @@ const (
 var namePattern = regexp.MustCompile(`^go-[0-9]+-[1-9][0-9]*\.log$`)
 var nativePattern = regexp.MustCompile(`(?i)^openweir-service\.exe\.[0-9]+\.dmp$`)
 
-// Open installs the one runtime crash sink. The caller must only call it once per
-// process and close it on normal shutdown. No header is written, so a zero-length
-// file is a healthy process, not a crash. SetCrashOutput owns a duplicate descriptor.
-//
-// The Linux service's home lets its owner read what is created inside through a default ACL,
-// whose mask the group bits of the mode cut down; group-readable modes let the owner read
-// their crash reports there (owner.SecureDir), and the umask keeps them private elsewhere.
 func Open(directory string) (func(), error) {
 	if err := os.MkdirAll(directory, 0o750); err != nil {
 		return nil, err
@@ -61,13 +52,10 @@ func Open(directory string) (func(), error) {
 	}, nil
 }
 
-// Prune applies count, age and disk limits on startup. It only removes our regular
-// files and never traverses a link. A fatal write may exceed the budget until restart.
 func Prune(directory string, now time.Time) error {
 	return prune(directory, now, namePattern, MaxFiles)
 }
 
-// PruneNative handles only the service's dedicated WER directory, never global OS dumps.
 func PruneNative(directory string, now time.Time) error {
 	return prune(directory, now, nativePattern, 5)
 }

@@ -1,9 +1,5 @@
 package admission
 
-// These tests check the pipeline's steps on their own, without mihomo's parser. The tests
-// of what mihomo reads from the result run the whole pipeline in internal/engine
-// (admission_test.go, security_test.go).
-
 import (
 	"fmt"
 	"net/netip"
@@ -37,7 +33,6 @@ append-proxies: [{name: p9, type: direct}]
 prepend-proxy-groups: [{name: G0, type: select, proxies: [p0]}]
 append-proxy-groups: [{name: G9, type: select, proxies: [p9]}]
 `),
-		// A later override replaces the list and extends the replacement.
 		[]byte("rules: ['MATCH,G']\nprepend-rules: ['DOMAIN,second.example,DIRECT']\n"),
 	})
 	if err != nil {
@@ -66,8 +61,6 @@ append-proxy-groups: [{name: G9, type: select, proxies: [p9]}]
 	}
 }
 
-// What goes to the parser is the document, and the options are the ones the host's mode
-// left; a profile's own YAML brings no composition and no mesh networks.
 func TestPreparedIsWhatGoesToTheParser(t *testing.T) {
 	profile := Profile{Config: []byte(minimal), Options: RunOptions{TUN: true, AllowLAN: true, MixedPort: 17890}}
 	for mode, want := range map[TunMode]RunOptions{
@@ -102,8 +95,6 @@ func TestPreparedIsWhatGoesToTheParser(t *testing.T) {
 	}
 }
 
-// D19: replacing the stack is a warning for the engine to log; mihomo's runtime, and its
-// log, are not this package's.
 func TestFDModeWarnsWhenItReplacesTheStack(t *testing.T) {
 	fallback := "mips"
 	if features.WithGVisor {
@@ -142,8 +133,6 @@ func TestFDModeWarnsWhenItReplacesTheStack(t *testing.T) {
 	}
 }
 
-// The extension makes DNSServer the system's resolver; mihomo hijacks the address after
-// its TUN's own, which is the same one only while the TUN sits on FDNetwork.Inet4.
 func TestFDNetworkDNSIsTheHijackedAddress(t *testing.T) {
 	if FDNetwork.Inet4.String() != "198.18.0.1/30" || FDNetwork.DNSServer().String() != "198.18.0.2" {
 		t.Fatalf("network = %+v, dns = %s", FDNetwork, FDNetwork.DNSServer())
@@ -163,10 +152,6 @@ func TestFDModeVerifiesTheStackForAllNetworks(t *testing.T) {
 	}
 }
 
-// The base section's TLS and HTTP sniffing override the destination only without the TUN
-// (docs/routing.md §8.6): under it, fake-ip DNS names every resolved flow, and the override
-// would only send bare-IP flows that borrow a name to the site they disguise as. A
-// subscription's own sniffing, and what an override sets, stay.
 func TestSniffingFollowsTheTUN(t *testing.T) {
 	overrides := func(profile map[string]any) []any {
 		sniff := profile["sniffer"].(map[string]any)["sniff"].(map[string]any)

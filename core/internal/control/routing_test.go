@@ -19,8 +19,6 @@ func compositionOf(plan string) *controlpb.Composition {
 	}
 }
 
-// Validate, Start and Reload answer a composition with its report, and a profile's own
-// YAML with Empty, as before.
 func TestCompositionsAnswerWithTheirReport(t *testing.T) {
 	dispatcher := development(t)
 	port := porttest.Free(t)
@@ -82,8 +80,6 @@ func TestCompositionsAnswerWithTheirReport(t *testing.T) {
 	}
 }
 
-// InspectSource and ListGeoCategories need no running core, and the macOS extension
-// serves them too.
 func TestRoutingMethodsOnEveryHost(t *testing.T) {
 	for _, host := range []bool{true, false} {
 		dispatcher := New(Options{Engine: core, HostMethods: host})
@@ -110,8 +106,6 @@ func TestRoutingMethodsOnEveryHost(t *testing.T) {
 	}
 }
 
-// The routing editor's methods need no running core and run on every host; malformed
-// requests are invalid_request, drafts the core refuses invalid_config.
 func TestPlanMethodsOnEveryHost(t *testing.T) {
 	plan := `{"version": 1, "groups": [{"id": "jp", "kind": "custom", "name": "日本", "members": {"regions": ["JP"], "others": ["DIRECT"]}}],
 		"rules": [{"id": "web", "items": [{"type": "DOMAIN-SUFFIX", "value": "example.com"}], "target": "jp"}]}`
@@ -222,7 +216,6 @@ func TestPlanMethodsOnEveryHost(t *testing.T) {
 		} {
 			expectError(t, call(t, dispatcher, request(id, method)), id, CodeInvalidConfig)
 		}
-		// Without a source the running configuration answers, and the core is stopped.
 		expectError(t, call(t, dispatcher, request(30, func(r *controlpb.Request) {
 			r.Method = &controlpb.Request_MatchRule{MatchRule: &controlpb.MatchRuleRequest{Host: "example.com"}}
 		})), 30, CodeNotRunning)

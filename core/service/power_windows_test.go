@@ -6,7 +6,6 @@ import (
 	"github.com/openweir/app-native/core/internal/power"
 )
 
-// Register for process-local notifications only; never put the CI runner to sleep.
 func TestPowerNotificationRegistration(t *testing.T) {
 	queue := power.NewQueue()
 	watcher, err := watchPower(queue)

@@ -11,22 +11,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// How the Linux service secures its directories, as SecureDir does with ACLs on Windows: root
-// alone writes them. A home's owner reads it through a POSIX ACL entry for their uid, which its
-// default ACL hands down to what the service and mihomo create inside; nobody else reads it. A
-// directory without a reader, such as the root and users/, lets others pass through to the
-// home they may read but not list it: Windows skips the check on the way there, Linux needs
-// the search bit on every directory above (so systemd's StateDirectoryMode is 0711 too).
 const (
 	passMode = 0o711
 	homeMode = 0o700
 )
 
-// dirs secures directories as owner, root in the service; tests run as themselves.
 type dirs struct {
-	owner uint32
-	// setxattr and removexattr reach the directory's ACLs; tests stand in for them where the
-	// file system has none.
+	owner       uint32
 	setxattr    func(fd int, name string, data []byte) error
 	removexattr func(fd int, name string) error
 }
@@ -37,14 +28,11 @@ var rootDirs = dirs{
 	removexattr: unix.Fremovexattr,
 }
 
-// The extended attributes that hold a file's ACLs.
 const (
 	accessACL  = "system.posix_acl_access"
 	defaultACL = "system.posix_acl_default"
 )
 
-// secure is SecureDir: it creates dir if needed and works on the directory it opened, so that
-// nothing swapped in after the check is changed instead.
 func (d dirs) secure(dir, reader string) error {
 	var uid uint32
 	if reader != "" {
@@ -63,8 +51,6 @@ func (d dirs) secure(dir, reader string) error {
 		return fmt.Errorf("open %s: %w", dir, err)
 	}
 	defer unix.Close(fd)
-	// Someone else's directory could have links in it already for the service to follow, and
-	// they could change its mode again.
 	var stat unix.Stat_t
 	if err := unix.Fstat(fd, &stat); err != nil {
 		return fmt.Errorf("inspect %s: %w", dir, err)
@@ -73,7 +59,6 @@ func (d dirs) secure(dir, reader string) error {
 		return fmt.Errorf("%s belongs to uid %d, not to root", dir, stat.Uid)
 	}
 	if reader == "" {
-		// An ACL left from before would outlast the mode.
 		for _, name := range []string{accessACL, defaultACL} {
 			if err := d.removexattr(fd, name); err != nil && !errors.Is(err, unix.ENODATA) && !unsupported(err) {
 				return fmt.Errorf("clear the ACL of %s: %w", dir, err)
@@ -91,7 +76,6 @@ func (d dirs) secure(dir, reader string) error {
 	for _, name := range []string{accessACL, defaultACL} {
 		err := d.setxattr(fd, name, acl)
 		if unsupported(err) {
-			// The home stays the service's alone: the owner cannot read their crash reports.
 			slog.Warn("the file system has no ACLs; the owner cannot read their home", "dir", dir, "error", err)
 			return nil
 		} else if err != nil {
@@ -105,8 +89,6 @@ func unsupported(err error) bool {
 	return errors.Is(err, unix.EOPNOTSUPP) || errors.Is(err, unix.ENOTSUP)
 }
 
-// The POSIX ACL extended attribute's format (linux/posix_acl_xattr.h): a little-endian version
-// 2, then entries of a tag, permissions and an ID, ordered by tag.
 const (
 	aclVersion   = 2
 	aclUserObj   = 0x01
@@ -121,8 +103,6 @@ const (
 	aclExecute = 1
 )
 
-// readerACL lets root do anything and uid read and search, and nobody else anything. The
-// mask lets uid's entry through; it becomes the group bits of the mode, which is 0750.
 func readerACL(uid uint32) []byte {
 	entries := []struct {
 		tag, permissions uint16

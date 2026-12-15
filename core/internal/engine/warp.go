@@ -11,13 +11,8 @@ import (
 	"github.com/openweir/app-native/core/internal/warp"
 )
 
-// warpAPI is where RegisterWarp registers; tests point it at a server of their own.
 var warpAPI = warp.API
 
-// RegisterWarp registers a WARP device, or gives an existing one a key for another
-// protocol, through the running configuration's group via (docs/exits.md §3.2): Cloudflare
-// sees the node's address, and the API is reachable where it is blocked. It holds no lock,
-// since a registration takes seconds; a Reload meanwhile only changes the way out.
 func (e *Engine) RegisterWarp(ctx context.Context, via string, request warp.Request) (*controlpb.WarpAccount, error) {
 	if !e.running() {
 		return nil, ErrNotRunning

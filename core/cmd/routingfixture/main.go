@@ -1,8 +1,3 @@
-// Command routingfixture writes the UI's view of the bundled routing template
-// (resources/routing: template.yaml and version.json) as TypeScript: its groups and its rules in
-// order, for the 规则 tab's 我的方案. Run it after refreshing the template (resources/routing/README.md):
-//
-//	go -C core run ./cmd/routingfixture ../resources/routing ../app/shared/fixtures/template.generated.ts
 package main
 
 import (
@@ -141,7 +136,6 @@ func writeList[T any](b *strings.Builder, decl string, items []T) error {
 	return nil
 }
 
-// key is a group's name without its leading emoji: what the UI looks its display name up by.
 func key(name string) string {
 	return strings.TrimLeftFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }

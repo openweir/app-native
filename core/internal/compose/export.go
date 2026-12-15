@@ -10,22 +10,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// Export writes the plan as proxy-groups and rules for another mihomo configuration
-// (ExportPlan, format SHARE): the groups and rules Compose generates, with each group's
-// members written as conditions mihomo evaluates where the configuration runs, since the
-// pool's providers and node definitions stay here (docs/routing.md §4.7).
-//
-//   - regions and name matches become include-all with one filter each, all nodes
-//     include-all alone, and the exclusion exclude-filter;
-//   - the other members, the picked nodes and the nodes of the chosen subscriptions are
-//     listed in proxies, nodes by the names their subscriptions gave them;
-//   - the region groups filter with the region table's patterns; "other regions" has no
-//     pattern, so it lists its nodes;
-//   - rules keep the exits' and the mesh outbounds' names, which the configuration
-//     defines for itself (and ConvertToPlan reads back); neither is part of the plan.
-//
-// mihomo applies exclude-filter to the listed members too, and a node whose name two
-// region patterns find lands in both region groups; within this pool neither happens.
 func Export(composition Composition) ([]byte, error) {
 	c, err := newComposer(composition)
 	if err != nil {
@@ -74,8 +58,6 @@ func (c *composer) shareGroup(g *group) map[string]any {
 		if members.All {
 			filters = nil
 		}
-		// The nodes no condition here can express: the ones from the chosen subscriptions,
-		// "other regions", and the picked ones.
 		for _, n := range g.nodes {
 			if includeAll && (members.All || slices.Contains(members.Regions, n.region) && n.region != OtherRegion ||
 				members.Name != nil && members.Name.matches(n.original)) {
@@ -97,7 +79,6 @@ func (c *composer) shareGroup(g *group) map[string]any {
 		for i, filter := range filters {
 			parts[i] = filterText(filter)
 		}
-		// mihomo reads a backtick as the start of another filter.
 		config["filter"] = strings.Join(parts, "`")
 	}
 	if len(listed) != 0 {
@@ -113,12 +94,10 @@ func (c *composer) shareGroup(g *group) map[string]any {
 	return config
 }
 
-// filterText keeps a pattern whole inside mihomo's backtick-separated filter list.
 func filterText(pattern string) string {
 	return strings.ReplaceAll(pattern, "`", `\x60`)
 }
 
-// expression is the name match as a regular expression in mihomo's syntax.
 func (m *NameMatch) expression() string {
 	if m.Mode == "keyword" {
 		return "(?i)" + regexp2.Escape(m.Pattern)
@@ -126,8 +105,6 @@ func (m *NameMatch) expression() string {
 	return m.Pattern
 }
 
-// topKeys and itemKeys put the keys people look for first, in the configuration and in
-// its groups and nodes; the rest follow in alphabetical order.
 var (
 	topKeys = []string{
 		"mode", "log-level", "mixed-port", "port", "socks-port", "allow-lan", "bind-address",
@@ -141,8 +118,6 @@ var (
 	}
 )
 
-// MarshalOrdered writes a configuration as YAML with its keys in a readable order; lists
-// keep theirs.
 func MarshalOrdered(doc map[string]any) ([]byte, error) {
 	node, err := orderedNode(doc, topKeys)
 	if err != nil {

@@ -13,9 +13,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// The core's answers that the UI's tests rely on, shared with tests/test_simulated.py: the
-// simulated host stands in for the core there, and checks itself against the same file.
-
 var update = flag.Bool("update", false, "rewrite the answers in testdata/core-vectors.json")
 
 const vectorsPath = "../../testdata/core-vectors.json"
@@ -28,8 +25,6 @@ type coreVectors struct {
 	Convert []convertVector `json:"convert"`
 }
 
-// Messages are protojson with the .proto field names; Error is the message the UI gets
-// with invalid_config.
 type composeVector struct {
 	Name        string          `json:"name"`
 	Composition json.RawMessage `json:"composition"`
@@ -109,7 +104,6 @@ func TestVectors(t *testing.T) {
 	}
 }
 
-// vectorComposition reads a composition as the dispatcher does.
 func vectorComposition(t *testing.T, raw json.RawMessage) Composition {
 	t.Helper()
 	var message controlpb.Composition
@@ -133,7 +127,6 @@ func vectorComposition(t *testing.T, raw json.RawMessage) Composition {
 	return composition
 }
 
-// check compares the core's answer with the vector's, or with -update records it.
 func check(t *testing.T, name string, got proto.Message, err error, answer *json.RawMessage, failure *string, want proto.Message) {
 	t.Helper()
 	if *update {

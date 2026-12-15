@@ -37,14 +37,10 @@ import (
 const (
 	pipeBufferSize = 64 << 10
 	logFile        = "service.log"
-	// logLimit is when service.log moves aside to service.log.1, replacing it, at any write.
-	logLimit = 1 << 20
-	// restartDelay lets the answer to a claim leave before the process stops.
-	restartDelay = 200 * time.Millisecond
-	// stopWait bounds how long the restart helper waits for the old process to stop.
-	stopWait = time.Minute
-	// dialWait bounds how long the take-over helper waits for the service's pipe.
-	dialWait = 10 * time.Second
+	logLimit       = 1 << 20
+	restartDelay   = 200 * time.Millisecond
+	stopWait       = time.Minute
+	dialWait       = 10 * time.Second
 )
 
 func run() error {
@@ -76,8 +72,6 @@ func run() error {
 	})
 }
 
-// serviceRoot is %ProgramData%\OpenWeir, where only SYSTEM and Administrators get in
-// (docs/architecture.md §5.1).
 func serviceRoot() (string, error) {
 	programData, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
 	if err != nil {
@@ -86,14 +80,11 @@ func serviceRoot() (string, error) {
 	return filepath.Join(programData, product.DisplayName), nil
 }
 
-// sessionEvent is a sign-in or sign-out the SCM reported.
 type sessionEvent struct {
 	session uint32
 	signIn  bool
 }
 
-// serve runs the control pipe until ctx ends. restart asks for a new service process,
-// which a new owner needs: mihomo's home is fixed for the life of a process (§3.2).
 func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power.Queue, restart func()) error {
 	executable, err := os.Executable()
 	if err != nil {
@@ -113,8 +104,6 @@ func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power
 	}
 	defer closeLog()
 	slog.SetDefault(logger)
-	// Native service dumps may include startup state with no owner. Keep them SYSTEM-only,
-	// outside the readable per-owner homes, and leave collection to an administrator.
 	nativeCrashes := filepath.Join(root, "crashes", "native")
 	if err := platform.SecureDir(filepath.Dir(nativeCrashes), ""); err != nil {
 		logger.Warn("native crash directory unavailable", "error", err)
@@ -128,7 +117,6 @@ func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power
 		logger.Error("open the owner's home", "error", err)
 		return err
 	}
-	// A service with no owner yet has no engine: it answers GetInfo and Claim only.
 	crashHome := home
 	if crashHome == "" {
 		crashHome = root
@@ -139,7 +127,6 @@ func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power
 		defer closeCrashes()
 	}
 	if err := loadNativeRuntime(filepath.Dir(executable)); err != nil {
-		// Keep other outbounds usable, but Naive will return this same load failure.
 		logger.Warn("Naive native runtime unavailable", "error", err)
 	}
 	var core control.Engine
@@ -159,13 +146,10 @@ func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power
 		}
 		signer = peer.Signer{Name: product.WindowsSigner, EKU: product.WindowsSignerEKU}
 	}
-	// The service's own executable connects as the take-over helper (decision D5b).
 	verify := peer.PipeClientVerifier(filepath.Join(filepath.Dir(executable), product.UIExecutable), executable, signer)
 	dispatcher := control.New(control.Options{Engine: core, HostMethods: true, Host: host, OnUnresponsive: operation.Terminate})
 	defer dispatcher.Close()
 	defer host.Close()
-	// The pipe is there before the owner's tunnel comes back, which Attach leaves to the
-	// background: after a crash the UI can connect, and disconnect, while the core starts.
 	listener, err := winio.ListenPipe(product.PipeName, &winio.PipeConfig{
 		SecurityDescriptor: product.PipeSDDL,
 		InputBufferSize:    pipeBufferSize,
@@ -207,9 +191,6 @@ func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power
 	return ending(ctx, server.Serve(ctx, listener, verify, dispatcher, logger))
 }
 
-// ending is what serve returns once the control server returned err. The server returns nil
-// once ctx is done, as it is for a new owner too: when the restart helper did not start,
-// errRestartHelper takes its place, so that the SCM's recovery starts the service again.
 func ending(ctx context.Context, err error) error {
 	if cause := context.Cause(ctx); err == nil && errors.Is(cause, errRestartHelper) {
 		return cause
@@ -217,26 +198,17 @@ func ending(ctx context.Context, err error) error {
 	return err
 }
 
-// openLog appends to service.log, which moves aside whenever it outgrows logLimit.
 func openLog(path string) (*slog.Logger, func(), error) {
-	// The log moves aside whenever it outgrows logLimit, not only at start: the service runs
-	// for months, and a client connecting again and again must not fill the disk.
 	file, err := logfile.Open(path, logLimit)
 	if err != nil {
 		return nil, nil, err
 	}
-	// A service has no console; the foreground run also prints there.
 	logger := slog.New(slog.NewTextHandler(io.MultiWriter(file, os.Stderr), nil))
 	return logger, func() { file.Close() }, nil
 }
 
-// errRestartHelper stops a service whose restart helper did not start. The SCM's recovery
-// starts a service again when it exits with an error (package/windows/setup.ps1 sets its
-// failureflag), not when it exits cleanly.
 var errRestartHelper = errors.New("the restart helper did not start")
 
-// restartLater runs startHelper, which starts the service again once this process stopped,
-// then stops the process. Without the helper, it stops with errRestartHelper as the cause.
 func restartLater(stop context.CancelCauseFunc, startHelper func() error) {
 	err := startHelper()
 	if err != nil {
@@ -246,7 +218,6 @@ func restartLater(stop context.CancelCauseFunc, startHelper func() error) {
 	time.AfterFunc(restartDelay, func() { stop(err) })
 }
 
-// startRestartHelper runs this executable with -restart, apart from the service.
 func startRestartHelper() error {
 	executable, err := os.Executable()
 	if err != nil {
@@ -260,8 +231,6 @@ func startRestartHelper() error {
 	return helper.Start()
 }
 
-// exitCode is the service's exit code for the error serve returned. Any error but nil makes
-// the SCM's recovery start the service again.
 func exitCode(err error) uint32 {
 	if err != nil {
 		slog.Error("the service stopped with an error", "error", err)
@@ -270,7 +239,6 @@ func exitCode(err error) uint32 {
 	return 0
 }
 
-// restartService is the helper: it waits for the service to stop, then starts it.
 func restartService() error {
 	manager, err := mgr.Connect()
 	if err != nil {
@@ -296,9 +264,6 @@ func restartService() error {
 	}
 }
 
-// takeOverTunnel is the take-over helper, which the UI runs elevated once the administrator
-// confirmed it through UAC (decision D5b, docs/architecture.md §5.4). The service accepts
-// this executable on its pipe only with an administrator's rights.
 func takeOverTunnel() error {
 	ctx, cancel := context.WithTimeout(context.Background(), dialWait)
 	defer cancel()
@@ -319,8 +284,6 @@ func (service) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 	sessions := make(chan sessionEvent, 64)
 	powerEvents := power.NewQueue()
 	done := make(chan error, 1)
-	// A new owner restarts the service: the helper starts it again at once. Only an error
-	// exit makes the SCM's recovery do it, so without the helper the service ends in one.
 	go func() {
 		done <- serve(ctx, sessions, powerEvents, func() { restartLater(cancel, startRestartHelper) })
 	}()
@@ -346,14 +309,10 @@ func (service) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 				case err := <-done:
 					return false, exitCode(err)
 				case <-time.After(20 * time.Second):
-					// Returning lets svc.Run and main exit even if library cleanup is stuck.
-					// The SCM requested this stop: report a clean stop, not a recovery loop.
 					slog.Error("service cleanup exceeded the shutdown deadline")
 					return false, 0
 				}
 			case svc.SessionChange:
-				// The owner signing out stops the tunnel and their signing in brings it back
-				// (decision D5, docs/architecture.md §5.4); serve takes it from here.
 				notification := *(**windows.WTSSESSION_NOTIFICATION)(unsafe.Pointer(&request.EventData))
 				var event sessionEvent
 				switch request.EventType {

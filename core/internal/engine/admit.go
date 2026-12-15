@@ -11,22 +11,17 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// admittedConfig is a configuration that passed the admission pipeline.
 type admittedConfig struct {
 	cfg       *config.Config
 	files     geoFiles
 	geoBefore geo.UsageCounters
 	prepared  *admission.Prepared
-	// doc is the configuration as it went to mihomo's parser.
-	doc map[string]any
-	// report and entries come with a composition, and so do the ids of its mesh networks,
-	// whose state stays in the home; networks is nil otherwise.
-	networks []string
-	report   *controlpb.CompositionReport
-	entries  *ruleEntries
+	doc       map[string]any
+	networks  []string
+	report    *controlpb.CompositionReport
+	entries   *ruleEntries
 }
 
-// admit runs a profile through the admission pipeline on this engine's host.
 func (e *Engine) admit(profile admission.Profile) (*admittedConfig, error) {
 	homeInUse = e.home
 	return admitProfile(profile, admission.Host{
@@ -34,12 +29,7 @@ func (e *Engine) admit(profile admission.Profile) (*admittedConfig, error) {
 	})
 }
 
-// admitProfile runs the configuration admission pipeline (docs/architecture.md §3.2):
-// admission.Prepare → defer unavailable GEO matchers → config.ParseRawConfig → admission.Verify
-// on the parsed result. Parsing is the engine's because it touches mihomo's global state.
 func admitProfile(profile admission.Profile, host admission.Host) (*admittedConfig, error) {
-	// What the pipeline changes beyond what the profile asked goes to mihomo's log as it
-	// happens, whether or not the profile passes.
 	host.Warn = func(message string) { log.Warnln("[engine] %s", message) }
 	prepared, err := admission.Prepare(profile, host)
 	if err != nil {
