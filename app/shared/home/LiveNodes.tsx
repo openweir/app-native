@@ -199,7 +199,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
             chosen={regionOn(row())} chosenLabel={zh.inUse} onPress={group()?.selectable ? () => chooseRegion(row()) : undefined}
             trailing={<Latency value={best(shown(row()))} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
           <Each of={shown(row())} key={server => server.name}>{server =>
-            <CardRow flat indent title={server().name} detail={server().protocol} divider
+            <CardRow flat title={server().name} detail={server().protocol} divider
               chosen={using(row(), server().name)} chosenLabel={zh.inUse} disabled={!group()?.selectable}
               onPress={row().own ? () => choose(server().name) : undefined}
               trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />

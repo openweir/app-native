@@ -114,7 +114,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                         onToggle={group().selectable ? toggle : undefined} toggleLabel={regionOpen() ? zh.hideNodes(row().region.name) : zh.showNodes(row().region.name)} />
                       <If when={regionOpen()}>
                         <Each of={row().nodes} key={server => server.name}>{server =>
-                          <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={38} stacked timeout={zh.timeout} latency={server().latency}
+                          <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={18} stacked timeout={zh.timeout} latency={server().latency}
                             selected={using(server().name)} disabled={!group().selectable || !row().whole.own} onPress={() => choose(group(), server().name)} />
                         }</Each>
                       </If>

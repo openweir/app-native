@@ -169,7 +169,7 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
                       onToggle={() => filtered() ? toggle(key()) : expanded.set(open() ? -1 : region().index)}
                       toggleLabel={open() ? zh.hideNodes(region().name) : zh.showNodes(region().name)} />
                     <If when={open()}>
-                      <Each of={rows()}>{server => <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={inset() + 20} stacked disabled={group() === 1}
+                      <Each of={rows()}>{server => <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={inset()} stacked disabled={group() === 1}
                         selected={selected() === server() && home.chosenRegion(group()) === null && (!global() || home.globalVia() === "node")} timeout={zh.timeout} latency={server().latency}
                         onPress={() => choose(server(), group())} onContextMenu={at => nodeMenu(server(), at)} />}</Each>
                     </If>

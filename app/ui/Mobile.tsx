@@ -582,12 +582,12 @@ export function UpdateButton(props: { label: string; updating: boolean; onPress:
 }
 
 export function CardRow(props: {
-  title: string; detail?: string; leading?: JSX.Element; indent?: boolean;
+  title: string; detail?: string; leading?: JSX.Element;
   opened?: boolean; toggle?: () => void; chosen?: boolean; chosenLabel?: string;
   onPress?: () => void; disabled?: boolean; divider?: boolean; trailing?: JSX.Element;
   flat?: boolean;
 }) {
-  const textAt = () => (props.flat ? 16 : cardLayout.text) + (props.leading || props.indent ? 32 : 0);
+  const textAt = () => (props.flat ? 16 : cardLayout.text) + (props.leading ? 32 : 0);
   return <Button accessibilityLabel={spoken(...[props.title, props.detail].filter((part): part is string => !!part))} selected={!!props.chosen}
     expanded={props.toggle ? !!props.opened : undefined} disabled={props.disabled || !props.onPress} onPress={() => props.onPress?.()} android={ripple}
     class={`${android ? "min-h-14" : "min-h-12"} py-1 flex-row items-center ${android ? "" : "active:bg-foreground/5 "}transition-colors duration-150 motion-reduce:transition-none ${rowSurface()}`}
@@ -602,7 +602,7 @@ export function CardRow(props: {
       </If>
     </View>
     <View class="flex-1 flex-row items-center" style={{ paddingLeft: props.flat ? 0 : cardLayout.text - cardLayout.front - cardLayout.column }}>
-      <If when={props.leading || props.indent}><View class="w-[22px] mr-2.5 items-center justify-center">{props.leading}</View></If>
+      <If when={props.leading}><View class="w-[22px] mr-2.5 items-center justify-center">{props.leading}</View></If>
       <View class="flex-1 gap-0.5">
         <View class="min-h-5 flex-row items-center gap-2">
           <Text class="text-foreground text-[16px] line-clamp-1 shrink">{props.title}</Text>

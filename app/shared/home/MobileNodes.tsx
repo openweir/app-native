@@ -230,7 +230,7 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
               trailing={<Latency value={best(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
             <Each of={rows()}>{server => {
               const detail = () => [server().protocol, usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
-              return <CardRow flat indent title={server().name} detail={detail()} divider
+              return <CardRow flat title={server().name} detail={detail()} divider
                 chosen={route.selected(server(), group)} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => route.choose(server(), group))}
                 trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={pending(server()) ? zh.measuring : undefined} size={12} />} />;
             }}</Each>

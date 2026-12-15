@@ -114,7 +114,7 @@ export function NodeRow(props: {
   return <If when={props.onToggle} else={row(6 + (props.inset ?? 0), true)}>
     <View class="flex-row items-stretch gap-0.5" style={{ paddingLeft: props.inset ?? 0 }}>
       <Button accessibilityLabel={props.toggleLabel ?? props.name} expanded={props.expanded} onPress={() => props.onToggle?.()} android={{ ripple: {} }}
-        class={`items-center justify-center rounded-md ${feedback}`} style={{ width: 26 }}>{chevron()}</Button>
+        class={`items-center justify-center rounded-md ${feedback}`} style={{ width: 22 }}>{chevron()}</Button>
       {row(4, false)}
     </View>
   </If>;
