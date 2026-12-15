@@ -5,7 +5,7 @@ import { BackButton, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, C
 import type { AccountData, Entitlement, Provider } from "../fixtures/account";
 import { accountStore, usable } from "../state/account";
 import { accountStrings, phoneAccountStrings } from "../strings/account";
-import { business, BusinessError } from "../live";
+import { BusinessError } from "../live";
 import { bilingual } from "../strings/feedback";
 
 const w = bilingual(accountStrings);
@@ -422,7 +422,7 @@ export function ProviderPage(props: { host: string; back: () => void; bottom: nu
   }
   const short = (date: string) => date.length === 10 ? date.slice(5) : date;
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={account()?.provider.name ?? ""} back={props.back} bottom={props.bottom}>
+    <CollapsingPage title={account()?.provider.name ?? ""} back={props.back} bottom={props.bottom} refresh={refresh}>
       <If when={account()}>
         <View class="items-center gap-1 pt-1 pb-6">
           <ProviderLogo provider={account()!.provider} size={84} />
