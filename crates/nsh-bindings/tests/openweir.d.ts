@@ -315,6 +315,8 @@ export interface ProfileNode {
   protocol: string;
   /** Region code, or an empty string when unknown. */
   region: string;
+  /** Whether this device has local settings for the proxy. */
+  edited: boolean;
 }
 
 /** Profile metadata without configuration or subscription URLs. */
@@ -332,6 +334,8 @@ export interface ProfileRow {
   updatedAt: number;
   usage: Usage | null;
   proxyCount: number | null;
+  /** Local edits discarded by the latest update, or null when none were discarded. */
+  droppedEdits: number | null;
   status: string;
   condition: Condition | null;
   notice: string | null;
@@ -786,6 +790,10 @@ export interface ProfilesModule {
   nodes(id: string): Promise<(ProfileNode)[]>;
   /** Read the complete proxy settings as JSON. */
   node(id: string, name: string): Promise<string>;
+  /** Replace a subscription proxy's settings on this device. */
+  editNode(id: string, name: string, document: string): Promise<void>;
+  /** Revert to the subscription's settings for this proxy. */
+  restoreNode(id: string, name: string): Promise<void>;
   /** Check for a newer routing template and optionally apply it. */
   checkTemplate(apply: boolean): Promise<string>;
   /** Watch the profile list. */

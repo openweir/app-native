@@ -201,6 +201,7 @@ mod tests {
                     updated_at: 0.,
                     usage: None,
                     proxy_count: None,
+                    dropped_edits: Some(2),
                     nodes_left_out: 0,
                     status: status.into(),
                     condition: Some(condition),
@@ -211,6 +212,7 @@ mod tests {
             let bound = ProfilesView::from(&view);
             assert_eq!(bound.rows[0].status, status);
             assert_eq!(bound.rows[0].condition, Some(expected));
+            assert_eq!(bound.rows[0].dropped_edits, Some(2.));
         }
     }
 

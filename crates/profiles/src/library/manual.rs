@@ -14,7 +14,7 @@ pub(super) fn parse(text: &str) -> Result<Vec<Value>, ProfileError> {
         .ok_or_else(invalid)
 }
 
-fn validate(node: &Value) -> Result<(), ProfileError> {
+pub(super) fn validate(node: &Value) -> Result<(), ProfileError> {
     let field = |key: &str| node[key].as_str().unwrap_or_default().trim();
     let kind = field("type");
     if field("name").is_empty() {

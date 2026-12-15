@@ -171,6 +171,7 @@ pub struct Library {
 pub struct LibraryState {
     pub list: ProfileList,
     pub routing: RoutingState,
+    pub dropped_edits: BTreeMap<ProfileId, u32>,
     pub inspections: BTreeMap<ProfileId, SourceInspection>,
     pub report: Option<CompositionReport>,
     pub accounts: Vec<AccountSummary>,
@@ -180,6 +181,7 @@ pub struct ProfileNode {
     pub name: String,
     pub protocol: String,
     pub region: String,
+    pub edited: bool,
 }
 pub struct Profiles {
     core: Arc<library::Core>,

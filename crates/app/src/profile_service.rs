@@ -300,6 +300,7 @@ impl ProfileRow {
                 .map(Usage::billing)
                 .or_else(|| profile.usage.as_ref().map(Into::into)),
             proxy_count: profile.proxy_count,
+            dropped_edits: state.dropped_edits.get(&profile.id).copied(),
             nodes_left_out: inspection.map_or(0, |value| {
                 value.nodes_left_out().try_into().unwrap_or(u32::MAX)
             }),

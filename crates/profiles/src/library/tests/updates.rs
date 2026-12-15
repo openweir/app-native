@@ -591,3 +591,101 @@ rule-providers:
     assert_eq!(refreshed.fallback, "REJECT");
     assert_eq!(scene.state().routing.plan_id, Some(plan.id));
 }
+
+#[tokio::test]
+async fn subscription_edits_overlay_the_source_until_restored_or_removed() {
+    let mut scene = Scene::new(NODES, "zh");
+    let id = scene.import().await;
+    let name = "香港 01";
+    let doc = serde_json::json!({"name":name,"type":"http","server":"local.test","port":443,"ip-version":"ipv4"});
+    let text = doc.to_string();
+    let profiles = scene.profiles();
+    assert_eq!(
+        profiles
+            .edit_node(&id, name, &text.replace(name, "other"))
+            .await
+            .unwrap_err()
+            .code,
+        ProfileCode::InvalidConfig
+    );
+    assert_eq!(
+        profiles
+            .edit_node(&id, name, &text.replace("443", "0"))
+            .await
+            .unwrap_err()
+            .code,
+        ProfileCode::InvalidConfig
+    );
+    profiles.restore_node(&id, name).await.unwrap();
+    scene
+        .core()
+        .store()
+        .write_override(Some(&id), "ipv6: true")
+        .unwrap();
+    profiles.edit_node(&id, name, &text).await.unwrap();
+    assert_eq!(scene.text(&id), NODES);
+    assert_eq!(
+        scene.core().store().read_override(Some(&id)).unwrap(),
+        "ipv6: true"
+    );
+    scene
+        .core()
+        .store()
+        .write_override(Some(&id), "ipv6: false")
+        .unwrap();
+    let ConfigSource::Composition(config) = scene.plan_config().source else {
+        panic!()
+    };
+    let effective: serde_json::Value = serde_yaml_ng::from_str(&config.sources[0].yaml).unwrap();
+    assert_eq!(effective["proxies"][0], doc);
+    assert_eq!(effective["proxies"][1]["name"], "日本 01");
+    scene.reopen();
+    assert_eq!(scene.profiles().node(&id, name).await.unwrap(), text);
+    let nodes = scene.profiles().nodes(&id).await.unwrap();
+    assert!(nodes[0].edited && !nodes[1].edited);
+    assert_eq!(nodes[0].protocol, "http");
+    scene.fetch.body(&NODES.replace("type: ss", "type: vmess"));
+    scene.profiles().update(&id).await.unwrap();
+    assert_eq!(scene.profiles().node(&id, name).await.unwrap(), text);
+    scene.profiles().restore_node(&id, name).await.unwrap();
+    assert!(
+        scene
+            .profiles()
+            .node(&id, name)
+            .await
+            .unwrap()
+            .contains("vmess")
+    );
+    assert!(!scene.profiles().nodes(&id).await.unwrap()[0].edited);
+    scene.profiles().edit_node(&id, name, &text).await.unwrap();
+    scene.fetch.body(RULES);
+    scene.profiles().update(&id).await.unwrap();
+    assert_eq!(scene.state().dropped_edits.get(&id), Some(&1));
+    assert!(
+        scene
+            .core()
+            .store()
+            .node_edits(&id)
+            .unwrap()
+            .proxies
+            .is_empty()
+    );
+    scene.reopen();
+    assert_eq!(scene.state().dropped_edits.get(&id), Some(&1));
+    scene.profiles().update(&id).await.unwrap();
+    assert!(!scene.state().dropped_edits.contains_key(&id));
+    scene.fetch.body(NODES);
+    scene.profiles().update(&id).await.unwrap();
+    assert!(!scene.profiles().nodes(&id).await.unwrap()[0].edited);
+    scene.profiles().edit_node(&id, name, &text).await.unwrap();
+    scene.profiles().remove(&id).await.unwrap();
+    assert!(
+        scene
+            .core()
+            .store()
+            .node_edits(&id)
+            .unwrap()
+            .proxies
+            .is_empty()
+    );
+}

@@ -108,7 +108,7 @@ impl Core {
                 if !self.deps.backend.core_available() {
                     return Ok(());
                 }
-                if let Ok(text) = self.store().read_config(&profile.id)
+                if let Ok(text) = self.effective_text(&profile.id)
                     && let Ok(read) = self
                         .deps
                         .backend

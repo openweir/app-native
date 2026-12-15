@@ -26,7 +26,7 @@ impl Core {
         routing: &RoutingState,
         profile: &Profile,
     ) -> Result<SourceInspection, ProfileError> {
-        let text = self.store().read_config(&profile.id)?;
+        let text = self.effective_text(&profile.id)?;
         self.read(routing, profile, &text)
             .await?
             .ok_or_else(|| ProfileError::new(ProfileCode::NotRunning, "no core answers"))

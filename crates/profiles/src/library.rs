@@ -120,6 +120,7 @@ impl Library {
         }
         let mut refresh = updates::RefreshState::default();
         let accounts = account_ops::load(&deps, &list, &[], &mut refresh)?;
+        let dropped_edits = nodes::dropped(&store::Profiles(&deps.db), &list)?;
         let core = Arc::new(Core {
             exits: Default::default(),
             deps,
@@ -127,6 +128,7 @@ impl Library {
             state: watch::Sender::new(LibraryState {
                 list,
                 routing,
+                dropped_edits,
                 inspections: BTreeMap::new(),
                 report: None,
                 accounts,
@@ -164,7 +166,7 @@ impl Core {
             if profile.unread || state.inspections.contains_key(&profile.id) {
                 continue;
             }
-            if let Ok(text) = self.store().read_config(&profile.id)
+            if let Ok(text) = self.effective_text(&profile.id)
                 && let Ok(inspection) = self
                     .deps
                     .backend
@@ -276,10 +278,10 @@ impl Core {
             let yaml = match pending {
                 Some((id, text)) if id == &profile.id => text.into(),
                 _ if profile.unread => continue,
-                _ => match self.store().read_config(&profile.id) {
+                _ => match self.effective_text(&profile.id) {
                     Ok(text) => text,
-                    Err(StoreError::ConfigMissing) => continue,
-                    Err(error) => return Err(error.into()),
+                    Err(error) if error.code == ProfileCode::ConfigMissing => continue,
+                    Err(error) => return Err(error),
                 },
             };
             sources.push(CompositionSource {

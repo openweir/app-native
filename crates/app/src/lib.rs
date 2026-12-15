@@ -261,6 +261,7 @@ pub struct ProfileRow {
     pub updated_at: f64,
     pub usage: Option<Usage>,
     pub proxy_count: Option<u32>,
+    pub dropped_edits: Option<u32>,
     pub nodes_left_out: u32,
     pub status: String,
     pub condition: Option<Condition>,

@@ -367,6 +367,8 @@ mirror! {
         protocol: String,
         /// Region code, or an empty string when unknown.
         region: String,
+        /// Whether this device has local settings for the proxy.
+        edited: bool,
     }
 }
 mirror! {
@@ -385,6 +387,8 @@ mirror! {
         updated_at: f64,
         usage: Option<Usage>,
         proxy_count: Option<f64>,
+        /// Local edits discarded by the latest update, or null when none were discarded.
+        dropped_edits: Option<f64>,
         status: String,
         condition: Option<Condition>,
         notice: Option<String>,
@@ -968,6 +972,7 @@ impl Profiles {
                     name: node.name,
                     protocol: node.protocol,
                     region: node.region,
+                    edited: node.edited,
                 })
                 .collect())
         })
@@ -980,6 +985,28 @@ impl Profiles {
                 .library
                 .profiles
                 .node(&store::ProfileId::new(id)?, &name)
+                .await?)
+        })
+        .await
+    }
+    /// Replace a subscription proxy's settings on this device.
+    pub async fn edit_node(id: String, name: String, document: String) -> Result<(), String> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .edit_node(&store::ProfileId::new(id)?, &name, &document)
+                .await?)
+        })
+        .await
+    }
+    /// Revert to the subscription's settings for this proxy.
+    pub async fn restore_node(id: String, name: String) -> Result<(), String> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .restore_node(&store::ProfileId::new(id)?, &name)
                 .await?)
         })
         .await

@@ -352,6 +352,7 @@ impl From<&app::ProfileRow> for ProfileRow {
             updated_at: row.updated_at,
             usage: row.usage.as_ref().map(usage),
             proxy_count: row.proxy_count.map(f64::from),
+            dropped_edits: row.dropped_edits.map(f64::from),
             status: row.status.clone(),
             condition: row.condition.map(condition),
             notice: row.notice.clone(),

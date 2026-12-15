@@ -585,3 +585,22 @@ fn plan_sources_and_providers_survive_restore_and_older_snapshots_still_load() {
     let plan = store::Routing(&target.db).plans().unwrap().remove(0);
     assert!(plan.source_id.is_none() && plan.rule_providers.is_empty());
 }
+
+#[test]
+fn node_edits_round_trip_with_the_profile_override() {
+    let source = Machine::populated();
+    let id = store::ProfileId::new("a".into()).unwrap();
+    let mut edits = store::NodeEdits::default();
+    edits.proxies.insert(
+        "A".into(),
+        serde_json::json!({"name":"A","type":"http","server":"local.test","port":443}),
+    );
+    let profiles = store::Profiles(&source.db);
+    profiles.write_override(Some(&id), "ipv6: true").unwrap();
+    profiles.write_node_edits(&id, &edits).unwrap();
+    let target = Machine::new();
+    target.take(&source, Replace);
+    let profiles = store::Profiles(&target.db);
+    assert_eq!(profiles.read_override(Some(&id)).unwrap(), "ipv6: true");
+    assert_eq!(profiles.node_edits(&id).unwrap().proxies, edits.proxies);
+}

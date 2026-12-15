@@ -779,6 +779,15 @@ async fn manual_nodes_validate_edit_and_remove() {
     assert_eq!(summary.len(), 1);
     assert_eq!(summary[0].name, "Paris");
     assert_eq!(summary[0].protocol, "trojan");
+    assert!(!summary[0].edited);
+    assert_eq!(
+        profiles
+            .edit_node(&id, "Paris", &node.replace("Tokyo", "Paris"))
+            .await
+            .unwrap_err()
+            .code,
+        ProfileCode::InvalidConfig
+    );
     profiles
         .change_manual_node(Some("Paris"), None)
         .await
@@ -932,6 +941,10 @@ async fn node_reads_all_fields_and_reports_missing_names() {
     );
     assert_eq!(
         profiles.node(&id, "B").await.unwrap_err().code,
+        ProfileCode::UnknownProfile
+    );
+    assert_eq!(
+        profiles.restore_node(&id, "B").await.unwrap_err().code,
         ProfileCode::UnknownProfile
     );
 }

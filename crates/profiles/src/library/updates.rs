@@ -75,6 +75,7 @@ impl Core {
         let pooled = removed.iter().any(|profile| profile.in_pool);
         for profile in removed {
             state.inspections.remove(&profile.id);
+            state.dropped_edits.remove(&profile.id);
             state.list.update_failed.remove(&profile.id);
         }
         if pooled {
@@ -141,6 +142,7 @@ impl Profiles {
                 .map(|profile| refresh.request(profile, true))
                 .collect::<Vec<_>>();
             core.state.send_replace(LibraryState {
+                dropped_edits: nodes::dropped(&core.store(), &list)?,
                 list,
                 routing,
                 inspections: BTreeMap::new(),
@@ -188,7 +190,6 @@ struct Request {
 struct Content {
     text: String,
     download: Option<Download>,
-    inspection: Option<SourceInspection>,
 }
 
 impl RefreshState {
@@ -474,6 +475,11 @@ impl Profiles {
                             cached.value == tag.value && cached.resource == tag.resource
                         })
                     {
+                        if state.dropped_edits.remove(&current.id).is_some() {
+                            let mut edits = core.store().node_edits(&current.id)?;
+                            edits.dropped = None;
+                            core.store().write_node_edits(&current.id, &edits)?;
+                        }
                         current.updated_at = core.deps.clock.now();
                         if metadata.usage.is_some() {
                             current.usage = metadata.usage;
@@ -531,13 +537,7 @@ impl Profiles {
                 return Err(ProfileError::new(ProfileCode::NoProfileSource, "no source"));
             }
         };
-        let routing = core.state.borrow().routing.clone();
-        let inspection = core.read(&routing, profile, &text).await?;
-        Ok(Some(Content {
-            text,
-            download,
-            inspection,
-        }))
+        Ok(Some(Content { text, download }))
     }
 
     async fn commit_update(
@@ -550,11 +550,16 @@ impl Profiles {
         let core = &self.core;
         let profile = &mut state.list.profiles[index];
         let id = profile.id.clone();
-        let Content {
-            text,
-            download,
-            inspection,
-        } = content;
+        let Content { text, download } = content;
+        let mut edits = core.store().node_edits(&id)?;
+        let had_edits = !edits.proxies.is_empty() || edits.dropped.is_some();
+        nodes::prune(&mut edits, &text)?;
+        state.dropped_edits.remove(&id);
+        if let Some(count) = edits.dropped {
+            state.dropped_edits.insert(id.clone(), count);
+        }
+        let effective = nodes::apply(&text, &edits)?;
+        let inspection = core.read(&state.routing, profile, &effective).await?;
         let failed = state.list.update_failed.remove(&id);
         let changed = inspection.is_none()
             || profile.unread
@@ -617,15 +622,21 @@ impl Profiles {
                     None => core.current_plan(&state.routing)?,
                 };
                 state.report = core
-                    .check(&core.plan_config(&state, &plan, Some((&id, &text)))?)
+                    .check(&core.plan_config(&state, &plan, Some((&id, &effective)))?)
                     .await?;
             }
         } else {
             state.inspections.remove(&id);
         }
         if changed {
-            core.store()
-                .write_config(&id, &text, state.list.profiles[index].unread)?;
+            core.store().write_config_and_edits(
+                &id,
+                &text,
+                state.list.profiles[index].unread,
+                had_edits.then_some(&edits),
+            )?;
+        } else if had_edits {
+            core.store().write_node_edits(&id, &edits)?;
         }
         if state.routing.mode.is_none() && !state.list.profiles[index].unread {
             let plan = core.current_plan(&state.routing)?;

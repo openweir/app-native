@@ -174,6 +174,12 @@ pub struct RoutingPatch {
     pub info_pattern: Option<Option<String>>,
 }
 
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct NodeEdits {
+    pub proxies: std::collections::BTreeMap<String, serde_json::Value>,
+    pub dropped: Option<u32>,
+}
+
 pub struct Profiles<'d>(pub &'d Database);
 
 pub struct Routing<'d>(pub &'d Database);
