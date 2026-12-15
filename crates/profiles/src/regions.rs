@@ -5,8 +5,7 @@ use std::{
 };
 
 const OTHER: &str = "ZZ";
-#[allow(clippy::approx_constant, reason = "Geographic latitude in degrees")]
-const KUALA_LUMPUR: (f64, f64) = (101.69, 3.14);
+const KUALA_LUMPUR: (f64, f64) = (101.69, 3.139);
 
 macro_rules! regions {
     ($(($code:literal, $place:expr, $pattern:literal)),+ $(,)?) => {

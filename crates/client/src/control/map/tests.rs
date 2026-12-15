@@ -194,7 +194,7 @@ fn config_sources_options_and_overrides() {
         }),
         ..Default::default()
     };
-    config.source = ConfigSource::Composition(Composition {
+    config.source = ConfigSource::Composition(Box::new(Composition {
         sources: vec![CompositionSource {
             id: "profile".into(),
             name: "source".into(),
@@ -215,7 +215,7 @@ fn config_sources_options_and_overrides() {
                 identity_secret: "".into(),
             }),
         }],
-    });
+    }));
     let reload = pb::ReloadRequest::from(&config);
     assert_eq!(reload.overrides, config.overrides);
     assert_eq!(reload.options, start.options);

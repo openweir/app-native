@@ -141,10 +141,9 @@ pub struct Capabilities {
 }
 
 #[derive(Clone)]
-#[allow(clippy::large_enum_variant)]
 pub enum ConfigSource {
     Yaml(String),
-    Composition(Composition),
+    Composition(Box<Composition>),
 }
 #[derive(Clone)]
 pub struct TunnelConfig {

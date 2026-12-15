@@ -301,13 +301,13 @@ impl Core {
         }
         let (plan, mesh, egress) = self.networks(plan)?;
         self.config(
-            ConfigSource::Composition(Composition {
+            ConfigSource::Composition(Box::new(Composition {
                 sources,
                 plan_json: plans::plan_json(&plan, (self.deps.plan_locale)()),
                 info_filter: Self::info_filter(&state.routing).into(),
                 egress,
                 mesh,
-            }),
+            })),
             None,
         )
     }

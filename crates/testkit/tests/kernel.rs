@@ -119,7 +119,9 @@ async fn composition() {
         }
         checked += 1;
         let result = kernel
-            .validate(&config(ConfigSource::Composition(compose_input(input))))
+            .validate(&config(ConfigSource::Composition(Box::new(compose_input(
+                input,
+            )))))
             .await;
         if let Some(message) = case["error"].as_str() {
             let err = result.err().unwrap();
@@ -171,7 +173,7 @@ async fn pool_names_and_members() {
         .collect();
     let kernel = FakeKernel::default();
     let report = kernel
-        .start(&config(ConfigSource::Composition(input)))
+        .start(&config(ConfigSource::Composition(Box::new(input))))
         .await
         .unwrap()
         .unwrap();
@@ -211,7 +213,7 @@ async fn repair_precedes_overrides() {
         let mut source = compose_input(&vectors("compose")[0]["composition"]);
         source.plan_json = plan.into();
         let result = kernel
-            .validate(&config(ConfigSource::Composition(source)))
+            .validate(&config(ConfigSource::Composition(Box::new(source))))
             .await;
         assert_eq!(result.err().unwrap().code, ErrorCode::InvalidConfig);
     }

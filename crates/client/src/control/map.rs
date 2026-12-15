@@ -338,7 +338,9 @@ macro_rules! config_source {
             fn from(source: &ConfigSource) -> Self {
                 match source {
                     ConfigSource::Yaml(yaml) => Self::ConfigYaml(yaml.clone()),
-                    ConfigSource::Composition(composition) => Self::Composition(composition.into()),
+                    ConfigSource::Composition(composition) => {
+                        Self::Composition(composition.as_ref().into())
+                    }
                 }
             }
         }
