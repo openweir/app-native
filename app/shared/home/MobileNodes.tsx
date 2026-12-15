@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, reduceMotion, Scroll, signal, Text, token, View } from "nsh";
+import { cleanup, createMotion, effect, platform, reduceMotion, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
@@ -9,6 +9,7 @@ import { chosenProfile, nodesOf, usedProfiles } from "./profiles";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
 
+const android = platform.os === "android";
 const best = (members: Node[]) => {
   const known = members.map(server => server.latency).filter((value): value is number => value != null);
   return known.length ? Math.min(...known) : null;
@@ -196,9 +197,11 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
           const on = () => home.region() === index();
           return <Button selected={on()} onPress={() => home.region.set(index())}
             accessibilityLabel={zh.filterBy(index() === -1 ? zh.all : regions[index()].name)}
-            class="h-8 px-3 rounded-full items-center justify-center active:opacity-75 transition-colors duration-150 motion-reduce:transition-none"
-            classList={{ "bg-chip-on": on(), "bg-field": !on() }}>
-            <Text class={on() ? "text-accent-foreground text-[14px] font-semibold" : "text-foreground text-[14px] font-medium"}>
+            class={android ? "h-8 px-3 rounded-lg border flex-row items-center justify-center gap-1.5 active:opacity-75 transition-colors duration-150 motion-reduce:transition-none"
+              : "h-8 px-3 rounded-full items-center justify-center active:opacity-75 transition-colors duration-150 motion-reduce:transition-none"}
+            classList={android ? { "bg-chip-on border-chip-on": on(), "border-faint": !on() } : { "bg-chip-on": on(), "bg-field": !on() }}>
+            <If when={android && on()}><Glyph path={glyphs.check} size={16} weight={2} color={token("foreground")} /></If>
+            <Text class={android ? "text-foreground text-[14px] font-medium" : on() ? "text-accent-foreground text-[14px] font-semibold" : "text-foreground text-[14px] font-medium"}>
               {index() === -1 ? zh.all : regions[index()].name}
             </Text>
           </Button>;
