@@ -1,4 +1,4 @@
-import { cleanup, effect, host, keymap, Notifications, setColorScheme, untracked, View } from "nsh";
+import { cleanup, computed, effect, host, keymap, Notifications, setColorScheme, untracked, View } from "nsh";
 import { Application, currentWindow, Menu, Tray, type MenuItem } from "nsh/desktop";
 import { markPath } from "../../ui/Controls";
 import { os, setSwitchWords } from "../../ui/Desktop";
@@ -70,10 +70,10 @@ export function useSystem(app: DesktopApp) {
   const show = () => { window.show(); window.focus(); };
   const busy = () => home.phase() === "connecting" || home.phase() === "disconnecting";
   /** What the connection does next, as the home's button says it. */
-  const toggleLabel = () => home.phase() === "on" ? shell.disconnect : home.phase() === "connecting" ? shell.cancel : home.phase() === "failed" ? shell.retry : shell.connect;
+  const toggleLabel = computed(() => home.phase() === "on" ? shell.disconnect : home.phase() === "connecting" ? shell.cancel : home.phase() === "failed" ? shell.retry : shell.connect);
   // D20: smart mode routes by rules (no one node); Global names its node, Direct bypasses the proxy.
-  const detail = () => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${home.node().name}`;
-  const status = () => home.phase() === "on" && home.mode() === "direct" ? zh.modes.direct : zh.title[home.phase()];
+  const detail = computed(() => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${home.node().name}`);
+  const status = computed(() => home.phase() === "on" && home.mode() === "direct" ? zh.modes.direct : zh.title[home.phase()]);
   const modes = (): MenuItem[] => (Object.keys(zh.modes) as (keyof typeof zh.modes)[]).map(mode => ({
     label: zh.modes[mode], checked: home.mode() === mode, onSelect: () => home.mode.set(mode),
   }));

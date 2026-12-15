@@ -16,6 +16,10 @@ export function fastest(region: number): Node {
   return [...members].filter(server => server.latency !== null).sort((a, b) => a.latency! - b.latency!)[0] ?? members[0];
 }
 
+function sameList<T>(before: T[], after: T[], same: (a: T, b: T) => boolean) {
+  return before.length === after.length && before.every((item, at) => same(item, after[at]));
+}
+
 /** What stands for the node in use while the business layer's kernel lists none (not connected). */
 const nobody: Node = { region: { name: "", index: -1, code: "", point: [], landIndex: null }, name: "", protocol: "", latency: null };
 
@@ -61,12 +65,12 @@ export function createHome() {
   // uses, in group order, and the distinct exit regions they reach.
   const groupNodes = computed(() => isLive()
     ? (mode() === "global" ? [node()] : live.groups().flatMap(group => group.node ? [group.node] : [])).filter((item, at, list) => list.indexOf(item) === at)
-    : [node(), ...selections().slice(1)]);
+    : [node(), ...selections().slice(1)], { equals: (before, after) => sameList(before, after, (a, b) => a.name === b.name && a.region === b.region && a.latency === b.latency && a.protocol === b.protocol) });
   const exits = computed(() => {
     const seen: Region[] = [];
     for (const server of groupNodes()) if (!seen.includes(server.region)) seen.push(server.region);
     return seen;
-  });
+  }, { equals: (before, after) => sameList(before, after, (a, b) => a === b) });
 
   effect(() => {
     if (isLive()) return;

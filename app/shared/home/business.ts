@@ -1,4 +1,4 @@
-import { computed, effect, signal } from "nsh";
+import { computed, effect, lifecycle, signal } from "nsh";
 import type * as Api from "../api/types";
 import type { Node, Region } from "../fixtures/home";
 import { mapPoint } from "../geo";
@@ -134,22 +134,24 @@ export function createBusinessHome() {
   });
 
   // The mode chosen here shows at once; the tunnel's own takes over when it has caught up.
+  const tunnelPhase = computed(() => tunnel().phase);
+  const tunnelMode = computed(() => tunnel().mode);
   const chosenMode = signal<Mode | null>(null);
-  effect(() => { if (chosenMode() && fromMode[chosenMode()!] === tunnel().mode) chosenMode.set(null); });
-  const mode = () => chosenMode() ?? toMode[tunnel().mode];
+  effect(() => { if (chosenMode() && fromMode[chosenMode()!] === tunnelMode()) chosenMode.set(null); });
+  const mode = computed(() => chosenMode() ?? toMode[tunnelMode()]);
 
   // A press shows at once (connecting, disconnecting) until the tunnel moves; a refusal stays on
   // the home as the reason it failed, until the next press.
   const intent = signal<"connect" | "disconnect" | null>(null);
   const failure = signal<unknown>(null);
   effect(() => {
-    const now = tunnel().phase;
+    const now = tunnelPhase();
     const wanted = intent();
     if (wanted === "connect" && (now === "connected" || stopped.has(now))) intent.set(null);
     if (wanted === "disconnect" && (now === "idle" || now === "unavailable")) intent.set(null);
   });
   const phase = computed<Phase>(() => {
-    const now = tunnel().phase;
+    const now = tunnelPhase();
     if (intent() === "connect") return now === "connected" ? "on" : "connecting";
     if (intent() === "disconnect") return "disconnecting";
     if (now === "connected") return "on";
@@ -165,7 +167,7 @@ export function createBusinessHome() {
     const last = tunnel().lastError;
     const refused = failure();
     if (refused !== null) return errorText(last && last.code === codeOf(refused) ? last : refused);
-    return last ? errorText(last) : errorText(tunnel().phase);
+    return last ? errorText(last) : errorText(tunnelPhase());
   });
 
   async function run(wanted: "connect" | "disconnect", call: () => Promise<void>) {
@@ -268,7 +270,7 @@ export function createBusinessHome() {
   // or phase does (and not at all while the app is in the background).
   const second = signal(0);
   effect(() => {
-    if (tunnel().phase !== "connected") return;
+    if (tunnelPhase() !== "connected" || lifecycle() === "background") return;
     const timer = setInterval(() => second.set(Date.now()), 1000);
     return () => clearInterval(timer);
   });

@@ -16,13 +16,16 @@ import { zh } from "./zh";
  * the map's own points (it lies under the whole window): the exit centres in it (D81, D170). */
 export interface MapRoom { left: number; top: number; right: number; bottom: number }
 
+let parsedLand: Path2D[] | undefined;
+const landShapes = () => parsedLand ??= land.map(data => new Path2D(data));
+
 export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; waiting?: boolean;
   /** How far the window's sidebar and title bar and the node panel reach over the map from its leading edge and top (D170). */
   inset?: number; top?: number;
   /** How far what floats over the map reaches from its trailing edge (a vertical system bar, D185). */ trailing?: number;
   /** What the home measured it leaves of the map; until it has, the middle is reckoned from `inset`, `top` and `trailing`. */ room?: MapRoom | null }) {
   const skin = props.skin;
-  const shapes = land.map(data => new Path2D(data));
+  const shapes = landShapes();
   const horizontal = new AnimatedValue(0);
   const vertical = new AnimatedValue(0);
   let timer: ReturnType<typeof setTimeout>;

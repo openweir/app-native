@@ -1,4 +1,4 @@
-import { AnimatedValue, cleanup, colorScheme, effect, host, platform, reduceMotion, safeArea, signal, untracked, UrlScheme, View, windowSize, type JSX, type ViewStyle } from "nsh";
+import { AnimatedValue, cleanup, colorScheme, computed, effect, host, platform, reduceMotion, safeArea, signal, untracked, UrlScheme, View, windowSize, type JSX, type ViewStyle } from "nsh";
 import { tunnelStore } from "../state/tunnel";
 import { diagnosticsStore } from "../state/diagnostics";
 import { chosenProfile, hasProfile, profiles, useProfile } from "../home/profiles";
@@ -139,14 +139,17 @@ export function PhoneShell(props: {
     effect(() => host.post("tunnel-settings", { ...tunnelStore.value(), tailscale: networkStore.legacyTailscale() }));
     effect(() => host.post("network-settings", { networks: networkStore.networks(), warp: networkStore.warp(), gate: networkStore.gate() }));
     effect(() => host.post("diagnostics-settings", { guard: diagnosticsStore.guard(), level: diagnosticsStore.level() }));
+    const status = computed(() => {
+      const node = home.mode() === "direct" ? null : home.node();
+      return { phase: home.phase(), mode: home.mode(), region: node?.region.name ?? "", node: node?.name ?? "",
+        subscription: chosenProfile()?.title ?? "", live: settingsState.prefs().notifications };
+    }, { equals: (before, after) => JSON.stringify(before) === JSON.stringify(after) });
     let since: number | null = null;
     effect(() => {
-      const phase = home.phase();
-      if (phase === "on" && since === null) since = Date.now();
-      if (phase !== "on") since = null;
-      const node = home.mode() === "direct" ? null : home.node();
-      host.post("status", { phase, mode: home.mode(), region: node?.region.name ?? "", node: node?.name ?? "", since,
-        subscription: chosenProfile()?.title ?? "", live: settingsState.prefs().notifications });
+      const now = status();
+      if (now.phase === "on" && since === null) since = Date.now();
+      if (now.phase !== "on") since = null;
+      host.post("status", { ...now, since });
     });
     cleanup(host.on<{ action: "connect" | "disconnect" | "toggle" }>("tunnel-action", data => follow(`openweir://${data.action}`)));
     cleanup(host.on<{ mode: "smart" | "global" | "direct" }>("set-mode", data => home.mode.set(data.mode)));
