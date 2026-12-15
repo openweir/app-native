@@ -1,6 +1,7 @@
 const zh = {
   available: "链接可用", remaining: "剩余",
   auto: "自动更新", interval: "每 6 小时", pool: "加入节点池",
+  every: (hours: number) => hours === 24 ? "每天" : hours % 24 === 0 ? `每 ${hours / 24} 天` : `每 ${hours} 小时`,
   title: "订阅与来源", provider: "服务商订阅", external: "外部订阅", add: "添加", all: "全部更新", update: "更新", updating: "正在更新…", now: "刚刚更新", more: "更多操作",
   edit: "编辑信息…", rename: "重命名", copy: "复制订阅链接", copied: "已复制订阅链接", clipboard: "无法访问剪贴板", delete: "删除", confirm: "删除订阅？",
   remove: (name: string, count: number) => `「${name}」的 ${count} 个节点会从本机移除；正在使用时会先断开。`,
@@ -13,6 +14,7 @@ const nodeCount = (count: number) => count === 1 ? "1 node" : `${count} nodes`;
 const en: typeof zh = {
   available: "Link available", remaining: "Remaining",
   auto: "Automatic updates", interval: "Every 6 hours", pool: "Include in node pool",
+  every: hours => hours === 1 ? "Every hour" : hours === 24 ? "Daily" : hours % 24 === 0 ? `Every ${hours / 24} days` : `Every ${hours} hours`,
   title: "Subscriptions & sources", provider: "Provider subscriptions", external: "External subscriptions", add: "Add", all: "Update all", update: "Update", updating: "Updating…", now: "Updated just now", more: "More actions",
   edit: "Edit details…", rename: "Rename", copy: "Copy subscription link", copied: "Subscription link copied", clipboard: "Clipboard unavailable", delete: "Delete", confirm: "Delete subscription?", remove: (name, count) => `Remove ${count} nodes from “${name}” on this device. An active connection will disconnect first.`,
   link: "Import from link", file: "Import file", text: "Import nodes", paste: "Paste from clipboard", url: "Subscription link", address: "Subscription address", name: "Name", optional: "Optional. Defaults to the subscription name", lines: "One share link per line", imported: "Imported nodes", import: "Import", importing: "Importing…", save: "Save", cancel: "Cancel", saved: "Subscription imported",
@@ -20,6 +22,8 @@ const en: typeof zh = {
 };
 
 export const subscriptionStrings = { zh, en };
+
+export const hourChoices = (current?: number) => [...new Set([1, 6, 12, 24, ...(current && current > 0 ? [current] : [])])].sort((a, b) => a - b);
 
 const phoneZh = {
   title: "订阅", count: (count: number) => `${count} 份外部订阅`, external: "订阅", add: "添加", scanLabel: "扫码添加",

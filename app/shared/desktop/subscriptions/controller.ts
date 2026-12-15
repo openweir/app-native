@@ -14,11 +14,8 @@ import { accountStrings } from "../../strings/account";
 import { bilingual, language } from "../../strings/feedback";
 import { subscriptionStrings } from "../../strings/subscriptions";
 import type { DesktopApp } from "../app";
-import { s, type Interval } from "./strings";
+import { s } from "./strings";
 
-const intervals = signal<Record<string, Interval>>({});
-export const intervalOf = (id: string): Interval => intervals()[id] ?? "6h";
-export const chooseInterval = (id: string, interval: Interval) => intervals.update(all => ({ ...all, [id]: interval }));
 
 const words = bilingual(subscriptionStrings);
 const w = bilingual(accountStrings);
@@ -122,7 +119,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
       !page && { type: "separator" },
       { label: s.edit, onSelect: () => editDialog.set({ kind: "source", id: row.id }) },
       { label: s.update, disabled: !link || row.state === "updating", onSelect: () => void store.update(row) },
-      link && { label: s.auto(s.intervals[intervalOf(row.id)]), checked: row.autoUpdate !== false,
+      link && { label: s.auto(words.every(row.hours ?? 24)), checked: row.autoUpdate !== false,
         onSelect: () => store.configure(row.id, { autoUpdate: row.autoUpdate === false, inPool: row.inPool }) },
       !!row.url && { label: s.copy, onSelect: () => void copy(row.url!) },
       { type: "separator" },

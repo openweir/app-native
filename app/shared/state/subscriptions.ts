@@ -142,7 +142,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
     await wait();
     if (/\/(403|2b81d0)/.test(url)) throw new Error("forbidden");
     const preview = previewLink(url);
-    return add({ kind: "link", url, autoUpdate, inPool, name: name || (preview ? "" : url.split("/")[2]), nameKey: preview?.nameKey, nodes: 24, usage: "38.2 / 200 GB", expires: "2026-12-31" });
+    return add({ kind: "link", url, autoUpdate, inPool, hours, name: name || (preview ? "" : url.split("/")[2]), nameKey: preview?.nameKey, nodes: 24, usage: "38.2 / 200 GB", expires: "2026-12-31" });
   }
   async function importText(text: string, name: string) {
     const nodes = inspectNodes(text).length;
@@ -239,10 +239,11 @@ export function createSubscriptions(initial = samples ? sources : []) {
       else rows.update(items => items.filter(item => item.id !== "manual"));
     },
     load: wait, inspectNodes, previewLink,
-    configure: (id: string, changes: Pick<Source, "autoUpdate" | "inPool">) => {
+    configure: (id: string, changes: Partial<Pick<Source, "autoUpdate" | "inPool" | "hours">>) => {
       const api = business();
       if (api) return void call(async () => {
         const row = rows().find(item => item.id === id);
+        if (changes.hours != null && row?.hours !== changes.hours) await api.Profiles.edit(id, { hours: changes.hours });
         if (changes.inPool != null && row?.inPool !== changes.inPool) await api.Profiles.setInPool(id, changes.inPool);
         if (changes.autoUpdate != null && row?.autoUpdate !== changes.autoUpdate) await api.Profiles.setAutoUpdate(id, changes.autoUpdate);
       }).catch(error => console.error(String(error)));

@@ -5,23 +5,24 @@ import { Meter } from "../../../ui/DesktopItems";
 import { overrideStore } from "../../state/overrides";
 import { subscriptionStore } from "../../state/subscriptions";
 import { bilingual } from "../../strings/feedback";
-import { phoneSubscriptionStrings, subscriptionStrings } from "../../strings/subscriptions";
+import { hourChoices, phoneSubscriptionStrings, subscriptionStrings } from "../../strings/subscriptions";
+import { ago } from "../../live";
 import { bytes, day, unlimited } from "../../traffic";
-import { chooseInterval, intervalOf, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
+import { sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
 import { NodeRows } from "./List";
 import { zh as home } from "../../zh";
-import { s, type Interval } from "./strings";
+import { s } from "./strings";
 
 const words = bilingual(subscriptionStrings);
 const t = bilingual(phoneSubscriptionStrings);
-const choices: Interval[] = ["1h", "6h", "12h", "24h"];
 
 export function SourcePage(props: { ui: SubscriptionsUi; id: string }) {
   const ui = props.ui;
   const store = subscriptionStore;
   const row = () => store.listSubscriptions().find(item => item.id === props.id) ?? null;
   const link = () => row()?.kind === "link";
-  const updated = () => !row() ? "" : row()!.state === "updating" ? words.updating : row()!.updated < 0 ? t.whenNow : t.when[row()!.updated] ?? "";
+  const updated = () => !row() ? "" : row()!.state === "updating" ? words.updating : row()!.updatedAt ? ago(row()!.updatedAt!)
+    : row()!.updated < 0 ? t.whenNow : t.when[row()!.updated] ?? "";
   const usage = () => row()?.traffic;
   const parents = () => [{ label: s.title, onPress: () => ui.nav.popTo(1) }];
   const actions = () => <If when={row()}><ToolbarGroup>
@@ -70,8 +71,9 @@ export function SourcePage(props: { ui: SubscriptionsUi; id: string }) {
           <SwitchRow id="source-auto" title={s.autoUpdate} icon="clock" checked={row()!.autoUpdate !== false}
             onChange={on => store.configure(props.id, { autoUpdate: on, inPool: row()!.inPool })} />
           <If when={row()!.autoUpdate !== false}>
-            <SelectRow id="source-interval" title={s.interval} nested value={intervalOf(props.id) === "off" ? "6h" : intervalOf(props.id)}
-              options={choices.map(value => ({ value, label: s.intervals[value] }))} onChange={value => chooseInterval(props.id, value)} />
+            <SelectRow id="source-interval" title={s.interval} nested value={String(row()!.hours ?? 24)}
+              options={hourChoices(row()!.hours).map(hours => ({ value: String(hours), label: words.every(hours) }))}
+              onChange={value => store.configure(props.id, { hours: Number(value) })} />
           </If>
         </If>
         <SwitchRow id="source-pool" title={s.poolRow} subtitle={s.poolNote} icon="layers" checked={row()!.inPool !== false}

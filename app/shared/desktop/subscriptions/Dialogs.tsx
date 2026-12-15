@@ -6,7 +6,7 @@ import { check, GLOBAL, overrideStore } from "../../state/overrides";
 import { subscriptionStore } from "../../state/subscriptions";
 import { bilingual } from "../../strings/feedback";
 import { subscriptionStrings } from "../../strings/subscriptions";
-import { chooseInterval, planName, sourceName, type SubscriptionsUi } from "./controller";
+import { planName, sourceName, type SubscriptionsUi } from "./controller";
 import { s, type Interval } from "./strings";
 
 const words = bilingual(subscriptionStrings);
@@ -45,8 +45,7 @@ function LinkDialog(props: { ui: SubscriptionsUi }) {
     if (!/^https?:\/\/\S+$/i.test(url().trim())) { error.set(s.invalid); return; }
     busy.set(true);
     try {
-      const row = await subscriptionStore.importFromLink(url().trim(), name().trim(), interval() !== "off");
-      if (row && interval() !== "off") chooseInterval(row.id, interval());
+      await subscriptionStore.importFromLink(url().trim(), name().trim(), interval() !== "off", true, interval() === "off" ? 24 : parseInt(interval(), 10));
       ui.linkDialog.set(null);
       ui.feedback.show({ message: s.saved });
     } catch (failure) {
