@@ -1,6 +1,6 @@
 import type { Usage } from "../api/types";
 import { unlimited, usageOf } from "../traffic";
-import { effect, signal, untracked } from "nsh";
+import { computed, effect, signal, untracked } from "nsh";
 import { cities, nodes, regions, type Node } from "../fixtures/home";
 import { accountStore } from "../state/account";
 import { planStore } from "../state/plans";
@@ -86,11 +86,12 @@ export function usedProfiles(): Profile[] {
 }
 export const chosenProfile = () => usedProfiles()[0] ?? singleProfile();
 export const isUsed = (key: string) => usedProfiles().some(item => item.key === key);
-let lastActive: string | null | undefined;
+const usedKeys = computed(() => usedProfiles().map(item => item.key).join("\n"));
+let lastUsed: string | undefined;
 effect(() => {
-  const active = profileView().active ?? null;
-  if (lastActive !== undefined && active !== lastActive) untracked(() => businessHome().forgetRegionPicks());
-  lastActive = active;
+  const used = usedKeys();
+  if (lastUsed !== undefined && used !== lastUsed) untracked(() => businessHome().forgetRegionPicks());
+  lastUsed = used;
 });
 export function useProfile(key: string) {
   const index = profiles().findIndex(item => item.key === key);
@@ -98,12 +99,14 @@ export function useProfile(key: string) {
   const api = business();
   if (api && !combine()) {
     activationError.set("");
+    if (!isUsed(key)) businessHome().forgetRegionPicks();
     return void call(() => api.Profiles.activate(idOf(key))).catch(error => activationError.set(String((error as Error).message)));
   }
   if (!combine()) { profile.set(index); return; }
   if (api) {
     activationError.set("");
     if (isUsed(key) && usedProfiles().length === 1) return;
+    businessHome().forgetRegionPicks();
     return void call(() => api.Profiles.setEnabled(idOf(key), !isUsed(key)))
       .catch(error => activationError.set(String(error.message)));
   }
