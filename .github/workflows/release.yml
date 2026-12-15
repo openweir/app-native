@@ -207,10 +207,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libsqlite3-dev
           mise install nfpm@2.49.2
-      - if: matrix.app != 'android'
-        env:
-          KEY: ${{ secrets.NSH_UPDATE_SECRET }}
-        run: printf '%s' "$KEY" > "$RUNNER_TEMP/signing/update.secret"
       - if: matrix.app == 'macos'
         name: Import Developer ID and store notarization credentials
         env:
@@ -250,7 +246,6 @@ jobs:
           DEVELOPER_ID: ${{ vars.DEVELOPER_ID }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
-          export NSH_UPDATE_SECRET="$RUNNER_TEMP/signing/update.secret"
           export APP_PROFILE="$RUNNER_TEMP/signing/host.provisionprofile" TUNNEL_PROFILE="$RUNNER_TEMP/signing/tunnel.provisionprofile"
           export NOTARY_KEYCHAIN="$RUNNER_TEMP/signing/release.keychain-db"
           cargo xtask package --target macos --arch "$ARCH" --sign release --notarize release
@@ -265,7 +260,6 @@ jobs:
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         run: |
-          $env:NSH_UPDATE_SECRET = "$env:RUNNER_TEMP\signing\update.secret"
           $env:AZURE_SIGNING_DLIB = "$env:RUNNER_TEMP\Microsoft.Trusted.Signing.Client\bin\x64\Azure.CodeSigning.Dlib.dll"
           $env:AZURE_SIGNING_METADATA = "$env:RUNNER_TEMP\signing\metadata.json"
           Set-Content $env:AZURE_SIGNING_METADATA $env:METADATA -Encoding utf8NoBOM
@@ -276,7 +270,6 @@ jobs:
           OPENWEIR_LINUX_UPDATE_KEY: ${{ vars.OPENWEIR_LINUX_UPDATE_KEY }}
           KEY: ${{ secrets.LINUX_UPDATE_PRIVATE_KEY }}
         run: |
-          export NSH_UPDATE_SECRET="$RUNNER_TEMP/signing/update.secret"
           export LINUX_UPDATE_PRIVATE_KEY="$RUNNER_TEMP/signing/linux.pem"
           printf '%s' "$KEY" > "$LINUX_UPDATE_PRIVATE_KEY"
           unset KEY

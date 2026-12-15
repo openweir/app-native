@@ -136,7 +136,12 @@ fn manifest(
             product::REPOSITORY
         ));
     if mode == Mode::Release {
-        command.arg("--key").arg(required("NSH_UPDATE_SECRET")?);
+        let secret = required("NSH_UPDATE_SECRET")?;
+        ensure!(
+            Path::new(&secret).is_file(),
+            "NSH_UPDATE_SECRET must point to an existing .secret file"
+        );
+        command.arg("--key").arg(secret);
     }
     run(command.args(archives))
 }
@@ -233,10 +238,6 @@ fn main() -> Result<()> {
     };
     if mode == Mode::Release {
         required("NSH_UPDATE_PUBLIC_KEY")?;
-        ensure!(
-            Path::new(&required("NSH_UPDATE_SECRET")?).is_file(),
-            "NSH_UPDATE_SECRET must point to an existing .secret file"
-        );
     }
     let mut output = root
         .join("target/desktop")
@@ -314,6 +315,7 @@ fn main() -> Result<()> {
         // the stripped proc-macro dylibs this toolchain writes can have a misaligned LINKEDIT
         // string pool that dyld refuses ("can't find crate"). Build-time code isn't shipped.
         .env("CARGO_PROFILE_RUNNER_BUILD_OVERRIDE_STRIP", "false")
+        .env_remove("NSH_UPDATE_SECRET")
         .arg("package")
         .arg(&entry)
         .arg("--target")
@@ -348,7 +350,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
     }
-    manifest(&entry, &output, version, mode, &[archive])
+    manifest(&entry, &output, version, Mode::Unsigned, &[archive])
 }
 
 #[cfg(test)]
