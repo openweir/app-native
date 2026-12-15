@@ -1,7 +1,5 @@
-# the OpenWeir panel's template (preset-openweir) as a provider renders it for the app, which asks
-# with `OpenWeir/<version> (<platform>) clash.meta` (D48). Source: the panel df075d50e7ec,
-# resources/subscriptions/openweir.liquid.txt with the built-in routing of
-# resources/install/client-routing.json (src/features/proxy/client-routing-render.ts, kind openweir).
+# The OpenWeir panel's template (preset-openweir) as a provider renders it for the app, which asks
+# with `OpenWeir/<version> (<platform>) clash.meta` (D48), with the panel's built-in client routing.
 # The nodes are placeholders in the shapes node.openweir writes (src/features/proxy/clients.ts),
 # one per protocol and variant, on documentation addresses; the origin is provider.example.
 # To refresh: render preset-openweir on a site with the built-in routing (the admin preview,

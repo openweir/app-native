@@ -61,14 +61,19 @@ and release tags, restrict pushes to trusted maintainers, and allow the Actions
 `GITHUB_TOKEN` to write contents and create `v*` tags and releases. CI runs on
 every push and PR. Merge or push tested commits to `main` to release; the
 release workflow does not wait for CI. This repository versions independently
-of iOS. Start without previous release tags for the first `v1.0.0`.
+of iOS; releases started at `v1.0.0`.
 
 Use English Conventional Commit subjects and breaking-change descriptions
 (including squash titles): notes group them without translating them. `feat`
 bumps minor, `fix` and `perf` bump patch, and `!` or a `BREAKING CHANGE:`
-footer bumps major. Other commits alone do not release. CI installs
-semantic-release temporarily, checks signing settings before tagging, and
-publishes the tag and English notes first. Without a new version, builds skip.
+footer bumps major. Other commits alone do not release. Before tagging, the
+release job runs `.github/release-preflight.sh`: every secret and variable
+below must be present and usable (certificates open and are current, profiles
+match their App IDs and the certificate, private keys match the public keys the
+apps trust, the App Store Connect and Azure credentials sign in, the Android
+keystore opens), or nothing is tagged or built. Anything that expires within 30
+days is a warning. CI then installs semantic-release temporarily and publishes
+the tag and English notes first. Without a new version, builds skip.
 
 Each builder checks out the tag and runs `cargo xtask set-version 1.2.3`
 (substituting the release version). Never commit these edits. It stamps both
@@ -130,9 +135,12 @@ Build natively. Release builds always notarize; pass the keychain profile with
 or omit `--notarize` to read `NOTARY_PROFILE` from the environment. A static Go
 XCFramework slice is linked into the Swift `apple/Tunnel` executable, not
 shipped as a second runtime. The xtask embeds the system extension under
-`Contents/Library/SystemExtensions`, signs it before the host with hardened
-runtime and timestamps, submits a ZIP with `notarytool --wait`, then staples
-and validates the app before archiving. Extract and copy `OpenWeir for Mac.app` into
+`Contents/Library/SystemExtensions` and `apple/Manager` as
+`Contents/Frameworks/OpenWeirManager.dylib` (without it the app finds no
+service), signs both before the host with hardened runtime and timestamps,
+submits a ZIP with `notarytool submit` and waits on the submission ID (a
+network error retries the wait; a rejection prints the notary log), then
+staples and validates the app before archiving. Extract and copy `OpenWeir for Mac.app` into
 `/Applications`. Unsigned and ad-hoc builds test packaging, not OS approval.
 
 - `DEVELOPER_ID`: Developer ID Application identity in the build keychain.

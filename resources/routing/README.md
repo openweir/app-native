@@ -1,7 +1,7 @@
 # Bundled routing template
 
 `template.yaml` is the routing template of [subconv](https://github.com/openweir/subconv)'s rules
-branch, shipped with every client as the default plan («我的方案 › 默认方案») and as the seed of
+branch, shipped with every client as the default plan («分流方案 › 默认») and as the seed of
 the template cache, so routing works on first launch and offline. Clients replace it with a
 newer one from the rules branch when the branch's manifest checks out; the rule sets it names
 (`{rules}/providers/…`) are always downloaded at run time, never bundled.

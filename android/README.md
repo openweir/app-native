@@ -36,7 +36,7 @@ in Android settings to see revocation alerts on Android 13+.
 Gradle downloads and verifies the NSH 0.9.0 embedding archive (`nsh.aar` for release,
 `nsh-dev.aar` for debug). Gradle keeps the Java classes and resources but replaces the stock
 `libnsh.so` with `runtime/` for arm64-v8a, armeabi-v7a and x86_64. `build-runtime.sh` uses the
-NDK directly. Keep the NSH revision in Cargo.toml in sync with the archive. The debug library
+NDK directly. Keep the NSH revision in `runtime/Cargo.toml` in sync with the archive. The debug library
 includes NSH's dev feature regardless of which bundle is loaded.
 Both builds default to `NshView.loadAssetBundle("nsh")`, using the output of
 `nsh build app/android/App.tsx --release` in generated assets.

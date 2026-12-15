@@ -33,10 +33,10 @@ English · [简体中文](README.zh-CN.md)
 - **Smart, Global or Direct.** Smart mode routes by your subscription's rules through several policy groups at once, and the map lights up every exit in use. Global sends everything through one node; Direct bypasses the proxy.
 - **Nodes by region.** Filter by country, read latency at a glance, pick a node yourself or let Auto choose the fastest.
 - **Any subscription.** Import from a link, a file or a deep link in any common format, read by [subconv](https://github.com/openweir/subconv), or sign in to your provider and choose its subscriptions.
-- **Your account at a glance.** Usage, next reset, expiry and devices. There is nothing to buy in the app.
+- **Your account at a glance.** Usage and expiry for each plan, and links to your provider's own pages. There is nothing to buy in the app.
 - **Activity.** Live connections in a sortable table with the details of each, the throughput graph and the core's log.
 - **At home on each platform.** The macOS menu bar, the Windows notification area, the Linux tray, the Android Quick Settings tile and per-app proxy; light and dark; English and Chinese.
-- **Backups and updates.** Back up to a file, to iCloud on macOS or to Google Drive on Windows, Linux and Android. The desktop apps update themselves from signed releases.
+- **Backups and updates.** Back up to a file, or to iCloud on macOS; Google Drive on Windows and Linux needs a Google client ID in the build ([packaging](packaging/README.md#desktop-cloud-backup)). The desktop apps check signed releases for updates: the Mac app installs them itself, Windows and Linux open the new package's download.
 
 ## Download
 
@@ -45,8 +45,8 @@ Get the newest version from [Releases](https://github.com/openweir/app-native/re
 | Platform | Requires | Package |
 | --- | --- | --- |
 | macOS | macOS 26 or later, Apple silicon or Intel | `.tar.gz` with the signed, notarized app |
-| Windows | Windows 10 1809 or later, x64 or Arm64 | `.msi` installer, or a portable `.zip` |
-| Linux | GTK 4.14 or later, x86-64 or arm64 | `.deb`, `.rpm` or `.tar.gz` |
+| Windows | Windows 10 1809 or later, x64 or Arm64 | `.msi` installer (the `.zip` holds the same MSI, for updates) |
+| Linux | GTK 4.14 or later and systemd, x86-64 or arm64 | `.deb` or `.rpm` (the `.tar.gz` holds both with signed checksums, for updates) |
 | Android | Android 8.0 or later | `.apk` |
 
 The iOS app is maintained separately (closed source).
@@ -111,19 +111,19 @@ Every platform draws its own UI with [NSH](https://nsh.dev) (AppKit, Win32 and D
 | `app/ui/` | Components NSH Elements lacks, plus per-platform style presets in `skins/` |
 | `app/shared/` | Page content and UI state shared by every platform |
 | `app/macos/`, `app/windows/`, `app/linux/`, `app/android/` | Each platform's navigation shell and layout |
-| `crates/` | Rust business layer: protocol, client, store, profiles, accounts, backup, i18n, platform, nsh-bindings, ffi |
+| `crates/` | Rust business layer: product, protocol, client, net, store, accounts, profiles, backup, i18n, platform, app, nsh-bindings, ffi; testkit for tests and the xtask packager |
 | `core/` | Go host layer around the core: engine, admission, control dispatcher, Windows and Linux services, the Apple extension and Android entry points |
 | `proto/` | `control.proto`, the only control channel between the UI and the core |
 | `apple/` | macOS system extension and its manager |
 | `android/` | Gradle host app and the `:vpn` VpnService |
 | `packaging/` | macOS bundle and notarization, Windows installer, Linux deb/rpm, updater manifest |
-| `docs/` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [parity checklist](docs/parity.md), [licensing](docs/licensing.md) |
+| `docs/` | [Architecture](docs/architecture.md), [licensing](docs/licensing.md) |
 
 </details>
 
 ## Build from source
 
-[mise](https://mise.jdx.dev) installs every pinned toolchain (Rust, Go, Java, the NSH CLI and the Android SDK) from `mise.toml`:
+[mise](https://mise.jdx.dev) installs every pinned toolchain (Rust, Go, Java, protoc, the NSH CLI and the Android command-line tools) from `mise.toml`:
 
 ```sh
 mise install

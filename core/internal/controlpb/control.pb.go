@@ -4053,7 +4053,7 @@ type Proxy struct {
 	Type    string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
 	DelayMs *uint32                `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3,oneof" json:"delay_ms,omitempty"` // absent until tested; 0 when the last test failed
 	// The last DELAY_TEST_TCP result, as delay_ms; a group reports the node it uses now.
-	// Absent for what has no TCP server to dial (docs/decisions.md D32).
+	// Absent for what has no TCP server to dial (D32).
 	TcpDelayMs    *uint32 `protobuf:"varint,4,opt,name=tcp_delay_ms,json=tcpDelayMs,proto3,oneof" json:"tcp_delay_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

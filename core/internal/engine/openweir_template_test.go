@@ -1,6 +1,6 @@
 package engine
 
-// the OpenWeir panel's template (testdata/openweir-template.yaml, docs/accounts.md §5.4): an
+// The OpenWeir panel's template (testdata/openweir-template.yaml): an
 // OpenWeir provider serves it to the app's `OpenWeir/<version> (<platform>) clash.meta` (D48),
 // on a subscription link and on the signed-in config endpoint alike. These tests hold the core
 // to admitting it whole, so that a change on either side that breaks provider subscriptions
@@ -27,7 +27,7 @@ import (
 
 const (
 	openweirTemplatePath = "../../testdata/openweir-template.yaml"
-	// The template's built-in routing: the panel's resources/install/client-routing.json.
+	// The template's built-in routing: the panel's built-in client routing.
 	openweirGroups    = 28
 	openweirProviders = 67
 	openweirRules     = 69

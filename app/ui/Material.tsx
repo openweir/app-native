@@ -15,7 +15,7 @@ import { glyphs, Surface, type ActionVariant } from "./Mobile";
 
 const words = { cancel: ["取消", "Cancel"], back: ["返回", "Back"], show: ["显示", "Show"], hide: ["隐藏", "Hide"] } as const;
 
-/** Motion (DESIGN.md, Android): colours and fades are short effects; what moves follows a spring, the
+/** Motion (Android): colours and fades are short effects; what moves follows a spring, the
  * M3 Expressive fast spatial one, critically damped so a control lands without bouncing. */
 export const motion = {
   effect: 150,

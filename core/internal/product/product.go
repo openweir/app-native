@@ -1,5 +1,5 @@
 // Package product holds the identifiers that carry the product name, OpenWeir
-// (docs/decisions.md D1). The names and signing identities come from product.json at the
+// (D1). The names and signing identities come from product.json at the
 // repository root, through product_gen.go (scripts/gen_product.py); src/openweir/product.py
 // reads the same file.
 package product

@@ -96,7 +96,7 @@ OpenWeirManagerResult openweir_manager_configure(bool include_all_networks, char
 
 // Starts the tunnel, configuring first as openweir_manager_configure does, and waits until it is
 // connected. The engine's configuration does not travel here: once connected, the host sends
-// Start with openweir_manager_send (docs/decisions.md D7).
+// Start with openweir_manager_send (D7).
 OpenWeirManagerResult openweir_manager_start(double timeout_seconds, bool include_all_networks,
                                            char **error);
 

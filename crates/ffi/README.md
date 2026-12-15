@@ -5,8 +5,9 @@ Call `open_app` before mounting the NSH UI. The first successful call installs
 the process-wide app; later calls return handles to that same app. Retain the
 observation while subscribed and dispatch UI updates onto the UI thread.
 
-Android supplies the VPN service controller and Binder message transport as a
-pair. Kotlin loads `nsh` via JNA. On macOS supply the extension controller and
+On Android, `android/runtime` (the `libnsh.so` the Kotlin host loads) supplies
+the VPN service controller and message transport as a pair and calls the host
+over JNI. On macOS supply the extension controller and
 transport together, or omit both to use the bundled manager with `apple-manager`.
 Timeouts are in milliseconds. Use `NotConnected` for an offline transport.
 
@@ -20,7 +21,7 @@ cargo run --locked --manifest-path tools/bindgen/Cargo.toml --target-dir target/
 ```
 
 The example is a link check, not a library to ship. CI compiles the generated
-Swift with its Clang module map and Kotlin/JVM with JNA and coroutines.
+Swift with its Clang module map; the Kotlin output is generated but not compiled.
 
 Run `OPENWEIR_E2E=1 cargo test -p app dev_service` on macOS or Linux to build
 and launch isolated Go services on temporary Unix sockets. Set

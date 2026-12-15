@@ -399,7 +399,7 @@ message Proxy {
   string type = 2;
   optional uint32 delay_ms = 3; // absent until tested; 0 when the last test failed
   // The last DELAY_TEST_TCP result, as delay_ms; a group reports the node it uses now.
-  // Absent for what has no TCP server to dial (docs/decisions.md D32).
+  // Absent for what has no TCP server to dial (D32).
   optional uint32 tcp_delay_ms = 4;
 }
 message ProxyGroup {

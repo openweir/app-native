@@ -33,10 +33,10 @@
 - **智能、全局、直连三种模式。** 智能模式按订阅的规则分流，多个策略组同时工作，地图会点亮每个在用的出口；全局让所有流量走同一个节点；直连不经过代理。
 - **按地区看节点。** 按国家筛选，延迟一目了然；可以自己选节点，也可以交给「自动选择」挑最快的。
 - **支持各种订阅。** 用链接、文件或深链导入常见格式的订阅（由 [subconv](https://github.com/openweir/subconv) 解析），也可以登录服务商直接选它的订阅。
-- **账号状态一眼看清。** 已用流量、下次重置、到期时间和设备数。应用里没有任何购买入口。
+- **账号状态一眼看清。** 每个套餐的已用流量和到期时间，以及服务商自己页面的链接。应用里没有任何购买入口。
 - **活动。** 实时连接用可排序的表格展示，每条连接都能看详情，还有流量曲线和内核日志。
 - **贴合各个平台。** macOS 菜单栏、Windows 通知区域、Linux 托盘，Android 快捷设置开关和分应用代理；浅色和深色；中文和英文。
-- **备份与更新。** 可以备份到文件，macOS 上备份到 iCloud，Windows、Linux、Android 上备份到 Google Drive。桌面版会从签名的发布包自动更新。
+- **备份与更新。** 可以备份到文件，macOS 上还能备份到 iCloud；Windows、Linux 上的 Google Drive 需要在构建时提供 Google 客户端 ID（见 [packaging](packaging/README.md#desktop-cloud-backup)）。桌面版会按签名的发布包检查更新：Mac 版自己安装，Windows 和 Linux 打开新安装包的下载。
 
 ## 下载
 
@@ -45,8 +45,8 @@
 | 平台 | 系统要求 | 安装包 |
 | --- | --- | --- |
 | macOS | macOS 26 及以上，Apple 芯片或 Intel | `.tar.gz`，内含已签名并公证的应用 |
-| Windows | Windows 10 1809 及以上，x64 或 Arm64 | `.msi` 安装程序，或免安装的 `.zip` |
-| Linux | GTK 4.14 及以上，x86-64 或 arm64 | `.deb`、`.rpm` 或 `.tar.gz` |
+| Windows | Windows 10 1809 及以上，x64 或 Arm64 | `.msi` 安装程序（`.zip` 里是同一个 MSI，供更新用） |
+| Linux | GTK 4.14 及以上和 systemd，x86-64 或 arm64 | `.deb` 或 `.rpm`（`.tar.gz` 里是这两个包和签名的校验和，供更新用） |
 | Android | Android 8.0 及以上 | `.apk` |
 
 iOS 版另行维护（闭源）。
@@ -111,19 +111,19 @@ flowchart LR
 | `app/ui/` | NSH Elements 缺少的组件，以及 `skins/` 下各平台的样式预设 |
 | `app/shared/` | 各平台共用的页面内容和界面状态 |
 | `app/macos/`、`app/windows/`、`app/linux/`、`app/android/` | 各平台的导航外壳和布局 |
-| `crates/` | Rust 业务层：protocol、client、store、profiles、accounts、backup、i18n、platform、nsh-bindings、ffi |
+| `crates/` | Rust 业务层：product、protocol、client、net、store、accounts、profiles、backup、i18n、platform、app、nsh-bindings、ffi；另有测试用的 testkit 和打包用的 xtask |
 | `core/` | 包住内核的 Go 宿主层：engine、admission、控制分发、Windows 与 Linux 服务、Apple 扩展和 Android 的入口 |
 | `proto/` | `control.proto`，界面和内核之间唯一的控制通道 |
 | `apple/` | macOS 系统扩展及其管理库 |
 | `android/` | Gradle 宿主应用和 `:vpn` VpnService |
 | `packaging/` | macOS 打包与公证、Windows 安装程序、Linux deb/rpm、更新清单 |
-| `docs/` | [架构](docs/architecture.md)、[决策](docs/decisions.md)、[功能对照清单](docs/parity.md)、[许可](docs/licensing.md) |
+| `docs/` | [架构](docs/architecture.md)、[许可](docs/licensing.md) |
 
 </details>
 
 ## 从源码构建
 
-[mise](https://mise.jdx.dev) 会按 `mise.toml` 安装所有固定版本的工具链（Rust、Go、Java、NSH CLI 和 Android SDK）：
+[mise](https://mise.jdx.dev) 会按 `mise.toml` 安装所有固定版本的工具链（Rust、Go、Java、protoc、NSH CLI 和 Android 命令行工具）：
 
 ```sh
 mise install

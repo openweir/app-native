@@ -11,5 +11,4 @@
   - **Rust 依赖树**（`deny.toml`）：业务层与绑定会被其他客户端复用，第三方依赖只允许宽松许可（MIT、Apache-2.0、BSD、ISC、MPL-2.0 等），拒绝第三方 GPL、AGPL、LGPL；本仓库自己的 crate 不发布，不在检查范围内。
   - **Go 内核**（`go-licenses`）：只随本仓库的桌面端和 Android 端发布，这些应用本身是 GPL-3.0，所以允许 GPL 系依赖（如 mihomo），只拒绝禁止类和许可未知的依赖。
 - Android 的 `:app:verifyReleaseLicenses` 检查 release 运行时依赖。新增或升级 Maven 组件需要先审核许可再更新名单；本地 NSH AAR 来自固定 SHA-256 的归档。
-- 公开仓库不出现私有部分的名字：维护者推送前由本地的 pre-push 钩子检查（不在本仓库里）。外部 PR 只接受视图、打包与文档改动，由代码所有者审阅。
-- 在默认分支规则中要求通过 CI 和代码所有者审批，确认 `.github/CODEOWNERS` 中的维护者有写权限。
+- PR 合入 `develop`（见 [packaging/README.md](../packaging/README.md#releasing)）：在 `develop` 和 `main` 的分支规则中要求通过 CI 和代码所有者审批，确认 `.github/CODEOWNERS` 中的维护者有写权限。
