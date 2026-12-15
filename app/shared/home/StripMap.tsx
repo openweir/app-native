@@ -33,7 +33,7 @@ export function StripMap(props: {
   return <Canvas class="absolute inset-0" accessibilityLabel={zh.map}
     pan={props.pan} onPanStart={props.onPanStart} onPanEnd={props.onPanEnd}
     pinch={{ scale: props.pinch }} onPinchStart={props.onPinchStart} onPinchEnd={props.onPinchEnd}
-    draw={(context, size) => {
+    draw={context => {
       const zoom = strip.zoom;
       const anchor = props.anchor;
       const lit = props.lit;

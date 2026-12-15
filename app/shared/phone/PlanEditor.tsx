@@ -1,5 +1,4 @@
-import { platform, signal, token, View } from "nsh";
-import { Glyph } from "../../ui/Controls";
+import { platform, signal, View } from "nsh";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, Toggle } from "../../ui/Mobile";
 import { groupName, ruleName } from "../fixtures/rules";
 import { templateRules } from "../fixtures/template.generated";

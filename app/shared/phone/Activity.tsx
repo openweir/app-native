@@ -31,7 +31,6 @@ export function PhoneActivity(props: {
   cleanup(() => business()?.App.setPage("home"));
   const openConnection = props.openConnection;
   const tab = signal<"connections" | "logs">("connections");
-  const route = () => props.home.mode() === "global" ? props.home.node().name : props.home.mode() === "smart" ? t.smart : t.direct;
   const live = () => props.home.phase() === "on";
   const latest = () => state.samples()[state.samples().length - 1] ?? { down: 0, up: 0 };
   const chartTop = () => Math.max(1, ...state.samples().map(sample => Math.max(sample.down, sample.up))) * 1.15;

@@ -168,7 +168,6 @@ function Connections(props: { app: DesktopApp; state: ActivityState; act: Return
   const nav = props.app.navs[2];
   const wide = () => windowSize().width >= (os === "windows" ? 1100 : 1000);
   const pane = () => wide() && !!state.detail();
-  const filtered = () => state.protocol() !== "all" || state.policy() !== null;
   const latest = () => state.rates()[state.rates().length - 1] ?? { down: 0, up: 0 };
   const columns = computed<TableColumn<Connection>[]>(() => {
     const numbers: TableColumn<Connection>[] = [

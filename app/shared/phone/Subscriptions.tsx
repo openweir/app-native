@@ -294,13 +294,6 @@ export function AddPage(props: {
       busy.set(false);
     }
   }
-  async function importFile() {
-    error.set("");
-    try {
-      await store.importFile(words.formats);
-      props.back();
-    } catch (failure) { error.set(refusal(failure, words.unsupported)); }
-  }
   async function paste() {
     const value = (await store.paste())?.trim();
     if (value) url.set(value);

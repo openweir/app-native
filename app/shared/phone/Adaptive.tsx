@@ -1,4 +1,4 @@
-import { effect, safeArea, signal, Text, token, View, type JSX } from "nsh";
+import { effect, safeArea, Text, token, View, type JSX } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { Glyph, icons } from "../../ui/Controls";
 import { floating, NavigationRail, PaneSelection, type RailItem } from "../../ui/Material";

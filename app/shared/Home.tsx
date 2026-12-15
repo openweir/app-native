@@ -1,5 +1,5 @@
 import { cleanup, effect, reservedRegions, safeArea, signal, token, View, windowSize, type JSX } from "nsh";
-import { Button, Empty, FormDialog, glass, Icon, Label, Segmented, os } from "../ui/Desktop";
+import { Button, FormDialog, glass, Icon, Label, Segmented, os } from "../ui/Desktop";
 import { Status } from "../ui/Controls";
 import type { Skin } from "../ui/skin";
 import type { DesktopApp } from "./desktop/app";

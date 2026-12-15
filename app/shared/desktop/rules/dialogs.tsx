@@ -7,7 +7,7 @@ import { outbounds, type Rule } from "../../state/plans";
 import { language } from "../../strings/feedback";
 import { isIPv4, isIPv6 } from "./match";
 import { blankNetwork, exitTargets, gateCountries, networkProblems, networkStore, type Network, type NetworkDraft, type NetworkKind, type WarpProtocol } from "../../state/networks";
-import type { DesktopGroup, PlanNaming, RulesPage } from "./state";
+import type { DesktopGroup, RulesPage } from "./state";
 import { t } from "./strings";
 
 function useDraft<R, D>(request: () => R | null, make: (request: R) => D) {

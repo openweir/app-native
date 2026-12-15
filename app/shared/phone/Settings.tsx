@@ -1,6 +1,6 @@
 import { feel } from "../../ui/feel";
 import { Clipboard, host, platform, signal, Text, token, View } from "nsh";
-import { Glyph, Mark } from "../../ui/Controls";
+import { Mark } from "../../ui/Controls";
 import { Feedback } from "../../ui/Feedback";
 import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Toggle, RadioMark, PageFoot } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
