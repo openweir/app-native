@@ -16,7 +16,7 @@ import { bilingual } from "../../strings/feedback";
 import { phoneSubscriptionStrings } from "../../strings/subscriptions";
 import { trafficLine } from "../../traffic";
 import { zh as home } from "../../zh";
-import { planKey, planName, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
+import { nodeRoute, planKey, planName, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
 import { s } from "./strings";
 
 const t = bilingual(phoneSubscriptionStrings);
@@ -51,7 +51,7 @@ export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; cou
       badges={<If when={node().edited}><Badge label={home.editedNode} tone="info" /></If>}
       describe={s.join([node().name, node().edited ? home.editedNode : "", node().region.name, node().protocol, node().latency === undefined ? "" : node().latency === null ? home.timeout : s.latency(node().latency!)])}
       leading={<Flag code={node().region.code} size={18} />} trailing={<Latency value={node().latency} />} chevron
-      onPress={() => props.ui.nav.push("node", `${props.subscription}#${index()}`)} />
+      onPress={() => props.ui.nav.push("node", nodeRoute(props.subscription, node().name))} />
   }</Each>;
 }
 

@@ -23,6 +23,8 @@ export const chooseInterval = (id: string, interval: Interval) => intervals.upda
 const words = bilingual(subscriptionStrings);
 const w = bilingual(accountStrings);
 
+export const nodeSeparator = "\u001f";
+export const nodeRoute = (key: string, name: string) => `${key}${nodeSeparator}${name}`;
 export const sourceName = (row: Source) => row.name || words.names[row.nameKey ?? 0];
 export const planName = (plan: Entitlement) => plan.localName ?? plan.name ?? w.names[plan.id] ?? w.names[0];
 export function planKey(account: AccountData, plan: Entitlement) {

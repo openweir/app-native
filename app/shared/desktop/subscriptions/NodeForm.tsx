@@ -8,18 +8,18 @@ import { subscriptionStore } from "../../state/subscriptions";
 import { language } from "../../strings/feedback";
 import { confirmAction } from "../../../ui/Feedback";
 import { zh } from "../../zh";
-import { sourceName, type SubscriptionsUi } from "./controller";
+import { nodeSeparator, sourceName, type SubscriptionsUi } from "./controller";
 import { s } from "./strings";
 
 export function resolveNode(arg: string): { node: Node | null; key: string; protocol?: string } {
   if (arg.startsWith("new:")) return { node: null, key: "source:manual", protocol: arg.slice(4) };
-  const at = arg.lastIndexOf("#");
+  const at = arg.indexOf(nodeSeparator);
   const key = arg.slice(0, at);
-  const index = Number(arg.slice(at + 1));
+  const name = arg.slice(at + 1);
   const count = key.startsWith("source:")
     ? subscriptionStore.listSubscriptions().find(row => `source:${row.id}` === key)?.nodes ?? 0
     : profiles().find(item => item.key === key)?.nodes ?? 0;
-  return { node: nodesOf(key, count)[index] ?? null, key };
+  return { node: nodesOf(key, count).find(node => node.name === name) ?? null, key };
 }
 const subscriptionTitle = (key: string) => {
   if (key.startsWith("source:")) { const row = subscriptionStore.listSubscriptions().find(item => `source:${item.id}` === key); return row ? sourceName(row) : ""; }
