@@ -141,6 +141,22 @@ async fn reloads_keep_connections() {
     );
 }
 
+async fn select_route(service: &DevService, app: &App, node: &str) {
+    let backend = service.backend();
+    app.home
+        .select_proxy("Route".into(), node.into())
+        .await
+        .unwrap();
+    assert!(
+        backend
+            .list_groups()
+            .await
+            .unwrap()
+            .iter()
+            .any(|group| group.name == "Route" && group.now == node)
+    );
+}
+
 async fn connected() -> (DevService, TempDir, Arc<App>, u16) {
     let service = DevService::start().await.unwrap();
     let dir = TempDir::new();
@@ -167,6 +183,8 @@ async fn connected() -> (DevService, TempDir, Arc<App>, u16) {
         .unwrap();
     app.tunnel.connect().await.unwrap();
     wait(&app, |state| state.phase == Phase::Connected).await;
+    // The extracted Route group also contains REJECT. Choose a working node explicitly.
+    select_route(&service, &app, "first").await;
     (service, dir, app, port)
 }
 
@@ -244,10 +262,7 @@ async fn mode_and_node_steer_traffic() {
         assert_eq!(backend.get_status().await.unwrap().mode, Mode::Direct);
         check("DIRECT").await;
         app.tunnel.set_mode(Mode::Rule).await.unwrap();
-        app.home
-            .select_proxy("Route".into(), "second".into())
-            .await
-            .unwrap();
+        select_route(&service, &app, "second").await;
         check("second").await;
     })
     .await
@@ -261,19 +276,7 @@ async fn import_check_connect_and_proxy() {
         return;
     }
     let (service, _dir, app, port) = connected().await;
-    let backend = service.backend();
-    app.home
-        .select_proxy("Route".into(), "second".into())
-        .await
-        .unwrap();
-    assert!(
-        backend
-            .list_groups()
-            .await
-            .unwrap()
-            .iter()
-            .any(|group| group.name == "Route" && group.now == "second")
-    );
+    select_route(&service, &app, "second").await;
     timeout(Duration::from_secs(15), async {
         let mut flows = app.activity.connections();
         let target = listener().await;
