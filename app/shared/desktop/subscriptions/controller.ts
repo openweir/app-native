@@ -8,7 +8,8 @@ import type { Source } from "../../fixtures/subscriptions";
 import { isUsed, profiles, useProfile } from "../../home/profiles";
 import { accountStore } from "../../state/account";
 import { GLOBAL } from "../../state/overrides";
-import { subscriptionStore } from "../../state/subscriptions";
+import { profileView, subscriptionStore } from "../../state/subscriptions";
+import { business } from "../../live";
 import { accountStrings } from "../../strings/account";
 import { bilingual, language } from "../../strings/feedback";
 import { subscriptionStrings } from "../../strings/subscriptions";
@@ -24,7 +25,11 @@ const w = bilingual(accountStrings);
 
 export const sourceName = (row: Source) => row.name || words.names[row.nameKey ?? 0];
 export const planName = (plan: Entitlement) => plan.localName ?? plan.name ?? w.names[plan.id] ?? w.names[0];
-export const planKey = (account: AccountData, plan: Entitlement) => `provider:${account.provider.name}:${plan.id}`;
+export function planKey(account: AccountData, plan: Entitlement) {
+  if (!business()) return `provider:${account.provider.name}:${plan.id}`;
+  const row = profileView().rows.find(item => item.providerId === account.providerId && item.remoteId === plan.id);
+  return `provider:${row?.id ?? `${account.providerId}:${plan.id}`}`;
+}
 export const sourceOrigin = (row: Source) => row.url ? row.url.split("/")[2] : row.filename ?? (row.id === "manual" ? s.manual : s.pasted);
 
 export type EditTarget = { kind: "source"; id: string } | { kind: "plan"; host: string; id: number };
