@@ -7,11 +7,17 @@ use crate::{
 use client::{DelayTest, Proxy};
 
 async fn offline(app: &App) -> HomePanel {
+    offline_group(app, |_| true).await
+}
+
+// Import can publish the default plan before the extracted plan reaches the panel.
+async fn offline_group(app: &App, matches: impl Fn(&str) -> bool) -> HomePanel {
     let mut panel = app.home.panel();
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         panel
             .wait_for(|value| {
-                value.source == PanelSource::Configuration && !value.groups.is_empty()
+                value.source == PanelSource::Configuration
+                    && value.groups.first().is_some_and(|group| matches(&group.name))
             })
             .await
             .unwrap()
@@ -76,7 +82,8 @@ async fn stopped_composition_matches_the_started_plan() {
 #[tokio::test]
 async fn choices_survive_reopening_and_replay_only_manual_groups() {
     let (dir, host, app) = fixture().await;
-    assert_eq!(offline(&app).await.groups[0].now, "Auto");
+    let preview = offline_group(&app, |name| name == "Pick").await;
+    assert_eq!(preview.groups[0].now, "Auto");
     app.home
         .select_proxy("Pick".into(), "Hong Kong".into())
         .await
@@ -109,7 +116,7 @@ async fn offline_choices_follow_the_plan_and_overrides_refresh_the_watch() {
     let (dir, _, app) = fixture().await;
     let library = &app.shared._library;
     let first = library.state().borrow().list.active.clone().unwrap();
-    offline(&app).await;
+    offline_group(&app, |name| name == "Pick").await;
     app.home
         .select_proxy("Pick".into(), "Hong Kong".into())
         .await
@@ -342,6 +349,12 @@ async fn the_automatic_member_is_a_switch_in_its_group() {
     app.set_foreground(true);
     app.tunnel.connect().await.unwrap();
     let panel = app.home.panel();
+    assert_eq!(panel.borrow().groups[0].now, "Auto");
+    app.home
+        .select_proxy("Pick".into(), "Hong Kong".into())
+        .await
+        .unwrap();
+    assert_eq!(panel.borrow().groups[0].now, "Hong Kong");
     let auto = panel.borrow().groups[0].auto_member.clone().unwrap();
     app.home.select_proxy("Pick".into(), auto).await.unwrap();
     assert_eq!(panel.borrow().groups[0].now, "Auto");
@@ -349,7 +362,7 @@ async fn the_automatic_member_is_a_switch_in_its_group() {
     assert_eq!(target, "Tokyo");
     app.home.select_proxy("Pick".into(), target).await.unwrap();
     assert_eq!(panel.borrow().groups[0].now, "Tokyo");
-    assert_eq!(host.count("select_proxy"), 2);
+    assert_eq!(host.count("select_proxy"), 3);
 }
 #[test]
 fn the_panel_follows_the_mode() {

@@ -339,7 +339,7 @@ async fn the_group_and_the_restore_dialog() {
     let path = scene.export().await;
     let preview = scene.app.backup.inspect_file(path).await.unwrap();
     assert!(!preview.legacy);
-    assert_eq!(preview.plans, 0);
+    assert_eq!(preview.plans, 2); // Default and the plan extracted from example.yaml.
     assert!(!preview.device.is_empty());
 }
 #[tokio::test]

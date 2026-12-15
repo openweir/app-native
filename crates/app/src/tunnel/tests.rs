@@ -724,7 +724,7 @@ async fn overview_actions() {
 #[tokio::test]
 async fn a_failed_connection_returns_the_switch() {
     let (_dir, host, app) = fixture().await;
-    host.inner.fail_next(error(ErrorCode::Timeout));
+    *host.start_failure.lock().unwrap() = Some(ErrorCode::Timeout);
     app.tunnel.connect().await.unwrap_err();
     assert_eq!(snapshot(&app).phase, Phase::Idle);
     assert!(snapshot(&app).last_error.is_some());
