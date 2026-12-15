@@ -35,6 +35,8 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
     timer = setTimeout(() => { testing.set(false); tested.set(true); }, 700);
   }
   const busy = () => live() ? props.home.testing() : testing();
+  const testLabel = () => !busy() ? zh.test : live() ? zh.measuring : zh.testing;
+  const testOff = () => live() && (!props.home.groups().length || busy());
   const name = () => !hasProfile() ? zh.noProfileTitle : combine() && usedProfiles().length > 1 ? zh.subscriptionsCount(usedProfiles().length) : chosenProfile()?.title ?? zh.profile;
   const detail = () => {
     if (!hasProfile()) return "";
@@ -66,8 +68,8 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
       </View>
     </Pressable>
     <If when={hasProfile() && props.home.mode() !== "direct"}>
-      <If when={os === "windows"} else={<IconButton label={busy() ? zh.testing : zh.test} icon={busy() ? "x" : "gauge"} onPress={measure} id="test-all" disabled={live() && !props.home.groups().length} />}>
-        <Button label={busy() ? zh.testing : zh.test} onPress={measure} id="test-all" disabled={live() && !props.home.groups().length} />
+      <If when={os === "windows"} else={<IconButton label={testLabel()} icon={busy() && !live() ? "x" : "gauge"} onPress={measure} id="test-all" disabled={testOff()} />}>
+        <Button label={testLabel()} onPress={measure} id="test-all" disabled={testOff()} />
       </If>
     </If>
   </View>
