@@ -196,7 +196,7 @@ pub struct Tunnel {
     proxy_unavailable: watch::Sender<bool>,
 }
 
-pub use library::{desktop_ipv6, run_options};
+pub use library::{IpStack, ip_stack, run_options};
 
 pub mod subscription;
 

@@ -325,24 +325,35 @@ async fn start_tunnel_uses_the_active_profile() {
     );
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 #[tokio::test]
-async fn desktop_ipv6_follows_start_and_pending_settings() {
+async fn ip_stack_follows_start_and_pending_settings() {
     let (scene, host) = setup(RULES, true, false).await;
     let tunnel = &scene.library.tunnel;
     tunnel.start().await.unwrap();
-    let check = |expected: bool| {
+    let check = |version: &str| {
         let config = host.config();
         let patch: serde_yaml_ng::Value =
             serde_yaml_ng::from_str(config.overrides.last().unwrap()).unwrap();
-        assert_eq!(patch["ipv6"].as_bool(), Some(expected));
-        assert_eq!(patch["dns"]["ipv6"].as_bool(), Some(expected));
+        assert_eq!(patch["ipv6"].as_bool(), Some(true));
+        assert_eq!(patch["dns"]["ipv6"].as_bool(), Some(version != "ipv4"));
+        assert_eq!(patch["openweir-ip-version"], version);
+        if version == "ipv4" {
+            assert_eq!(patch["prepend-rules"][0], "IP-CIDR6,::/0,REJECT,no-resolve");
+        } else {
+            assert!(patch.get("prepend-rules").is_none());
+        }
     };
-    check(false);
+    check("ipv4-prefer");
     for (document, expected) in [
-        (r#"{"ipv6":true}"#, true),
-        (r#"{"ipv6":"true"}"#, false),
-        ("{", false),
+        ("{}", "ipv4-prefer"),
+        (r#"{"ipStack":"auto","ipv6":false}"#, "ipv4-prefer"),
+        (r#"{"ipStack":"ipv4","ipv6":true}"#, "ipv4"),
+        (r#"{"ipStack":"prefer-ipv6"}"#, "ipv6-prefer"),
+        (r#"{"ipStack":"unknown","ipv6":false}"#, "ipv4"),
+        (r#"{"ipv6":false}"#, "ipv4"),
+        (r#"{"ipv6":true}"#, "ipv4-prefer"),
+        (r#"{"ipv6":"true"}"#, "ipv4-prefer"),
+        ("{", "ipv4-prefer"),
     ] {
         tunnel
             .apply_settings(&Settings {

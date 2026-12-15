@@ -872,3 +872,37 @@ async fn a_two_factor_step_that_timed_out_goes_back_to_signing_in() {
     scene.api.totp.store(false, Ordering::SeqCst);
     assert_eq!(password(&flow).await.unwrap().kind, StepKind::Confirm);
 }
+
+#[tokio::test]
+async fn only_effective_ip_stack_changes_reload_the_tunnel() {
+    let scene = Scene::new();
+    scene.import("first").await;
+    scene.app.shared._library.tunnel.start().await.unwrap();
+    for (document, count) in [
+        (r#"{"ipv6":true}"#, 0),
+        (r#"{"ipv6":false}"#, 1),
+        (r#"{"ipStack":"ipv4"}"#, 1),
+        (r#"{"ipStack":"prefer-ipv6"}"#, 2),
+        (r#"{"ipStack":"auto"}"#, 3),
+    ] {
+        scene
+            .app
+            .settings
+            .update(SettingsPatch {
+                tunnel_settings: Some(document.into()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            scene
+                .kernel
+                .recorder()
+                .calls()
+                .iter()
+                .filter(|call| *call == "reload")
+                .count(),
+            count
+        );
+    }
+}

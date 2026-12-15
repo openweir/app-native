@@ -41,28 +41,37 @@ impl From<KernelError> for ProfileError {
     }
 }
 
-pub fn desktop_ipv6(document: &str) -> Option<bool> {
-    if !cfg!(any(
-        target_os = "macos",
-        target_os = "windows",
-        target_os = "linux"
-    )) {
-        return None;
-    }
-    Some(
-        serde_json::from_str::<serde_json::Value>(document)
-            .ok()
-            .and_then(|value| value.get("ipv6")?.as_bool())
-            .unwrap_or(false),
-    )
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum IpStack {
+    Auto,
+    Ipv4,
+    PreferIpv6,
 }
 
-fn apply_ipv6(config: &mut TunnelConfig, settings: &Settings) {
-    if let Some(on) = desktop_ipv6(&settings.tunnel_settings) {
-        config
-            .overrides
-            .push(format!("ipv6: {on}\ndns:\n  ipv6: {on}"));
+pub fn ip_stack(document: &str) -> IpStack {
+    let value = serde_json::from_str::<serde_json::Value>(document).unwrap_or_default();
+    match value["ipStack"].as_str() {
+        Some("auto") => IpStack::Auto,
+        Some("ipv4") => IpStack::Ipv4,
+        Some("prefer-ipv6") => IpStack::PreferIpv6,
+        _ if value["ipv6"] == false => IpStack::Ipv4,
+        _ => IpStack::Auto,
     }
+}
+
+fn apply_ip_stack(config: &mut TunnelConfig, settings: &Settings) {
+    let stack = ip_stack(&settings.tunnel_settings);
+    let version = match stack {
+        IpStack::Auto => "ipv4-prefer",
+        IpStack::Ipv4 => "ipv4",
+        IpStack::PreferIpv6 => "ipv6-prefer",
+    };
+    let dual = stack != IpStack::Ipv4;
+    let mut patch = format!("ipv6: true\ndns:\n  ipv6: {dual}\nopenweir-ip-version: {version}");
+    if !dual {
+        patch.push_str("\nprepend-rules: ['IP-CIDR6,::/0,REJECT,no-resolve']");
+    }
+    config.overrides.push(patch);
 }
 
 pub fn run_options(settings: &Settings) -> RunOptions {
@@ -329,7 +338,7 @@ impl Core {
             return Ok(false);
         }
         let settings = self.deps.settings.current();
-        apply_ipv6(config, &settings);
+        apply_ip_stack(config, &settings);
         config.options = run_options(&settings);
         config.options.tun_enabled = status.tun_enabled;
         config.options.system_proxy_enabled = status.system_proxy_enabled;

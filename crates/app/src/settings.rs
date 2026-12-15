@@ -196,7 +196,7 @@ impl SettingsService {
         candidate.mixed_port = patch.mixed_port.unwrap_or(current.mixed_port);
         candidate.allow_lan = patch.allow_lan.unwrap_or(current.allow_lan);
         if let Some(document) = &patch.tunnel_settings
-            && profiles::desktop_ipv6(document) != profiles::desktop_ipv6(&current.tunnel_settings)
+            && profiles::ip_stack(document) != profiles::ip_stack(&current.tunnel_settings)
         {
             candidate.tunnel_settings.clone_from(document);
         }
