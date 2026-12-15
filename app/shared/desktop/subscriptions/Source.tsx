@@ -7,9 +7,8 @@ import { subscriptionStore } from "../../state/subscriptions";
 import { bilingual } from "../../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../../strings/subscriptions";
 import { bytes, day, unlimited } from "../../traffic";
-import { sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
+import { chooseInterval, intervalOf, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
 import { NodeRows } from "./List";
-import { chooseInterval, intervalOf } from "./nodes";
 import { s, type Interval } from "./strings";
 
 const words = bilingual(subscriptionStrings);

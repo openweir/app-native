@@ -17,7 +17,6 @@ import { phoneSubscriptionStrings } from "../../strings/subscriptions";
 import { trafficLine } from "../../traffic";
 import { zh as home } from "../../zh";
 import { planKey, planName, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
-import { nodeTitle, protocolText, settingsOf } from "./nodes";
 import { s } from "./strings";
 
 const t = bilingual(phoneSubscriptionStrings);
@@ -39,15 +38,17 @@ export function addMenu(ui: SubscriptionsUi): MenuItem[] {
   ];
 }
 
-export function Latency(props: { value: number | null }) {
-  const tone = () => props.value === null || props.value > 300 ? "destructive" : props.value >= 100 ? "warning" : "success";
-  return <Label size="small" weight="medium" tone={tone()}>{props.value === null ? home.timeout : s.latency(props.value)}</Label>;
+export function Latency(props: { value: number | null | undefined }) {
+  const tone = () => props.value == null || props.value > 300 ? "destructive" : props.value >= 100 ? "warning" : "success";
+  return <If when={props.value !== undefined}>
+    <Label size="small" weight="medium" tone={tone()}>{props.value == null ? home.timeout : s.latency(props.value)}</Label>
+  </If>;
 }
 
 export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; count: number }) {
   return <Each of={nodesOf(props.subscription, props.count)}>{(node, index) =>
-    <ItemRow nested lane strong={false} title={nodeTitle(node())} lines={[{ text: protocolText(settingsOf(node())) }]} id={`node-${props.subscription}-${index()}`}
-      describe={s.join([nodeTitle(node()), node().region.name, protocolText(settingsOf(node())), node().latency === null ? home.timeout : s.latency(node().latency!)])}
+    <ItemRow nested lane strong={false} title={node().name} lines={[{ text: node().protocol }]} id={`node-${props.subscription}-${index()}`}
+      describe={s.join([node().name, node().region.name, node().protocol, node().latency === undefined ? "" : node().latency === null ? home.timeout : s.latency(node().latency!)].filter(Boolean))}
       leading={<Flag code={node().region.code} size={18} />} trailing={<Latency value={node().latency} />} chevron
       onPress={() => props.ui.nav.push("node", `${props.subscription}#${index()}`)} />
   }</Each>;

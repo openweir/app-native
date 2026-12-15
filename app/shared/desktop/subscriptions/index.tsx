@@ -9,7 +9,6 @@ import { createSubscriptionsUi, sourceName } from "./controller";
 import { Dialogs } from "./Dialogs";
 import { SubscriptionList } from "./List";
 import { NodeForm, resolveNode } from "./NodeForm";
-import { nodeTitle } from "./nodes";
 import { ProviderPage } from "./Provider";
 import { SignInPage } from "./SignIn";
 import { SourcePage } from "./Source";
@@ -44,7 +43,7 @@ export function SubscriptionsTab(props: { app: DesktopApp }) {
     if (route.id === "root") return s.title;
     if (route.id === "source") { const row = subscriptionStore.listSubscriptions().find(item => item.id === route.arg); return row ? sourceName(row) : s.details; }
     if (route.id === "provider") return accountStore.listAccounts().find(item => item.provider.host === route.arg)?.provider.name ?? s.providers;
-    if (route.id === "node") { const node = resolveNode(route.arg ?? "").node; return node ? nodeTitle(node) : s.node; }
+    if (route.id === "node") { const node = resolveNode(route.arg ?? "").node; return node ? node.name : s.node; }
     return w.login;
   }
   const crumbs = (): Crumb[] => nav.stack().slice(0, -1).map((route, index) => ({ label: label(route), onPress: () => nav.popTo(index + 1) }));

@@ -37,7 +37,7 @@ const chinese = {
   useIn: (group: string) => `在「${group}」中使用`, measure: "测速", copyInfo: "复制节点信息",
   excluded: "排除",
   nameRow: "名称", serverRow: "服务器", portRow: "端口", required: "必填", optional: "可选", serverHint: "域名或 IP", listHint: "可选，用逗号分隔", requiredList: "必填，用逗号分隔", pasteHint: "粘贴到这里", auth: "认证", security: "安全", skipVerify: "跳过证书验证", save: "完成",
-  fromSubscription: (name: string) => `这个节点来自订阅「${name}」。修改保存在本机，订阅更新后仍然有效。`, restoreNode: "还原为订阅中的设置", portInvalid: "端口应在 1 到 65535 之间。",
+  fromSubscription: (name: string) => `这个节点来自订阅「${name}」，会随订阅更新，这里只能查看。`, deleteNode: "删除节点", deleteNodeTitle: (name: string) => `删除节点「${name}」？`, deleteNodeNote: "删除后无法恢复。", portInvalid: "端口应在 1 到 65535 之间。",
   inUse: "已选", newNode: "添加节点", manualSource: "手动添加的节点", transportSection: "传输", advanced: "高级", none: "无", routing: "分流", details: "详细信息", protocolRow: "协议", regionRow: "地区",
 };
 
@@ -78,7 +78,7 @@ const english: typeof chinese = {
   useIn: group => `Use in “${group}”`, measure: "Test Latency", copyInfo: "Copy Node Info",
   excluded: "Excluded",
   nameRow: "Name", serverRow: "Server", portRow: "Port", required: "Required", optional: "Optional", serverHint: "Domain or IP", listHint: "Optional, comma-separated", requiredList: "Required, comma-separated", pasteHint: "Paste here", auth: "Authentication", security: "Security", skipVerify: "Skip Certificate Check", save: "Done",
-  fromSubscription: (name: string) => `This node comes from the subscription “${name}”. Your changes stay on this device and still apply after the subscription updates.`, restoreNode: "Restore the Subscription’s Settings", portInvalid: "The port is a number from 1 to 65535.",
+  fromSubscription: (name: string) => `This node comes from the subscription “${name}” and changes when it updates, so it can only be viewed here.`, deleteNode: "Delete Node", deleteNodeTitle: (name: string) => `Delete “${name}”?`, deleteNodeNote: "This can’t be undone.", portInvalid: "The port is a number from 1 to 65535.",
   inUse: "Selected", newNode: "Add Node", manualSource: "Nodes Added by Hand", transportSection: "Transport", advanced: "Advanced", none: "None", routing: "Routing", details: "Details", protocolRow: "Protocol", regionRow: "Region",
 };
 

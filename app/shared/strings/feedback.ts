@@ -38,4 +38,5 @@ export const common = {
   dismiss: ["关闭提示", "Dismiss"], clear: ["清空", "Clear"], export: ["导出…", "Export…"],
   exported: ["已导出", "Exported"],
   unsupported: ["此平台不支持", "Not supported on this platform"],
+  on: ["开", "On"], off: ["关", "Off"], duplicateNode: ["已有同名节点", "A node with this name already exists"],
 } as const;

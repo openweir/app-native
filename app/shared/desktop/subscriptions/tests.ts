@@ -154,18 +154,32 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:node-page");
   });
 
-  test("subscriptions: the node form keeps shared fields when the protocol changes, and checks the port", async () => {
+  test("subscriptions: a subscription's node opens read-only, its secrets hidden until shown", async () => {
     const app = await launch(platform);
     await show(app);
     await app.press("id:plan-cloud.example-0-nodes");
     await app.press("id:node-provider:Example Cloud:0-0");
     await app.waitFor("id:node-page");
-    expect(app.value("id:node-field-password")).toBe("example-password");
-    expect(app.enabled("id:save-node")).toBe(false);
+    await app.waitFor("id:node-server >> text:hk-01.example.net");
+    expect(app.count("id:save-node")).toBe(0);
+    expect(app.count("id:delete-node")).toBe(0);
+    expect(app.shows("text:example-password")).toBe(false);
+    await app.press("label:显示密码");
+    await app.waitFor("id:node-field-password >> text:example-password");
+  });
+
+  test("subscriptions: the node form keeps shared fields when the protocol changes, and checks the port", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:add-menu");
+    await app.chooseMenuItem("添加节点 > Shadowsocks");
+    await app.waitFor("id:node-page");
+    await app.type("id:node-field-password", "example-password");
     await app.press("id:node-protocol");
     await app.press("role:option[Trojan]");
     expect(app.value("id:node-field-password")).toBe("example-password");
-    expect(app.value("id:node-server")).toBe("hk-01.example.net");
+    await app.type("id:node-name", "香港 家里");
+    await app.type("id:node-server", "hk.example.net");
     await app.clear("id:node-port");
     await app.type("id:node-port", "70000");
     await app.waitFor("text:端口应在 1 到 65535 之间");
@@ -173,7 +187,37 @@ export function subscriptionsTests(platform: Platform) {
     await app.clear("id:node-port");
     await app.type("id:node-port", "443");
     await app.press("id:save-node");
-    await app.waitFor("id:subscriptions-page");
+    await app.waitFor("id:source-manual");
+  });
+
+  test("subscriptions: a hand-added node opens for editing, saves its changes and deletes after asking", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:add-menu");
+    await app.chooseMenuItem("添加节点 > Trojan");
+    await app.type("id:node-name", "家里");
+    await app.type("id:node-server", "home.example.net");
+    await app.type("id:node-field-password", "example-password");
+    await app.press("id:save-node");
+    await app.press("id:source-manual-nodes");
+    await app.press("id:node-source:manual-0");
+    await app.waitFor("id:node-page");
+    await app.waitUntil(() => app.value("id:node-server") === "home.example.net");
+    expect(app.enabled("id:save-node")).toBe(false);
+    await app.clear("id:node-name");
+    await app.type("id:node-name", "家里 2");
+    await app.press("id:save-node");
+    await app.waitFor("id:node-source:manual-0");
+    expect(name(app, "id:node-source:manual-0")).toContain("家里 2");
+    let answer = "取消";
+    app.onDialog(() => answer);
+    await app.press("id:node-source:manual-0");
+    await app.press("id:delete-node");
+    expect(app.dialogs().at(-1)?.title).toBe("删除节点「家里 2」？");
+    expect(app.count("id:node-page")).toBe(1);
+    answer = "删除";
+    await app.press("id:delete-node");
+    await app.waitFor("id:source-manual", { state: "gone" });
   });
 
   test("subscriptions: 添加节点 opens a blank form of that protocol and saves into 手动添加的节点", async () => {

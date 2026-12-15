@@ -127,8 +127,19 @@ export function setCombine(on: boolean) {
 planStore.follow(() => usedProfiles().map(item => idOf(item.key)));
 
 const made = new Map<string, Node[]>();
+const measured = new Map<string, { saved: Node[]; live: Node[]; list: Node[] }>();
+function withLatency(key: string, saved: Node[]): Node[] {
+  const live = isUsed(key) ? businessHome().nodes() : [];
+  if (!live.length) return saved;
+  const last = measured.get(key);
+  if (last && last.saved === saved && last.live === live) return last.list;
+  const latency = new Map(live.map(node => [node.name, node.latency]));
+  const list = saved.map(node => latency.has(node.name) ? { ...node, latency: latency.get(node.name) } : node);
+  measured.set(key, { saved, live, list });
+  return list;
+}
 export function nodesOf(key: string, count: number): Node[] {
-  if (business() && key !== "source:manual") return isUsed(key) ? businessHome().nodes() : [];
+  if (business()) return withLatency(key, subscriptionStore.savedNodes(idOf(key)) ?? []);
   if (key.startsWith("provider:")) return nodes;
   if (key === "source:manual") return subscriptionStore.manualNodes();
   const cached = made.get(`${key}:${count}`);

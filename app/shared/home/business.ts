@@ -205,7 +205,7 @@ export function createBusinessHome() {
     if (picks()[group] !== undefined) picks.update(({ [group]: _, ...rest }) => rest);
   };
   const fastestIn = (row: LiveRegion) => row.nodes.reduce<Node | null>((found, item) =>
-    item.latency !== null && (found?.latency == null || item.latency < found.latency) ? item : found, null) ?? row.nodes[0] ?? null;
+    item.latency != null && (found?.latency == null || item.latency < found.latency) ? item : found, null) ?? row.nodes[0] ?? null;
   effect(() => {
     for (const [name, code] of Object.entries(picks())) {
       const group = groups().find(item => item.name === name);
@@ -255,7 +255,7 @@ export function createBusinessHome() {
 
   const source = () => panel().source;
   return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, lastTest, selectIn,
-    chooseRegion, regionChosen, regionsChosen, forgetRegionPicks, traffic, source };
+    chooseRegion, regionChosen, regionsChosen, forgetRegionPicks, traffic, source, regionOf };
 }
 
 export type BusinessHome = ReturnType<typeof createBusinessHome>;

@@ -6,7 +6,6 @@ import { Flag, type FlagCode } from "../../ui/Flag";
 import { BarAction, CardHead, cardLayout, Cell, Chip, type Choice, CollapsingPage, ConfirmSheet, FieldCell, SwipeRow, GlassButton, glyphs, Group, IconTile, PillButton, InfoButton, Latency, ListRow, Toggle, UpdateButton, UsageBar } from "../../ui/Mobile";
 import { PaneSelection } from "../../ui/Material";
 import { nodes, type Node } from "../fixtures/home";
-import { nodeName } from "../home/MobileNodes";
 import { activationError, combine, isUsed, nodesOf, profiles, setCombine, useProfile } from "../home/profiles";
 import { protocols, unsupported } from "../protocols";
 import { trafficLine, unlimited } from "../traffic";
@@ -19,7 +18,7 @@ import { subscriptionStore } from "../state/subscriptions";
 import { bilingual, common, say } from "../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
 import { ProviderAccounts, ProviderLogo } from "./Account";
-import { ago, business, BusinessError } from "../live";
+import { ago, BusinessError } from "../live";
 
 const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
@@ -72,24 +71,14 @@ export function PhoneSubscriptions(props: {
   const inUse = (key: string) => isUsed(key);
 
   function Nodes(props: { key: string; count: number }) {
-    return <If when={!business()} else={
-      <If when={nodesOf(props.key, props.count).length} else={
-        <Text class="text-muted-foreground text-[13px] py-3" style={{ paddingLeft: cardLayout.text }}>{home.offline}</Text>
-      }>
-        <Each of={nodesOf(props.key, props.count)}>{server =>
-          <ListRow title={server().name} detail={server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact
-            leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
-            trailing={<Latency value={server().latency} timeout={home.timeout} size={12} />} />
-        }</Each>
-      </If>
-    }><Each of={nodesOf(props.key, props.count)}>{server =>
-      <ListRow title={nodeName(server())} detail={server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={() => inspect(server())}
+    return <Each of={nodesOf(props.key, props.count)}>{server =>
+      <ListRow title={server().name} detail={server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={() => inspect(server())}
         leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
         trailing={<View class="flex-row items-center gap-1">
           <Latency value={server().latency} timeout={home.timeout} size={12} />
-          <InfoButton label={`${nodeName(server())} ${home.details}`} onPress={() => inspect(server())} />
+          <InfoButton label={`${server().name} ${home.details}`} onPress={() => inspect(server())} />
         </View>} />
-    }</Each></If>;
+    }</Each>;
   }
   const inspect = props.inspect;
 

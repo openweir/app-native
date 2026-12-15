@@ -1,7 +1,8 @@
+import { initialValues, protocolOf, type NodeSettings, type Values } from "../protocols";
 import { zh } from "../zh";
 
 export interface Region { readonly name: string; index: number; code: string; point: number[]; landIndex: number | null }
-export interface Node { region: Region; name: string; protocol: string; latency: number | null }
+export interface Node { region: Region; name: string; protocol: string; latency?: number | null; source?: string }
 
 const codes = ["HK", "JP", "SG", "TW", "US"];
 
@@ -22,6 +23,24 @@ export const nodes = [
   server(1, "03", "Hysteria2", 48), server(1, "01", "VLESS Reality", 62),
   server(2, "01", "Trojan", 96), server(3, "01", "Hysteria2", null), server(4, "01", "VLESS Reality", 186),
 ];
+
+const sampleProtocols: Record<string, { id: string; values: Values }> = {
+  "Hysteria2": { id: "hysteria2", values: { password: "example-password" } },
+  "Trojan": { id: "trojan", values: { password: "example-password", network: "tcp" } },
+  "VLESS Reality": { id: "vless", values: { uuid: "6f1c2d3e-8a4b-4c5d-9e6f-1a2b3c4d5e6f", flow: "xtls-rprx-vision", tls: true, reality: true,
+    "reality-opts.public-key": "Z84J2IelR9ch3k8VtlVhhs5ycBUlXA7wHBWcBrjqnAw", "reality-opts.short-id": "6ba85179e30d4fc2", "client-fingerprint": "chrome" } },
+};
+
+export function sampleSettings(node: Node): NodeSettings {
+  const host = `${node.region.code.toLowerCase()}-${node.name.split(" ")[1] ?? "01"}.example.net`;
+  const known = sampleProtocols[node.protocol] ?? { id: "ss", values: {} };
+  const protocol = protocolOf(known.id);
+  const values = { ...initialValues(protocol), ...known.values };
+  for (const key of ["sni", "servername"]) if (key in values) values[key] = host;
+  return { name: node.name, protocol: protocol.id, server: host, port: protocol.id === "hysteria2" ? "8443" : "443", values };
+}
+
+export const regionNamed = (name: string) => regions.find(region => name.includes(region.name)) ?? regions[0];
 
 export const usage = { used: 128.85, total: 644.25 };
 export const traffic = {

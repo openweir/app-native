@@ -13,8 +13,11 @@ import { accountStrings } from "../../strings/account";
 import { bilingual, language } from "../../strings/feedback";
 import { subscriptionStrings } from "../../strings/subscriptions";
 import type { DesktopApp } from "../app";
-import { intervalOf } from "./nodes";
-import { s } from "./strings";
+import { s, type Interval } from "./strings";
+
+const intervals = signal<Record<string, Interval>>({});
+export const intervalOf = (id: string): Interval => intervals()[id] ?? "6h";
+export const chooseInterval = (id: string, interval: Interval) => intervals.update(all => ({ ...all, [id]: interval }));
 
 const words = bilingual(subscriptionStrings);
 const w = bilingual(accountStrings);

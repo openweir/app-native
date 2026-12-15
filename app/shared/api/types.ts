@@ -416,13 +416,20 @@ export interface Plans {
   restore(): Promise<void>
 }
 
+export interface ProfileNode {
+  name: string
+  protocol: string
+  region: string
+}
+
 export interface Profiles {
   setInPool(id: string, on: boolean): Promise<void>
   setEnabled(id: string, on: boolean): Promise<void>
   addManualNode(document: string): Promise<void>
   editManualNode(name: string, document: string): Promise<void>
   removeManualNode(name: string): Promise<void>
-  manualNodes(): Promise<string>
+  nodes(id: string): Promise<ProfileNode[]>
+  node(id: string, name: string): Promise<string>
   checkTemplate(apply: boolean): Promise<string>
   view(): Promise<Accessor<ProfilesView>>
   importUrl(url: string, name?: string | null, autoUpdate?: boolean | null, hours?: number | null, inPool?: boolean | null): Promise<void>

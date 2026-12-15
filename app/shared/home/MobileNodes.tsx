@@ -1,18 +1,12 @@
-import { Clipboard, cleanup, createMotion, effect, reduceMotion, Scroll, signal, Text, token, untracked, View } from "nsh";
+import { cleanup, createMotion, effect, reduceMotion, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import type { JSX } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
 import { Flag } from "../../ui/Flag";
-import { BarAction, CardHead, CardRow, Cell, type Choice, CollapsingPage, FieldCell, GlassButton, TextBlockCell, glyphs, Group, Latency, ListRow, ModeSwitch, Surface, Toggle } from "../../ui/Mobile";
-import { nodes, regions, type Node, type Region } from "../fixtures/home";
-import { fieldNames, initialValues, isRequired, protocolOf, protocols, unsupported, type Field, type Section, type Value, type Values, visibleFields } from "../protocols";
-import { common, say } from "../strings/feedback";
-import { chosenProfile, nodesOf, profile, profiles, usedProfiles } from "./profiles";
+import { CardRow, Cell, type Choice, CollapsingPage, GlassButton, glyphs, Group, Latency, Surface } from "../../ui/Mobile";
+import { nodes, regions, type Node } from "../fixtures/home";
+import { chosenProfile, nodesOf, usedProfiles } from "./profiles";
 import type { HomeState } from "../state";
-import { GroupsSection, PlanRow, routingText, RulesSection, type PlanNaming } from "../phone/Rules";
-import { planStore } from "../state/plans";
-import { subscriptionStore } from "../state/subscriptions";
 import { zh } from "../zh";
 
 const best = (members: Node[]) => {
@@ -34,26 +28,6 @@ function pool(): Node[] {
   return list;
 }
 const membersOf = (group: number) => group === 3 ? pool().filter(server => server.region.index === 4) : pool();
-
-export type NodeSettings = { name: string; protocol: string; server: string; port: string; values: Values };
-const fixtureProtocols: Record<string, { id: string; values: Values }> = {
-  "Hysteria2": { id: "hysteria2", values: { password: "example-password" } },
-  "Trojan": { id: "trojan", values: { password: "example-password", network: "tcp" } },
-  "VLESS Reality": { id: "vless", values: { uuid: "6f1c2d3e-8a4b-4c5d-9e6f-1a2b3c4d5e6f", flow: "xtls-rprx-vision", tls: true, reality: true,
-    "reality-opts.public-key": "Z84J2IelR9ch3k8VtlVhhs5ycBUlXA7wHBWcBrjqnAw", "reality-opts.short-id": "6ba85179e30d4fc2", "client-fingerprint": "chrome" } },
-};
-function subscribed(node: Node): NodeSettings {
-  const host = `${node.region.code.toLowerCase()}-${node.name.split(" ")[1] ?? "01"}.example.net`;
-  const known = fixtureProtocols[node.protocol] ?? { id: "ss", values: {} };
-  const protocol = protocolOf(known.id);
-  const values = { ...initialValues(protocol), ...known.values };
-  for (const key of ["sni", "servername"]) if (key in values) values[key] = host;
-  return { name: node.name, protocol: protocol.id, server: host, port: protocol.id === "hysteria2" ? "8443" : "443", values };
-}
-export const protocolText = (settings: NodeSettings) => `${protocolOf(settings.protocol).label}${settings.values.reality === true ? " Reality" : ""}`;
-const edits = signal(new Map<Node, NodeSettings>());
-const settingsOf = (node: Node) => edits().get(node) ?? subscribed(node);
-export const nodeName = (node: Node) => settingsOf(node).name;
 
 const queue = () => ordered.flatMap(region => pool().filter(server => server.region === region));
 const run = signal<Node[]>([]);
@@ -176,8 +150,8 @@ function GlobalNodes(props: { home: HomeState }) {
     <If when={shown().length > 0} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
       <Group>
         <Each of={shown()}>{(server, index) => {
-          const detail = () => [protocolText(settingsOf(server())), usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
-          return <CardRow flat title={nodeName(server())} detail={detail()} divider={index() > 0}
+          const detail = () => [server().protocol, usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
+          return <CardRow flat title={server().name} detail={detail()} divider={index() > 0}
             leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
             chosen={route.selected(server(), 0)} chosenLabel={zh.inUse} onPress={() => { feel.select(); route.choose(server(), 0); }}
             trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={pending(server()) ? zh.measuring : undefined} size={12} />} />;
@@ -255,8 +229,8 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
               chosen={chosen()} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => home.chooseRegion(region().index, group))}
               trailing={<Latency value={best(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
             <Each of={rows()}>{server => {
-              const detail = () => [protocolText(settingsOf(server())), usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
-              return <CardRow flat indent title={nodeName(server())} detail={detail()} divider
+              const detail = () => [server().protocol, usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
+              return <CardRow flat indent title={server().name} detail={detail()} divider
                 chosen={route.selected(server(), group)} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => route.choose(server(), group))}
                 trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={pending(server()) ? zh.measuring : undefined} size={12} />} />;
             }}</Each>
@@ -265,130 +239,6 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
       }}</Each>
       <If when={!membersOf(group).some(matches)}>
         <Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>
-      </If>
-    </CollapsingPage>
-  </View>;
-}
-
-export function NodePage(props: { server: Node | null; back: () => void; bottom: number; choose: (request: Choice) => void;
-  protocol?: string;
-  done?: () => void }) {
-  const creating = props.server === null;
-  const server = props.server ?? nodes[0];
-  const region = signal(0);
-  const draft = signal<NodeSettings>(untracked(() => creating
-    ? { name: "", protocol: protocolOf(props.protocol ?? "ss").id, server: "", port: "443", values: initialValues(protocolOf(props.protocol ?? "ss")) }
-    : settingsOf(server)));
-  const set = (patch: Partial<NodeSettings>) => draft.update(value => ({ ...value, ...patch }));
-  const setValue = (key: string, value: Value) => draft.update(current => {
-    const values = { ...current.values, [key]: value };
-    const field = protocolOf(current.protocol).fields.find(item => item.key === key);
-    return { ...current, values: { ...values, ...field?.implies?.(values) } };
-  });
-  const protocol = () => protocolOf(draft().protocol);
-  const changed = () => creating || JSON.stringify(draft()) !== JSON.stringify(settingsOf(server));
-  const edited = () => !creating && edits().has(server);
-  const port = () => Number(draft().port);
-  const portValid = () => Number.isInteger(port()) && port() >= 1 && port() <= 65535;
-  const filled = () => visibleFields(protocol(), draft().values)
-    .every(field => !isRequired(field, draft().values) || String(draft().values[field.key] ?? "").trim() !== "");
-  const addressed = () => protocol().address !== false;
-  const valid = () => !!draft().name.trim() && (!addressed() || !!draft().server.trim() && portValid()) && filled();
-  function switchTo(id: string) {
-    const next = protocolOf(id);
-    const values = initialValues(next);
-    for (const key of Object.keys(values)) if (key in draft().values) values[key] = draft().values[key];
-    set({ protocol: id, values });
-  }
-  function save() {
-    if (!valid()) return;
-    const value = { ...draft(), name: draft().name.trim(), server: draft().server.trim() };
-    if (creating) {
-      const node: Node = { region: regions[region()], name: value.name, protocol: protocolText(value), latency: null };
-      edits.update(map => new Map(map).set(node, value));
-      void Promise.resolve(subscriptionStore.addManualNode(node, zh.manualSource, value)).catch(reason => console.error(String(reason)));
-      (props.done ?? props.back)();
-      return;
-    }
-    edits.update(map => {
-      const next = new Map(map);
-      if (JSON.stringify(value) === JSON.stringify(subscribed(server))) next.delete(server); else next.set(server, value);
-      return next;
-    });
-    props.back();
-  }
-  function restore() {
-    edits.update(map => { const next = new Map(map); next.delete(server); return next; });
-    draft.set(subscribed(server));
-  }
-  const label = (field: Field) => say(field.label as [string, string] ?? fieldNames[field.key] ?? fieldNames[field.key.split(".").pop()!] ?? [field.key, field.key]);
-  const optionLabel = (field: Field, id: string) => field.labels?.[id] ? say(field.labels[id] as [string, string]) : id === "" ? zh.none : id;
-  const shown = (field: Field, value: Value) => field.kind === "choice" ? optionLabel(field, String(value)) : String(value);
-  const sections: { id: Section; title: string }[] = [
-    { id: "auth", title: zh.auth }, { id: "transport", title: zh.transportSection }, { id: "tls", title: "TLS" }, { id: "advanced", title: zh.advanced },
-  ];
-  function FieldRow(props: { field: Field; divider: boolean }) {
-    const field = props.field;
-    const value = () => draft().values[field.key] ?? "";
-    const needed = () => isRequired(field, draft().values);
-    if (field.kind === "toggle") return <Cell title={label(field)} divider={props.divider}
-      trailing={<Toggle checked={value() === true} label={label(field)} onChange={next => setValue(field.key, next)} />} />;
-    if (field.kind === "choice") return <Cell title={label(field)} value={shown(field, value())} chevron field divider={props.divider}
-      onPress={() => openChoice(field)} />;
-    if (field.kind === "multiline") return <TextBlockCell label={label(field)} value={String(value())} divider={props.divider}
-      placeholder={needed() ? `${zh.required} · ${zh.pasteHint}` : `${zh.optional} · ${zh.pasteHint}`} onChange={next => setValue(field.key, next)} />;
-    return <FieldCell label={label(field)} value={String(value())} mono={field.kind !== "text"} divider={props.divider}
-      masked={field.kind === "secret"}
-      placeholder={field.kind === "list" ? (needed() ? zh.requiredList : zh.listHint) : needed() ? zh.required : zh.optional}
-      keyboardType={field.kind === "number" ? "number-pad" : "default"} onChange={next => setValue(field.key, next)} />;
-  }
-  const choose = props.choose;
-  function openChoice(field: Field) {
-    choose({ title: label(field), value: () => String(draft().values[field.key] ?? ""),
-      options: (field.options ?? []).map(id => field.key === "plugin" && unsupported(id, "plugins")
-        ? { id, label: optionLabel(field, id), disabled: true, detail: say(common.unsupported) } : { id, label: optionLabel(field, id) }),
-      choose: id => setValue(field.key, id) });
-  }
-  return <View class="flex-1 bg-background">
-    <CollapsingPage title={creating ? zh.newNode : nodeName(server)} back={props.back} bottom={props.bottom}
-      actions={<BarAction testID="save-node" label={zh.save} onPress={save} disabled={!changed() || !valid()} />}>
-      <Group>
-        <Cell title={zh.protocolRow} value={protocol().label} chevron field onPress={() => props.choose({
-          title: zh.protocolRow, value: () => draft().protocol, choose: switchTo,
-          options: protocols.map(item => unsupported(item.id) ? { id: item.id, label: item.label, disabled: true, detail: say(common.unsupported) } : { id: item.id, label: item.label }),
-        })} />
-      </Group>
-      <Group note={creating ? undefined : zh.fromSubscription(chosenProfile()?.title ?? zh.profile)}>
-        <FieldCell label={zh.nameRow} value={draft().name} placeholder={zh.required} onChange={value => set({ name: value })} />
-        <If when={creating}>
-          <Cell title={zh.regionRow} value={regions[region()].name} chevron field divider onPress={() => props.choose({
-            title: zh.regionRow, value: () => String(region()), options: regions.map(item => ({ id: String(item.index), label: item.name })),
-            choose: id => region.set(Number(id)),
-          })} />
-        </If>
-        <If when={addressed()}>
-          <FieldCell label={zh.serverRow} value={draft().server} placeholder={zh.serverHint} keyboardType="url" mono divider onChange={value => set({ server: value })} />
-          <FieldCell label={zh.portRow} value={draft().port} keyboardType="number-pad" mono divider onChange={value => set({ port: value })} />
-        </If>
-      </Group>
-      <If when={addressed() && !!draft().port && !portValid() && !!draft().name.trim() && !!draft().server.trim()}>
-        <Text class="text-destructive text-[13px] mx-8 -mt-5 mb-6">{zh.portInvalid}</Text>
-      </If>
-      <Each of={sections}>{section => {
-        const fields = () => visibleFields(protocol(), draft().values).filter(field => field.section === section().id);
-        return <If when={fields().length > 0}>
-          <Group title={section().title}>
-            <Each of={fields()} key={field => field.key + field.kind + (field.options?.join() ?? "")}>{(field, index) => <FieldRow field={field()} divider={index() > 0} />}</Each>
-          </Group>
-        </If>;
-      }}</Each>
-      <If when={!creating}>
-        <Group>
-          <Cell title={zh.copyInfo} accent onPress={() => void Clipboard.writeText(`${nodeName(server)} · ${server.region.name} · ${protocolText(draft())}`)} />
-        </Group>
-      </If>
-      <If when={edited()}>
-        <Group><Cell title={zh.restoreNode} destructive onPress={restore} /></Group>
       </If>
     </CollapsingPage>
   </View>;

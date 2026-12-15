@@ -6,8 +6,7 @@ import { check, GLOBAL, overrideStore } from "../../state/overrides";
 import { subscriptionStore } from "../../state/subscriptions";
 import { bilingual } from "../../strings/feedback";
 import { subscriptionStrings } from "../../strings/subscriptions";
-import { planName, sourceName, type SubscriptionsUi } from "./controller";
-import { chooseInterval } from "./nodes";
+import { chooseInterval, planName, sourceName, type SubscriptionsUi } from "./controller";
 import { s, type Interval } from "./strings";
 
 const words = bilingual(subscriptionStrings);

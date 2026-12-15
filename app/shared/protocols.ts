@@ -17,7 +17,7 @@ export interface Field {
   initial?: Value;
   when?: (values: Values) => boolean;
   required?: boolean | ((values: Values) => boolean);
-  local?: true;
+  presence?: string;
   implies?: (values: Values) => Values;
 }
 
@@ -101,7 +101,7 @@ function tls(options: {
   if (options.optional) fields.push({ key: "tls", kind: "toggle", section: "tls", initial: false });
   fields.push({ key: options.nameKey ?? "sni", kind: "text", section: "tls", when: on });
   if (options.reality) {
-    fields.push({ key: "reality", kind: "toggle", section: "tls", initial: false, local: true, when: on,
+    fields.push({ key: "reality", kind: "toggle", section: "tls", initial: false, presence: "reality-opts", when: on,
       implies: (values): Values => values.reality === true && !values["client-fingerprint"] ? { "client-fingerprint": "chrome" } : {} },
     { key: "reality-opts.public-key", kind: "secret", section: "tls", required, when: values => on(values) && values.reality === true },
     { key: "reality-opts.short-id", kind: "text", section: "tls", when: values => on(values) && values.reality === true });
@@ -144,7 +144,7 @@ function transport(networks: readonly string[]): Field[] {
 function shadowTls(): Field[] {
   const on = (values: Values) => values["shadow-tls"] === true;
   return [
-    { key: "shadow-tls", kind: "toggle", section: "transport", initial: false, local: true },
+    { key: "shadow-tls", kind: "toggle", section: "transport", initial: false, presence: "shadow-tls-opts" },
     { key: "shadow-tls-opts.password", kind: "secret", section: "transport", required, when: on },
     { key: "shadow-tls-opts.version", kind: "choice", section: "transport", options: ["3", "2", "1"], when: on },
   ];
@@ -281,7 +281,7 @@ export const protocols: Protocol[] = [
     { key: "reserved", kind: "text", section: "advanced" },
     { key: "mtu", kind: "number", section: "advanced", initial: "1408" },
     { key: "persistent-keepalive", kind: "number", section: "advanced" },
-    { key: "amnezia", kind: "toggle", section: "advanced", initial: false, local: true },
+    { key: "amnezia", kind: "toggle", section: "advanced", initial: false, presence: "amnezia-wg-option" },
     ...["jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4"].map((name): Field => ({ key: `amnezia-wg-option.${name}`, kind: "number",
       section: "advanced", label: [name[0].toUpperCase() + name.slice(1), name[0].toUpperCase() + name.slice(1)],
       when: values => values.amnezia === true })),
@@ -470,4 +470,43 @@ export function initialValues(protocol: Protocol): Values {
     values[field.key] = field.initial ?? (field.kind === "toggle" ? false : field.kind === "choice" ? field.options?.[0] ?? "" : "");
   }
   return values;
+}
+
+export interface NodeSettings { name: string; protocol: string; server: string; port: string; values: Values }
+
+export const knownProtocol = (id: string) => protocols.some(protocol => protocol.id === id);
+export const protocolText = (settings: NodeSettings) => `${protocolOf(settings.protocol).label}${settings.values.reality === true ? " Reality" : ""}`;
+export const protocolLabel = (id: string) => knownProtocol(id) ? protocolOf(id).label : id;
+
+export function documentOf(settings: NodeSettings) {
+  const protocol = protocolOf(settings.protocol);
+  const proxy: Record<string, unknown> = { name: settings.name.trim(), type: settings.protocol };
+  if (protocol.address !== false) { proxy.server = settings.server.trim(); proxy.port = Number(settings.port); }
+  for (const field of visibleFields(protocol, settings.values)) {
+    const value = settings.values[field.key];
+    if (field.presence || value === undefined || value === "") continue;
+    const path = field.key.split(".");
+    const key = path.pop()!;
+    let target = proxy;
+    for (const part of path) target = (target[part] ??= {}) as Record<string, unknown>;
+    target[key] = field.kind === "number" ? Number(value) : field.kind === "list" ? String(value).split(",").map(item => item.trim()).filter(Boolean) : value;
+  }
+  return JSON.stringify(proxy);
+}
+
+export function settingsFromDocument(text: string): NodeSettings {
+  const proxy = JSON.parse(text) as Record<string, unknown>;
+  const type = String(proxy.type ?? "");
+  const protocol = protocolOf(type);
+  const at = (path: string) => path.split(".").reduce<unknown>((value, part) =>
+    value !== null && typeof value === "object" ? (value as Record<string, unknown>)[part] : undefined, proxy);
+  const values = initialValues(protocol);
+  for (const field of protocol.fields) {
+    if (field.presence) { values[field.key] = at(field.presence) !== undefined; continue; }
+    const value = at(field.key);
+    if (value === undefined || value === null) continue;
+    values[field.key] = field.kind === "toggle" ? value === true : Array.isArray(value) ? value.join(", ") : String(value);
+  }
+  return { name: String(proxy.name ?? ""), protocol: knownProtocol(type) ? protocol.id : type,
+    server: String(proxy.server ?? ""), port: proxy.port === undefined ? "" : String(proxy.port), values };
 }

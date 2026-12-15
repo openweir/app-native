@@ -150,13 +150,12 @@ export function createFixture(): Api.OpenWeir {
     },
     async restore() { saved[0] = template; },
   };
-  let manual: { name: string; protocol: string }[] = [];
+  let manual: Record<string, unknown>[] = [];
   function changeManual(name?: string, document?: string) {
     const rows = profiles().rows.filter(row => row.id !== "manual");
     const next = manual.filter(node => node.name !== name);
     if (document) {
-      const node = JSON.parse(document);
-      next.push({ name: node.name, protocol: node.type });
+      next.push(JSON.parse(document));
     }
     manual = next;
     if (manual.length) rows.push({ ...sample, ...profiles().rows.find(row => row.id === "manual"), id: "manual", kind: "manual", name: "我的节点", providerId: null, remoteId: null, usage: null, hasRules: false, autoUpdate: false, hours: 0, proxyCount: manual.length });
@@ -169,7 +168,12 @@ export function createFixture(): Api.OpenWeir {
       if (!ids.length) throw new Error("no_profile");
       await Plans.usePlan(current, ids);
     },
-    async manualNodes() { return JSON.stringify(manual); },
+    async nodes(id) { return id === "manual" ? manual.map(node => ({ name: String(node.name), protocol: String(node.type), region: "" })) : []; },
+    async node(id, name) {
+      const found = id === "manual" ? manual.find(node => node.name === name) : undefined;
+      if (!found) throw new Error("not_found");
+      return JSON.stringify(found);
+    },
     async addManualNode(document) { changeManual(undefined, document); },
     async editManualNode(name, document) { changeManual(name, document); },
     async removeManualNode(name) { changeManual(name); },
