@@ -10,7 +10,7 @@ import type { HomeState } from "../state";
 import { zh } from "../zh";
 
 const best = (members: Node[]) => {
-  const known = members.map(server => server.latency).filter((value): value is number => value !== null);
+  const known = members.map(server => server.latency).filter((value): value is number => value != null);
   return known.length ? Math.min(...known) : null;
 };
 const ordered = [...regions].sort((a, b) =>
