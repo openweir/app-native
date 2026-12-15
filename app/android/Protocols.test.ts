@@ -55,3 +55,28 @@ test("every protocol's new node reads back the same, and a port edit changes onl
     if (protocol.address !== false) same(save({ ...back, port: "444" }), { ...once, port: 444 });
   }
 });
+
+test("a missing key reads as what mihomo does without it", () => {
+  const shadowTls = load({ name: "s", type: "trojan", server: "s", port: 443, password: "p", "shadow-tls-opts": { password: "x" } });
+  expect(shadowTls.values["shadow-tls-opts.version"]).toBe("2");
+  const v2ray = load({ name: "s", type: "ss", server: "s", port: 443, cipher: "aes-256-gcm", password: "p", plugin: "v2ray-plugin", "plugin-opts": { mode: "websocket" } });
+  expect(v2ray.values["plugin-opts.mux"]).toBe(true);
+  expect(load({ name: "t", type: "tuic", server: "s", port: 443, uuid: "u", password: "p" }).values["congestion-controller"]).toBe("new_reno");
+  expect(load({ name: "v", type: "vless", server: "s", port: 443, uuid: "u" }).values["packet-encoding"]).toBe("xudp");
+  expect(load({ name: "n", type: "snell", server: "s", port: 443, psk: "k" }).values.version).toBe("1");
+  const nowhere = load({ name: "n", type: "nowhere", server: "s", port: 443, password: "p" });
+  expect(nowhere.values.morph).toBe(true);
+  expect(nowhere.values.udp).toBe(true);
+});
+
+test("switches and choices write the types mihomo reads", () => {
+  const naive = load({ name: "n", type: "naive", server: "s", port: 443, username: "u", password: "p" });
+  const relayed = save(change(naive, { "udp-over-tcp": true }));
+  expect(relayed["udp-over-tcp"]).toBe(true);
+  expect("udp" in relayed).toBe(false);
+  const gost = load({ name: "g", type: "gost-relay", server: "s", port: 443 });
+  expect(save(change(gost, { forward: true })).forward).toBe(true);
+  const openvpn = load({ name: "o", type: "openvpn", server: "s", port: 1194, ca: "c" });
+  expect(save(change(openvpn, { "comp-lzo": "yes" }))["comp-lzo"]).toBe("yes");
+  expect(protocolOf("openvpn").fields.some(field => field.key === "udp")).toBe(false);
+});
