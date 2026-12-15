@@ -62,9 +62,9 @@ function long(base: ReturnType<typeof activityFixtures>): ReturnType<typeof acti
       return { ...snapshot, connections: rows, logs };
     },
     subscribe(receive) {
-      return base.subscribe((_, entry, history) => {
+      return base.subscribe((_, arrived, history) => {
         rows = rows.map(row => ({ ...row, duration: row.duration + 1, volume: row.volume + row.rate }));
-        receive(rows, entry ? { ...entry, id: entry.id + 5000 } : null, history);
+        receive(rows, arrived.map(entry => ({ ...entry, id: entry.id + 5000 })), history);
       });
     },
     async closeConnections(ids) {
@@ -134,10 +134,10 @@ export function createActivityState() {
         phase.set("ready");
       });
       stop?.();
-      stop = api.subscribe((rows, entry, history) => batch(() => {
+      stop = api.subscribe((rows, arrived, history) => batch(() => {
         connections.set(rows);
         rates.set(history);
-        if (entry) (paused() ? pending : entries).update(previous => [masked(entry), ...previous].slice(0, 5000));
+        if (arrived.length) (paused() ? pending : entries).update(previous => [...arrived.slice(-5000).reverse().map(masked), ...previous].slice(0, 5000));
       }));
     } catch {
       clearTimeout(timer);

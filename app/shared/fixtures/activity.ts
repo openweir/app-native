@@ -43,13 +43,13 @@ export function activityFixtures(platform: Platform, scenario: Scenario) {
       }
       return { connections, logs, samples };
     },
-    subscribe(receive: (rows: Connection[], entry: LogEntry | null, history: typeof samples) => void) {
+    subscribe(receive: (rows: Connection[], entries: LogEntry[], history: typeof samples) => void) {
       const timer = setInterval(() => {
         tick++;
         connections = connections.map(row => ({ ...row, duration: row.duration + 1, volume: row.volume + row.rate }));
         samples = [...samples.slice(1), connections.length ? traffic.samples[tick % traffic.samples.length] : { down: 0, up: 0 }];
-        receive(connections, tick % 3 || !connections.length ? null : { id: tick + 4, level: "info",
-          time: new Date(38528000 + tick * 1000).toISOString().slice(11, 19), message: `TCP ${connections[0].host}` }, samples);
+        receive(connections, tick % 3 || !connections.length ? [] : [{ id: tick + 4, level: "info",
+          time: new Date(38528000 + tick * 1000).toISOString().slice(11, 19), message: `TCP ${connections[0].host}` }], samples);
       }, 1000);
       return () => clearInterval(timer);
     },

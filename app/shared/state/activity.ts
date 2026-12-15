@@ -20,10 +20,15 @@ const levelOf: Record<Api.LogLevel, LogEntry["level"]> = { debug: "debug", info:
 export function businessActivity(api: Api.OpenWeir) {
   const numbers = new Map<string, number>();
   const ids = new Map<number, string>();
+  let next = 0;
   const number = (id: string) => {
     let value = numbers.get(id);
-    if (value === undefined) { value = numbers.size; numbers.set(id, value); ids.set(value, id); }
+    if (value === undefined) { value = next++; numbers.set(id, value); ids.set(value, id); }
     return value;
+  };
+  const forgetClosed = (list: Api.ConnectionRow[]) => {
+    const open = new Set(list.map(row => row.id));
+    for (const [id, value] of numbers) if (!open.has(id)) { numbers.delete(id); ids.delete(value); }
   };
   const connection = (row: Api.ConnectionRow): Connection => ({
     id: number(row.id), host: row.host, protocol: row.network.toLowerCase() === "udp" ? "UDP" : "TCP", process: row.process, rule: row.rule,
@@ -45,15 +50,16 @@ export function businessActivity(api: Api.OpenWeir) {
       seq = page.nextSeq;
       return { connections: rows, logs: page.rows.map(entry).reverse(), samples: history() };
     },
-    subscribe(receive: (rows: Connection[], entry: LogEntry | null, history: { down: number; up: number }[]) => void) {
+    subscribe(receive: (rows: Connection[], entries: LogEntry[], history: { down: number; up: number }[]) => void) {
       const stopConnections = api.Activity.onConnections(list => {
+        forgetClosed(list);
         rows = list.map(connection);
-        receive(rows, null, history());
+        receive(rows, [], history());
       });
       const stopLogs = api.Activity.onLogs(() => {
         const page = api.Activity.logs(seq, "debug", "");
         seq = page.nextSeq;
-        for (const row of page.rows) receive(rows, entry(row), history());
+        if (page.rows.length) receive(rows, page.rows.map(entry), history());
       });
       return () => { stopConnections(); stopLogs(); };
     },
@@ -120,10 +126,11 @@ export function createActivity(platform: Platform, language: () => Language, sce
       samples.set(snapshot.samples);
       entries.set(snapshot.logs.map(entry => ({ ...entry, message: maskLog(entry.message) })));
       phase.set("ready");
-      stop = api.subscribe((rows, entry, history) => {
+      stop = api.subscribe((rows, arrived, history) => {
         connections.set(rows);
         samples.set(history);
-        if (entry) (paused() ? pending : entries).update(previous => [{ ...entry, message: maskLog(entry.message) }, ...previous].slice(0, 500));
+        if (arrived.length) (paused() ? pending : entries).update(previous =>
+          [...arrived.slice(-500).reverse().map(entry => ({ ...entry, message: maskLog(entry.message) })), ...previous].slice(0, 500));
       });
     } catch { phase.set("error"); }
   }
