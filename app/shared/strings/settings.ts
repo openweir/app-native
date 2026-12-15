@@ -44,3 +44,9 @@ export const settings = {
   interrupt: ["正在进行的连接会中断，订阅和设置会保留。", "Active connections will stop. Subscriptions and settings will be kept."],
   irreversible: ["此操作无法撤销。", "This cannot be undone."], ask: ["？", "?"], simulated: ["已完成模拟操作", "Simulation complete"],
 } as const;
+
+export const ipStackStrings = {
+  auto: { label: ["自动", "Automatic"], note: ["网络支持 IPv6 时才用 IPv6，两者都能用时优先 IPv4", "Uses IPv6 only where the network supports it, and IPv4 first when both work"] },
+  ipv4: { label: ["仅 IPv4", "IPv4 Only"], note: ["只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝", "Uses IPv4 only: IPv6 addresses aren't resolved and IPv6 connections are refused at once"] },
+  "prefer-ipv6": { label: ["优先 IPv6", "Prefer IPv6"], note: ["网络支持 IPv6 时优先用 IPv6", "Uses IPv6 first where the network supports it"] },
+} as const;

@@ -4,7 +4,9 @@ import { Expander, NumberRow } from "../../../ui/DesktopForm";
 import { dnsStore } from "../../state/dns";
 import { latencyStore } from "../../state/latency";
 import { networkStore } from "../../state/networks";
-import { tunnelStore } from "../../state/tunnel";
+import { ipStacks, tunnelStore } from "../../state/tunnel";
+import { say } from "../../strings/feedback";
+import { ipStackStrings } from "../../strings/settings";
 import type { DesktopApp } from "../app";
 import { card } from "./shared";
 import { t } from "./strings";
@@ -33,7 +35,8 @@ export function Connection(props: { app: DesktopApp }) {
     : <SwitchRow id="settings-tun" title={t.tun} subtitle={t.tunNote[os]} checked={prefs().tun} onChange={on => s.save({ tun: on })} />;
   const systemProxy = () => <SwitchRow id="settings-system-proxy" title={t.proxy} subtitle={t.proxyNote[os]} checked={prefs().proxy} onChange={on => s.save({ proxy: on })} />;
   const stack = () => <SelectRow title={t.stack} options={stacks()} value={prefs().stack} onChange={value => s.save({ stack: value })} />;
-  const ipv6 = () => <SwitchRow title="IPv6" subtitle={t.ipv6Note} checked={tunnelStore.value().ipv6} onChange={on => tunnelStore.set({ ipv6: on })} />;
+  const ipv6 = () => <SelectRow id="settings-ip-stack" title="IPv6" subtitle={say(ipStackStrings[tunnelStore.value().ipStack].note)} value={tunnelStore.value().ipStack}
+    options={ipStacks.map(value => ({ value, label: say(ipStackStrings[value].label) }))} onChange={ipStack => tunnelStore.set({ ipStack })} />;
   const mixedPort = () => <NumberRow id="settings-port" title={t.port} icon={card("server")} value={port()} min={1} max={65535}
     onChange={value => s.port.set(value === null ? "" : String(value))} onCommit={s.savePort} error={s.invalid() ? t.portInvalid : undefined} />;
   const lan = () => <>

@@ -6,7 +6,7 @@ import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Gro
 import type { Skin } from "../../ui/skin";
 import { createSettings } from "../state/settings";
 import { dnsStore } from "../state/dns";
-import { tunnelStore } from "../state/tunnel";
+import { ipStacks, tunnelStore, type IpStack } from "../state/tunnel";
 import { type TunnelRoute, tunnelSummary } from "./Tunnel";
 import { type NetworkRoute, networkSummary } from "./Networks";
 import { perAppSummary } from "./PerApp";
@@ -20,7 +20,7 @@ import { subscriptionStore } from "../state/subscriptions";
 import { type LatencyMethod, latencyStore } from "../state/latency";
 import { ruleIntervals, subscriptionIntervals, type UpdateSchedule, updateStore } from "../state/updates";
 import { bilingual, chooseLanguage, language, type Language, say } from "../strings/feedback";
-import { settings } from "../strings/settings";
+import { ipStackStrings, settings } from "../strings/settings";
 import { ago } from "../live";
 
 const text = (key: keyof typeof settings) => say(settings[key]);
@@ -97,7 +97,6 @@ const more = bilingual({
     wifiOnly: "只在 Wi-Fi 下更新", wifiOnlyNote: "用蜂窝网络时不自动更新；手动更新不受影响。",
     tunnel: "隧道", diagnostics: "诊断", on: "开启", off: "关闭", latencyTitle: "延迟测试方式",
     notify: "断开时通知", notifyNote: "隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
-    ipv6Note: "IPv6 默认关闭：关闭时只用 IPv4，IPv6 的地址不再解析。",
     generalNote: "实时活动：连接后在锁屏和灵动岛显示状态和「断开」。断开时通知：隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
   },
   en: {
@@ -132,7 +131,6 @@ const more = bilingual({
     rulesNote: "The routing template, rule sets and GeoIP / GeoSite data.",
     wifiOnly: "Update Only on Wi-Fi", wifiOnlyNote: "Nothing updates by itself over cellular; updating by hand still works.", diagnostics: "Diagnostics", on: "On", off: "Off", latencyTitle: "Latency Test",
     notify: "Notify on Disconnect", notifyNote: "When the tunnel drops by itself (no network, a node not answering), a notification says why.",
-    ipv6Note: "IPv6 is off by default: only IPv4 is used and IPv6 addresses aren't resolved.",
     generalNote: "Live Activity: while connected, the Lock Screen and Dynamic Island show the status and Disconnect. Notify on Disconnect: when the tunnel drops by itself (no network, a node not answering), a notification says why.",
   },
 });
@@ -192,13 +190,15 @@ export function PhoneSettings(props: {
         <Entry title={networkSummary.networksTitle()} value={networkSummary.networks()} route="tunnel-networks" path={glyphs.mesh} tint="tile-green" divider />
         <Entry title={networkSummary.exitsTitle()} value={networkSummary.exits()} route="tunnel-exits" path={glyphs.link} tint="tile-indigo" divider />
       </Group>
-      <Group title={more.protocols} note={more.ipv6Note}>
+      <Group title={more.protocols} note={`${say(ipStackStrings[tunnelStore.value().ipStack].note)}${say(["。", "."])}`}>
         <Entry title="TCP" route="tunnel-tcp" path={glyphs.tcp} tint="tile-indigo" />
         <Entry title="UDP" value={tunnelSummary.udp()} route="tunnel-udp" path={glyphs.udp} tint="tile-cyan" divider />
         <Entry title="DNS" value={dnsStore.value().mode === "fake-ip" ? "Fake-IP" : t.realIp} route="dns" path={glyphs.globe} tint="tile-indigo" divider />
         <Entry title={t.tests} value={more.methods[latencyStore.value().method]} route="settings-latency" path={glyphs.gauge} tint="tile-red" divider />
-        <Cell title="IPv6" divider tile={<IconTile path={glyphs.route} tint={token("tile-green")} />}
-          trailing={<Toggle checked={tunnelStore.value().ipv6} label="IPv6" onChange={on => tunnelStore.set({ ipv6: on })} />} />
+        <Cell title="IPv6" value={say(ipStackStrings[tunnelStore.value().ipStack].label)} chevron divider tile={<IconTile path={glyphs.route} tint={token("tile-green")} />}
+          onPress={() => props.choose({ title: "IPv6", value: () => tunnelStore.value().ipStack,
+            options: ipStacks.map(id => ({ id, label: say(ipStackStrings[id].label), detail: say(ipStackStrings[id].note) })),
+            choose: id => tunnelStore.set({ ipStack: id as IpStack }) })} />
       </Group>
       <Group title={more.general} note={android ? droid.generalNote : more.generalNote}>
         <Cell title={text("appearance")} value={appearanceNames()[prefs().appearance]} chevron tile={<IconTile path={glyphs.moon} tint={token("tile-blue")} />}

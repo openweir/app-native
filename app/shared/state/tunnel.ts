@@ -47,6 +47,9 @@ export interface UdpSettings {
   unsupported: "direct" | "reject";
 }
 
+export type IpStack = "auto" | "ipv4" | "prefer-ipv6";
+export const ipStacks: readonly IpStack[] = ["auto", "ipv4", "prefer-ipv6"];
+
 export interface TunnelSettings {
   onDemand: OnDemandMode;
   rules: OnDemandRule[];
@@ -56,7 +59,7 @@ export interface TunnelSettings {
   excludeLocal: boolean;
   excludeAPNs: boolean;
   excludeCellular: boolean;
-  ipv6: boolean;
+  ipStack: IpStack;
   disconnectOnSleep: boolean;
   notifyDisconnect: boolean;
   proxy: ProxySettings;
@@ -77,7 +80,7 @@ export const tunnelDefaults: TunnelSettings = {
   excludeLocal: true,
   excludeAPNs: true,
   excludeCellular: true,
-  ipv6: false,
+  ipStack: "auto",
   disconnectOnSleep: false,
   notifyDisconnect: true,
   proxy: { compat: false, localType: "http", localPort: 1082, localAddress: "127.0.0.1",
@@ -89,7 +92,7 @@ export const tunnelDefaults: TunnelSettings = {
 
 const copy = (value: TunnelSettings): TunnelSettings => JSON.parse(JSON.stringify(value)) as TunnelSettings;
 
-function restored(stored: Record<string, unknown>): TunnelSettings {
+export function tunnelFrom(stored: Record<string, unknown>): TunnelSettings {
   const base = copy(tunnelDefaults);
   const same = (value: unknown, like: unknown) => value !== undefined && value !== null && typeof value === typeof like && Array.isArray(value) === Array.isArray(like);
   const section = <T extends object>(like: T, value: unknown): T => {
@@ -104,6 +107,8 @@ function restored(stored: Record<string, unknown>): TunnelSettings {
   };
   const merged = section(base, stored);
   merged.rules = Array.isArray(stored.rules) ? (stored.rules as OnDemandRule[]).filter(rule => rule && typeof rule.id === "string") : base.rules;
+  merged.ipStack = ipStacks.includes(stored.ipStack as IpStack) ? stored.ipStack as IpStack
+    : typeof stored.ipv6 === "boolean" ? stored.ipv6 ? "auto" : "ipv4" : base.ipStack;
   return merged;
 }
 
@@ -118,7 +123,7 @@ export function createTunnel() {
   const value = signal(copy(tunnelDefaults));
   const secrets = secretKeeper(() => ({ [secretKeys.share]: value().proxy.password, [secretKeys.front]: value().proxy.front.password }));
   keepInSettings("tunnelSettings", () => withoutSecrets(value()), stored => {
-    value.set(restored(stored));
+    value.set(tunnelFrom(stored));
     void secrets.read(Object.values(secretKeys)).then(kept => {
       value.update(item => ({ ...item, proxy: { ...item.proxy, password: kept[secretKeys.share] ?? item.proxy.password,
         front: { ...item.proxy.front, password: kept[secretKeys.front] ?? item.proxy.front.password } } }));

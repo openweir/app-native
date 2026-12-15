@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createPerApp } from "../shared/state/apps";
-import { createTunnel } from "../shared/state/tunnel";
+import { createTunnel, tunnelFrom } from "../shared/state/tunnel";
 
 test("without a host, VPN permission uses the preview transition", async () => {
   const tunnel = createTunnel();
@@ -10,6 +10,15 @@ test("without a host, VPN permission uses the preview transition", async () => {
   expect(tunnel.profile()).toBe("installing");
   await new Promise<void>(resolve => setTimeout(resolve, 1250));
   expect(tunnel.profile()).toBe("installed");
+});
+
+test("the IPv6 choice is read from ipStack, and the old switch maps on to automatic or IPv4 only", () => {
+  expect(tunnelFrom({}).ipStack).toBe("auto");
+  expect(tunnelFrom({ ipv6: true }).ipStack).toBe("auto");
+  expect(tunnelFrom({ ipv6: false }).ipStack).toBe("ipv4");
+  expect(tunnelFrom({ ipv6: false, ipStack: "prefer-ipv6" }).ipStack).toBe("prefer-ipv6");
+  expect(tunnelFrom({ ipStack: "ipv6-only" }).ipStack).toBe("auto");
+  expect("ipv6" in tunnelFrom({ ipv6: true })).toBe(false);
 });
 
 test("without a host, sample apps respect the system filter and reset", () => {

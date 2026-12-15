@@ -52,6 +52,19 @@ export function settingsTests(platform: Platform) {
     await app.waitFor("text:界面");
   });
 
+  test("settings: IPv6 is automatic, IPv4 only or prefer IPv6, and the row explains the choice", async () => {
+    const app = await settings(platform);
+    await app.press("label:连接");
+    await app.waitFor("id:settings-ip-stack");
+    await app.waitFor("text:网络支持 IPv6 时才用 IPv6，两者都能用时优先 IPv4");
+    await app.press("id:settings-ip-stack");
+    await app.press("仅 IPv4");
+    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
+    await app.press("id:settings-ip-stack");
+    await app.press("优先 IPv6");
+    await app.waitFor("text:网络支持 IPv6 时优先用 IPv6");
+  });
+
   test("settings: the mixed port is checked before it is saved", async () => {
     const app = await settings(platform);
     await app.press("label:连接");

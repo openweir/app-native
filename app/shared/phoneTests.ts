@@ -110,6 +110,17 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor(`label:${zh.manualSource}`, { state: "gone" });
   });
 
+  test("IPv6 is chosen from automatic, IPv4 only and prefer IPv6, and the group note explains the choice", async () => {
+    const app = await launch("zh-CN", { tab: 5 });
+    await app.waitFor("text:网络支持 IPv6 时才用 IPv6，两者都能用时优先 IPv4。");
+    await app.press("text:IPv6");
+    await app.press("text:仅 IPv4");
+    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝。");
+    await app.press("text:IPv6");
+    await app.press("text:优先 IPv6");
+    await app.waitFor("text:网络支持 IPv6 时优先用 IPv6。");
+  });
+
   test("without the samples the app starts empty and offers a way in", async () => {
     const app = await open("./App.tsx", { platform, width: 390, height: 844, locale: "zh-CN", clock: {} });
     await app.waitFor(`text:${zh.firstTitle}`);
