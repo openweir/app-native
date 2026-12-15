@@ -3,7 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
+	"net"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -13,7 +14,12 @@ import (
 	"github.com/openweir/app-native/core/internal/product"
 )
 
-func requestTakeOver(conn io.ReadWriter) error {
+const takeOverWait = time.Minute
+
+func requestTakeOver(conn net.Conn) error {
+	if err := conn.SetDeadline(time.Now().Add(takeOverWait)); err != nil {
+		return err
+	}
 	request, err := proto.Marshal(&controlpb.Request{
 		ProtocolVersion: product.ProtocolVersion,
 		Id:              1,

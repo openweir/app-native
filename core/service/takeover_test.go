@@ -4,6 +4,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -68,5 +69,22 @@ func TestRequestTakeOver(t *testing.T) {
 		if tc.fails == "" && err != nil || tc.fails != "" && (err == nil || !strings.Contains(err.Error(), tc.fails)) {
 			t.Fatalf("answered %v: %v", tc.response, err)
 		}
+	}
+}
+
+type deadlineProbe struct {
+	net.Conn
+	deadline time.Time
+}
+
+func (c *deadlineProbe) SetDeadline(d time.Time) error {
+	c.deadline = d
+	return net.ErrClosed
+}
+func TestTakeOverRequiresDeadline(t *testing.T) {
+	c := new(deadlineProbe)
+	start := time.Now()
+	if err := requestTakeOver(c); err != net.ErrClosed || c.deadline.Sub(start) < 59*time.Second || c.deadline.Sub(start) > 61*time.Second {
+		t.Fatalf("deadline %v, error %v", c.deadline, err)
 	}
 }

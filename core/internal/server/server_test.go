@@ -326,3 +326,37 @@ func TestTurnedAwayClientsAreLoggedSparingly(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+type payloadConn struct {
+	net.Conn
+	deadlines []time.Time
+}
+
+func (c *payloadConn) SetReadDeadline(d time.Time) error {
+	c.deadlines = append(c.deadlines, d)
+	if !d.IsZero() {
+		d = time.Now().Add(100 * time.Millisecond)
+	}
+	return c.Conn.SetReadDeadline(d)
+}
+
+func TestStalledPayloadExpires(t *testing.T) {
+	client, remote := net.Pipe()
+	defer client.Close()
+	defer remote.Close()
+	var buf bytes.Buffer
+	if err := frame.Write(&buf, frame.KindRequest, []byte("request")); err != nil {
+		t.Fatal(err)
+	}
+	go client.Write(buf.Bytes()[:frame.HeaderSize])
+	conn := &payloadConn{Conn: remote}
+	start := time.Now()
+	_, _, err := new(server).read(conn, peer.Identity{})
+	var timeout net.Error
+	if !errors.As(err, &timeout) || !timeout.Timeout() {
+		t.Fatalf("read: %v", err)
+	}
+	if len(conn.deadlines) != 2 || conn.deadlines[0].Sub(start) < 29*time.Second || conn.deadlines[0].Sub(start) > 31*time.Second || !conn.deadlines[1].IsZero() {
+		t.Fatalf("deadlines: %v", conn.deadlines)
+	}
+}

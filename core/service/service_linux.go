@@ -34,7 +34,6 @@ const noMode = "-system or -socket is required: -system runs the service under s
 
 const (
 	restartDelay = 200 * time.Millisecond
-	takeOverWait = time.Minute
 )
 
 var errNewOwner = errors.New("the service has a new owner")
@@ -241,8 +240,5 @@ func takeOver(socket string) error {
 		return err
 	}
 	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(takeOverWait)); err != nil {
-		return err
-	}
 	return requestTakeOver(conn)
 }

@@ -212,6 +212,14 @@ func (s *server) read(conn net.Conn, caller peer.Identity) (payload, refused []b
 	if err != nil {
 		return nil, nil, err
 	}
+	if err = conn.SetReadDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		return nil, nil, err
+	}
+	defer func() {
+		if clearErr := conn.SetReadDeadline(time.Time{}); err == nil {
+			err = clearErr
+		}
+	}()
 	if s.gate != nil && length > smallRequestBytes {
 		if refusal := s.gate.Refusal(caller); refusal != nil {
 			head, err := frame.Skip(conn, length, make([]byte, headBytes))
