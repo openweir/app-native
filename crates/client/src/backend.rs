@@ -77,12 +77,6 @@ pub trait ElevatedHelper: Send + Sync {
 #[async_trait::async_trait]
 pub trait RoutingBackend: Send + Sync {
     async fn list_rules(&self) -> Result<Vec<Rule>, KernelError>;
-    async fn list_geo_categories(&self) -> Result<GeoCategories, KernelError>;
-    async fn preview_group(
-        &self,
-        composition: &Composition,
-        group_id: &str,
-    ) -> Result<GroupPreview, KernelError>;
     async fn match_rule(
         &self,
         config: &TunnelConfig,
@@ -90,18 +84,6 @@ pub trait RoutingBackend: Send + Sync {
         port: u16,
         network: &str,
     ) -> Result<RuleMatch, KernelError>;
-    async fn convert_to_plan(
-        &self,
-        yaml: &str,
-        source_id: &str,
-        locale: &str,
-        info_filter: &str,
-    ) -> Result<PlanConversion, KernelError>;
-    async fn export_plan(
-        &self,
-        config: &TunnelConfig,
-        format: ExportFormat,
-    ) -> Result<String, KernelError>;
 }
 
 #[async_trait::async_trait]

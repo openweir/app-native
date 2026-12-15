@@ -17,39 +17,6 @@ import (
 	"github.com/openweir/app-native/core/internal/porttest"
 )
 
-const cheapPlan = `{"version": 1, "groups": [
-	{"id": "cheap", "kind": "custom", "name": "低倍率", "members": {
-	  "regions": ["HK"], "exclude": {"mode": "keyword", "pattern": "0.1X"},
-	  "nodes": [{"source": "a", "name": "🇯🇵 东京 01"}], "others": ["DIRECT"]}}]}`
-
-func TestPreviewMatchesTheComposedGroup(t *testing.T) {
-	engine := openEngine(t, admission.TunNone)
-	preview, err := engine.PreviewGroup(*composition(cheapPlan), "cheap")
-	if err != nil {
-		t.Fatal(err)
-	}
-	admitted, err := admitProfile(admission.Profile{Composition: composition(cheapPlan)}, noTUN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want []string
-	for _, member := range members(t, admitted.cfg, "低倍率") {
-		if member != "DIRECT" {
-			want = append(want, member)
-		}
-	}
-	var got []string
-	for _, node := range preview.GetNodes() {
-		got = append(got, node.GetName())
-	}
-	if !slices.Equal(got, want) || !slices.Equal(preview.GetOthers(), []string{"DIRECT"}) {
-		t.Fatalf("preview %v and %v, group %v", got, preview.GetOthers(), want)
-	}
-	if _, err := engine.PreviewGroup(*composition(`{"version": 2}`), "cheap"); !errors.Is(err, ErrInvalidConfig) {
-		t.Fatalf("a broken plan: %v", err)
-	}
-}
-
 const matchPlan = `{"version": 1, "groups": [{"id": "pass", "kind": "custom", "name": "Pass", "members": {"nodes": [{"source": "a", "name": "香港 01"}]}}],
 	"rules": [
 	  {"id": "web", "items": [{"type": "DOMAIN-SUFFIX", "value": "example.com"}], "target": "region:JP"},
@@ -171,66 +138,5 @@ func TestMatchRuleAgreesWithConnections(t *testing.T) {
 	close(release)
 	if body := <-done; body != "slow" {
 		t.Fatalf("body = %q", body)
-	}
-}
-
-func TestConvertToPlanKnowsTheCategories(t *testing.T) {
-	engine := openEngine(t, admission.TunNone)
-	converted, err := engine.ConvertToPlan([]byte("rules:\n  - GEOSITE,telegram,DIRECT\n  - GEOSITE,netflix,DIRECT\n"), compose.Conversion{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if skipped := converted.GetSkipped(); converted.GetEntryCount() != 1 || len(skipped) != 1 ||
-		skipped[0].GetRule() != "GEOSITE,netflix,DIRECT" {
-		t.Fatalf("converted = %v", converted)
-	}
-	if _, err := engine.ConvertToPlan([]byte("proxies: []\n"), compose.Conversion{}); !errors.Is(err, ErrInvalidConfig) {
-		t.Fatalf("nothing to convert: %v", err)
-	}
-}
-
-func TestExportPlan(t *testing.T) {
-	engine := openEngine(t, admission.TunNone)
-	withSecret := composition(cheapPlan)
-	withSecret.Sources = append(withSecret.Sources, compose.Source{ID: "c", Name: "C",
-		YAML: []byte("proxies:\n  - {name: 日本 09, type: ss, server: c.example, port: 9, cipher: aes-128-gcm, password: hunter2}\n")})
-	profile := admission.Profile{
-		Composition: withSecret,
-		Overrides:   [][]byte{[]byte("prepend-rules: ['DOMAIN,blocked.example,REJECT']\nexternal-controller: 127.0.0.1:9090\n")},
-		Options:     admission.RunOptions{MixedPort: 17891, TUN: true},
-	}
-	generated, err := engine.ExportPlan(profile, controlpb.ExportFormat_EXPORT_FORMAT_GENERATED)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(generated)
-	for _, want := range []string{"mode: rule\n", "mixed-port: 17891\n", "- DOMAIN,blocked.example,REJECT\n",
-		"external-controller: \"\"\n", "name: 香港 01\n", "server: ", "- name: 低倍率\n"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("the generated configuration lacks %q", want)
-		}
-	}
-	if strings.Contains(text, "hunter2") || strings.Contains(text, "cipher") || !strings.Contains(text, "c.example") ||
-		strings.Contains(text, "tun:\n    enable: true") {
-		t.Errorf("the generated configuration:\n%s", text)
-	}
-	shared, err := engine.ExportPlan(profile, controlpb.ExportFormat_EXPORT_FORMAT_SHARE)
-	if err != nil || !strings.HasPrefix(string(shared), "proxy-groups:\n") || strings.Contains(string(shared), "blocked.example") {
-		t.Fatalf("shared = %s, %v", shared, err)
-	}
-	if _, err := engine.ExportPlan(admission.Profile{Config: []byte("mode: rule\n")}, 0); !errors.Is(err, ErrInvalidArgument) {
-		t.Fatalf("a profile's own YAML: %v", err)
-	}
-}
-
-func TestReduceNodes(t *testing.T) {
-	doc := map[string]any{
-		"proxies": []any{map[string]any{"name": "a", "type": "ss", "server": "s", "port": 1, "password": "secret"}},
-		"proxy-providers": map[string]any{"pool:a": map[string]any{"type": "inline", "payload": []any{
-			map[string]any{"name": "b", "type": "vless", "server": "t", "port": 2, "uuid": "secret"}}}},
-	}
-	reduceNodes(doc)
-	if text := fmt.Sprint(doc); strings.Contains(text, "secret") || !strings.Contains(text, "server:t") {
-		t.Fatalf("reduced = %s", text)
 	}
 }

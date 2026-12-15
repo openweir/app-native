@@ -206,14 +206,3 @@ func TestNetworksThatAreRefused(t *testing.T) {
 		}
 	}
 }
-
-func TestSharedPlansNameNetworks(t *testing.T) {
-	plan := `{"version": 1, "rules": [{"id": "home", "items": [{"type": "DOMAIN-SUFFIX", "value": "ts.net"}], "target": "mesh:ts1"}]}`
-	exported, err := Export(Composition{Sources: sources(), InfoFilter: testInfoFilter, Plan: []byte(plan), Mesh: testNetworks()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(exported), "DOMAIN-SUFFIX,ts.net,家里") {
-		t.Fatalf("exported:\n%s", exported)
-	}
-}

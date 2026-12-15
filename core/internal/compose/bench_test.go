@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -60,30 +61,21 @@ func BenchmarkInspect(b *testing.B) {
 	}
 }
 
-func BenchmarkConvert(b *testing.B) {
-	for _, size := range sizes {
-		data := airport(size.nodes, size.rules)
-		b.Run(size.name, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				if _, err := Convert(data, Conversion{SourceID: "s", Locale: localeZH}); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
-	}
-}
-
 func BenchmarkCompose(b *testing.B) {
 	for _, size := range sizes {
 		data := airport(size.nodes, size.rules)
-		converted, err := Convert(data, Conversion{SourceID: "s", Locale: localeZH})
+		plan := Plan{Version: 1}
+		for i := range size.rules {
+			item := RuleItem{Type: "DOMAIN-SUFFIX", Value: fmt.Sprintf("site%d.example", i)}
+			plan.Rules = append(plan.Rules, RuleEntry{ID: fmt.Sprintf("r%d", i), Items: []RuleItem{item}, Target: GroupProxy})
+		}
+		encoded, err := json.Marshal(plan)
 		if err != nil {
 			b.Fatal(err)
 		}
 		composition := Composition{
 			Sources: []Source{{ID: "s", Name: "airport", YAML: data}},
-			Plan:    []byte(converted.PlanJson),
+			Plan:    encoded,
 		}
 		b.Run(size.name, func(b *testing.B) {
 			b.ReportAllocs()

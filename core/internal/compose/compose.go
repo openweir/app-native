@@ -65,14 +65,13 @@ const (
 )
 
 type group struct {
-	id       string
-	name     string
-	kind     controlpb.GroupKind
-	region   string
-	plan     *PlanGroup
-	nodes    []*node
-	others   []string
-	otherIDs []string
+	id     string
+	name   string
+	kind   controlpb.GroupKind
+	region string
+	plan   *PlanGroup
+	nodes  []*node
+	others []string
 }
 
 func (g *group) empty() bool { return len(g.nodes) == 0 && len(g.others) == 0 }
@@ -234,27 +233,6 @@ func (c *composer) poolNode(n *node) *controlpb.PoolNode {
 		Type:         n.kind,
 		Region:       n.region,
 	}
-}
-
-func Preview(composition Composition, groupID string) (*controlpb.PreviewGroupResponse, error) {
-	c, err := newComposer(composition)
-	if err != nil {
-		return nil, err
-	}
-	g, ok := c.byID[groupID]
-	if !ok {
-		if code, isRegion := strings.CutPrefix(groupID, regionPrefix); isRegion {
-			if _, err := regionByCode(code); err == nil {
-				return &controlpb.PreviewGroupResponse{}, nil
-			}
-		}
-		return nil, fmt.Errorf("plan: no group %q", groupID)
-	}
-	preview := &controlpb.PreviewGroupResponse{Others: slices.Clone(g.otherIDs)}
-	for _, n := range g.nodes {
-		preview.Nodes = append(preview.Nodes, c.poolNode(n))
-	}
-	return preview, nil
 }
 
 func checkSources(sources []Source) error {
@@ -422,10 +400,9 @@ func (c *composer) resolveMembers(g *group) {
 			g.nodes = append(g.nodes, n)
 		}
 	}
-	add := func(id, name string) {
+	add := func(name string) {
 		if !slices.Contains(g.others, name) {
 			g.others = append(g.others, name)
-			g.otherIDs = append(g.otherIDs, id)
 		}
 	}
 	for _, other := range members.Others {
@@ -433,14 +410,14 @@ func (c *composer) resolveMembers(g *group) {
 		case other == allRegions:
 			for _, candidate := range c.groups {
 				if candidate.kind == controlpb.GroupKind_GROUP_KIND_REGION {
-					add(candidate.id, candidate.name)
+					add(candidate.name)
 				}
 			}
 		case slices.Contains(outbounds, other):
-			add(other, other)
+			add(other)
 		default:
 			if member, ok := c.byID[other]; ok {
-				add(member.id, member.name)
+				add(member.name)
 			}
 		}
 	}

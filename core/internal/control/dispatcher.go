@@ -84,11 +84,7 @@ type Engine interface {
 	Connections() *controlpb.ConnectionSnapshot
 	WatchLogs(emit func(*controlpb.LogEntry)) (stop func())
 	InspectSource(source []byte, infoFilter string) (*controlpb.InspectSourceResponse, error)
-	ListGeoCategories() (*controlpb.ListGeoCategoriesResponse, error)
-	PreviewGroup(composition compose.Composition, groupID string) (*controlpb.PreviewGroupResponse, error)
 	MatchRule(engine.MatchRequest) (*controlpb.MatchRuleResponse, error)
-	ConvertToPlan(source []byte, options compose.Conversion) (*controlpb.ConvertToPlanResponse, error)
-	ExportPlan(profile admission.Profile, format controlpb.ExportFormat) ([]byte, error)
 	RegisterWarp(ctx context.Context, via string, request warp.Request) (*controlpb.WarpAccount, error)
 	ListVpnGate(ctx context.Context, via string) ([]*controlpb.VpnGateServer, error)
 	MeshStatus(ctx context.Context) ([]*controlpb.MeshStatus, error)
@@ -612,52 +608,8 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 			return engineFailure(err)
 		}
 		return &controlpb.Response{Result: &controlpb.Response_InspectSource{InspectSource: inspection}}
-	case *controlpb.Request_ListGeoCategories:
-		categories, err := d.engine.ListGeoCategories()
-		if err != nil {
-			return engineFailure(err)
-		}
-		return &controlpb.Response{Result: &controlpb.Response_ListGeoCategories{ListGeoCategories: categories}}
-	case *controlpb.Request_PreviewGroup:
-		preview := method.PreviewGroup
-		if preview.GetComposition() == nil || preview.GetGroupId() == "" {
-			return failure(CodeInvalidRequest, "preview_group needs a composition and a group id")
-		}
-		members, err := d.engine.PreviewGroup(*compose.FromMessage(preview.GetComposition()), preview.GetGroupId())
-		if err != nil {
-			return engineFailure(err)
-		}
-		return &controlpb.Response{Result: &controlpb.Response_PreviewGroup{PreviewGroup: members}}
 	case *controlpb.Request_MatchRule:
 		return d.matchRule(method.MatchRule)
-	case *controlpb.Request_ConvertToPlan:
-		convert := method.ConvertToPlan
-		converted, err := d.engine.ConvertToPlan([]byte(convert.GetYaml()), compose.Conversion{
-			SourceID:   convert.GetSourceId(),
-			Locale:     convert.GetLocale(),
-			InfoFilter: convert.GetInfoFilter(),
-		})
-		if err != nil {
-			return engineFailure(err)
-		}
-		return &controlpb.Response{Result: &controlpb.Response_ConvertToPlan{ConvertToPlan: converted}}
-	case *controlpb.Request_ExportPlan:
-		export := method.ExportPlan
-		if export.GetComposition() == nil {
-			return failure(CodeInvalidRequest, "export_plan needs a composition")
-		}
-		if _, ok := controlpb.ExportFormat_name[int32(export.GetFormat())]; !ok {
-			return failure(CodeInvalidRequest, "unknown export format")
-		}
-		profile, response := d.draftProfile("", export.GetComposition(), export.GetOverrides(), export.GetOptions())
-		if response != nil {
-			return response
-		}
-		exported, err := d.engine.ExportPlan(profile, export.GetFormat())
-		if err != nil {
-			return engineFailure(err)
-		}
-		return &controlpb.Response{Result: &controlpb.Response_ExportPlan{ExportPlan: &controlpb.ExportPlanResponse{Yaml: string(exported)}}}
 	case *controlpb.Request_RegisterWarp:
 		return d.registerWarp(ctx, method.RegisterWarp)
 	case *controlpb.Request_ListVpnGate:

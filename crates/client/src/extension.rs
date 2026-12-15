@@ -452,16 +452,6 @@ impl RoutingBackend for ExtensionBackend {
                 }),
         )
     }
-    async fn list_geo_categories(&self) -> Result<GeoCategories, KernelError> {
-        Err(super::control::unsupported("listing geo categories"))
-    }
-    async fn preview_group(
-        &self,
-        _composition: &Composition,
-        _group_id: &str,
-    ) -> Result<GroupPreview, KernelError> {
-        Err(super::control::unsupported("previewing a group"))
-    }
     async fn match_rule(
         &self,
         config: &TunnelConfig,
@@ -483,22 +473,6 @@ impl RoutingBackend for ExtensionBackend {
             Reply::MatchRule(found) => Ok(found.into()),
             _ => Err(unexpected()),
         }
-    }
-    async fn convert_to_plan(
-        &self,
-        _yaml: &str,
-        _source_id: &str,
-        _locale: &str,
-        _info_filter: &str,
-    ) -> Result<PlanConversion, KernelError> {
-        Err(super::control::unsupported("converting to a plan"))
-    }
-    async fn export_plan(
-        &self,
-        _config: &TunnelConfig,
-        _format: ExportFormat,
-    ) -> Result<String, KernelError> {
-        Err(super::control::unsupported("exporting a plan"))
     }
 }
 

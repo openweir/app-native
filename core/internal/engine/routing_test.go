@@ -267,7 +267,7 @@ func TestComposedRulesRouteAndNameTheirEntries(t *testing.T) {
 	}
 }
 
-func TestInspectSourceAndGeoCategories(t *testing.T) {
+func TestInspectSource(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	inspection, err := engine.InspectSource([]byte(nodesSource), "剩余")
 	if err != nil {
@@ -278,17 +278,5 @@ func TestInspectSourceAndGeoCategories(t *testing.T) {
 	}
 	if _, err := engine.InspectSource([]byte("proxies: 3\n"), ""); !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("broken source: %v", err)
-	}
-	categories, err := engine.ListGeoCategories()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sites := categories.GetGeosite()
-	if !slices.Equal(sites.GetNames(), []string{"cn", "geolocation-!cn", "openai", "private", "telegram"}) ||
-		len(sites.GetSha256()) != 64 || sites.GetUpdatedAtUnixMs() == 0 {
-		t.Fatalf("geosite = %v", sites)
-	}
-	if got := categories.GetGeoip().GetNames(); !slices.Equal(got, []string{"cn", "private", "telegram"}) {
-		t.Fatalf("geoip = %v", got)
 	}
 }

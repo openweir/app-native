@@ -4,8 +4,8 @@ package openweir.control.v1;
 option go_package = "github.com/openweir/app-native/core/internal/controlpb;controlpb";
 
 message Request {
-  reserved 59, 60;
-  reserved "get_geo_update", "upload_geo";
+  reserved 50, 51, 53, 54, 59, 60;
+  reserved "list_geo_categories", "preview_group", "convert_to_plan", "export_plan", "get_geo_update", "upload_geo";
 
   uint32 protocol_version = 1;
   uint64 id = 2;
@@ -41,11 +41,7 @@ message Request {
     UnsubscribeRequest unsubscribe = 48;
 
     InspectSourceRequest inspect_source = 49;
-    ListGeoCategoriesRequest list_geo_categories = 50;
-    PreviewGroupRequest preview_group = 51;
     MatchRuleRequest match_rule = 52;
-    ConvertToPlanRequest convert_to_plan = 53;
-    ExportPlanRequest export_plan = 54;
 
     RegisterWarpRequest register_warp = 55;
     ListVpnGateRequest list_vpn_gate = 56;
@@ -56,8 +52,8 @@ message Request {
 }
 
 message Response {
-  reserved 59, 60;
-  reserved "get_geo_update", "upload_geo";
+  reserved 50, 51, 53, 54, 59, 60;
+  reserved "list_geo_categories", "preview_group", "convert_to_plan", "export_plan", "get_geo_update", "upload_geo";
 
   uint32 protocol_version = 1;
   uint64 id = 2;
@@ -75,11 +71,7 @@ message Response {
     SubscribeResponse subscribe = 44;
     PollEventsResponse poll_events = 47;
     InspectSourceResponse inspect_source = 49;
-    ListGeoCategoriesResponse list_geo_categories = 50;
-    PreviewGroupResponse preview_group = 51;
     MatchRuleResponse match_rule = 52;
-    ConvertToPlanResponse convert_to_plan = 53;
-    ExportPlanResponse export_plan = 54;
     RegisterWarpResponse register_warp = 55;
     ListVpnGateResponse list_vpn_gate = 56;
     GetMeshStatusResponse get_mesh_status = 57;
@@ -525,26 +517,6 @@ message MeshStatus {
 message LoginMeshRequest { string name = 1; }
 message LoginMeshResponse { string login_url = 1; }
 
-message ListGeoCategoriesRequest {}
-message ListGeoCategoriesResponse {
-  GeoCategories geosite = 1;
-  GeoCategories geoip = 2;
-}
-message GeoCategories {
-  repeated string names = 1;
-  string sha256 = 2;
-  uint64 updated_at_unix_ms = 3;
-}
-
-message PreviewGroupRequest {
-  Composition composition = 1;
-  string group_id = 2;
-}
-message PreviewGroupResponse {
-  repeated PoolNode nodes = 1;
-  repeated string others = 2;
-}
-
 message MatchRuleRequest {
   oneof source {
     string config_yaml = 1;
@@ -562,36 +534,3 @@ message MatchRuleResponse {
   repeated string chain = 4;
   string resolved_ip = 5;
 }
-
-message ConvertToPlanRequest {
-  string yaml = 1;
-  string source_id = 2;
-  string locale = 3;
-  string info_filter = 4;
-}
-message ConvertToPlanResponse {
-  string plan_json = 1;
-  uint32 group_count = 2;
-  uint32 merged_group_count = 3;
-  uint32 rule_count = 4;
-  uint32 raw_rule_count = 5;
-  uint32 entry_count = 6;
-  repeated SkippedRule skipped = 7;
-}
-message SkippedRule {
-  string rule = 1;
-  string reason = 2;
-}
-
-enum ExportFormat {
-  EXPORT_FORMAT_UNSPECIFIED = 0;
-  EXPORT_FORMAT_SHARE = 1;
-  EXPORT_FORMAT_GENERATED = 2;
-}
-message ExportPlanRequest {
-  Composition composition = 1;
-  ExportFormat format = 2;
-  repeated string overrides = 3;
-  RunOptions options = 4;
-}
-message ExportPlanResponse { string yaml = 1; }

@@ -339,34 +339,3 @@ func boolText(b bool) string {
 	}
 	return "0"
 }
-
-func TestExportAndConvertKeepExitsAndMesh(t *testing.T) {
-	mesh := Source{ID: "m", Name: "组网", YAML: []byte(meshSource)}
-	plan := strings.Replace(warpPlan, "%s", `, "fallback": "mesh:m/家里"`, 1)
-	exported, err := Export(Composition{Sources: append(sources(), mesh), InfoFilter: testInfoFilter, Plan: []byte(plan)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(exported)
-	if !strings.Contains(text, "DOMAIN-SUFFIX,openai.com,WARP 出口") || !strings.Contains(text, "MATCH,家里") {
-		t.Fatalf("export:\n%s", text)
-	}
-	converted, err := Convert([]byte(meshSource+text), Conversion{SourceID: "m", Locale: "zh"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	reread, err := ParsePlan([]byte(converted.PlanJson))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reread.Rules[0].Target != EgressWarp || reread.Fallback != "mesh:m/家里" || len(converted.Skipped) != 0 {
-		t.Fatalf("converted %s, skipped %v", converted.PlanJson, converted.Skipped)
-	}
-	imported, err := Convert([]byte(meshSource+text), Conversion{Locale: "zh"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(imported.Skipped) != 1 || imported.Skipped[0].Reason != SkipTarget {
-		t.Fatalf("imported %s, skipped %v", imported.PlanJson, imported.Skipped)
-	}
-}

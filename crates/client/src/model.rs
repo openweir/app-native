@@ -94,12 +94,6 @@ pub enum WarpProtocol {
     Wireguard,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Copy)]
-pub enum ExportFormat {
-    Share,
-    Generated,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PerAppProxy {
     Include(Vec<String>),
@@ -324,35 +318,12 @@ pub struct CompositionReport {
 }
 
 #[derive(Clone)]
-pub struct GroupPreview {
-    pub nodes: Vec<PoolNode>,
-    pub others: Vec<String>,
-}
-
-#[derive(Clone)]
 pub struct RuleMatch {
     pub matched: bool,
     pub index: u32,
     pub rule: Option<Rule>,
     pub chain: Vec<String>,
     pub resolved_ip: String,
-}
-
-#[derive(Clone)]
-pub struct SkippedRule {
-    pub rule: String,
-    pub reason: String,
-}
-
-#[derive(Clone)]
-pub struct PlanConversion {
-    pub plan_json: String,
-    pub group_count: u32,
-    pub merged_group_count: u32,
-    pub rule_count: u32,
-    pub raw_rule_count: u32,
-    pub entry_count: u32,
-    pub skipped: Vec<SkippedRule>,
 }
 
 #[derive(Clone)]
@@ -378,20 +349,6 @@ pub struct SourceInspection {
     pub group_count: u32,
     pub rule_count: u32,
     pub warnings: Vec<SourceWarning>,
-}
-
-#[derive(Clone)]
-pub struct GeoDataset {
-    pub names: Vec<String>,
-    pub sha256: String,
-    pub updated_at_unix_ms: u64,
-    pub bundled: bool,
-}
-
-#[derive(Clone)]
-pub struct GeoCategories {
-    pub geosite: GeoDataset,
-    pub geoip: GeoDataset,
 }
 
 #[derive(Clone)]

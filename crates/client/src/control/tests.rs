@@ -788,14 +788,6 @@ async fn service_host_reads_rules_matches_and_mesh_networks() {
         mesh.login_mesh("home").await.unwrap(),
         "https://login.example/b"
     );
-    assert_eq!(
-        routing
-            .export_plan(&config(), ExportFormat::Generated)
-            .await
-            .unwrap_err()
-            .code,
-        ErrorCode::UnsupportedMethod
-    );
     let calls = methods(&server);
     let [
         Method::ListRules(_),

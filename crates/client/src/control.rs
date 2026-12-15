@@ -481,14 +481,6 @@ impl KernelBackend for ControlBackend {
     }
 }
 
-pub(crate) fn unsupported(what: &str) -> KernelError {
-    KernelError {
-        code: ErrorCode::UnsupportedMethod,
-        message: format!("{what} is not offered by this client yet"),
-        retryable: false,
-    }
-}
-
 #[async_trait::async_trait]
 impl RoutingBackend for ControlBackend {
     async fn list_rules(&self) -> Result<Vec<Rule>, KernelError> {
@@ -502,16 +494,6 @@ impl RoutingBackend for ControlBackend {
                     _ => Err(unexpected()),
                 }),
         )
-    }
-    async fn list_geo_categories(&self) -> Result<GeoCategories, KernelError> {
-        Err(unsupported("listing geo categories"))
-    }
-    async fn preview_group(
-        &self,
-        _composition: &Composition,
-        _group_id: &str,
-    ) -> Result<GroupPreview, KernelError> {
-        Err(unsupported("previewing a group"))
     }
     async fn match_rule(
         &self,
@@ -533,22 +515,6 @@ impl RoutingBackend for ControlBackend {
             Some(Reply::MatchRule(found)) => Ok(found.into()),
             _ => Err(unexpected()),
         }
-    }
-    async fn convert_to_plan(
-        &self,
-        _yaml: &str,
-        _source_id: &str,
-        _locale: &str,
-        _info_filter: &str,
-    ) -> Result<PlanConversion, KernelError> {
-        Err(unsupported("converting to a plan"))
-    }
-    async fn export_plan(
-        &self,
-        _config: &TunnelConfig,
-        _format: ExportFormat,
-    ) -> Result<String, KernelError> {
-        Err(unsupported("exporting a plan"))
     }
 }
 

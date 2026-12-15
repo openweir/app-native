@@ -211,24 +211,3 @@ func TestVpnGateNamesAreReserved(t *testing.T) {
 		t.Fatalf("a group named as the exit: %v", err)
 	}
 }
-
-func TestExportAndConvertKeepTheVpnGateExit(t *testing.T) {
-	exported, err := Export(Composition{Sources: sources(), InfoFilter: testInfoFilter, Plan: []byte(vpnGatePlanWith(""))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(exported), "DOMAIN-SUFFIX,ifconfig.me,VPN Gate 出口") {
-		t.Fatalf("export:\n%s", exported)
-	}
-	converted, err := Convert([]byte(meshSource+string(exported)), Conversion{Locale: "zh"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	reread, err := ParsePlan([]byte(converted.PlanJson))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reread.Rules[0].Target != EgressVpnGate {
-		t.Fatalf("converted %s, skipped %v", converted.PlanJson, converted.Skipped)
-	}
-}

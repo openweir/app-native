@@ -43,52 +43,6 @@ func (h *deadlineHost) Applied(*controlpb.StartRequest, func() bool) error {
 	return nil
 }
 
-type lifecycleCore struct {
-	unlinked
-	lifecycle        sync.Mutex
-	entered, release chan struct{}
-}
-
-func (c *lifecycleCore) Start(admission.Profile) (*controlpb.CompositionReport, error) {
-	c.lifecycle.Lock()
-	defer c.lifecycle.Unlock()
-	close(c.entered)
-	<-c.release
-	return nil, nil
-}
-
-func (c *lifecycleCore) ListGeoCategories() (*controlpb.ListGeoCategoriesResponse, error) {
-	c.lifecycle.Lock()
-	defer c.lifecycle.Unlock()
-	return &controlpb.ListGeoCategoriesResponse{}, nil
-}
-
-func listGeoCategories(r *controlpb.Request) {
-	r.Method = &controlpb.Request_ListGeoCategories{ListGeoCategories: &controlpb.ListGeoCategoriesRequest{}}
-}
-
-func TestGeoCategoriesWaitBehindASlowStart(t *testing.T) {
-	slow := &lifecycleCore{entered: make(chan struct{}), release: make(chan struct{})}
-	d := New(Options{Engine: slow})
-	defer d.Close()
-	payload, _ := proto.Marshal(request(1, startRequest("proxies: []", nil)))
-	first := make(chan []byte, 1)
-	go func() { first <- d.Handle(context.Background(), peer.Identity{}, payload) }()
-	<-slow.entered
-	r := request(2, listGeoCategories)
-	r.TimeoutMs = 1500
-	expectError(t, call(t, d, r), 2, CodeTimeout)
-	time.Sleep(500 * time.Millisecond)
-	if d.unresponsive.Load() {
-		t.Fatal("a read waiting for the lifecycle lock was taken for a hung core")
-	}
-	close(slow.release)
-	expectOK(t, decode(t, <-first))
-	if call(t, d, request(3, listGeoCategories)).GetListGeoCategories() == nil {
-		t.Fatal("the categories were not listed once the Start finished")
-	}
-}
-
 func TestExpiredRequestCannotStart(t *testing.T) {
 	blocked := &blockedCore{entered: make(chan struct{}), release: make(chan struct{})}
 	d := New(Options{Engine: blocked})
@@ -377,7 +331,6 @@ func TestSchedule(t *testing.T) {
 	}{
 		{"short inspect", inspectSource, 1400 * time.Millisecond, false, 55*time.Second - 1120*time.Millisecond, time.Second, 55 * time.Second},
 		{"full inspect", inspectSource, 55 * time.Second, false, 5 * time.Second, time.Second, 55 * time.Second},
-		{"GEO categories", listGeoCategories, 2 * time.Second, false, 12*time.Second - 1600*time.Millisecond, time.Second, 12 * time.Second},
 		{"start", startRequest("proxies: []", nil), 55 * time.Second, false, 0, 20 * time.Second, 50 * time.Second},
 		{"reload", reloadRequest("proxies: []", nil), 30 * time.Second, false, 0, 20 * time.Second, 25 * time.Second},
 		{"stop", stopRequest, 25 * time.Second, false, 0, time.Second, 20 * time.Second},
@@ -481,12 +434,12 @@ func TestALateTakeOverReplacesTheHost(t *testing.T) {
 	}
 }
 
-func (*lifecycleCore) Status() *controlpb.GetStatusResponse {
+func (*blockedCore) Status() *controlpb.GetStatusResponse {
 	return &controlpb.GetStatusResponse{State: controlpb.RunState_RUN_STATE_STARTING}
 }
 
 func TestStatusDuringSlowStart(t *testing.T) {
-	slow := &lifecycleCore{entered: make(chan struct{}), release: make(chan struct{})}
+	slow := &blockedCore{entered: make(chan struct{}), release: make(chan struct{})}
 	d := New(Options{Engine: slow})
 	defer d.Close()
 	defer close(slow.release)

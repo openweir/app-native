@@ -132,11 +132,7 @@ pub enum Method {
     PollEvents,
     Unsubscribe,
     InspectSource,
-    ListGeoCategories,
-    PreviewGroup,
     MatchRule,
-    ConvertToPlan,
-    ExportPlan,
     RegisterWarp,
     ListVpnGate,
     GetMeshStatus,
@@ -174,11 +170,7 @@ pub fn method_of(request: &pb::Request) -> Option<Method> {
         Wire::PollEvents(_) => Method::PollEvents,
         Wire::Unsubscribe(_) => Method::Unsubscribe,
         Wire::InspectSource(_) => Method::InspectSource,
-        Wire::ListGeoCategories(_) => Method::ListGeoCategories,
-        Wire::PreviewGroup(_) => Method::PreviewGroup,
         Wire::MatchRule(_) => Method::MatchRule,
-        Wire::ConvertToPlan(_) => Method::ConvertToPlan,
-        Wire::ExportPlan(_) => Method::ExportPlan,
         Wire::RegisterWarp(_) => Method::RegisterWarp,
         Wire::ListVpnGate(_) => Method::ListVpnGate,
         Wire::GetMeshStatus(_) => Method::GetMeshStatus,
@@ -200,15 +192,14 @@ pub mod budget {
     pub fn request_timeout(method: Method) -> Duration {
         use Method::*;
         Duration::from_secs(match method {
-            Validate | Start | Reload | InspectSource | PreviewGroup | MatchRule
-            | ConvertToPlan | ExportPlan => 60,
+            Validate | Start | Reload | InspectSource | MatchRule => 60,
             Stop | Claim | SetSystemProxy | LoginMesh => 30,
             RegisterWarp | HealthCheck | TestDelay | UpdateProvider => 120,
             ListVpnGate => 75,
             GetInfo | GetStatus | SetMode | ListGroups | GetGroup | SelectProxy | ListProviders
             | ListRules | CloseConnection | CloseAllConnections | FlushFakeIp | FlushDnsCache
             | SubscribeLogs | SubscribeTraffic | SubscribeConnections | PollEvents
-            | Unsubscribe | ListGeoCategories | GetMeshStatus => 15,
+            | Unsubscribe | GetMeshStatus => 15,
         })
     }
 
