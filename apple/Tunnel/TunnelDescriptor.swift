@@ -1,7 +1,5 @@
 import Darwin
 
-/// The utun socket NetworkExtension opened for this provider. NEPacketTunnelProvider does not
-/// expose it, so look through the open descriptors for a kernel control socket on a utun interface.
 struct TunnelDescriptor {
   let fileDescriptor: Int32
   let interfaceName: String
@@ -16,7 +14,6 @@ struct TunnelDescriptor {
   }
 
   private static func interfaceName(_ descriptor: Int32) -> String? {
-    // SYSPROTO_CONTROL from <sys/sys_domain.h>, UTUN_OPT_IFNAME from <net/if_utun.h>.
     let controlLevel: Int32 = 2
     let interfaceNameOption: Int32 = 2
     var buffer = [CChar](repeating: 0, count: Int(IFNAMSIZ))

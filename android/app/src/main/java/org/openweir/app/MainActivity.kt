@@ -30,10 +30,6 @@ open class MainActivity : Activity() {
     private var firstStatus = true
     private var permissionPending = false
     private var tileStart = false
-    // Where the screen folds across the window (D186). NSH reports no fold on Android, and Jetpack WindowManager
-    // would bring a set of libraries to review, so the platform's hinge sensor (API 30) says how far the device is
-    // open, and the display's shape where: across the middle of its longer side, as on the Pixel Fold, the Galaxy Z
-    // Fold and Flip. The page hears `posture` whenever it changes and can call for it.
     private val sensors by lazy { getSystemService(SensorManager::class.java) }
     private val hinge by lazy { if (Build.VERSION.SDK_INT >= 30) sensors?.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) else null }
     private var hingeAngle: Float? = null
@@ -113,14 +109,9 @@ open class MainActivity : Activity() {
         setContentView(nsh)
         if (BuildConfig.NSH_DEV) nsh.connectDevServer("ws://127.0.0.1:8790/ws")
         else nsh.loadAssetBundle("nsh")
-        // A link that started the app (clash://install-config?url=…, openweir://…) reaches the page.
         if (state == null && intent?.action == Intent.ACTION_VIEW) nsh.handleUrlSchemeIntent(intent)
     }
 
-    // Every launchable app is one people use, preinstalled ones too (Chrome, Gmail, Maps carry
-    // FLAG_SYSTEM on most phones and on the emulator, so that flag alone hid the whole list). "System"
-    // is the OS image's own components: AOSP packages that were never updated (Settings, Camera, the
-    // SIM toolkit; Chrome keeps its old com.android name but is a browser), behind 显示系统应用.
     private fun installedApps(): List<Map<String, Any>> {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         fun system(app: ApplicationInfo) = app.flags and ApplicationInfo.FLAG_SYSTEM != 0
@@ -212,8 +203,6 @@ open class MainActivity : Activity() {
         super.onPause()
     }
 
-    // The window resized, turned or moved into split screen without a restart (the manifest's configChanges):
-    // the page lays itself out again from its size; the fold's place in the window may have moved.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         reportPosture()
@@ -224,8 +213,6 @@ open class MainActivity : Activity() {
         reportPosture()
     }
 
-    /** The fold in this window in dp from its left or top edge, `half` while half open; empty with the device closed
-     * or flat on a screen with no hinge, or when the window (split screen, a desktop window) lies clear of it. */
     private fun currentPosture(): Map<String, Any> {
         val angle = hingeAngle ?: return emptyMap()
         if (Build.VERSION.SDK_INT < 30 || angle < 30f) return emptyMap()

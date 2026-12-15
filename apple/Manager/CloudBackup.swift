@@ -4,29 +4,20 @@ import Security
 import OpenWeirManagerHeader
 
 private let containerIdentifier = "iCloud.org.openweir.app"
-/// The record type of a snapshot, with the string field `info` and the asset field `snapshot`.
-/// The container's production schema has to define it (apple/README.md).
 private let recordType = "Snapshot"
 private let infoKey = "info"
 private let snapshotKey = "snapshot"
-/// How much longer than its own timeout an operation gets to report before the call gives up.
 private let reportGrace: TimeInterval = 5
 
-/// Snapshots in the CloudKit private database (docs/storage.md §5): the user's own iCloud
-/// storage, which only this app reads. The Python provider names and describes each snapshot;
-/// this class stores them as they are.
 final class CloudBackup {
   static let shared = CloudBackup()
 
-  /// Nil in a build without the iCloud entitlements: CloudKit raises an Objective-C exception
-  /// there, which would end the process, so the container is never created.
   private let container: CKContainer?
 
   private init() {
     container = hasContainerEntitlement() ? CKContainer(identifier: containerIdentifier) : nil
   }
 
-  /// A OPENWEIR_ICLOUD_ value from OpenWeirManager.h.
   func status(timeout: TimeInterval) throws -> Int {
     guard let container else { return OPENWEIR_ICLOUD_UNSUPPORTED }
     let action = "read the iCloud account status"
@@ -55,7 +46,6 @@ final class CloudBackup {
   func save(name: String, info: String, snapshot: Data, timeout: TimeInterval) throws {
     let database = try privateDatabase()
     let record = CKRecord(recordType: recordType, recordID: try recordID(name))
-    // An asset uploads from a file, which has to stay until the save is over.
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(
       "openweir-\(UUID().uuidString).json")
     do {
@@ -67,7 +57,6 @@ final class CloudBackup {
     record[infoKey] = info as NSString
     record[snapshotKey] = CKAsset(fileURL: file)
     let operation = CKModifyRecordsOperation(recordsToSave: [record], recordIDsToDelete: nil)
-    // A name saved again replaces the record, whatever its server copy holds.
     operation.savePolicy = .allKeys
     try perform("save the snapshot to iCloud", operation, on: database, timeout: timeout) {
       (done: @escaping (Result<Void, Error>) -> Void) in
@@ -81,7 +70,6 @@ final class CloudBackup {
     }
   }
 
-  /// The saved snapshots as a JSON array of {"name", "info"}.
   func list(timeout: TimeInterval) throws -> Data {
     let database = try privateDatabase()
     let deadline = Date(timeIntervalSinceNow: timeout)
@@ -107,7 +95,6 @@ final class CloudBackup {
           operation.queryResultBlock = { done($0) }
         }
       } catch let error as ManagerError where error.result == OPENWEIR_MANAGER_NOT_FOUND {
-        // A query on a record type the schema lacks reports an unknown item.
         throw ManagerError.failed(
           "The iCloud container has no \(recordType) record type; deploy its schema")
       }
@@ -128,7 +115,6 @@ final class CloudBackup {
       done in
       var found: Result<Data, Error>?
       operation.perRecordResultBlock = { _, result in
-        // The asset's file lasts only as long as the operation: read it now.
         found = result.flatMap { record in
           guard let url = (record[snapshotKey] as? CKAsset)?.fileURL else {
             return .failure(ManagerError.failed("The snapshot \(name) in iCloud has no content"))
@@ -160,7 +146,7 @@ final class CloudBackup {
         }
       }
     } catch let error as ManagerError where error.result == OPENWEIR_MANAGER_NOT_FOUND {
-      return  // gone already
+      return
     }
   }
 
@@ -178,13 +164,10 @@ final class CloudBackup {
     return CKRecord.ID(recordName: name)
   }
 
-  /// Runs `operation` and waits until the blocks that `setUp` gives it report; the operation is
-  /// cancelled when they do not in time.
   private func perform<T>(
     _ action: String, _ operation: CKDatabaseOperation, on database: CKDatabase,
     timeout: TimeInterval, _ setUp: (@escaping (Result<T, Error>) -> Void) -> Void
   ) throws -> T {
-    // userInitiated: a lower quality of service lets the system put the transfer off.
     operation.configuration.qualityOfService = .userInitiated
     operation.configuration.timeoutIntervalForRequest = timeout
     operation.configuration.timeoutIntervalForResource = timeout
@@ -202,8 +185,6 @@ final class CloudBackup {
   }
 }
 
-/// Waits for an operation that reports through a completion handler, calling `cancel` when it
-/// does not in time.
 private func waitForResult<T>(
   _ action: String, timeout: TimeInterval, cancel: (() -> Void)? = nil,
   _ start: (@escaping (Result<T, Error>) -> Void) -> Void
@@ -224,7 +205,6 @@ private func waitForResult<T>(
   return try value.get()
 }
 
-/// The ManagerError of a CloudKit failure.
 private func managerError(_ error: Error, _ action: String) -> ManagerError {
   let message = "Could not \(action): \(error.localizedDescription)"
   guard let error = error as? CKError else { return .failed(message) }
@@ -245,7 +225,6 @@ private func managerError(_ error: Error, _ action: String) -> ManagerError {
   }
 }
 
-/// Whether the process is signed for the container.
 private func hasContainerEntitlement() -> Bool {
   guard let task = SecTaskCreateFromSelf(nil),
     let value = SecTaskCopyValueForEntitlement(

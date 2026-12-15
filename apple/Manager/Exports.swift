@@ -1,9 +1,6 @@
 import Foundation
 import OpenWeirManagerHeader
 
-// The C functions declared in OpenWeirManager.h. Each converts between C and Swift and leaves the
-// work to SystemExtensionRequests, TunnelController and CloudBackup.
-
 @_cdecl("openweir_manager_activate")
 public func openweirManagerActivate(
   _ timeout: Double, _ error: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?
@@ -151,7 +148,6 @@ public func openweirManagerFree(_ pointer: UnsafeMutableRawPointer?) {
   free(pointer)
 }
 
-/// Runs one call: a thrown ManagerError gives the result code and the description for `error`.
 private func run(
   _ error: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?, _ body: () throws -> Void
 ) -> Int32 {
@@ -172,8 +168,6 @@ private func run(
   return OpenWeirManagerResult(failure.result)
 }
 
-/// `data` in a buffer the caller releases with openweir_manager_free. malloc(0) may return NULL,
-/// and an empty Response is still a Response, so the buffer has at least one byte.
 private func copy(_ data: Data) throws -> UnsafeMutablePointer<UInt8> {
   guard let buffer = malloc(max(data.count, 1))?.assumingMemoryBound(to: UInt8.self) else {
     throw ManagerError.failed("Out of memory for \(data.count) bytes")
@@ -184,7 +178,6 @@ private func copy(_ data: Data) throws -> UnsafeMutablePointer<UInt8> {
 
 private func same<T>(_: T, _: T) {}
 
-// Never called: it compiles only while each export matches its declaration in OpenWeirManager.h.
 private func checkHeader() {
   same(openweir_manager_activate, openweirManagerActivate)
   same(openweir_manager_deactivate, openweirManagerDeactivate)

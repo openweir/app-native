@@ -1,7 +1,5 @@
 import Foundation
 
-/// One monotonic budget for a native operation, including its queue and every callback.
-/// Reusing it across steps prevents each preferences call from restarting the timeout.
 struct Deadline {
   let end: DispatchTime
 
