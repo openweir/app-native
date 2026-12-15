@@ -1,6 +1,3 @@
-# Shared code is kept under OpenWeir's sole copyright, so only internal maintainers
-# change it (docs/licensing.md). Outside pull requests are welcome for views,
-# packaging and documentation.
 /crates/      @vairode
 /app/ui/      @vairode
 /app/shared/  @vairode

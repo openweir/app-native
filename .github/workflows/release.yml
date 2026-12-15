@@ -1,5 +1,4 @@
 name: Release
-# A push to main releases; workflow_dispatch reruns the release by hand (D179).
 on:
   push:
     branches: [main]
@@ -109,8 +108,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Nothing is tagged unless every signing secret and variable is present and usable: certificates
-      # open and are current, profiles match the app and the certificate, keys match their public halves.
       - name: Release preflight
         env:
           NSH_UPDATE_SECRET: ${{ secrets.NSH_UPDATE_SECRET }}
@@ -187,7 +184,6 @@ jobs:
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo xtask set-version "$VERSION"
           mkdir -p "$RUNNER_TEMP/signing"
-          # Git Bash on Windows can't set Unix permissions; the runner's temp folder is the job's own there.
           if [[ $RUNNER_OS != Windows ]]; then chmod 700 "$RUNNER_TEMP/signing"; fi
       - if: matrix.app == 'windows'
         shell: pwsh
@@ -201,7 +197,6 @@ jobs:
           if (!$sdk) { throw 'Windows SDK x64 SignTool not found' }
           $sdk.DirectoryName >> $env:GITHUB_PATH
           nuget install Microsoft.Trusted.Signing.Client -Version 1.0.95 -ExcludeVersion -OutputDirectory $env:RUNNER_TEMP -NonInteractive
-      # GTK 4 and WebKitGTK 6.0 for the NSH Linux host, and the system SQLite the business layer links.
       - if: matrix.app == 'linux'
         run: |
           sudo apt-get update

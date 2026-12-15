@@ -1,13 +1,3 @@
-# Toolchains for app-native, installed with `mise install`.
-# - rust: the business layer (crates/), same version as the iOS kernel's CI.
-# - go: core/, matching the host layer's go.mod (go 1.26, toolchain go1.27.3).
-# - java: the Android Gradle host (JDK 17; confirm against NSH's Android docs in M0).
-# - nsh: the NSH CLI, pinned to v0.9.x (upgrades in their own PR).
-# - android-sdk: the Android command-line tools (sdkmanager); the SDK packages
-#   themselves are installed with sdkmanager.
-# - protoc: generates core/internal/controlpb from proto/openweir (with protoc-gen-go
-#   built from core/go.mod).
-# Xcode is not managed by mise.
 [tools]
 rust = { version = "1.97", profile = "default", targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android", "aarch64-apple-ios", "aarch64-apple-ios-sim"] }
 go = "1.27.3"

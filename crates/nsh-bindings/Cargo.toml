@@ -29,10 +29,6 @@ control = ["app/control"]
 foreign = ["app/foreign", "ffi/foreign"]
 apple-manager = ["app/apple-manager"]
 
-# The library stays a plain rlib (the default): every host (the NSH desktop and Android runtimes,
-# the iOS runtime) links it into a library of its own, so a static or dynamic library of this crate
-# would only cost link time and disk. The example below is the one shared library CI inspects.
-
 [[example]]
 name = "native"
 crate-type = ["cdylib"]

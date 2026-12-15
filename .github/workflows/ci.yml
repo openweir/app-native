@@ -1,5 +1,4 @@
 name: CI
-# Develop pushes and PRs into develop/main skip docs-only changes. Also manual and callable by Release.
 on:
   push:
     branches: [develop]
@@ -10,7 +9,6 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# A release call inherits the caller's workflow name. Keep it separate from manual CI.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -131,7 +129,6 @@ jobs:
       - if: matrix.app == 'android'
         working-directory: android
         run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:verifyReleaseLicenses
-      # Exercise foreign bindings, the real service and Swift on the same macOS runner.
       - if: matrix.app == 'macos'
         run: mise exec -- cargo test -p client --features foreign --locked
       - if: matrix.app == 'macos'
@@ -174,8 +171,6 @@ jobs:
           GOROOT=$(go env GOROOT)
           export GOROOT
           export GOBIN="$RUNNER_TEMP"
-          # The Go core ships only in the desktop and Android apps, which are GPL-3.0 themselves: GPL (restricted) is
-          # allowed here. The iOS app never links it; the Rust graph it does link is held to permissive licences by deny.toml.
           go install github.com/google/go-licenses/v2@v2.0.1
           export GO_LICENSES="$RUNNER_TEMP/go-licenses"
           check() { bash ../.github/go-licenses.sh "$1"; }

@@ -1,20 +1,10 @@
 #!/bin/bash
-# Release preflight: the release job runs it before semantic-release tags anything. Every signing secret
-# and variable must be present and usable, or no version is tagged and nothing is built:
-#   - present: every secret and variable a release reads (.env.example lists them);
-#   - usable: the Developer ID certificate opens with its password, belongs to the team and is current;
-#     both profiles are Developer ID profiles for their App IDs, current, and include that certificate;
-#     each private key matches the public key the apps trust; the App Store Connect key and the Azure
-#     credentials sign in; the Android keystore opens and its key unlocks.
-# A certificate or profile that ends within 30 days is a warning. Prints no secret value.
-# Runs on ubuntu-24.04 with OpenSSL 3, curl, python3 and the JDK's keytool.
 set -uo pipefail
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/preflight.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 failed=0
 fail() { echo "::error::$1"; failed=$((failed + 1)); }
 ok() { echo "ok  $1"; }
-# <label> <certificate PEM>: fails once it has ended, warns within 30 days.
 current() {
   local end
   end=$(openssl x509 -in "$2" -noout -enddate 2>/dev/null | cut -d= -f2)
@@ -23,7 +13,6 @@ current() {
 }
 unbase64() { printf '%s' "$1" | tr -d '\r\n' | base64 -d 2>/dev/null; }
 oneline() { printf '%s' "$1" | tr -d '\r\n'; }
-# The 32 raw public bytes of an Ed25519 private key, in base64.
 ed25519_public() { openssl pkey -in "$1" -pubout -outform DER 2>/dev/null | tail -c 32 | base64; }
 
 secrets=(NSH_UPDATE_SECRET MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD APP_PROFILE TUNNEL_PROFILE
@@ -35,7 +24,6 @@ for v in "${secrets[@]}"; do [[ -n ${!v:-} ]] || fail "Add the repository secret
 for v in "${variables[@]}"; do [[ -n ${!v:-} ]] || fail "Add the repository variable $v"; done
 if (( failed )); then echo "::error::Release preflight failed: nothing was tagged."; exit 1; fi
 
-# Update feed (nsh keygen): the secret is a 32-byte Ed25519 seed, the public key its 32 raw bytes.
 if unbase64 "$NSH_UPDATE_SECRET" > "$work/nsh.seed" && [[ $(wc -c < "$work/nsh.seed") -eq 32 ]]; then
   { printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20'; cat "$work/nsh.seed"; } |
     openssl pkey -inform DER -out "$work/nsh.pem" 2>/dev/null
@@ -45,8 +33,6 @@ else
   fail "NSH_UPDATE_SECRET is not the .secret that nsh keygen writes"
 fi
 
-# macOS: the Developer ID certificate opens with its password, is the team's, and is current.
-# A .p12 exported by the Keychain or LibreSSL uses ciphers OpenSSL 3 reads only with -legacy.
 p12read() {
   openssl pkcs12 -in "$work/cert.p12" -passin env:MACOS_CERTIFICATE_PASSWORD "$@" 2>/dev/null ||
     openssl pkcs12 -legacy -in "$work/cert.p12" -passin env:MACOS_CERTIFICATE_PASSWORD "$@" 2>/dev/null
@@ -70,9 +56,7 @@ else
   fail "MACOS_CERTIFICATE_P12 is not a base64 .p12 holding a certificate and its key that MACOS_CERTIFICATE_PASSWORD opens"
 fi
 
-# macOS: each profile is a current Developer ID profile for its App ID that includes the certificate and
-# grants the system-extension packet tunnel the app and the tunnel sign with.
-profile() { # <secret name> <bundle id>
+profile() {
   local name=$1
   if ! unbase64 "${!name}" > "$work/$name.der" ||
     ! openssl smime -inform DER -verify -noverify -in "$work/$name.der" -out "$work/$name.plist" 2>/dev/null; then
@@ -99,7 +83,7 @@ if end is not None:
         problems.append(f"expired on {end:%Y-%m-%d}")
     elif left.days < 30:
         print(f"::warning::{name} expires on {end:%Y-%m-%d}")
-if os.path.exists(cert):  # otherwise the certificate failed above
+if os.path.exists(cert):
     if open(cert, "rb").read() not in p.get("DeveloperCertificates", []):
         problems.append("does not include the certificate in MACOS_CERTIFICATE_P12")
 for problem in problems:
@@ -110,7 +94,6 @@ PY
 profile APP_PROFILE org.openweir.mac
 profile TUNNEL_PROFILE org.openweir.mac.tunnel.systemextension
 
-# App Store Connect (notarization): the key signs a token that App Store Connect accepts.
 printf '%s\n' "$ASC_KEY_P8" > "$work/asc.p8"
 if ! openssl pkey -in "$work/asc.p8" -noout 2>/dev/null; then
   fail "ASC_KEY_P8 is not the .p8 private key App Store Connect issued"
@@ -121,7 +104,7 @@ import base64, json, os, subprocess, sys, time, urllib.error, urllib.request
 def b64url(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=")
 
-def der_integers(der):  # SEQUENCE { INTEGER r, INTEGER s }
+def der_integers(der):
     i = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
     values = []
     while i < len(der):
@@ -159,13 +142,13 @@ else:
 PY
 )
   case $status in
-    200 | 403) ok "App Store Connect key" ;; # 403: signed in, without access to the app list
+    200) ok "App Store Connect key" ;;
+    403) ok "App Store Connect key (signed in; the key cannot list apps)" ;;
     401) fail "App Store Connect refuses ASC_KEY_P8 with ASC_KEY_ID and ASC_ISSUER_ID: revoked, or the ID or issuer is wrong" ;;
     *) fail "App Store Connect could not be asked about ASC_KEY_P8 (HTTP ${status:-none})" ;;
   esac
 fi
 
-# Windows: the Azure credentials sign in to Artifact Signing, and the metadata names an account and profile.
 status=$(oneline "$AZURE_CLIENT_SECRET" | curl -sS --retry 3 --max-time 60 -o "$work/azure.json" -w '%{http_code}' \
   --data-urlencode "client_id=$(oneline "$AZURE_CLIENT_ID")" --data-urlencode "client_secret@-" \
   --data-urlencode grant_type=client_credentials --data-urlencode "scope=https://codesigning.azure.net/.default" \
@@ -198,7 +181,6 @@ PY
 if [[ -z $lacks ]]; then ok "Azure signing metadata"; else fail "AZURE_SIGNING_METADATA $lacks"; fi
 if [[ $WINDOWS_SIGNER_EKU =~ ^[0-9]+(\.[0-9]+)+$ ]]; then ok "Windows signer EKU"; else fail "WINDOWS_SIGNER_EKU is not an OID"; fi
 
-# Linux: the update key is Ed25519 and matches OPENWEIR_LINUX_UPDATE_KEY, which the service trusts.
 printf '%s\n' "$LINUX_UPDATE_PRIVATE_KEY" > "$work/linux.pem"
 public=$(ed25519_public "$work/linux.pem")
 if [[ -z $public || $(openssl pkey -in "$work/linux.pem" -noout -text 2>/dev/null | head -1) != ED25519* ]]; then
@@ -209,7 +191,6 @@ else
   fail "LINUX_UPDATE_PRIVATE_KEY does not match OPENWEIR_LINUX_UPDATE_KEY"
 fi
 
-# Android: the keystore opens, holds the alias, its key unlocks with ANDROID_KEY_PASSWORD, and is current.
 keytool=${JAVA_HOME:+$JAVA_HOME/bin/}keytool
 store=(-keystore "$work/android.keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD)
 if ! unbase64 "$ANDROID_KEYSTORE" > "$work/android.keystore"; then
@@ -221,7 +202,6 @@ elif ! "$keytool" -list "${store[@]}" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&
 else
   before=$failed
   if [[ $type == PKCS12 ]]; then
-    # One password guards a PKCS12 store and its keys; keytool would ignore a different key password.
     [[ $ANDROID_KEY_PASSWORD == "$ANDROID_KEYSTORE_PASSWORD" ]] ||
       fail "ANDROID_KEY_PASSWORD must be ANDROID_KEYSTORE_PASSWORD: the keystore is PKCS12"
   else
