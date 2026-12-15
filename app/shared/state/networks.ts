@@ -156,7 +156,13 @@ export function createNetworks() {
     return found ? { ...item, status: found.status, address: found.address, devices: found.devices }
       : { ...item, status: "off", address: undefined, devices: undefined };
   };
+  let pollNow: () => void = () => {};
   function join(id: string) {
+    if (business()) {
+      patch(id, item => unreported ? fromReport(item, []) : { ...item, status: "connecting" });
+      pollNow();
+      return;
+    }
     if (reported) { const list = reported; patch(id, item => fromReport(item, list)); return; }
     patch(id, item => ({ ...item, status: "connecting" }));
     const seed = ++made;
@@ -183,22 +189,28 @@ export function createNetworks() {
     const mesh = api.Networks as Partial<NetworksModule>;
     const none = () => { unreported = true; report([]); };
     if (!mesh.status) { none(); return; }
+    let next: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (ms: number) => {
+      if (stopped || unreported) return;
+      if (next !== undefined) { clearTimeout(next); timers.delete(next); }
+      const timer = setTimeout(() => { timers.delete(timer); next = undefined; void tick(); }, ms);
+      timers.add(timer);
+      next = timer;
+    };
     const tick = async () => {
       if (!tunnelConnected()) report([]);
-      else if (lifecycle() !== "background") {
-        if (!networks().some(item => item.enabled)) report([]);
-        else {
-          try {
-            const list = await mesh.status!();
-            report(list.map(entry => meshOf(entry, networks().find(item => item.name === entry.name)?.kind ?? "")));
-          } catch (error) {
-            if (codeOf(error) === "unsupported_method") { none(); return; }
-            console.error(`mesh: ${codeOf(error)}`);
-          }
+      else if (lifecycle() !== "background" && networks().some(item => item.enabled)) {
+        try {
+          const list = await mesh.status!();
+          report(list.map(entry => meshOf(entry, networks().find(item => item.name === entry.name)?.kind ?? "")));
+        } catch (error) {
+          if (codeOf(error) === "unsupported_method") { none(); return; }
+          console.error(`mesh: ${codeOf(error)}`);
         }
       }
-      if (!stopped) later(() => void tick(), 5000);
+      schedule(5000);
     };
+    pollNow = () => schedule(0);
     void tick();
   });
   const secretOf = (id: string) => `network.${id}.secret`;
@@ -286,7 +298,8 @@ export function createNetworks() {
     signIn(id: string) {
       if (host.available()) host.post("network-login", { id });
       patch(id, item => ({ ...item, status: "connecting" }));
-      if (reported) { if (unreported) { const list = reported; patch(id, item => fromReport(item, list)); } return; }
+      if (business()) { if (unreported) patch(id, item => fromReport(item, [])); else pollNow(); return; }
+      if (reported) return;
       const seed = ++made;
       later(() => patch(id, item => item.status !== "connecting" ? item
         : { ...item, status: "online", devices: 1, address: `100.${64 + (seed % 60)}.${(seed * 37) % 250}.${(seed * 11) % 250 + 1}` }), 1200);
