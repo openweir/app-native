@@ -1,38 +1,11 @@
-import { Clipboard, effect, openUrl, signal } from "nsh";
-import { business, codeOf, errorText } from "../../live";
-import { kernelRules, routing } from "../../state/kernelRules";
+import { Clipboard, openUrl } from "nsh";
+import { business, errorText } from "../../live";
 import { networkStore, type Network } from "../../state/networks";
 import { t } from "./strings";
 import type { DesktopBusiness } from "../business";
-import type { Probe } from "./match";
 
-// 规则 on the business layer (D163): the subscription's own rules are the running kernel's, as it
-// reports them (read only, none while it is stopped), and the tester asks the kernel which rule of
-// the configuration in use a destination meets, so the answer is the one traffic will get. The
-// rules and groups are read in state/kernelRules.ts, which the phones' 规则 shares (D159).
-export { kernelTests, liveGroups, liveRules, ruleKind } from "../../state/kernelRules";
-
-/** The kernel's answer for a destination: the index of the rule it meets in `liveRules()` (null while
- * it is asked, or when it couldn't answer), and the way to its node. */
-export function createKernelTest(probe: () => Probe | null) {
-  const answer = signal<{ index: number; chain: string[] } | null>(null);
-  let asked = 0;
-  effect(() => {
-    const value = probe();
-    const api = routing();
-    const ask = ++asked;
-    answer.set(null);
-    if (!value || !api) return;
-    // A pause while typing: the kernel is asked for the last text only.
-    const timer = setTimeout(() => {
-      api.test(value.host, value.port ?? 0, "tcp")
-        .then(found => { if (ask === asked) answer.set({ index: found.matched ? found.index : Math.max(0, kernelRules().length - 1), chain: found.chain }); })
-        .catch(error => console.error(`rule test: ${codeOf(error)}`));
-    }, 250);
-    return () => clearTimeout(timer);
-  });
-  return answer;
-}
+// 规则 on the business layer: the networks' actions, which ask the kernel. The plans, a subscription's
+// too (D189), are read in state/plans.ts, and the tester tries the plan's own rules (match.ts).
 
 // The kernel's mesh status is read into the networks store on every platform (state/networks.ts, D159).
 

@@ -5,18 +5,17 @@ import type { IconName } from "../../../ui/icons";
 import { createReorder, createScroller, tableRow, TableRow } from "../../../ui/DesktopReorder";
 import { Banner, BannerText } from "../../../ui/DesktopInputs";
 import { SearchField } from "../../../ui/DesktopSearch";
-import { ruleName, subscriptionRuleCount, subscriptionRules } from "../../fixtures/rules";
+import { ruleName } from "../../fixtures/rules";
 import type { Rule } from "../../state/plans";
 import { targetName } from "./dialogs";
-import { createKernelTest, kernelTests, liveRules } from "./live";
 import { readProbe, testRules } from "./match";
 import type { RulesPage } from "./state";
 import { t } from "./strings";
 
 // 规则 of the plan shown: a test box (a website or an address, and the rule it meets first), a search
 // and a target filter, then the rules top to bottom in one table. A row's grip drags it (D39; not while
-// filtered), its menu edits, moves or deletes it, and 其他流量 stays last with its policy at its end. The
-// subscription's own rules (read only) are the table as the kernel writes them.
+// filtered), its menu edits, moves or deletes it, and 其他流量 stays last with its policy at its end. A
+// subscription's plan (read only, D189) is the table as its configuration writes the rules.
 
 const kindIcons: Record<string, IconName> = { "RULE-SET": "layers", DOMAIN: "globe", "DOMAIN-SUFFIX": "globe", "DOMAIN-KEYWORD": "search",
   "IP-CIDR": "network", "IP-CIDR6": "network", GEOIP: "globe", "DST-PORT": "server", "PROCESS-NAME": "monitor", MATCH: "lock" };
@@ -24,12 +23,8 @@ const kindIcons: Record<string, IconName> = { "RULE-SET": "layers", DOMAIN: "glo
 const kindName = (rule: Rule) => rule.kind === "MATCH" ? t.fixed : t.kinds[rule.kind] ?? rule.kind;
 /** A rule as the kernel writes it, for the mono line under its name. */
 export const ruleLine = (rule: Rule) => rule.kind === "MATCH" ? "MATCH" : `${rule.kind} ${rule.value}${rule.noResolve ? " · no-resolve" : ""}`;
-/** The subscription's own rules, read into rules the tester can try: the running kernel's on the business
- * layer (D163), the sample subscription's otherwise. */
-const ownRules = (): Rule[] => kernelTests() ? liveRules() : subscriptionRules.map(([line, target]) => {
-  const [kind, value = "", option] = line.split(",");
-  return { kind, value, target, noResolve: option === "no-resolve" || undefined };
-});
+/** A rule of a subscription's plan as its configuration writes it (D189). */
+const written = (rule: Rule) => rule.kind === "MATCH" ? "MATCH" : [rule.kind, rule.value, rule.noResolve ? "no-resolve" : ""].filter(Boolean).join(",");
 
 export function RulesView(props: { page: RulesPage }) {
   const page = props.page;
@@ -38,26 +33,22 @@ export function RulesView(props: { page: RulesPage }) {
   const query = signal("");
   const target = signal("*");
   const scroller = createScroller();
-  const rules = () => page.own() ? ownRules() : store.plan().rules;
+  const rules = () => store.plan().rules;
   const probe = () => readProbe(probeText());
-  // The subscription's own rules on the business layer: the kernel says which one a destination meets.
-  const kernel = createKernelTest(() => page.own() && kernelTests() ? probe() : null);
-  const hit = () => {
-    if (!probe()) return null;
-    if (!page.own() || !kernelTests()) return testRules(probe()!, rules());
-    // The kernel's index is into the running configuration's rules: none to point at while it is stopped.
-    const index = kernel()?.index;
-    return index !== undefined && index < rules().length ? index : null;
-  };
+  // The tester tries the plan's own rules, a subscription's plan's as well (D189): it is an ordinary plan.
+  const hit = () => probe() ? testRules(probe()!, rules()) : null;
+  // A subscription's plan names its rules and groups as its configuration does.
+  const nameOfRule = (rule: Rule) => page.readOnly() ? written(rule) : ruleName(rule);
+  const nameOfTarget = (name: string) => page.readOnly() ? name : targetName(name);
   const filtered = () => !!query().trim() || target() !== "*";
   const shown = () => {
     const words = query().trim().toLowerCase();
     return rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => (target() === "*" || rule.target === target())
       && (!words || `${ruleName(rule)} ${rule.kind} ${rule.value} ${targetName(rule.target)} ${rule.target}`.toLowerCase().includes(words)));
   };
-  const targets = () => [{ value: "*", label: t.allTargets }, ...[...new Set(rules().map(rule => rule.target))].map(id => ({ value: id, label: targetName(id) }))];
+  const targets = () => [{ value: "*", label: t.allTargets }, ...[...new Set(rules().map(rule => rule.target))].map(id => ({ value: id, label: nameOfTarget(id) }))];
   const last = () => store.plan().rules.length - 1;
-  const order = createReorder({ height: () => tableRow, count: () => last(), scroller, enabled: () => !filtered() && !page.own(),
+  const order = createReorder({ height: () => tableRow, count: () => last(), scroller, enabled: () => !filtered() && !page.readOnly(),
     move: (from, to) => store.moveRule(from, to) });
   const clearFilters = () => batch(() => { query.set(""); target.set("*"); });
   /** Scrolls the table to the rule the test met (clearing filters that hide it). */
@@ -89,8 +80,8 @@ export function RulesView(props: { page: RulesPage }) {
     </View>
     <If when={probeText().trim()}>
       <If when={probe()} else={<Label size="small" tone="muted">{t.badProbe}</Label>}>
-        <Banner id="rule-hit" tone="info" action={page.own() ? undefined : { label: t.show, onPress: reveal }} onClose={() => probeText.set("")} close={t.clear}>
-          <BannerText>{hit() === null ? "" : t.hit(probe()!.host, hit()! + 1, ruleName(rules()[hit()!]), targetName(rules()[hit()!].target))}</BannerText>
+        <Banner id="rule-hit" tone="info" action={page.readOnly() ? undefined : { label: t.show, onPress: reveal }} onClose={() => probeText.set("")} close={t.clear}>
+          <BannerText>{hit() === null ? "" : t.hit(probe()!.host, hit()! + 1, nameOfRule(rules()[hit()!]), nameOfTarget(rules()[hit()!].target))}</BannerText>
         </Banner>
       </If>
     </If>
@@ -99,11 +90,11 @@ export function RulesView(props: { page: RulesPage }) {
         <If when={shown().length} else={
           <Empty id="rules-empty" icon="search" title={t.noMatch} body={t.noMatchBody}><Button label={t.clearFilters} onPress={clearFilters} /></Empty>
         }>
-          <If when={!page.own()} else={
-            <Section title={t.rules} actions={<Label size="small" tone="muted">{kernelTests() ? t.ownRules(ownRules().length, ownRules().length) : t.ownRules(subscriptionRules.length, subscriptionRuleCount)}</Label>} list>
+          <If when={!page.readOnly()} else={
+            <Section title={t.rules} actions={<Label size="small" tone="muted">{t.ownRules(rules().length)}</Label>} list>
               <Each of={shown()}>{item =>
-                <TableRow label={`${ruleLine(item().rule)}，${targetName(item().rule.target)}`} height={os === "linux" ? 44 : 38} hit={hit() === item().index}>
-                  <Label mono class="flex-1" lines={1}>{item().rule.kind === "MATCH" ? "MATCH" : [item().rule.kind, item().rule.value, item().rule.noResolve ? "no-resolve" : ""].filter(Boolean).join(",")}</Label>
+                <TableRow label={`${written(item().rule)}，${item().rule.target}`} height={os === "linux" ? 44 : 38} hit={hit() === item().index}>
+                  <Label mono class="flex-1" lines={1}>{written(item().rule)}</Label>
                   <View style={{ width: 150 }}><Label tone="muted" lines={1}>{item().rule.target}</Label></View>
                 </TableRow>
               }</Each>

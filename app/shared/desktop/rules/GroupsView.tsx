@@ -2,22 +2,24 @@ import { Scroll, signal, View } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Badge, Button, Icon, Label, MenuButton, Row, Section, os } from "../../../ui/Desktop";
 import { createReorder, createScroller, tableRow, TableRow, type Scroller } from "../../../ui/DesktopReorder";
-import { baseGroups, groupName, subscriptionGroups } from "../../fixtures/rules";
+import { baseGroups, groupName } from "../../fixtures/rules";
 import type { Group } from "../../state/plans";
 import { removeNetwork, resetIdentity } from "./dialogs";
-import { kernelTests, liveGroups, networkAction, takeNetworkAction } from "./live";
+import { networkAction, takeNetworkAction } from "./live";
 import { networkStore, type Network } from "../../state/networks";
 import type { RulesPage } from "./state";
 import { t } from "./strings";
 
 // 策略组 of the plan shown: the template's base groups, then the ones that route one service each (with
 // the user's own), each list reordered by dragging or from its menu; a group rules or other groups use
-// cannot be deleted, and its menu says why. Beside them (below them in a narrow window), the desktop's
-// networks (组网: Tailscale, ZeroTier, EasyTier, only rules' targets) and chained exits (WARP, VPN Gate).
+// cannot be deleted, and its menu says why. A subscription's plan lists its groups as it names them, read
+// only (D189). Beside them (below them in a narrow window), the desktop's networks (组网: Tailscale,
+// ZeroTier, EasyTier, only rules' targets) and chained exits (WARP, VPN Gate).
 
-/** What a group is and holds: its kind, its first members and whether every node follows them. */
-export function groupLine(group: Group) {
-  const names = group.options.map(groupName);
+/** What a group is and holds: its kind, its first members and whether every node follows them. A
+ * subscription's plan's groups name their members as its configuration does (`name`, D189). */
+export function groupLine(group: Group, name: (member: string) => string = groupName) {
+  const names = group.options.map(name);
   const members = names.length > 3 ? t.andMore(t.list(names.slice(0, 3)), names.length) : t.list(names);
   const all = group.nodes ? (members ? t.list([members, t.nodes]) : t.nodes) : members;
   return t.summary(t.groupKinds[group.type] ?? group.type, all);
@@ -32,7 +34,7 @@ export function GroupsView(props: { page: RulesPage }) {
     <Scroll ref={scroller.ref} onScroll={scroller.onScroll} class="flex-1">
       <View class={wide() ? "flex-row items-start" : ""} style={{ gap: os === "windows" ? 24 : 20, paddingBottom: 24 }}>
         <View class="flex-1 min-w-0" style={{ gap: os === "windows" ? 24 : 20 }}>
-          <If when={!page.own()} else={<OwnGroups />}><PlanGroups page={page} scroller={scroller} /></If>
+          <If when={!page.readOnly()} else={<OwnGroups page={page} />}><PlanGroups page={page} scroller={scroller} /></If>
         </View>
         <View style={{ width: wide() ? (os === "macos" ? 300 : 320) : undefined, gap: os === "windows" ? 24 : 20 }}>
           <Networks page={page} />
@@ -91,13 +93,12 @@ function GroupList(props: { page: RulesPage; title: string; list: () => Group[];
   </Section>;
 }
 
-/** The subscription's own groups, as it writes them (read only). */
-function OwnGroups() {
-  // On the business layer, the running kernel's groups (D163); the sample subscription's otherwise.
-  const groups = () => kernelTests() ? liveGroups() : subscriptionGroups;
+/** A subscription's plan's groups (D189), as its configuration names them: read only. */
+function OwnGroups(props: { page: RulesPage }) {
+  const groups = () => props.page.store.plan().groups;
   return <Section title={t.groups} actions={<Label size="small" tone="muted">{t.ownGroups(groups().length)}</Label>} list>
     <Each of={groups()}>{group =>
-      <Row title={group().name} value={`${group().kind} · ${t.members(group().members)}`} icon="layers" />
+      <Row title={group().name} value={groupLine(group(), member => member)} icon="layers" />
     }</Each>
   </Section>;
 }

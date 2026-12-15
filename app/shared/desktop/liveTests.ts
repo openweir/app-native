@@ -11,7 +11,7 @@ const launch = (platform: Platform, params: Record<string, unknown> = {}) => ope
 const label = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.label ?? "";
 
 export function liveTests(platform: Platform) {
-  test("live: the home connects through the business layer and 规则 shows the kernel's groups and rules", async () => {
+  test("live: the home connects through the business layer and 规则 lists the subscription's plan beside 默认 (D189)", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
     // The fixture's provider brings a profile: the home offers to connect, no first-use card.
@@ -20,33 +20,40 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(1200);
     await app.press("label:规则");
     await app.clock!.runFor(600);
-    // On the business layer the kernel routes by the subscription's own rules: that plan is in use.
-    expect(label(app, "id:plan-subscription")).toContain("当前");
+    // One plan routes every subscription, 默认 on a new install; the subscription's rules are a plan of
+    // its own, tagged 订阅.
+    expect(label(app, "id:plan-default")).toContain("当前");
+    expect(label(app, "id:plan-demo-rules")).toContain("订阅");
+    await app.press("id:plan-demo-rules");
+    await app.clock!.runFor(300);
     expect(app.count("text:DOMAIN-SUFFIX,example.org")).toBe(1);
     expect(app.count("text:MATCH")).toBeGreaterThan(0);
-    // The tester asks the kernel.
+    expect(app.count("id:rules-add")).toBe(0);
+    // The tester tries its rules, as written.
     await app.type("id:rule-tester", "www.example.org");
     await app.clock!.runFor(600);
     expect(app.texts().some(text => text.startsWith("www.example.org 匹配第 1 条"))).toBe(true);
     await app.clear("id:rule-tester");
     await app.type("id:rule-tester", "10.1.2.3");
     await app.clock!.runFor(600);
-    expect(app.texts().some(text => text.startsWith("10.1.2.3 匹配第 2 条") && text.endsWith("直连"))).toBe(true);
-    // 策略组: the running kernel's groups (its main group, Proxy).
-    await app.press("label:策略组");
+    expect(app.texts().some(text => text.startsWith("10.1.2.3 匹配第 2 条") && text.endsWith("DIRECT"))).toBe(true);
+    // 策略组: its groups as it names them (its main group, Proxy).
+    await app.press("label:策略组 1");
     await app.clock!.runFor(400);
     expect(app.texts()).toContain("Proxy");
   });
 
-  test("live: disconnected, the kernel has no rules to list and the tester points at none", async () => {
+  test("live: disconnected, the subscription's plan lists its rules all the same (D189)", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
     await app.press("label:规则");
     await app.clock!.runFor(600);
-    expect(app.count("text:DOMAIN-SUFFIX,example.org")).toBe(0);
+    await app.press("id:plan-demo-rules");
+    await app.clock!.runFor(300);
+    expect(app.count("text:DOMAIN-SUFFIX,example.org")).toBe(1);
     await app.type("id:rule-tester", "www.example.org");
     await app.clock!.runFor(600);
-    expect(app.texts().some(text => text.includes("匹配第"))).toBe(false);
+    expect(app.texts().some(text => text.startsWith("www.example.org 匹配第 1 条"))).toBe(true);
   });
 
   test("live: 组网 says what the kernel reports, and nothing while it doesn't run (D164)", async () => {
@@ -54,7 +61,7 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(600);
     await app.press("label:规则 >> nth=0");
     await app.clock!.runFor(400);
-    await app.press("label:策略组");
+    await app.press("label:策略组 27");
     await app.clock!.runFor(400);
     // Disconnected: the kernel runs no network.
     expect(label(app, "id:network-家里")).toContain("已停用");
@@ -72,7 +79,7 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(600);
     await app.press("label:规则 >> nth=0");
     await app.clock!.runFor(400);
-    await app.press("label:策略组");
+    await app.press("label:策略组 27");
     await app.clock!.runFor(5600);
     expect(label(app, "id:network-家里")).toContain("等待登录");
     await app.press("id:network-家里-action");

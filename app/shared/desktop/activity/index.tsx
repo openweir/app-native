@@ -71,7 +71,8 @@ function Recording(props: { app: DesktopApp }) {
 
 /** What a connection offers: copy its host, close it, add a rule for it (D39). */
 function actions(app: DesktopApp, state: ActivityState) {
-  const locked = () => planStore.usingSubscription();
+  // A subscription's plan in use can't be added to (D189): it is copied first.
+  const locked = () => planStore.readOnly(planStore.current());
   function addRule(row: Connection) {
     const host = hostOf(row);
     const rule = host.ip ? { type: "IP-CIDR", value: `${host.name}/${host.v6 ? 128 : 32}` } : { type: "DOMAIN-SUFFIX", value: host.name };

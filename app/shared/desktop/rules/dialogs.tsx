@@ -213,7 +213,8 @@ export function PlanNameDialog(props: { page: RulesPage }) {
     from: mode === "duplicate" ? page.shown() : "template",
   }));
   const mode = () => form.last() ?? "new";
-  const sources = () => [{ value: "template", label: t.template }, ...store.plans().map(plan => ({ value: plan.id, label: plan.builtin ? t.defaultPlan : plan.name }))];
+  const sources = () => [{ value: "template", label: t.template }, ...store.plans().map(plan => ({ value: plan.id,
+    label: plan.readOnly ? t.tagged(page.nameOf(plan.id), t.subscriptionTag) : page.nameOf(plan.id) }))];
   const problem = () => {
     const name = form.draft().name.trim();
     if (!name) return t.nameEmpty;

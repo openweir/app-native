@@ -3,7 +3,7 @@ import { unlimited, usageOf } from "../traffic";
 import { effect, signal } from "nsh";
 import { cities, nodes, regions, type Node } from "../fixtures/home";
 import { accountStore } from "../state/account";
-import { planStore, SUBSCRIPTION } from "../state/plans";
+import { planStore } from "../state/plans";
 import { profileView, subscriptionStore } from "../state/subscriptions";
 import { business, call } from "../live";
 import { businessHome } from "./business";
@@ -17,7 +17,7 @@ import { zh } from "../zh";
  * imports and the language. Empty until the user signs in or imports one. */
 /** A subscription the home can route through. */
 export interface Profile {
-  key: string; rules: boolean; title: string; detail: string;
+  key: string; title: string; detail: string;
   /** Its traffic and end, for the card's line. */ traffic?: Usage;
   /** A provider's plan: its provider (name, host), usage, expiry and node count. */ provider?: string; host?: string; usage?: string; expires?: string; nodes?: number;
 }
@@ -29,10 +29,10 @@ function liveProfiles(): Profile[] {
   const accounts = accountStore.listAccounts();
   return profileView().rows.map(row => {
     const nodes = row.proxyCount ?? 0;
-    if (row.kind !== "provider") return { key: `source:${row.id}`, rules: row.hasRules !== false, traffic: row.usage ?? undefined, title: row.name, detail: words.nodes(nodes), nodes };
+    if (row.kind !== "provider") return { key: `source:${row.id}`, traffic: row.usage ?? undefined, title: row.name, detail: words.nodes(nodes), nodes };
     const account = accounts.find(item => item.providerId === row.providerId);
     const usage = row.usage ?? undefined;
-    return { key: `provider:${row.id}`, rules: row.hasRules !== false, host: account?.provider.host, provider: account?.provider.name, traffic: usage, nodes,
+    return { key: `provider:${row.id}`, host: account?.provider.host, provider: account?.provider.name, traffic: usage, nodes,
       usage: usage ? `${(usage.upload + usage.download) / 1024 ** 3 | 0} / ${usage.total ? `${usage.total / 1024 ** 3 | 0} GB` : unlimited}` : undefined,
       expires: usage?.expire ? new Date(usage.expire * 1000).toISOString().slice(0, 10) : undefined,
       title: row.name, detail: [account?.provider.name, zh.count(nodes)].filter(Boolean).join(" · ") };
@@ -48,13 +48,12 @@ export function profiles(): Profile[] {
     // Every plan of an account that can carry traffic (D45), not only its current one.
     ...accountStore.listAccounts().flatMap(account => account.subscriptions
       .filter(plan => plan.status !== "expired" && plan.status !== "disabled" && plan.nodes > 0)
-      .map(plan => ({ key: `provider:${account.provider.name}:${plan.id}`, rules: true, host: account.provider.host, provider: account.provider.name,
+      .map(plan => ({ key: `provider:${account.provider.name}:${plan.id}`, host: account.provider.host, provider: account.provider.name,
         usage: plan.total ? `${plan.used} / ${plan.total} GB` : `${plan.used} GB / ${unlimited}`,
         traffic: usageOf(plan.upload ?? 0, plan.used - (plan.upload ?? 0), plan.total, plan.expires), expires: plan.expires as string | undefined, nodes: plan.nodes,
         title: plan.localName ?? plan.name ?? plans[plan.id] ?? plans[0], detail: `${account.provider.name} · ${zh.count(plan.nodes)}` }))),
-    // A provider's plan and an imported configuration bring their own rules; pasted nodes don't.
     ...subscriptionStore.listSubscriptions().filter(source => source.state !== "broken").map(source => ({
-      key: `source:${source.id}`, rules: source.kind !== "text", traffic: source.traffic,
+      key: `source:${source.id}`, traffic: source.traffic,
       title: source.name || words.names[source.nameKey ?? 0], detail: words.nodes(source.nodes), nodes: source.nodes,
     })),
   ];
@@ -72,10 +71,10 @@ export const combine = signal(false);
 const combined = signal<string[]>([]);
 let poolLoaded = false;
 effect(() => {
-  if (poolLoaded || !business() || !profileView().rows.length || !planStore.loaded()) return;
+  if (poolLoaded || !business() || !profileView().rows.length) return;
   poolLoaded = true;
   const pool = profileView().rows.filter(row => row.inPool).map(row => row.id);
-  if (planStore.current() !== "subscription" && pool.length > 1) {
+  if (pool.length > 1) {
     combined.set(profiles().filter(item => pool.includes(idOf(item.key))).map(item => item.key));
     combine.set(true);
   }
@@ -83,7 +82,7 @@ effect(() => {
 /** The subscriptions in use, in the list's order: the chosen one, or while combining, each one switched on. */
 export function usedProfiles(): Profile[] {
   if (business()) {
-    if (combine() && planStore.current() !== "subscription") {
+    if (combine()) {
       const pool = profileView().rows.filter(row => row.inPool).map(row => row.id);
       return profiles().filter(item => pool.includes(idOf(item.key)));
     }
@@ -96,8 +95,8 @@ export function usedProfiles(): Profile[] {
   const used = profiles().filter(item => combined().includes(item.key));
   return used.length ? used : single ? [single] : [];
 }
-/** The subscription in use, or the first of those in use: whose own rules the 规则 tab's 来自订阅 plan
- * is. Which plan routes is the 规则 tab's choice, not a subscription's. */
+/** The subscription in use, or the first of those in use. Which plan routes is the 规则 tab's choice,
+ * one for every subscription (D189). */
 export const chosenProfile = () => usedProfiles()[0] ?? singleProfile();
 export const isUsed = (key: string) => usedProfiles().some(item => item.key === key);
 /** Uses a subscription: in place of the one in use, or while combining, beside them; a second tap
@@ -106,16 +105,16 @@ export function useProfile(key: string) {
   const index = profiles().findIndex(item => item.key === key);
   if (index < 0) return;
   const api = business();
+  // On the business layer, choosing one is only that (D189): the plan in use routes it too.
   if (api && !combine()) {
     activationError.set("");
-    if (!profiles()[index].rules) return planStore.use("default", [idOf(key)]);
     return void call(() => api.Profiles.activate(idOf(key))).catch(error => activationError.set(String((error as Error).message)));
   }
   if (!combine()) { profile.set(index); return; }
   if (api) {
     activationError.set("");
     if (isUsed(key) && usedProfiles().length === 1) return;
-    return void call(() => api.Profiles.setEnabled(idOf(key), !isUsed(key))).then(() => planStore.refresh())
+    return void call(() => api.Profiles.setEnabled(idOf(key), !isUsed(key)))
       .catch(error => activationError.set(String(error.message)));
   }
   combined.update(list => list.includes(key) ? (list.length > 1 ? list.filter(item => item !== key) : list) : [...list, key]);
@@ -132,13 +131,10 @@ export function setCombine(on: boolean) {
   }
   combine.set(on);
   if (!on && business() && first) planStore.use(planStore.current(), [idOf(first.key)]);
-  // A pool is routed by one plan (D173): a subscription's own rules can't route several, so combining
-  // starts from 默认 when they were in use; until then a tap would pool a subscription the list leaves out.
-  if (on && business() && planStore.current() === SUBSCRIPTION) planStore.use("default", usedProfiles().map(item => idOf(item.key)));
 }
 
-// 分流规则 is remembered per subscription (D43): the plan store follows the one chosen here.
-planStore.follow(() => chosenProfile(), () => usedProfiles().map(item => idOf(item.key)));
+// One plan routes every subscription (D189): choosing one keeps the subscriptions in use here.
+planStore.follow(() => usedProfiles().map(item => idOf(item.key)));
 
 /** A subscription's nodes (D44). A provider's plan has the sample nodes; an imported one, until the
  * business layer reads its nodes, as many made-up ones as it says it holds (at most 40). */

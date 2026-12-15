@@ -119,20 +119,41 @@ export function createFixture(): Api.OpenWeir {
     publish(profiles().rows.map(row => row.id === id ? { ...row, ...patch } : row));
   }
   const template: Plan = { id: "default", name: "", builtin: true, groups: templateGroups, rules: templateRules };
-  let saved = [template];
-  let current = "subscription";
+  // One plan routes every subscription (D189), 默认 on a new install. The sample subscription brings
+  // rules: fetched, they are its plan, read only, which routes any pool like every plan.
+  const extracted = (): Plan => ({
+    id: "demo-rules", name: sample.name, builtin: false, readOnly: true, source: { id: sample.id, name: sample.name },
+    groups: [{ name: "Proxy", key: "Proxy", type: "select", options: [], nodes: true }],
+    rules: [{ kind: "DOMAIN-SUFFIX", value: "example.org", target: "Proxy" }, { kind: "MATCH", value: "", target: "DIRECT" }],
+  });
+  let saved = [template, extracted()];
+  let current = "default";
   let made = 0;
+  const refused = () => ({ code: "invalid_config", message: "invalid routing plan", retryable: false });
+  const editable = (id: string) => { if (saved.find(item => item.id === id)?.readOnly) throw refused(); };
+  /** A subscription removed: its plan goes, unless it is in use, when it stays as an ordinary plan. */
+  function unlink(id: string) {
+    const plan = saved.find(item => item.source?.id === id);
+    if (!plan) return;
+    saved = current === plan.id ? saved.map(item => item === plan ? { ...item, source: null, readOnly: false } : item) : saved.filter(item => item !== plan);
+  }
   const Plans: Api.Plans = {
     async list() { return JSON.stringify({ plans: saved, current, template }); },
     async get(id) { return JSON.stringify(saved.find(item => item.id === id)); },
     async create(name, source) {
       const id = `plan-${++made}`;
-      saved.push({ ...(saved.find(item => item.id === source) ?? template), id, name, builtin: false });
+      saved.push({ ...(saved.find(item => item.id === source) ?? template), id, name, builtin: false, source: null, readOnly: false });
       return id;
     },
-    async update(id, document) { saved = saved.map(item => item.id === id ? JSON.parse(document) as Plan : item); },
-    async delete(id) { saved = saved.filter(item => item.id !== id || item.builtin); if (current === id) current = "default"; },
-    async usePlan(id, sources) { current = id; if (sources.length) publish(profiles().rows.map(row => ({ ...row, inPool: sources.includes(row.id) })), sources[0]); },
+    async update(id, document) { editable(id); saved = saved.map(item => item.id === id ? JSON.parse(document) as Plan : item); },
+    async delete(id) { editable(id); saved = saved.filter(item => item.id !== id || item.builtin); if (current === id) current = "default"; },
+    async usePlan(id, sources) {
+      // "subscription", still accepted for one release: the plan of the subscription in use.
+      const plan = id === "subscription" ? saved.find(item => item.source?.id === profiles().active) : saved.find(item => item.id === id);
+      if (!plan) throw refused();
+      current = plan.id;
+      if (sources.length) publish(profiles().rows.map(row => ({ ...row, inPool: sources.includes(row.id) })), sources[0]);
+    },
     async restore() { saved[0] = template; },
   };
   let manual: { name: string; protocol: string }[] = [];
@@ -149,10 +170,11 @@ export function createFixture(): Api.OpenWeir {
   }
   const Profiles: Api.Profiles = {
     async setInPool(id, inPool) { change(id, { inPool }); },
+    // Pooling keeps the plan in use (D189).
     async setEnabled(id, on) {
-      const ids = profiles().rows.filter(row => row.id === id ? on : current === "subscription" ? row.active : row.inPool).map(row => row.id);
+      const ids = profiles().rows.filter(row => row.id === id ? on : row.inPool).map(row => row.id);
       if (!ids.length) throw new Error("no_profile");
-      await Plans.usePlan(current === "subscription" && ids.length > 1 ? "default" : current, ids);
+      await Plans.usePlan(current, ids);
     },
     async manualNodes() { return JSON.stringify(manual); },
     async addManualNode(document) { changeManual(undefined, document); },
@@ -174,7 +196,7 @@ export function createFixture(): Api.OpenWeir {
       if (!profile) throw { code: "not_found", message: "Profile not found", retryable: false };
       return { profile, active: profile.active, successor: profiles().rows.find(row => row.id !== id) };
     },
-    async remove(id) { publish(profiles().rows.filter(row => row.id !== id)); },
+    async remove(id) { unlink(id); publish(profiles().rows.filter(row => row.id !== id)); },
   };
   class SignInFlow implements Api.SignInFlow {
     private disposed = false;
@@ -192,7 +214,11 @@ export function createFixture(): Api.OpenWeir {
       this.check();
       if (!replace && accounts().rows.length) throw { code: "conflict", message: "Already signed in", retryable: false };
       accounts.set({ rows: [account] });
-      if (!profiles().rows.some(row => row.id === sample.id)) publish([...profiles().rows, sample]);
+      if (!profiles().rows.some(row => row.id === sample.id)) {
+        // Fetched again, the sample subscription's rules are its plan again.
+        if (!saved.some(item => item.id === extracted().id)) saved.push(extracted());
+        publish([...profiles().rows, sample]);
+      }
       this.dispose();
       return { provider: account, profiles: profiles() };
     }

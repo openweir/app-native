@@ -1,6 +1,6 @@
 import { batch, signal } from "nsh";
 import { createFeedback } from "../../../ui/Feedback";
-import { planStore, SUBSCRIPTION, type Group, type Rule } from "../../state/plans";
+import { planStore, type Group, type Rule } from "../../state/plans";
 import { groupName, ruleName } from "../../fixtures/rules";
 import { t } from "./strings";
 
@@ -19,7 +19,7 @@ const tab = signal<Tab>("rules");
 
 export function createRulesPage() {
   const store = planStore;
-  const exists = (id: string) => id === SUBSCRIPTION ? store.ownRules() : store.plans().some(plan => plan.id === id);
+  const exists = (id: string) => store.plans().some(plan => plan.id === id);
   /** The plan the page shows: the one picked in the list, else the one in use. */
   const shown = () => { const id = viewed(); return id && exists(id) ? id : store.current(); };
   const feedback = createFeedback();
@@ -29,21 +29,21 @@ export function createRulesPage() {
   const network = signal<{ id: string | null } | null>(null);
   const exit = signal<"warp" | "gate" | null>(null);
 
-  /** A plan's name as the page writes it: 默认, the subscription's name, or the user's. */
+  /** A plan's name as the page writes it: 默认, a subscription's plan by the subscription's name (D189),
+   * or the user's. */
   const nameOf = (id: string) => {
-    if (id === SUBSCRIPTION) return store.subscriptionName();
     const plan = store.plans().find(item => item.id === id);
-    return !plan || plan.builtin ? t.defaultPlan : plan.name;
+    return !plan || plan.builtin ? t.defaultPlan : plan.source?.name ?? plan.name;
   };
 
   return {
     store, feedback, shown, nameOf, rule, group, naming, network, exit,
     tab: () => tab(), setTab: (value: Tab) => tab.set(value),
-    /** The plan shown is the subscription's own rules: read only. */
-    own: () => shown() === SUBSCRIPTION,
+    /** The plan shown is a subscription's (D189): read only. */
+    readOnly: () => store.readOnly(shown()),
     /** Shows a plan (the list's selection), and edits go to it. */
     show: (id: string) => viewed.set(id === store.current() ? null : id),
-    /** Routes with a plan (for the subscription in use, D43) and shows it. */
+    /** Routes every subscription with a plan (D189) and shows it. */
     use(id: string) {
       batch(() => { store.use(id); viewed.set(null); });
     },

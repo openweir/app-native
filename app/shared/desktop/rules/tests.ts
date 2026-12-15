@@ -25,24 +25,35 @@ export function rulesTests(platform: Platform) {
   test("rules: the page opens from the sidebar", async () => {
     const app = await rules(platform);
     expect(app.count("id:rules-page")).toBe(1);
-    // 默认 is in use; the subscription's own rules are listed by its name with the 订阅 tag (D43, D63).
+    // 默认 is in use; the sample subscription's plan is listed by its name with the 订阅 tag (D63, D189).
     expect(label(app, "id:plan-default")).toContain("当前");
-    expect(label(app, "id:plan-subscription")).toContain("订阅");
+    expect(label(app, "id:plan-main-rules")).toContain("Clash 配置");
+    expect(label(app, "id:plan-main-rules")).toContain("订阅");
     expect(app.texts().some(text => text.startsWith("更新:"))).toBe(true);
   });
 
-  test("rules: choosing a plan routes with it; the subscription's own rules are read only", async () => {
+  test("rules: choosing a plan routes with it; a subscription's plan is read only, and copied to be changed (D189)", async () => {
     const app = await rules(platform);
-    await app.press("id:plan-subscription");
+    await app.press("id:plan-main-rules");
     await app.clock!.runFor(300);
-    // Shown, not yet used: its rules as the kernel writes them, no 添加规则.
+    // Shown, not yet used: its rules as its configuration writes them, where they come from, no 添加规则.
     expect(app.count("text:DOMAIN-SUFFIX,openai.com")).toBe(1);
+    expect(app.texts()).toContain("来自订阅「Clash 配置」，随订阅更新。要修改，请复制一份。");
     expect(app.count("id:rules-add")).toBe(0);
     expect(label(app, "id:plan-default")).toContain("当前");
     await app.press("id:plan-use");
     await app.clock!.runFor(300);
-    expect(label(app, "id:plan-subscription")).toContain("当前");
+    expect(label(app, "id:plan-main-rules")).toContain("当前");
     expect(app.count("id:plan-use")).toBe(0);
+    // A copy is the user's own: in use, and edited here.
+    await choose(app, "id:plan-menu", "复制方案…");
+    await app.waitFor("id:plan-dialog");
+    expect(app.value("id:plan-name")).toBe("Clash 配置 副本");
+    await app.press("id:dialog-submit");
+    await app.clock!.runFor(400);
+    expect(label(app, "id:plan-plan-1")).toContain("当前");
+    expect(label(app, "id:plan-plan-1")).not.toContain("订阅");
+    expect(app.count("id:rules-add")).toBe(1);
     // Back to 默认 from its menu.
     await app.rightClick("id:plan-default");
     await app.chooseMenuItem("使用「默认」");
@@ -246,7 +257,7 @@ export function rulesTests(platform: Platform) {
 
   test("rules: with no subscription the default plan still works", async () => {
     const app = await rules(platform, { samples: false });
-    expect(app.count("id:plan-subscription")).toBe(0);
+    expect(app.count("id:plan-main-rules")).toBe(0);
     expect(app.texts()).toContain("还没有订阅：方案照样可以编辑，导入订阅后按选中的方案分流。");
     await app.press("id:rules-add");
     await app.waitFor("id:rule-dialog");

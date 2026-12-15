@@ -2,26 +2,24 @@ import { cleanup, effect, Scroll, signal, untracked, View } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Badge, Button, Label, MenuButton, Notice, Page, Row, Section, Select, Switcher, metrics, os } from "../../../ui/Desktop";
 import { confirmAction } from "../../../ui/Feedback";
-import { subscriptionRules } from "../../fixtures/rules";
 import { chosenProfile } from "../../home/profiles";
-import { SUBSCRIPTION, type Rule } from "../../state/plans";
+import type { Plan, Rule } from "../../state/plans";
 import { common, language, say } from "../../strings/feedback";
-import { fileLine, utf8Size } from "../../traffic";
+import { fileLine } from "../../traffic";
 import { zh } from "../../zh";
 import type { DesktopApp } from "../app";
 import { GateDialog, GroupDialog, NetworkDialog, PlanNameDialog, RuleDialog, WarpDialog } from "./dialogs";
 import { GroupsView } from "./GroupsView";
 import { isIPv4, isIPv6 } from "./match";
-import { kernelTests, liveRules } from "./live";
 import { RulesView } from "./RulesView";
 import { createRulesPage, type RulesPage } from "./state";
 import { t } from "./strings";
 
-// 规则 on the desktops (D24, D28, D35, D39, D43, D49, D61, D63): the routing plans on the left — 默认 (the
-// bundled routing template), the subscription's own rules when it brings some (tagged 订阅, read only),
-// then the user's plans, each with its date and size — and the plan picked there on the right, under the
-// page's tabs 规则 · 策略组. A plan is used for the subscription in use (D43); the one in use is 当前.
-// In a narrow window the list folds into a popup over the plan.
+// 规则 on the desktops (D24, D28, D35, D39, D49, D61, D63, D189): the routing plans on the left — 默认 (the
+// bundled routing template), the plans of subscriptions that bring rules (tagged 订阅, read only, copied
+// to be changed), then the user's plans, each with its date and size — and the plan picked there on the
+// right, under the page's tabs 规则 · 策略组. One plan routes every subscription (D189); the one in use is
+// 当前. In a narrow window the list folds into a popup over the plan.
 //
 // Motion: rows and buttons wash on hover and deepen when pressed (150 ms); a dragged row lifts with a
 // shadow and follows the mouse while the rows it passes slide aside (150 ms, only while dragging, so a
@@ -51,13 +49,13 @@ export function RulesTab(props: { app: DesktopApp }) {
   const store = page.store;
   effect(page.sync);
   cleanup(() => store.view(null));
-  // The new-rule route: the form opens filled in, on the plan in use (or 默认 when the subscription's own
-  // rules are in use, which can't be edited); closing it returns to the page.
+  // The new-rule route: the form opens filled in, on the plan in use (or 默认 when a subscription's plan is
+  // in use, which can't be edited, D189); closing it returns to the page.
   effect(() => {
     const top = nav.top();
     if (top.id !== ruleRoute) return;
     untracked(() => {
-      page.show(store.current() === SUBSCRIPTION ? "default" : store.current());
+      page.show(store.readOnly(store.current()) ? "default" : store.current());
       page.setTab("rules");
       page.rule.set({ index: null, prefill: prefillOf(top.arg) });
     });
@@ -69,11 +67,11 @@ export function RulesTab(props: { app: DesktopApp }) {
     untracked(() => { page.setTab("groups"); nav.pop(); });
   });
   const wide = signal(true);
-  const editable = () => !page.own();
-  return <Page id="rules-page" title={zh.tabs[1]} caption={t.caption(page.nameOf(store.current()), chosenProfile() ? store.subscriptionName() : "")} width="full" fixed
+  const editable = () => !page.readOnly();
+  return <Page id="rules-page" title={zh.tabs[1]} caption={t.caption(page.nameOf(store.current()))} width="full" fixed
     switcher={<Switcher label={zh.tabs[1]} value={page.tab()} onChange={page.setTab} options={[
-      { value: "rules", label: page.own() ? t.rules : t.rulesCount(store.plan().rules.length), icon: "routes" },
-      { value: "groups", label: page.own() ? t.groups : t.groupsCount(store.plan().groups.length), icon: "layers" },
+      { value: "rules", label: t.rulesCount(store.plan().rules.length), icon: "routes" },
+      { value: "groups", label: t.groupsCount(store.plan().groups.length), icon: "layers" },
     ]} />}
     actions={<If when={editable()}>
       <Button id="rules-add" variant="primary" icon="plus" label={page.tab() === "rules" ? t.addRule : t.addGroup}
@@ -98,34 +96,32 @@ export function RulesTab(props: { app: DesktopApp }) {
   </Page>;
 }
 
-/** The plans as the list shows them: 默认, the subscription's own rules (when it brings some), the user's. */
+/** The plans as the list shows them: 默认, the subscriptions' (D189), the user's. */
 function plansOf(page: RulesPage) {
   const store = page.store;
-  const ownSize = () => utf8Size(JSON.stringify(kernelTests() ? liveRules() : subscriptionRules));
-  return [
-    ...store.plans().filter(plan => plan.builtin).map(plan => ({ id: plan.id, title: t.defaultPlan, line: fileLine(store.updatedOf(plan), store.sizeOf(plan), t.file), own: false })),
-    ...(store.ownRules() ? [{ id: SUBSCRIPTION, title: store.subscriptionName(), line: fileLine(Math.floor(Date.now() / 1000), ownSize(), t.file), own: true }] : []),
-    ...store.plans().filter(plan => !plan.builtin).map(plan => ({ id: plan.id, title: plan.name, line: fileLine(store.updatedOf(plan), store.sizeOf(plan), t.file), own: false })),
-  ];
+  const row = (plan: Plan) => ({ id: plan.id, title: page.nameOf(plan.id), line: fileLine(store.updatedOf(plan), store.sizeOf(plan), t.file), readOnly: !!plan.readOnly });
+  const plans = store.plans();
+  return [...plans.filter(plan => plan.builtin), ...plans.filter(plan => plan.readOnly), ...plans.filter(plan => !plan.builtin && !plan.readOnly)].map(row);
 }
 
-/** What can be done with a plan: use it, copy, rename, restore or delete it, and look for a newer template. */
+/** What can be done with a plan: use it, copy, rename, restore or delete it, and look for a newer template.
+ * A subscription's plan is only used and copied (D189). */
 function planItems(page: RulesPage, id: string): MenuItem[] {
   const store = page.store;
-  const own = id === SUBSCRIPTION;
+  const readOnly = store.readOnly(id);
   const builtin = store.plans().find(plan => plan.id === id)?.builtin ?? false;
   const shown = () => { if (page.shown() !== id) page.show(id); };
   return [
     { label: store.current() === id ? `${t.current} · ${page.nameOf(id)}` : t.useNamed(page.nameOf(id)), disabled: store.current() === id, onSelect: () => page.use(id) },
     { type: "separator" },
     { label: t.newPlan, onSelect: () => page.naming.set("new") },
-    { label: t.duplicate, disabled: own, onSelect: () => { shown(); page.naming.set("duplicate"); } },
-    { label: t.rename, disabled: own || builtin, onSelect: () => { shown(); page.naming.set("rename"); } },
+    { label: t.duplicate, onSelect: () => { shown(); page.naming.set("duplicate"); } },
+    { label: t.rename, disabled: readOnly || builtin, onSelect: () => { shown(); page.naming.set("rename"); } },
     { label: t.reset, disabled: !builtin || !store.modified(), onSelect: () => void resetPlan(page) },
     { type: "separator" },
     { label: store.templateCheck() === "checking" ? t.checking : t.checkTemplate, disabled: store.templateCheck() === "checking", onSelect: () => void store.checkTemplate() },
     { type: "separator" },
-    { label: t.remove, disabled: own || builtin, onSelect: () => void removePlan(page, id) },
+    { label: t.remove, disabled: readOnly || builtin, onSelect: () => void removePlan(page, id) },
   ];
 }
 
@@ -138,7 +134,7 @@ async function resetPlan(page: RulesPage) {
 async function removePlan(page: RulesPage, id: string) {
   const store = page.store;
   const plan = store.plans().find(item => item.id === id);
-  if (!plan || plan.builtin) return;
+  if (!plan || plan.builtin || plan.readOnly) return;
   const body = store.current() === id ? t.removeInUse(plan.rules.length) : t.removeIdle(plan.rules.length, page.nameOf(store.current()));
   if (!await confirmAction(language(), t.removeTitle(plan.name), body, t.removeAction)) return;
   store.view(id);
@@ -160,9 +156,9 @@ function PlanList(props: { page: RulesPage }) {
       <Section id="plan-list" title={t.plans} note={templateNote(page)} list>
         <Each of={plansOf(page)} key={plan => plan.id}>{plan =>
           <Row id={`plan-${plan().id}`} title={plan().title} subtitle={plan().line} selected={page.shown() === plan().id}
-            describe={[plan().title, plan().own ? t.subscriptionTag : "", store.current() === plan().id ? t.current : "", plan().line].filter(Boolean).join("，")}
+            describe={[plan().title, plan().readOnly ? t.subscriptionTag : "", store.current() === plan().id ? t.current : "", plan().line].filter(Boolean).join("，")}
             onPress={() => page.show(plan().id)} onContextMenu={() => void Menu.popup(planItems(page, plan().id))}>
-            <If when={plan().own}><Badge label={t.subscriptionTag} tone="plain" /></If>
+            <If when={plan().readOnly}><Badge label={t.subscriptionTag} tone="plain" /></If>
             <If when={store.current() === plan().id}><Badge label={t.current} tone="ok" /></If>
           </Row>
         }</Each>
@@ -177,13 +173,9 @@ function PlanList(props: { page: RulesPage }) {
   </Scroll>;
 }
 
-/** Why there is no subscription plan in the list: no subscription yet, or one with nodes only. */
+/** With no subscription yet, what the plans are for until there is one. */
 function SubscriptionNote() {
-  const subscription = () => chosenProfile();
-  return <>
-    <If when={!subscription()}><Label size="small" tone="muted">{t.noSubscription}</Label></If>
-    <If when={subscription() && !subscription()!.rules}><Label size="small" tone="muted">{t.noRules(subscription()!.title)}</Label></If>
-  </>;
+  return <If when={!chosenProfile()}><Label size="small" tone="muted">{t.noSubscription}</Label></If>;
 }
 
 /** The plan shown: its name (a popup of the plans when the list is folded), what it holds, 使用 when
@@ -193,22 +185,23 @@ function PlanHeader(props: { page: RulesPage; fold: boolean }) {
   const store = page.store;
   const id = () => page.shown();
   const plan = () => store.plans().find(item => item.id === id());
-  const info = () => page.own() ? t.ownNote(store.subscriptionName())
-    : `${fileLine(store.updatedOf(plan()!), store.sizeOf(plan()!), t.file)} · ${t.planInfo(plan()!.rules.length, plan()!.groups.length)}`;
+  const info = () => `${fileLine(store.updatedOf(plan()!), store.sizeOf(plan()!), t.file)} · ${t.planInfo(plan()!.rules.length, plan()!.groups.length)}`;
   return <View class="gap-1">
     <View class="flex-row items-center gap-2" style={{ minHeight: metrics.control }}>
       <If when={props.fold} else={<Label size={os === "windows" ? "heading" : "title"} weight="bold" lines={1} role="header">{page.nameOf(id())}</Label>}>
         <Label tone="muted">{t.plan}</Label>
         <Select id="plan-picker" label={t.plan} value={id()} onChange={page.show} width={160}
-          options={plansOf(page).map(item => ({ value: item.id, label: item.own ? t.tagged(item.title, t.subscriptionTag) : item.title }))} />
+          options={plansOf(page).map(item => ({ value: item.id, label: item.readOnly ? t.tagged(item.title, t.subscriptionTag) : item.title }))} />
       </If>
-      <If when={page.own()}><Badge label={t.readOnly} tone="plain" /></If>
+      <If when={page.readOnly()}><Badge label={t.readOnly} tone="plain" /></If>
       <If when={store.current() === id()}><Badge label={t.current} tone="ok" /></If>
       <MenuButton iconOnly id="plan-menu" label={t.planMenu} items={() => planItems(page, id())} />
       <View class="flex-1" />
       <If when={store.current() !== id()}><Button id="plan-use" label={t.use} describe={t.useNamed(page.nameOf(id()))} onPress={() => page.use(id())} /></If>
     </View>
     <Label size="small" tone="muted" lines={2}>{info()}</Label>
+    {/* Where a subscription's plan comes from, and how to change it (D189). */}
+    <If when={page.readOnly()}><Label size="small" tone="muted" lines={2}>{t.fromSource(page.nameOf(id()))}</Label></If>
     <If when={props.fold}><Label size="small" tone="muted">{templateNote(page)}</Label><SubscriptionNote /></If>
   </View>;
 }

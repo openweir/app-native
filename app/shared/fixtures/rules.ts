@@ -1,6 +1,6 @@
 // The 规则 tab's data until the routing backend lands (v1: read-only, D24). 我的方案 is the bundled
-// routing template (resources/routing, rendered by core/cmd/routingfixture); 订阅自带 is a sample of
-// what a subscription ships.
+// routing template (resources/routing, rendered by core/cmd/routingfixture); the subscription's is a
+// sample of what a subscription ships, extracted into a plan (D189).
 
 import { say } from "../strings/feedback";
 import { templateGroups, templateRules, templateVersion, type TemplateGroup, type TemplateRule } from "./template.generated";
@@ -98,17 +98,17 @@ export function matchHost(host: string, rules: TemplateRule[] = templateRules): 
   }) ?? rules[rules.length - 1];
 }
 
-/** 订阅自带: what the subscription ships, as written. */
-export const subscriptionGroups = [
-  { name: "节点选择", kind: "Selector", members: 12 },
-  { name: "自动选择", kind: "URLTest", members: 24 },
-  { name: "流媒体", kind: "Selector", members: 6 },
-  { name: "AI 服务", kind: "Selector", members: 4 },
-  { name: "全球直连", kind: "Selector", members: 2 },
+/** What a sample subscription (Clash 配置) brings, as its plan has it once extracted (D189): its groups,
+ * whose nodes are every node, and its rules as the configuration writes them. */
+export const subscriptionGroups: TemplateGroup[] = [
+  { name: "节点选择", key: "节点选择", type: "select", options: ["自动选择", "DIRECT"], nodes: true },
+  { name: "自动选择", key: "自动选择", type: "url-test", options: [], nodes: true },
+  { name: "流媒体", key: "流媒体", type: "select", options: ["节点选择", "自动选择"], nodes: true },
+  { name: "AI 服务", key: "AI 服务", type: "select", options: ["节点选择"], nodes: true },
+  { name: "全球直连", key: "全球直连", type: "select", options: ["DIRECT", "节点选择"], nodes: false },
 ];
 export const subscriptionRules = [
   ["DOMAIN-SUFFIX,openai.com", "AI 服务"], ["GEOSITE,youtube", "流媒体"], ["GEOSITE,telegram", "节点选择"],
   ["GEOIP,telegram,no-resolve", "节点选择"], ["GEOSITE,category-ads-all", "REJECT"], ["GEOSITE,cn", "全球直连"],
   ["GEOIP,CN", "全球直连"], ["MATCH", "节点选择"],
 ] as const;
-export const subscriptionRuleCount = 412;

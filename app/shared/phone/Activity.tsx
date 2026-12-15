@@ -152,7 +152,8 @@ export function ConnectionPage(props: {
   const host = row.host.replace(/:\d+$/, "");
   const ip = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
   const prefill: Partial<Rule> = ip ? { kind: "IP-CIDR", value: `${host}/32`, noResolve: true } : { kind: "DOMAIN-SUFFIX", value: host };
-  const locked = () => planStore.usingSubscription();
+  // A subscription's plan in use can't be added to (D189): it is copied first.
+  const locked = () => planStore.readOnly(planStore.current());
   return <View class="flex-1 bg-background">
     <CollapsingPage title={row.host} back={props.back} bottom={props.bottom}>
       <Group note={t.connected(row.protocol)}>
