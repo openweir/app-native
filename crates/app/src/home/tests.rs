@@ -17,7 +17,10 @@ async fn offline_group(app: &App, matches: impl Fn(&str) -> bool) -> HomePanel {
         panel
             .wait_for(|value| {
                 value.source == PanelSource::Configuration
-                    && value.groups.first().is_some_and(|group| matches(&group.name))
+                    && value
+                        .groups
+                        .first()
+                        .is_some_and(|group| matches(&group.name))
             })
             .await
             .unwrap()
