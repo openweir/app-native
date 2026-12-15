@@ -222,7 +222,7 @@ impl RefreshState {
     }
 }
 
-fn position(list: &ProfileList, id: &ProfileId) -> Result<usize, StoreError> {
+pub(super) fn position(list: &ProfileList, id: &ProfileId) -> Result<usize, StoreError> {
     list.profiles
         .iter()
         .position(|profile| &profile.id == id)

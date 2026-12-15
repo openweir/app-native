@@ -774,8 +774,11 @@ async fn manual_nodes_validate_edit_and_remove() {
         .unwrap();
     scene.reopen();
     let profiles = &scene.library.profiles;
-    let summary = profiles.manual_nodes().await.unwrap();
-    assert!(summary.contains("Paris") && !summary.contains("secret"));
+    let id = ProfileId::new("manual".into()).unwrap();
+    let summary = profiles.nodes(&id).await.unwrap();
+    assert_eq!(summary.len(), 1);
+    assert_eq!(summary[0].name, "Paris");
+    assert_eq!(summary[0].protocol, "trojan");
     profiles
         .change_manual_node(Some("Paris"), None)
         .await
@@ -874,4 +877,61 @@ async fn edited_plan_routes_a_pool_and_restores() {
     ));
     profiles.delete_plan(&id).await.unwrap();
     assert!(profiles.get_plan(&id).await.is_err());
+}
+
+#[tokio::test]
+async fn saved_nodes_match_the_inspection_after_reopening_without_a_core() {
+    let mut scene = Scene::new(
+        &format!(
+            "{NODES}  - {{name: Home, type: tailscale}}\n  - {{name: Mesh, type: zerotier}}\n  - {{name: VPN, type: easytier}}\n"
+        ),
+        "zh",
+    );
+    let id = scene.import().await;
+    assert!(scene.state().inspections.contains_key(&id));
+    let nodes = scene.library.profiles.nodes(&id).await.unwrap();
+    assert_eq!(
+        nodes.len() as u32,
+        scene.stored().profiles[0].proxy_count.unwrap()
+    );
+    assert_eq!(
+        nodes
+            .iter()
+            .map(|n| (n.name.as_str(), n.protocol.as_str(), n.region.as_str()))
+            .collect::<Vec<_>>(),
+        [("香港 01", "ss", "HK"), ("日本 01", "ss", "JP")]
+    );
+    scene.kernel.set_core_available(false);
+    scene.reopen();
+    assert!(scene.state().inspections.is_empty());
+    assert_eq!(scene.library.profiles.nodes(&id).await.unwrap(), nodes);
+}
+
+#[tokio::test]
+async fn node_reads_all_fields_and_reports_missing_names() {
+    let scene = Scene::new(
+        "defaults: &base {server: a.test, port: 8080}\nproxies: [{<<: *base, name: A, type: http, headers: {Host: b.test}, tls: true}]",
+        "en",
+    );
+    let id = scene.import().await;
+    let profiles = &scene.library.profiles;
+    let value: serde_json::Value =
+        serde_json::from_str(&profiles.node(&id, "A").await.unwrap()).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"name":"A","type":"http","server":"a.test","port":8080,"headers":{"Host":"b.test"},"tls":true})
+    );
+    let missing = ProfileId::new("absent".into()).unwrap();
+    assert_eq!(
+        profiles.nodes(&missing).await.unwrap_err().code,
+        ProfileCode::UnknownProfile
+    );
+    assert_eq!(
+        profiles.node(&missing, "A").await.unwrap_err().code,
+        ProfileCode::UnknownProfile
+    );
+    assert_eq!(
+        profiles.node(&id, "B").await.unwrap_err().code,
+        ProfileCode::UnknownProfile
+    );
 }

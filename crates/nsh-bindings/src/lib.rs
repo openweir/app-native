@@ -14,11 +14,11 @@ use nsh_core::prelude::{signal, spawn};
 use std::sync::Arc;
 
 macro_rules! mirror {
-    ($(#[$meta:meta])* $name:ident { $($field:ident: $ty:ty),* $(,)? }) => {
+    ($(#[$meta:meta])* $name:ident { $($(#[$doc:meta])* $field:ident: $ty:ty),* $(,)? }) => {
         $(#[$meta])*
         #[derive(Clone, PartialEq, JsObject)]
         pub struct $name {
-            $(pub $field: $ty,)*
+            $($(#[$doc])* pub $field: $ty,)*
         }
     };
 }
@@ -358,6 +358,17 @@ mirror! {
     }
 }
 
+mirror! {
+    /// A saved proxy available without a running tunnel.
+    ProfileNode {
+        /// Proxy name in the source profile.
+        name: String,
+        /// Proxy type from the configuration.
+        protocol: String,
+        /// Region code, or an empty string when unknown.
+        region: String,
+    }
+}
 mirror! {
     /// Profile metadata without configuration or subscription URLs.
     ProfileRow {
@@ -944,9 +955,34 @@ impl Profiles {
         })
         .await
     }
-    /// Read non-secret manual proxy summaries.
-    pub async fn manual_nodes() -> Result<String, String> {
-        run(|host| async move { Ok(host.library.profiles.manual_nodes().await?) }).await
+    /// List saved proxies in configuration order.
+    pub async fn nodes(id: String) -> Result<Vec<ProfileNode>, String> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .nodes(&store::ProfileId::new(id)?)
+                .await?
+                .into_iter()
+                .map(|node| ProfileNode {
+                    name: node.name,
+                    protocol: node.protocol,
+                    region: node.region,
+                })
+                .collect())
+        })
+        .await
+    }
+    /// Read the complete proxy settings as JSON.
+    pub async fn node(id: String, name: String) -> Result<String, String> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .node(&store::ProfileId::new(id)?, &name)
+                .await?)
+        })
+        .await
     }
     /// Check for a newer routing template and optionally apply it.
     pub async fn check_template(apply: bool) -> Result<String, String> {

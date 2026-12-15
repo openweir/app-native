@@ -175,6 +175,12 @@ pub struct LibraryState {
     pub report: Option<CompositionReport>,
     pub accounts: Vec<AccountSummary>,
 }
+#[derive(Debug, PartialEq, Eq)]
+pub struct ProfileNode {
+    pub name: String,
+    pub protocol: String,
+    pub region: String,
+}
 pub struct Profiles {
     core: Arc<library::Core>,
 }

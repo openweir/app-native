@@ -11,6 +11,7 @@ mod configured_rules;
 mod imports;
 mod manual;
 mod networks;
+mod nodes;
 mod routing;
 #[cfg(test)]
 mod tests;
