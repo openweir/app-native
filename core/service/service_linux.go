@@ -146,6 +146,7 @@ type system struct {
 }
 
 func serveSystem(ctx context.Context, listener net.Listener, logger *slog.Logger, machine system) error {
+	silenceMihomo()
 	executable, err := os.Executable()
 	if err != nil {
 		return err

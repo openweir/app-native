@@ -86,6 +86,7 @@ type sessionEvent struct {
 }
 
 func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power.Queue, restart func()) error {
+	silenceMihomo()
 	executable, err := os.Executable()
 	if err != nil {
 		return err
