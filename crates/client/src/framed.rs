@@ -81,7 +81,7 @@ impl FramedConnection {
             let mut call = Call {
                 session: &session,
                 id: request.id,
-                abort_on_drop: true,
+                abort_on_drop: false,
             };
             let reply = tokio::select! {
                 biased;
@@ -194,7 +194,6 @@ impl Call<'_> {
             stamp_deadline(&mut request, budget.saturating_sub(started.elapsed()))
                 .map_err(|_| timed_out())?;
             if request.encoded_len() > frame::MAX_REQUEST {
-                self.abort_on_drop = false;
                 return Err(invalid_request());
             }
             let bytes = frame::encode(Kind::Request, &request.encode_to_vec())
@@ -208,6 +207,7 @@ impl Call<'_> {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .insert(self.id, sender);
+            self.abort_on_drop = true;
             writer
                 .write_all(&bytes)
                 .await
