@@ -43,7 +43,9 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
   bottom?: number;
   stage?: (span: { start: number; end: number } | null) => void;
   nodesButton?: (open: () => void) => JSX.Element;
-  panelBottom?: number }) {
+  panelBottom?: number;
+  addProvider?: () => void;
+  addSubscription?: () => void }) {
   const { home, skin } = props;
   const app = props.app;
   const width = signal(960);
@@ -232,9 +234,9 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
               </View>
               <View class="flex-row gap-2">
                 <Button wide size="large" variant="primary" icon="user" label={zh.signIn} id="sign-in"
-                  onPress={() => { app?.pending.set({ kind: "provider", url: "" }); app?.go(4); }} />
+                  onPress={() => { if (props.addProvider) props.addProvider(); else { app?.pending.set({ kind: "provider", url: "" }); app?.go(4); } }} />
                 <Button wide size="large" icon="plus" label={zh.importSub} id="import"
-                  onPress={() => { app?.pending.set({ kind: "import", url: "", name: "" }); app?.go(4); }} />
+                  onPress={() => { if (props.addSubscription) props.addSubscription(); else { app?.pending.set({ kind: "import", url: "", name: "" }); app?.go(4); } }} />
               </View>
             </View>
           </If>

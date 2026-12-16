@@ -158,4 +158,18 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.shows("id:sign-in")).toBe(true);
     expect(app.shows("id:import")).toBe(true);
   });
+
+  for (const width of platform === "ios" ? [390, 1024] : [412]) {
+    test(`without the samples, the home's way in at ${width} wide adds a subscription and opens the providers`, async () => {
+      const empty = () => open("./App.tsx", { platform, width, height: width > 500 ? 1366 : 844, locale: "zh-CN", clock: {} });
+      let app = await empty();
+      await app.waitFor(`text:${zh.firstTitle}`);
+      await app.press("id:import");
+      await app.waitFor("text:Trojan");
+      app = await empty();
+      await app.waitFor(`text:${zh.firstTitle}`);
+      await app.press("id:sign-in");
+      await app.waitFor("role:header[添加服务商]");
+    });
+  }
 }

@@ -66,7 +66,8 @@ const navItems = (): NavItem[] => tabs.map((index, at) => ({ title: zh.tabs[inde
 export function PhoneShell(props: {
   home: HomeState; skin: Skin;
   wide?: boolean;
-  wideHome?: (bottom: () => number, stage: (span: { start: number; end: number } | null) => void, panelBottom: () => number) => JSX.Element;
+  wideHome?: (bottom: () => number, stage: (span: { start: number; end: number } | null) => void, panelBottom: () => number,
+    add: { provider: () => void; subscription: () => void }) => JSX.Element;
   adaptive?: () => WindowLayout;
 }) {
   const home = props.home;
@@ -274,7 +275,7 @@ export function PhoneShell(props: {
       </NavPage>;
     }}</NavStack>
     </AdaptiveFrame>
-    }>{props.wideHome!(homeBottom, span => homeStage.set(span), panelBottom)}</If>
+    }>{props.wideHome!(homeBottom, span => homeStage.set(span), panelBottom, { provider: () => fromHome("providers"), subscription: () => fromHome("add-type") })}</If>
     <If when={bar() === "rail"} else={
       <If when={bar() === "glass"} else={
         <If when={floating()} else={<If when={!androidRail()}>{tabBar("phone-tabs", platform.os === "android" ? "bg-muted" : "")}</If>}>
