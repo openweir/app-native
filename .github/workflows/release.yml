@@ -286,8 +286,12 @@ jobs:
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/signing/release.jks"
           printf '%s' "$KEYSTORE" | base64 -d > "$ANDROID_KEYSTORE_PATH"
           unset KEYSTORE
-          ./gradlew --no-daemon :app:verifyReleaseLicenses :app:assembleRelease :app:bundleRelease
-          mv app/build/outputs/apk/release/app-release.apk "OpenWeir-$VERSION-android.apk"
+          ./gradlew --no-daemon :app:verifyReleaseLicenses :app:bundleRelease
+          ./gradlew --no-daemon -PsplitApks=true :app:assembleRelease
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mv "app/build/outputs/apk/release/app-$abi-release.apk" "OpenWeir-$VERSION-android-$abi.apk"
+          done
+          mv app/build/outputs/apk/release/app-universal-release.apk "OpenWeir-$VERSION-android.apk"
           mv app/build/outputs/bundle/release/app-release.aab "OpenWeir-$VERSION-android.aab"
       - if: always()
         run: |
@@ -299,7 +303,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           case "$APP" in
-            android) files=(android/OpenWeir-"$VERSION"-android.{apk,aab}) ;;
+            android) files=(android/OpenWeir-"$VERSION"-android-{arm64-v8a,armeabi-v7a,x86_64}.apk android/OpenWeir-"$VERSION"-android.{apk,aab}) ;;
             macos)
               files=(target/desktop/macos/release/*/OpenWeir-"$VERSION"-macos-*.dmg)
               for archive in target/desktop/macos/release/*/"OpenWeir for Mac-$VERSION-macos-"*.tar.gz; do

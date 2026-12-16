@@ -24,7 +24,7 @@ serde_json = "1"
 
 [target.'cfg(target_os = "android")'.dependencies]
 rusqlite = { version = "0.41", features = ["bundled"] }
-embedding = { package = "nsh-platform-android", git = "https://github.com/longbridge/nsh", rev = "24aaed6cad66d4456cbaae5145694dd9c1aafae0", default-features = false, features = ["js", "plot", "editor"] }
+embedding = { package = "nsh-platform-android", git = "https://github.com/longbridge/nsh", rev = "24aaed6cad66d4456cbaae5145694dd9c1aafae0", default-features = false, features = ["js", "plot"] }
 nsh-base = { git = "https://github.com/longbridge/nsh", rev = "24aaed6cad66d4456cbaae5145694dd9c1aafae0", default-features = false }
 
 [patch.crates-io]
@@ -34,4 +34,13 @@ nsh-core = { git = "https://github.com/longbridge/nsh", rev = "24aaed6cad66d4456
 opt-level = "s"
 
 [profile.release.package.quickjs-jit-macro]
+strip = "none"
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dist.build-override]
 strip = "none"

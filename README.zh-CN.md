@@ -47,7 +47,7 @@
 | macOS | macOS 26 及以上，Apple 芯片或 Intel | `.dmg`，内含已签名并公证的应用（`.tar.gz` 里是同一个应用，供更新用） |
 | Windows | Windows 10 1809 及以上，x64 或 Arm64 | `.msi` 安装程序（`.zip` 里是同一个 MSI，供更新用） |
 | Linux | GTK 4.14 及以上和 systemd，x86-64 或 arm64 | `.deb` 或 `.rpm`（`.tar.gz` 里是这两个包和签名的校验和，供更新用） |
-| Android | Android 8.0 及以上 | `.apk` |
+| Android | Android 8.0 及以上 | `.apk`（分架构 `arm64-v8a` / `armeabi-v7a` / `x86_64` 或通用包） |
 
 iOS 版另行维护（闭源）。
 

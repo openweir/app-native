@@ -21,6 +21,8 @@ def runtime = tasks.register('embedRuntime') {
     }
 }
 
+def splitApks = providers.gradleProperty('splitApks').getOrElse('false').toBoolean()
+
 android {
     namespace 'org.openweir.app'
     compileSdk 35
@@ -32,7 +34,32 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        if (!splitApks) {
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        }
+    }
+    if (splitApks) {
+        splits {
+            abi {
+                enable true
+                reset()
+                include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+                universalApk true
+            }
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = splitApks
+        }
+        resources {
+            excludes += [
+                'google/protobuf/*.proto',
+                'core/java_features_proto-descriptor-set.proto.bin',
+                '**/*.kotlin_builtins',
+                'kotlin-tooling-metadata.json',
+            ]
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -52,6 +79,9 @@ android {
     buildTypes {
         debug { buildConfigField 'boolean', 'NSH_DEV', providers.gradleProperty('nshDev').getOrElse('false').toBoolean().toString() }
         release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             buildConfigField 'boolean', 'NSH_DEV', 'false'
             if (System.getenv('ANDROID_KEYSTORE_PATH')) signingConfig signingConfigs.release
         }
@@ -102,6 +132,9 @@ tasks.register('phoneBundle', Exec) {
     outputs.dir output
     doFirst { delete output }
     commandLine 'nsh', 'build', '../../app/android/App.tsx', '--release', '--out', output
+    doLast {
+        delete new File(output, 'bundle.js'), new File(output, 'bundle.js.map')
+    }
 }
 
 tasks.register('goCore', Exec) {

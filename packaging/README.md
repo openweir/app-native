@@ -99,7 +99,7 @@ to 255 for MSI, patch to 999, keeping codes below Android's limit.
 
 Native arm64 and x64 runners attach notarized macOS `.dmg` installers and app archives,
 signed Windows MSIs and ZIPs, and Linux deb/rpm files and signed-checksum tarballs.
-Android attaches a signed universal APK and AAB. Only after all builds succeed
+Android attaches signed per-ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`) and universal APKs plus an AAB. Only after all builds succeed
 does CI download the six desktop archives from that release, sign the combined
 feed and attach the signature followed by `latest.json`. For build or upload
 failures, correct runner or credential settings and choose **Re-run failed jobs**
