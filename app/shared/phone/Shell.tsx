@@ -160,7 +160,7 @@ export function PhoneShell(props: {
   };
   const push = (next: AccountRoute) => nav.push(next);
   const done = () => nav.popToRoot();
-  const fromHome = (next: string) => { if (panes()) select({ index: tabs.indexOf(4) }); nav.push(next); };
+  const fromHome = (next: string) => { if (panes() || (props.wide && props.wideHome)) select({ index: tabs.indexOf(4) }); nav.push(next); };
   effect(() => { if (panel() && ["nodes", "node-group"].includes(String(nav.routes()[nav.routes().length - 1]))) untracked(() => nav.popToRoot()); });
   const NavPage = (page: Parameters<typeof SystemPage>[0]) => {
     const depth = untracked(() => nav.routes().length);
