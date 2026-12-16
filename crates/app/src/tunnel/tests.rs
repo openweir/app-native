@@ -6,7 +6,7 @@ use client::{
 };
 use platform::{PlatformError, autostart::LoginItemStatus};
 use std::sync::Mutex as SyncMutex;
-use testkit::FakeKernel;
+use testkit::{FakeKernel, Op};
 
 #[derive(Default)]
 pub(crate) struct Host {
@@ -15,7 +15,6 @@ pub(crate) struct Host {
     recovery: SyncMutex<Option<RecoveryState>>,
     extension: AtomicBool,
     pending: AtomicBool,
-    start_failure: SyncMutex<Option<ErrorCode>>,
     blocked: AtomicBool,
     entered: Notify,
     release: Notify,
@@ -113,9 +112,6 @@ impl KernelBackend for Host {
         self.inner.validate(config).await
     }
     async fn start(&self, config: &TunnelConfig) -> Result<Option<CompositionReport>, KernelError> {
-        if let Some(code) = self.start_failure.lock().unwrap().take() {
-            self.inner.fail_next(error(code));
-        }
         self.inner.start(config).await
     }
     async fn reload(
@@ -567,7 +563,7 @@ async fn other_hosts_do_not_offer_extension_maintenance() {
     );
     assert_eq!(host.count("start"), 0);
     drop(app);
-    *host.start_failure.lock().unwrap() = Some(ErrorCode::Timeout);
+    host.inner.fail_next(Op::Start, error(ErrorCode::Timeout));
     let app = login(&dir, host.clone(), true, true);
     wait(&app, |state| state.last_error.is_some()).await;
     app.tunnel.refresh().await.unwrap();
@@ -724,7 +720,7 @@ async fn overview_actions() {
 #[tokio::test]
 async fn a_failed_connection_returns_the_switch() {
     let (_dir, host, app) = fixture().await;
-    *host.start_failure.lock().unwrap() = Some(ErrorCode::Timeout);
+    host.inner.fail_next(Op::Start, error(ErrorCode::Timeout));
     app.tunnel.connect().await.unwrap_err();
     assert_eq!(snapshot(&app).phase, Phase::Idle);
     assert!(snapshot(&app).last_error.is_some());
@@ -738,7 +734,7 @@ async fn extension_setup_waits_for_an_explicit_retry() {
         (ErrorCode::ExtensionNeedsReboot, Phase::NeedsReboot),
     ] {
         let (_dir, host, app) = fixture().await;
-        *host.start_failure.lock().unwrap() = Some(code);
+        host.inner.fail_next(Op::Start, error(code));
         app.tunnel.connect().await.unwrap_err();
         app.tunnel.refresh().await.unwrap();
         assert_eq!(snapshot(&app).phase, phase);

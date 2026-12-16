@@ -3,11 +3,39 @@ use std::{
     env, io,
     path::{Path, PathBuf},
     process::{Child, Command},
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 use tempfile::TempDir;
 use tokio::time::{Instant, sleep};
+
+fn built() -> io::Result<PathBuf> {
+    static BUILT: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    BUILT
+        .get_or_init(|| build().map_err(|error| error.to_string()))
+        .clone()
+        .map_err(io::Error::other)
+}
+
+fn build() -> io::Result<PathBuf> {
+    let exe = env::current_exe()?;
+    let directory = exe
+        .parent()
+        .ok_or_else(|| io::Error::other("test binary path"))?;
+    let path = directory.join("openweir-dev-service");
+    let partial = directory.join(format!("openweir-dev-service.{}", std::process::id()));
+    let status = Command::new("go")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../core"))
+        .args(["build", "-o"])
+        .arg(&partial)
+        .arg("./service")
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!("go build: {status}")));
+    }
+    std::fs::rename(&partial, &path)?;
+    Ok(path)
+}
 
 pub struct DevService {
     child: Option<Child>,
@@ -16,31 +44,11 @@ pub struct DevService {
 }
 
 impl DevService {
-    pub fn enabled() -> bool {
-        env::var_os("OPENWEIR_E2E").as_deref() == Some("1".as_ref())
-    }
-
     pub async fn start() -> io::Result<Self> {
         let directory = tempfile::tempdir_in("/tmp")?;
         let binary = match env::var_os("OPENWEIR_DEV_SERVICE") {
             Some(path) => PathBuf::from(path).canonicalize()?,
-            None => {
-                let path = directory.path().join("service");
-                let output = path.clone();
-                let status = tokio::task::spawn_blocking(move || {
-                    Command::new("go")
-                        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../core"))
-                        .args(["build", "-o"])
-                        .arg(output)
-                        .arg("./service")
-                        .status()
-                })
-                .await??;
-                if !status.success() {
-                    return Err(io::Error::other(format!("go build: {status}")));
-                }
-                path
-            }
+            None => tokio::task::spawn_blocking(built).await??,
         };
         let mut service = Self {
             directory,

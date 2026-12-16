@@ -650,6 +650,63 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Op {
+    RegisterWarp,
+    ListVpnGate,
+    GetInfo,
+    GetStatus,
+    PrepareStart,
+    Validate,
+    Start,
+    Reload,
+    Stop,
+    SetMode,
+    SetSystemProxy,
+    InspectSource,
+    ListGroups,
+    SelectProxy,
+    HealthCheck,
+    PollTraffic,
+    PollConnections,
+    CloseConnection,
+    CloseAllConnections,
+    PollLogs,
+    Claim,
+    TakeOver,
+    DeactivateExtension,
+}
+
+impl Op {
+    fn name(self) -> &'static str {
+        match self {
+            Self::RegisterWarp => "register_warp",
+            Self::ListVpnGate => "list_vpn_gate",
+            Self::GetInfo => "get_info",
+            Self::GetStatus => "get_status",
+            Self::PrepareStart => "prepare_start",
+            Self::Validate => "validate",
+            Self::Start => "start",
+            Self::Reload => "reload",
+            Self::Stop => "stop",
+            Self::SetMode => "set_mode",
+            Self::SetSystemProxy => "set_system_proxy",
+            Self::InspectSource => "inspect_source",
+            Self::ListGroups => "list_groups",
+            Self::SelectProxy => "select_proxy",
+            Self::HealthCheck => "health_check",
+            Self::PollTraffic => "poll_traffic",
+            Self::PollConnections => "poll_connections",
+            Self::CloseConnection => "close_connection",
+            Self::CloseAllConnections => "close_all_connections",
+            Self::PollLogs => "poll_logs",
+            Self::Claim => "claim",
+            Self::TakeOver => "take_over",
+            Self::DeactivateExtension => "deactivate_extension",
+        }
+    }
+}
+
 pub struct FakeKernel {
     recorder: Recorder,
     state: Mutex<State>,
@@ -661,7 +718,7 @@ struct State {
     available: bool,
     prepared: bool,
     ownership: Ownership,
-    failures: VecDeque<KernelError>,
+    failures: HashMap<Op, VecDeque<KernelError>>,
     groups: Vec<ProxyGroup>,
     connections: Vec<Connection>,
     logs: Vec<LogEntry>,
@@ -700,7 +757,7 @@ impl FakeKernel {
                 available: true,
                 prepared: false,
                 ownership: Ownership::Available,
-                failures: VecDeque::new(),
+                failures: HashMap::new(),
                 groups: vec![],
                 connections: vec![],
                 logs: vec![],
@@ -715,8 +772,12 @@ impl FakeKernel {
     pub fn recorder(&self) -> &Recorder {
         &self.recorder
     }
-    pub fn fail_next(&self, error: KernelError) {
-        lock(&self.state).failures.push_back(error);
+    pub fn fail_next(&self, op: Op, error: KernelError) {
+        lock(&self.state)
+            .failures
+            .entry(op)
+            .or_default()
+            .push_back(error);
     }
     pub fn set_core_available(&self, available: bool) {
         let mut state = lock(&self.state);
@@ -726,11 +787,11 @@ impl FakeKernel {
     pub fn set_takeover(&self, takeover: Takeover) {
         lock(&self.state).takeover = takeover;
     }
-    fn operation(&self, name: &str) -> Result<MutexGuard<'_, State>> {
+    fn operation(&self, op: Op) -> Result<MutexGuard<'_, State>> {
         let mut state = lock(&self.state);
-        self.recorder.record(name);
-        if let Some(err) = state.failures.pop_front() {
-            if name == "start"
+        self.recorder.record(op.name());
+        if let Some(err) = state.failures.get_mut(&op).and_then(VecDeque::pop_front) {
+            if op == Op::Start
                 && !state.running()
                 && matches!(err.code, ErrorCode::ApplyFailed | ErrorCode::InboundFailed)
             {
@@ -845,7 +906,7 @@ impl ExitsBackend for FakeKernel {
         protocol: WarpProtocol,
         account: Option<&WarpAccount>,
     ) -> Result<WarpAccount> {
-        self.operation("register_warp")?.require_running()?;
+        self.operation(Op::RegisterWarp)?.require_running()?;
         Ok(WarpAccount {
             device_id: account.map_or_else(|| "device".into(), |old| old.device_id.clone()),
             token: "token".into(),
@@ -860,7 +921,7 @@ impl ExitsBackend for FakeKernel {
         })
     }
     async fn list_vpn_gate(&self, _via: &str) -> Result<Vec<VpnGateServer>> {
-        self.operation("list_vpn_gate")?.require_running()?;
+        self.operation(Op::ListVpnGate)?.require_running()?;
         Ok(["KR", "JP", "US"]
             .into_iter()
             .map(|country| VpnGateServer {
@@ -897,7 +958,7 @@ impl KernelBackend for FakeKernel {
         state.available || state.prepared
     }
     async fn get_info(&self) -> Result<HostInfo> {
-        let state = self.operation("get_info")?;
+        let state = self.operation(Op::GetInfo)?;
         Ok(HostInfo {
             protocol_version: 1,
             service_version: "simulated".into(),
@@ -907,22 +968,22 @@ impl KernelBackend for FakeKernel {
         })
     }
     async fn get_status(&self) -> Result<HostStatus> {
-        let state = self.operation("get_status")?;
+        let state = self.operation(Op::GetStatus)?;
         Ok(HostStatus {
             connection_count: state.connections.len() as u32,
             ..state.status.clone()
         })
     }
     async fn prepare_start(&self, _options: &RunOptions) -> Result<()> {
-        self.operation("prepare_start")?.prepared = true;
+        self.operation(Op::PrepareStart)?.prepared = true;
         Ok(())
     }
     async fn validate(&self, config: &TunnelConfig) -> Result<Option<CompositionReport>> {
-        self.operation("validate")?.require_core()?;
+        self.operation(Op::Validate)?.require_core()?;
         configured(config).map(|(report, _)| report)
     }
     async fn start(&self, config: &TunnelConfig) -> Result<Option<CompositionReport>> {
-        let mut state = self.operation("start")?;
+        let mut state = self.operation(Op::Start)?;
         if state.running() {
             return Err(error(
                 ErrorCode::AlreadyRunning,
@@ -943,12 +1004,12 @@ impl KernelBackend for FakeKernel {
         Ok(report)
     }
     async fn reload(&self, config: &TunnelConfig) -> Result<Option<CompositionReport>> {
-        let mut state = self.operation("reload")?;
+        let mut state = self.operation(Op::Reload)?;
         state.require_running()?;
         state.apply(config)
     }
     async fn stop(&self) -> Result<()> {
-        let mut state = self.operation("stop")?;
+        let mut state = self.operation(Op::Stop)?;
         state.prepared = false;
         state.status.state = RunState::Stopped;
         state.status.started_at_unix_ms = 0;
@@ -962,24 +1023,24 @@ impl KernelBackend for FakeKernel {
         Ok(())
     }
     async fn set_mode(&self, mode: Mode) -> Result<()> {
-        self.operation("set_mode")?.status.mode = mode;
+        self.operation(Op::SetMode)?.status.mode = mode;
         Ok(())
     }
     async fn set_system_proxy(&self, on: bool) -> Result<()> {
-        self.operation("set_system_proxy")?
+        self.operation(Op::SetSystemProxy)?
             .status
             .system_proxy_enabled = on;
         Ok(())
     }
     async fn inspect_source(&self, yaml: &str, info_filter: &str) -> Result<SourceInspection> {
-        self.operation("inspect_source")?.require_core()?;
+        self.operation(Op::InspectSource)?.require_core()?;
         subscription(yaml, filter(info_filter)?.as_ref()).map(|(inspection, _)| inspection)
     }
     async fn list_groups(&self) -> Result<Vec<ProxyGroup>> {
-        Ok(self.operation("list_groups")?.groups.clone())
+        Ok(self.operation(Op::ListGroups)?.groups.clone())
     }
     async fn select_proxy(&self, group: &str, proxy: &str) -> Result<()> {
-        let mut state = self.operation("select_proxy")?;
+        let mut state = self.operation(Op::SelectProxy)?;
         let target = state
             .groups
             .iter_mut()
@@ -1000,7 +1061,7 @@ impl KernelBackend for FakeKernel {
         Ok(())
     }
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<()> {
-        let mut state = self.operation("health_check")?;
+        let mut state = self.operation(Op::HealthCheck)?;
         let members = state
             .groups
             .iter()
@@ -1035,7 +1096,7 @@ impl KernelBackend for FakeKernel {
         Ok(())
     }
     async fn poll_traffic(&self) -> Result<Vec<TrafficSample>> {
-        let mut state = self.operation("poll_traffic")?;
+        let mut state = self.operation(Op::PollTraffic)?;
         if !state.running() {
             return Ok(vec![]);
         }
@@ -1055,7 +1116,7 @@ impl KernelBackend for FakeKernel {
         }])
     }
     async fn poll_connections(&self) -> Result<Vec<Connection>> {
-        let mut state = self.operation("poll_connections")?;
+        let mut state = self.operation(Op::PollConnections)?;
         let chain = state.chain();
         for flow in &mut state.connections {
             flow.chains.clone_from(&chain);
@@ -1065,19 +1126,19 @@ impl KernelBackend for FakeKernel {
         Ok(state.connections.clone())
     }
     async fn close_connection(&self, id: &str) -> Result<()> {
-        let mut state = self.operation("close_connection")?;
+        let mut state = self.operation(Op::CloseConnection)?;
         state.require_running()?;
         state.connections.retain(|flow| flow.id != id);
         Ok(())
     }
     async fn close_all_connections(&self) -> Result<()> {
-        let mut state = self.operation("close_all_connections")?;
+        let mut state = self.operation(Op::CloseAllConnections)?;
         state.require_running()?;
         state.connections.clear();
         Ok(())
     }
     async fn poll_logs(&self, level: LogLevel) -> Result<Vec<LogEntry>> {
-        let mut state = self.operation("poll_logs")?;
+        let mut state = self.operation(Op::PollLogs)?;
         if state
             .log_level
             .replace(level)
@@ -1106,15 +1167,15 @@ impl KernelBackend for FakeKernel {
             .collect())
     }
     async fn claim(&self) -> Result<()> {
-        self.operation("claim")?.ownership = Ownership::Caller;
+        self.operation(Op::Claim)?.ownership = Ownership::Caller;
         Ok(())
     }
     async fn take_over(&self, _helper: &dyn ElevatedHelper) -> Result<()> {
-        self.operation("take_over")?.ownership = Ownership::Caller;
+        self.operation(Op::TakeOver)?.ownership = Ownership::Caller;
         Ok(())
     }
     async fn deactivate_extension(&self, _timeout: Duration) -> Result<()> {
-        drop(self.operation("deactivate_extension")?);
+        drop(self.operation(Op::DeactivateExtension)?);
         Err(error(
             ErrorCode::UnsupportedMethod,
             "this host has no system extension",

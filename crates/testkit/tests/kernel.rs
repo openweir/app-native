@@ -1,7 +1,7 @@
 use client::*;
 use serde_json::{Value, json};
 use store::Clock;
-use testkit::{FakeClock, FakeKernel};
+use testkit::{FakeClock, FakeKernel, Op};
 
 fn vectors(section: &str) -> Vec<Value> {
     let data: Value =
@@ -299,12 +299,18 @@ async fn availability_and_capture_policy() {
 #[tokio::test]
 async fn scripted_errors_and_calls() {
     let kernel = FakeKernel::new();
-    for code in [ErrorCode::InboundFailed, ErrorCode::Timeout] {
-        kernel.fail_next(KernelError {
-            code,
-            message: "script".into(),
-            retryable: true,
-        });
+    for (op, code) in [
+        (Op::Start, ErrorCode::InboundFailed),
+        (Op::GetInfo, ErrorCode::Timeout),
+    ] {
+        kernel.fail_next(
+            op,
+            KernelError {
+                code,
+                message: "script".into(),
+                retryable: true,
+            },
+        );
     }
     assert!(kernel.start(&profile()).await.err().unwrap().retryable);
     assert_eq!(

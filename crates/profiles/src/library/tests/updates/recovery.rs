@@ -181,11 +181,14 @@ async fn deferred_import_keeps_the_plan_after_a_failed_start() {
     scene.profiles().update(&id).await.unwrap();
     assert!(!scene.first().unread);
     let config = scene.plan_config();
-    scene.kernel.fail_next(KernelError {
-        code: client::ErrorCode::ApplyFailed,
-        message: String::new(),
-        retryable: false,
-    });
+    scene.kernel.fail_next(
+        Op::Start,
+        KernelError {
+            code: client::ErrorCode::ApplyFailed,
+            message: String::new(),
+            retryable: false,
+        },
+    );
     assert!(scene.kernel.start(&config).await.is_err());
     scene.reopen();
     scene.kernel.start(&config).await.unwrap();
@@ -211,11 +214,14 @@ async fn failed_profile_edit_keeps_the_original_name() {
     scene.fetch.body(NODES);
     let id = scene.import().await;
     let before = scene.first().name;
-    scene.kernel.fail_next(KernelError {
-        code: client::ErrorCode::InvalidConfig,
-        message: String::new(),
-        retryable: false,
-    });
+    scene.kernel.fail_next(
+        Op::Validate,
+        KernelError {
+            code: client::ErrorCode::InvalidConfig,
+            message: String::new(),
+            retryable: false,
+        },
+    );
     let result = scene
         .profiles()
         .edit(

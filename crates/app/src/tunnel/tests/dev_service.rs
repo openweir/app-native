@@ -75,10 +75,8 @@ fn profile(yaml: String, port: u16) -> TunnelConfig {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn development_mode_opens_the_mixed_port_only() {
-    if !DevService::enabled() {
-        return;
-    }
     let service = DevService::start().await.unwrap();
     let backend = service.backend();
     assert_eq!(backend.get_info().await.unwrap().state, RunState::Stopped);
@@ -111,10 +109,8 @@ async fn development_mode_opens_the_mixed_port_only() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn reloads_keep_connections() {
-    if !DevService::enabled() {
-        return;
-    }
     let service = DevService::start().await.unwrap();
     let backend = service.backend();
     let port = listener().await.local_addr().unwrap().port();
@@ -188,10 +184,8 @@ async fn connected() -> (DevService, TempDir, Arc<App>, u16) {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn mixed_port_and_lan() {
-    if !DevService::enabled() {
-        return;
-    }
     let (_service, _dir, app, port) = connected().await;
     let busy = listener().await;
     assert!(
@@ -236,10 +230,8 @@ async fn mixed_port_and_lan() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn mode_and_node_steer_traffic() {
-    if !DevService::enabled() {
-        return;
-    }
     let (service, _dir, app, port) = connected().await;
     let backend = service.backend();
     let check = async |expected: &str| {
@@ -270,10 +262,8 @@ async fn mode_and_node_steer_traffic() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn import_check_connect_and_proxy() {
-    if !DevService::enabled() {
-        return;
-    }
     let (service, _dir, app, port) = connected().await;
     select_route(&service, &app, "second").await;
     timeout(Duration::from_secs(15), async {
@@ -303,10 +293,8 @@ async fn import_check_connect_and_proxy() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn reconnect_and_service_restart() {
-    if !DevService::enabled() {
-        return;
-    }
     let (mut service, _dir, app, port) = connected().await;
     app.tunnel.disconnect().await.unwrap();
     app.tunnel.connect().await.unwrap();
@@ -324,10 +312,8 @@ async fn reconnect_and_service_restart() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn login_connection_with_real_core() {
-    if !DevService::enabled() {
-        return;
-    }
     let (service, dir, app, _port) = connected().await;
     app.tunnel.disconnect().await.unwrap();
     app.quit(QuitReason::Shutdown).await;
@@ -341,10 +327,8 @@ async fn login_connection_with_real_core() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn simulated_host_judges_configs_as_the_core() {
-    if !DevService::enabled() {
-        return;
-    }
     let service = DevService::start().await.unwrap();
     let backend = service.backend();
     let simulated = FakeKernel::new();
@@ -385,10 +369,8 @@ async fn import(app: &App, yaml: &str) {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn a_providers_openweir_template_reads_whole() {
-    if !DevService::enabled() {
-        return;
-    }
     let service = DevService::start().await.unwrap();
     let dir = TempDir::new();
     let provider = testkit::FakeProvider::with_config(PROFILE).await.unwrap();
@@ -446,10 +428,8 @@ async fn a_providers_openweir_template_reads_whole() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn plan_routes_a_nodes_only_subscription() {
-    if !DevService::enabled() {
-        return;
-    }
     let service = DevService::start().await.unwrap();
     let dir = TempDir::new();
     let app = App::open(config(&dir, service.backend())).unwrap();
@@ -477,10 +457,8 @@ async fn plan_routes_a_nodes_only_subscription() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn reimport_keeps_the_global_plan() {
-    if !DevService::enabled() {
-        return;
-    }
     let service = DevService::start().await.unwrap();
     {
         let dir = TempDir::new();
@@ -498,10 +476,8 @@ async fn reimport_keeps_the_global_plan() {
 }
 
 #[tokio::test]
+#[ignore = "starts the Go dev service; run with --ignored"]
 async fn the_kernel_answers_the_rule_tester_and_lists_its_rules() {
-    if !DevService::enabled() {
-        return;
-    }
     let (_service, _dir, app, _port) = connected().await;
     let library = app.binding_handles().1;
     let found = timeout(

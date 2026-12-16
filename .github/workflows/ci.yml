@@ -152,7 +152,7 @@ jobs:
         run: |
           export OPENWEIR_DEV_SERVICE="$RUNNER_TEMP/service"
           (cd core && mise exec -- go build -tags with_gvisor -o "$OPENWEIR_DEV_SERVICE" ./service)
-          OPENWEIR_E2E=1 mise exec -- cargo test -p app dev_service --locked
+          mise exec -- cargo test -p app --lib dev_service --locked -- --ignored
       - if: matrix.app == 'macos'
         name: Check NSH registration and UniFFI in one downstream library
         run: |

@@ -23,6 +23,6 @@ cargo run --locked --manifest-path tools/bindgen/Cargo.toml --target-dir target/
 The example is a link check, not a library to ship. CI compiles the generated
 Swift with its Clang module map; the Kotlin output is generated but not compiled.
 
-Run `OPENWEIR_E2E=1 cargo test -p app dev_service` on macOS or Linux to build
-and launch isolated Go services on temporary Unix sockets. Set
-`OPENWEIR_DEV_SERVICE` to reuse an already-built `core/service` executable.
+Run `cargo test -p app --lib dev_service -- --ignored` on macOS or Linux to
+build `core/service` once and launch isolated Go services on temporary Unix
+sockets. Set `OPENWEIR_DEV_SERVICE` to use an already-built executable instead.

@@ -6,7 +6,7 @@ use store::{
     secrets::{MemoryCredentials, Secret},
 };
 use subscription::{Download, Fetched};
-use testkit::{FakeClock, FakeKernel};
+use testkit::{FakeClock, FakeKernel, Op};
 
 mod provider_library;
 mod tunnel;
@@ -688,11 +688,14 @@ async fn legacy_profile_mode_extracts_missing_routing_once() {
 async fn refused_pool_change_preserves_report_and_membership() {
     let scene = Scene::new(NODES, "zh");
     let id = scene.import().await;
-    scene.kernel.fail_next(KernelError {
-        code: client::ErrorCode::Other("future_error".into()),
-        message: String::new(),
-        retryable: false,
-    });
+    scene.kernel.fail_next(
+        Op::Validate,
+        KernelError {
+            code: client::ErrorCode::Other("future_error".into()),
+            message: String::new(),
+            retryable: false,
+        },
+    );
     let error = scene
         .library
         .profiles

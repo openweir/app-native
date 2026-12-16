@@ -1,4 +1,4 @@
-pub use client::testing::{FakeKernel, Recorder};
+pub use client::testing::{FakeKernel, Op, Recorder};
 mod clouds;
 pub use clouds::{FakeGoogle, FakeICloud};
 pub struct FakeClock {
