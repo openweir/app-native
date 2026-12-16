@@ -44,7 +44,7 @@ Get the newest version from [Releases](https://github.com/openweir/app-native/re
 
 | Platform | Requires | Package |
 | --- | --- | --- |
-| macOS | macOS 26 or later, Apple silicon or Intel | `.tar.gz` with the signed, notarized app |
+| macOS | macOS 26 or later, Apple silicon or Intel | `.dmg` with the signed, notarized app (the `.tar.gz` holds the same app, for updates) |
 | Windows | Windows 10 1809 or later, x64 or Arm64 | `.msi` installer (the `.zip` holds the same MSI, for updates) |
 | Linux | GTK 4.14 or later and systemd, x86-64 or arm64 | `.deb` or `.rpm` (the `.tar.gz` holds both with signed checksums, for updates) |
 | Android | Android 8.0 or later | `.apk` |

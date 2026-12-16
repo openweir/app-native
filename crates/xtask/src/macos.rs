@@ -322,6 +322,57 @@ impl Package {
     }
 }
 
+impl Package {
+    /// The installer: a disk image holding the app beside a link to /Applications to drag it onto,
+    /// signed, notarized and stapled as the app is. Updates keep using the `.tar.gz`.
+    pub fn disk_image(&self, work: &Path, app: &Path, image: &Path) -> Result<()> {
+        let stage = work.join("disk-image");
+        fs::create_dir(&stage)?;
+        run(Command::new("ditto")
+            .arg(app)
+            .arg(stage.join(app.file_name().context("app name")?)))?;
+        run(Command::new("ln")
+            .args(["-s", "/Applications"])
+            .arg(stage.join("Applications")))?;
+        // hdiutil on CI runners sometimes finds the new image busy; a retry gets it.
+        retry("hdiutil create", 3, || {
+            run(Command::new("hdiutil")
+                .args([
+                    "create", "-ov", "-fs", "HFS+", "-format", "UDZO", "-volname",
+                ])
+                .arg(product::MACOS_DISPLAY_NAME)
+                .arg("-srcfolder")
+                .arg(&stage)
+                .arg(image))
+        })?;
+        let mode = self.signing.sign;
+        if mode == Mode::Unsigned {
+            return Ok(());
+        }
+        let mut sign = Command::new("codesign");
+        sign.args(["--force", "--sign"]);
+        match mode {
+            Mode::Release => sign.arg(required("DEVELOPER_ID")?).arg("--timestamp"),
+            Mode::Development => sign.arg(required("DEVELOPMENT_IDENTITY")?),
+            _ => sign.arg("-"),
+        };
+        run(sign.arg(image))?;
+        run(Command::new("codesign")
+            .args(["--verify", "--strict", "--verbose"])
+            .arg(image))?;
+        if mode == Mode::Release {
+            notarize(image, &self.notary_profile()?)?;
+            retry("stapler staple", 3, || {
+                run(Command::new("xcrun").args(["stapler", "staple"]).arg(image))
+            })?;
+            run(Command::new("xcrun")
+                .args(["stapler", "validate"])
+                .arg(image))?;
+        }
+        Ok(())
+    }
+}
+
 fn retry<T>(label: &str, attempts: usize, mut action: impl FnMut() -> Result<T>) -> Result<T> {
     for attempt in 1..attempts {
         match action() {
@@ -361,9 +412,9 @@ fn notary_field(mut command: Command, field: &str) -> Result<String> {
     Ok(value.to_owned())
 }
 
-fn notarize(zip: &Path, profile: &str) -> Result<()> {
+fn notarize(upload: &Path, profile: &str) -> Result<()> {
     let id = retry("notarytool submit", 3, || {
-        notary_field(notarytool("submit", zip, profile), "id")
+        notary_field(notarytool("submit", upload, profile), "id")
     })?;
     let status = retry(&format!("notarytool wait {id}"), 10, || {
         let status = notary_field(notarytool("wait", &id, profile), "status")?;

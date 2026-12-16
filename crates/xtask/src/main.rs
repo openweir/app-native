@@ -337,7 +337,13 @@ fn main() -> Result<()> {
             .env("COPYFILE_DISABLE", "1")
             .arg("-czf")
             .arg(&archive)
-            .arg(app))?;
+            .arg(&app))?;
+        let image = format!(
+            "{}-{version}-macos-{}.dmg",
+            product::DISPLAY_NAME,
+            args.machine()
+        );
+        args.disk_image(work, &output.join(&app), &output.join(image))?;
     } else {
         args.installer(root, &ui.join("OpenWeir"), &output, version, &archive)?;
         if args.prepare {

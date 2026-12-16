@@ -300,7 +300,7 @@ jobs:
           case "$APP" in
             android) files=(android/OpenWeir-"$VERSION"-android.{apk,aab}) ;;
             macos)
-              files=()
+              files=(target/desktop/macos/release/*/OpenWeir-"$VERSION"-macos-*.dmg)
               for archive in target/desktop/macos/release/*/"OpenWeir for Mac-$VERSION-macos-"*.tar.gz; do
                 label=${archive##*/}
                 asset=${archive// /-}

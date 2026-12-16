@@ -150,8 +150,10 @@ shipped as a second runtime. The xtask embeds the system extension under
 service), signs both before the host with hardened runtime and timestamps,
 submits a ZIP with `notarytool submit` and waits on the submission ID (a
 network error retries the wait; a rejection prints the notary log), then
-staples and validates the app before archiving. Extract and copy `OpenWeir for Mac.app` into
-`/Applications`. Unsigned and ad-hoc builds test packaging, not OS approval.
+staples and validates the app before archiving. The `.tar.gz` of the app is the update archive
+the feed points to; the installer is `OpenWeir-<version>-macos-<arm64|x64>.dmg`, the same app beside
+an `/Applications` link to drag it onto, signed with the Developer ID, notarized and stapled in
+turn. Unsigned and ad-hoc builds test packaging, not OS approval (ad-hoc signs the image too).
 
 - `DEVELOPER_ID`: Developer ID Application identity in the build keychain.
 - `APPLE_TEAM_ID`, `APP_PROFILE`, `TUNNEL_PROFILE`: team ID and absolute paths
@@ -172,8 +174,8 @@ without migration. The App Store's Designed for iPad version of OpenWeir can
 coexist on Apple silicon Macs. Both list each other's iCloud snapshots and register
 `openweir`, `clash`, `mihomo` and `clashmeta`; macOS chooses which app opens a link.
 
-Check the extracted release with `codesign --verify --deep --strict "OpenWeir for Mac.app"`
-and `xcrun stapler validate "OpenWeir for Mac.app"`. Updating the host does not replace
+Check the release with `codesign --verify --deep --strict "OpenWeir for Mac.app"` and
+`xcrun stapler validate` on the app and on the `.dmg`. Updating the host does not replace
 an active provider in place. Disconnect before updating; the host must request
 activation again through `apple/Manager` after relaunch. Its delegate requests
 replacement; macOS controls approval and any required reboot.
