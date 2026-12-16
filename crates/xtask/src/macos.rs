@@ -338,7 +338,7 @@ impl Package {
         retry("hdiutil create", 3, || {
             run(Command::new("hdiutil")
                 .args([
-                    "create", "-ov", "-fs", "HFS+", "-format", "UDZO", "-volname",
+                    "create", "-ov", "-fs", "HFS+", "-format", "ULMO", "-volname",
                 ])
                 .arg(product::MACOS_DISPLAY_NAME)
                 .arg("-srcfolder")
