@@ -518,6 +518,29 @@ async fn the_kernel_answers_the_rule_tester_and_lists_its_rules() {
     assert_eq!(rules.len(), 1);
     assert_eq!(rules[0].proxy, "Route");
     assert!(library.tunnel.mesh_status().await.unwrap().is_empty());
+    app.settings
+        .update(SettingsPatch {
+            tunnel_settings: Some(r#"{"ipStack":"ipv4"}"#.into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let rules = library.tunnel.rules().await.unwrap();
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].proxy, "Route");
+    let found = library
+        .tunnel
+        .match_rule("www.example.com", 443, "tcp")
+        .await
+        .unwrap();
+    assert_eq!((found.matched, found.index), (true, 0));
+    let rejected = library
+        .tunnel
+        .match_rule("2001:db8::1", 443, "tcp")
+        .await
+        .unwrap();
+    assert!(!rejected.matched);
+    assert_eq!(rejected.chain, ["REJECT"]);
     app.tunnel.disconnect().await.unwrap();
     wait(&app, |state| state.phase == Phase::Idle).await;
     assert!(library.tunnel.rules().await.unwrap().is_empty());

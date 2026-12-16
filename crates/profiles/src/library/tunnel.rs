@@ -319,7 +319,7 @@ impl Tunnel {
     ) -> Result<client::RuleMatch, ProfileError> {
         let core = &self.core;
         self.prepare_routing().await?;
-        let config = self.preview_config()?;
+        let mut config = self.preview_config()?;
         let backend = core.deps.backend.clone();
         let Some(routing) = backend.routing() else {
             return Ok(configured_rules::test(
@@ -329,6 +329,7 @@ impl Tunnel {
                 network,
             ));
         };
+        apply_ip_stack(&mut config, &core.deps.settings.current());
         Ok(routing.match_rule(&config, host, port, network).await?)
     }
 
