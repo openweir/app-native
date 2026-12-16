@@ -778,6 +778,11 @@ impl Tunnel {
 pub struct App;
 #[module]
 impl App {
+    /// Whether the host has installed the application.
+    pub fn installed() -> bool {
+        live::app().is_some()
+    }
+
     /// Adjust polling for visibility.
     pub fn set_foreground(visible: bool) {
         if let Some(app) = live::app() {

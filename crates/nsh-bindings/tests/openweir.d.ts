@@ -611,6 +611,8 @@ export declare const Activity: ActivityModule;
 
 /** App native API. */
 export interface AppModule {
+  /** Whether the host has installed the application. */
+  installed(): boolean;
   /** Adjust polling for visibility. */
   setForeground(visible: boolean): void;
   /** Update current page for polling. */

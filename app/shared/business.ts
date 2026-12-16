@@ -12,6 +12,7 @@ function extend<Base extends object, Extra extends object>(base: Base, extra: Ex
 
 export async function openBusinessLayer(): Promise<OpenWeir> {
   const native = await import("openweir");
+  if (!native.App.installed()) throw new Error("unavailable");
   return {
     Tunnel: native.Tunnel, App: native.App, Profiles: native.Profiles, Plans: native.Plans, Routing: native.Routing, Settings: native.Settings, Networks: native.Networks,
     Home: extend(native.Home, { localPlace: () => native.Place.local() }),

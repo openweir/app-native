@@ -51,6 +51,7 @@ async fn plans_require_an_open_library() {
 #[tokio::test]
 async fn app_calls_before_open_are_safe() {
     use nsh_bindings::{App, LinkKind, Page, QuitReason};
+    assert!(!App::installed());
     App::set_foreground(true);
     App::set_page(Page::Profiles);
     assert_eq!(
