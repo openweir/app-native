@@ -60,6 +60,25 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.texts().some(text => text.includes(zh.noReply))).toBe(true);
   });
 
+  test("the nodes page heads its list with mode, state, plan, groups and nodes, in Chinese and English", async () => {
+    const app = await launch();
+    await app.press("id:nodes");
+    await app.clock!.runFor(500);
+    expect(app.texts().some(text => /^智能 · 未连接 · 默认 · 5 个策略组 · \d+ 个节点$/.test(text))).toBe(true);
+    await app.back();
+    await app.clock!.runFor(500);
+    await app.press("id:connect");
+    await app.clock!.runFor(1000);
+    await app.press(`label:${zh.modes.global}`);
+    await app.press("id:nodes");
+    await app.clock!.runFor(500);
+    expect(app.texts().some(text => /^全局 · 已连接 · \d+ 个节点$/.test(text))).toBe(true);
+    const english = await launch("en-US");
+    await english.press("id:nodes");
+    await english.clock!.runFor(500);
+    expect(english.texts().some(text => /^Smart · Not connected · Default · 5 policy groups · \d+ nodes$/.test(text))).toBe(true);
+  });
+
   test("the home follows the language: English on an English device", async () => {
     const app = await launch("en-US");
     await app.waitFor(`text:${en.action.off}`);

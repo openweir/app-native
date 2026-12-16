@@ -41,6 +41,7 @@ export function createFixture(): Api.OpenWeir {
   const started = signal(0);
   const mode = signal<Api.Mode>("rule");
   const selected = signal("Tokyo");
+  const globalSelected = signal("DIRECT");
   const measured = signal(false);
   const regions = [
     { code: "JP", name: "Tokyo", lon: 139.7, lat: 35.7 },
@@ -298,13 +299,18 @@ export function createFixture(): Api.OpenWeir {
     },
     Home: {
       async panel() {
-        return computed<Api.HomePanel>(() => ({ source: started() ? "kernel" : "configuration", mode: mode(), groups: mode() === "direct" ? [] : [{
-          name: mode() === "global" ? "GLOBAL" : "Proxy", kind: "Selector", now: selected(), selectable: true, others: [],
-          regions: regions.map(({ code, name }, index) => ({ code, nodes: [{ name, kind: "Proxy",
-            selected: name === selected(), delayMs: measured() ? 47 + index * 50 : null }] })),
-        }] }));
+        return computed<Api.HomePanel>(() => {
+          const global = mode() === "global";
+          const now = global ? globalSelected() : selected();
+          return { source: started() ? "kernel" : "configuration", mode: mode(), groups: mode() === "direct" ? [] : [{
+            name: global ? "GLOBAL" : "Proxy", kind: "Selector", now, selectable: true, others: global ? ["DIRECT"] : [],
+            regions: regions.map(({ code, name }, index) => ({ code, nodes: [{ name, kind: "Proxy",
+              selected: name === now, delayMs: measured() ? [147, 64][index] : null }] })),
+          }] };
+        });
       },
-      async selectProxy(_group, proxy) { selected.set(proxy); },
+      async selectProxy(group, proxy) { (group === "GLOBAL" ? globalSelected : selected).set(proxy); },
+      async delayProgress() { return () => ({ done: 0, total: 0 }); },
       async testDelays(_group, options) {
         measured.set(true);
         const method = options?.method ?? "url";

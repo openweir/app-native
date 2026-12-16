@@ -230,6 +230,12 @@ pub struct HomePanel {
     pub groups: Vec<Group>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DelayProgress {
+    pub done: u32,
+    pub total: u32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionInfo {
     pub code: String,

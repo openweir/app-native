@@ -182,6 +182,10 @@ impl HomeService {
         self.tunnel.session.panel.subscribe()
     }
 
+    pub fn delay_progress(&self) -> watch::Receiver<DelayProgress> {
+        self.tunnel.session.panel.progress()
+    }
+
     pub async fn select_proxy(&self, group: String, proxy: String) -> Result<(), AppError> {
         let shared = &self.tunnel._shared;
         let session = self.tunnel.session.clone();

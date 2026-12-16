@@ -136,6 +136,7 @@ export function createHome() {
     regionsChosen: () => isLive() ? live.regionsChosen(mode() === "global" ? "GLOBAL" : undefined) : [],
     testDelays: live.testDelays,
     testing: () => live.testing(),
+    delayProgress: () => isLive() ? live.delayProgress() : null,
     lastTest: () => isLive() ? live.lastTest() : null,
     previewing: () => isLive() && live.source() === "configuration",
   };

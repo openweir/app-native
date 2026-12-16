@@ -222,9 +222,17 @@ rules: ['MATCH,Pick']\n"
         .await
         .unwrap();
     offline(&app).await;
+    assert_eq!(
+        *app.home.delay_progress().borrow(),
+        DelayProgress::default()
+    );
     let result = app.home.test_delays(None).await.unwrap();
     assert_eq!(result.method, "tcp");
     assert!(result.fallback);
+    assert_eq!(
+        *app.home.delay_progress().borrow(),
+        DelayProgress { done: 2, total: 2 }
+    );
     let view = offline(&app).await;
     let nodes = &view.groups[0].regions[0].nodes;
     assert!(nodes[0].delay_ms.unwrap() > 0);

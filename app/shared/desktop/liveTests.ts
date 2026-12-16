@@ -229,4 +229,27 @@ export function liveTests(platform: Platform) {
     if (platform === "linux") expect(app.accessibility("id:settings-background")?.checked).toBe("false");
     else expect(app.texts()).toContain("退出 OpenWeir");
   });
+
+  test("live: 全局 first tests and picks the fastest node, then keeps the node chosen; the list names mode, state, plan and counts", async () => {
+    const app = await launch(platform);
+    await app.clock!.runFor(600);
+    expect(app.texts()).toContain("智能 · 未连接 · 默认 · 1 个策略组 · 2 个节点");
+    await app.press("id:connect");
+    await app.clock!.runFor(1200);
+    expect(app.texts()).toContain("智能 · 已连接 · 默认 · 1 个策略组 · 2 个节点");
+    await app.press("label:全局");
+    await app.clock!.runFor(1200);
+    expect(app.texts()).toContain("全局 · 已连接 · 2 个节点");
+    expect(app.accessibility("label:Singapore，Proxy，64 ms")?.selected).toBe(true);
+    await app.press("label:Tokyo，Proxy，147 ms");
+    await app.clock!.runFor(600);
+    await app.press("label:智能");
+    await app.clock!.runFor(600);
+    await app.press("label:全局");
+    await app.clock!.runFor(1200);
+    expect(app.accessibility("label:Tokyo，Proxy，147 ms")?.selected).toBe(true);
+    await app.press("label:直连");
+    await app.clock!.runFor(600);
+    expect(app.texts()).toContain("直连 · 已连接");
+  });
 }

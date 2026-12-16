@@ -10,12 +10,12 @@ import { LiveServers } from "./desktop/LiveServers";
 import { home as words } from "./desktop/strings";
 import { nodes, regions, type Node } from "./fixtures/home";
 import { chosenProfile, combine, hasProfile, isUsed, profiles, usedProfiles, useProfile } from "./home/profiles";
+import { nodeSummary, planName } from "./home/summary";
 import type { HomeState } from "./state";
 import { zh } from "./zh";
 
 export function ServerHeader(props: { home: HomeState; header?: boolean; app?: DesktopApp }) {
   const testing = signal(false);
-  const tested = signal(false);
   let timer: ReturnType<typeof setTimeout>;
   cleanup(() => clearTimeout(timer));
   const live = () => props.home.isLive();
@@ -24,22 +24,16 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
     clearTimeout(timer);
     if (testing()) { testing.set(false); return; }
     testing.set(true);
-    timer = setTimeout(() => { testing.set(false); tested.set(true); }, 700);
+    timer = setTimeout(() => testing.set(false), 700);
   }
   const busy = () => live() ? props.home.testing() : testing();
   const testLabel = () => !busy() ? zh.test : live() ? zh.measuring : zh.testing;
   const testOff = () => live() && (!props.home.groups().length || busy());
   const name = () => !hasProfile() ? zh.noProfileTitle : combine() && usedProfiles().length > 1 ? zh.subscriptionsCount(usedProfiles().length) : chosenProfile()?.title ?? zh.profile;
-  const detail = () => {
-    if (!hasProfile()) return "";
-    const count = zh.count(live() ? props.home.nodes().length : nodes.length);
-    if (props.home.mode() === "direct") return count;
-    const global = props.home.mode() === "global";
-    if (live()) return [props.home.previewing() ? zh.notConnected : "",
-      props.home.testing() ? zh.measuring : `${global ? zh.modes.global : zh.groupCount(props.home.groups().length)} · ${count}`].filter(Boolean).join(" · ");
-    const lead = global ? `${zh.modes.global} · ` : `${zh.policies} · `;
-    return `${lead}${count} · ${testing() ? zh.measuring : tested() ? zh.tested : zh.previous}`;
-  };
+  const detail = () => !hasProfile() ? "" : nodeSummary({
+    mode: props.home.mode(), phase: props.home.phase(), testing: busy(), progress: props.home.delayProgress(), plan: planName(),
+    groups: live() ? props.home.groups().length : zh.groups.length, nodes: live() ? props.home.nodes().length : nodes.length,
+  });
   function switchSubscription() {
     const items: MenuItem[] = profiles().map(item => ({ label: item.title, checked: isUsed(item.key), onSelect: () => useProfile(item.key) }));
     void Menu.popup([...items, { type: "separator" }, { label: words.manage, onSelect: () => props.app?.go(4) }]);
@@ -54,7 +48,7 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
           <Text class="text-foreground font-semibold" style={{ fontSize: props.header ? 15 : 13 }}>{name()}</Text>
           <If when={hasProfile()}><Icon name="chevronDown" size={11} tone="muted" /></If>
         </View>
-        <Text class="text-muted-foreground" style={{ fontSize: props.header ? 12 : 11, numberOfLines: 1 }}>{detail()}</Text>
+        <Text class="text-muted-foreground" style={{ fontSize: props.header ? 12 : 11, numberOfLines: 2 }}>{detail()}</Text>
       </View>
     </Pressable>
     <If when={hasProfile() && props.home.mode() !== "direct"}>

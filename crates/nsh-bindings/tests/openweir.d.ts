@@ -93,6 +93,12 @@ export interface DelayOptions {
   concurrency: number;
 }
 
+/** Nodes the latest delay test has measured, and in all. */
+export interface DelayProgress {
+  done: number;
+  total: number;
+}
+
 /** Measurement method used and whether it replaced the requested method. */
 export interface DelayResult {
   method: string;
@@ -705,6 +711,8 @@ export declare const Format: FormatModule;
 export interface HomeModule {
   /** Watch current proxy groups. */
   panel(): Promise<Accessor<HomePanel>>;
+  /** Watch the latest delay test's progress. */
+  delayProgress(): Promise<Accessor<DelayProgress>>;
   /** Select a member of a manual group. */
   selectProxy(group: string, proxy: string): Promise<void>;
   /** Measure delays for one group or all groups. */

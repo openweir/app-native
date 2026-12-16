@@ -8,7 +8,8 @@ import type { Node } from "../fixtures/home";
 import { errorText } from "../live";
 import type { HomeState } from "../state";
 import type { LiveGroup, LiveRegion } from "./business";
-import { chosenProfile, hasProfile } from "./profiles";
+import { hasProfile } from "./profiles";
+import { nodeSummary, planName } from "./summary";
 import { latencyStore } from "../state/latency";
 import { zh } from "../zh";
 
@@ -47,9 +48,10 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
   const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
   const listed = () => global() ? globalNodes().length > 0 : groups().length > 0;
   const available = () => home.mode() !== "direct" && listed();
-  const summary = () => [chosenProfile()?.title, home.previewing() ? zh.notConnected : "",
-    home.testing() ? zh.measuring : global() ? `${zh.modes.global} · ${zh.count(globalNodes().length)}`
-      : `${zh.modes[home.mode()]} · ${zh.groupCount(groups().length)} · ${zh.count(home.nodes().length)}`].filter(Boolean).join(" · ");
+  const summary = () => nodeSummary({
+    mode: home.mode(), phase: home.phase(), testing: home.testing(), progress: home.delayProgress(), plan: planName(),
+    groups: groups().length, nodes: global() ? globalNodes().length : home.nodes().length,
+  });
   const query = signal("");
   const failed = signal("");
   const shown = () => {
@@ -73,7 +75,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
       }>
         <If when={listed()} else={!hasProfile() ? <Empty title={zh.noProfileTitle} body={zh.noProfileBody} />
           : global() ? <Empty title={zh.noNodesTitle} body={zh.noNodesBody} /> : <Empty title={zh.noGroupsTitle} body={zh.noGroupsBody} />}>
-          <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-1" accessibilityLiveRegion="polite">{summary()}</Text>
+          <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-2" accessibilityLiveRegion="polite">{summary()}</Text>
           <If when={fallback()}><Text class="text-muted-foreground text-[13px] px-8 pb-1.5">{fallback()}</Text></If>
           <If when={global()} else={
             <Group>

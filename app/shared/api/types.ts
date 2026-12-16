@@ -94,6 +94,7 @@ export interface Group {
 export type PanelSource = "kernel" | "configuration"
 export interface DelayOptions { method: string; timeout: number; concurrency: number }
 export interface DelayResult { method: string; fallback: boolean }
+export interface DelayProgress { done: number; total: number }
 
 export interface HomePanel {
   source: PanelSource
@@ -402,6 +403,7 @@ export interface Home {
   panel(): Promise<Accessor<HomePanel>>
   selectProxy(group: string, proxy: string): Promise<void>
   testDelays(group?: string | null, options?: DelayOptions | null): Promise<DelayResult>
+  delayProgress(): Promise<Accessor<DelayProgress>>
   regions(): RegionInfo[]
   flagPath(code: string): Promise<string | null>
   localPlace(): Promise<Accessor<LocalPlace>>

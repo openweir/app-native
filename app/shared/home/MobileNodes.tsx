@@ -5,7 +5,8 @@ import { feel } from "../../ui/feel";
 import { Flag } from "../../ui/Flag";
 import { CardRow, Cell, type Choice, CollapsingPage, GlassButton, glyphs, Group, Latency, Surface } from "../../ui/Mobile";
 import { nodes, regions, type Node } from "../fixtures/home";
-import { chosenProfile, nodesOf, usedProfiles } from "./profiles";
+import { nodesOf, usedProfiles } from "./profiles";
+import { nodeSummary, planName } from "./summary";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
 
@@ -97,14 +98,10 @@ export function MobileNodes(props: {
   const route = routes(home);
   const smart = () => home.mode() === "smart";
   const available = () => home.mode() !== "direct";
-  const named = (text: string) => [usedProfiles().length > 1 ? zh.subscriptionsCount(usedProfiles().length) : chosenProfile()?.title, text].filter(Boolean).join(" · ");
-  function summary() {
-    if (home.mode() === "direct") return `${zh.modes.direct} · ${zh.count(pool().length)}`;
-    if (home.phase() === "off" && !testing()) return `${zh.notConnected} · ${zh.modes[home.mode()]} · ${zh.count(pool().length)}`;
-    if (testing()) return `${zh.modes[home.mode()]} · ${zh.testingAll(done(), run().length)}`;
-    if (home.mode() === "global") return `${zh.modes.global} · ${zh.count(pool().length)}`;
-    return `${zh.modes.smart} · ${zh.policies} · ${zh.count(pool().length)}`;
-  }
+  const summary = () => nodeSummary({
+    mode: home.mode(), phase: home.phase(), testing: testing(), progress: { done: done(), total: run().length }, plan: planName(),
+    groups: zh.groups.length, nodes: pool().length,
+  });
   const Row = (row: { title: string; note: string; server?: Node | null; divider?: boolean; open?: () => void; value?: string }) =>
     <Cell title={row.title} note={row.note} divider={row.divider} chevron={!!row.open} value={row.value} onPress={row.open}
       trailing={row.server !== undefined ? <Latency value={row.server?.latency ?? null} timeout={zh.timeout}
@@ -122,7 +119,7 @@ export function MobileNodes(props: {
           <Text class="text-muted-foreground text-[15px] text-center">{zh.directBody}</Text>
         </View>
       }>
-        <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-1" accessibilityLiveRegion="polite">{named(summary())}</Text>
+        <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-2" accessibilityLiveRegion="polite">{summary()}</Text>
         <If when={smart()} else={<GlobalNodes home={home} />}>
           <Group>
             <Each of={[0, 1, 2, 3]}>{(group, index) =>

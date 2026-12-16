@@ -26,6 +26,7 @@ pub struct PolicyPanel {
     current: Mutex<Snapshot>,
     output: watch::Sender<HomePanel>,
     probes: Mutex<()>,
+    progress: watch::Sender<DelayProgress>,
 }
 
 impl PolicyPanel {
@@ -35,6 +36,7 @@ impl PolicyPanel {
             library,
             current: Mutex::default(),
             probes: Mutex::default(),
+            progress: watch::Sender::default(),
             output: watch::Sender::new(HomePanel {
                 source: PanelSource::Configuration,
                 mode,
@@ -45,6 +47,18 @@ impl PolicyPanel {
 
     pub fn subscribe(&self) -> watch::Receiver<HomePanel> {
         self.output.subscribe()
+    }
+
+    pub fn progress(&self) -> watch::Receiver<DelayProgress> {
+        self.progress.subscribe()
+    }
+
+    fn report(&self, done: usize, total: usize) {
+        let count = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
+        self.progress.send_replace(DelayProgress {
+            done: count(done),
+            total: count(total),
+        });
     }
 
     pub(crate) fn edits(&self) -> watch::Receiver<()> {
@@ -205,8 +219,27 @@ impl PolicyPanel {
             let (test, method) = deps
                 .settings
                 .with(|s| (delay_test(s), s.delay_test.clone()));
+            let members = |name: &str| {
+                panel
+                    .groups
+                    .iter()
+                    .filter(|item| item.name == name)
+                    .flat_map(|item| &item.regions)
+                    .flat_map(|region| &region.nodes)
+                    .map(|node| node.name.clone())
+                    .collect::<Vec<_>>()
+            };
+            let total = names
+                .iter()
+                .flat_map(|name| members(name))
+                .collect::<HashSet<_>>()
+                .len();
+            let mut measured = HashSet::new();
+            self.report(0, total);
             for name in names {
                 deps.backend.health_check(&name, test).await?;
+                measured.extend(members(&name));
+                self.report(measured.len(), total);
             }
             let mut current = self.current.lock().await;
             if current.key == key && self.output.borrow().source == PanelSource::Kernel {
@@ -240,6 +273,9 @@ impl PolicyPanel {
             snapshot.key.clone()
         };
         drop(snapshot);
+        let total = targets.len();
+        let mut done = 0;
+        self.report(done, total);
         let timeout = Duration::from_secs(options.timeout.clamp(1, 15));
         let mut pending = JoinSet::new();
         let mut targets = targets.into_iter();
@@ -258,6 +294,8 @@ impl PolicyPanel {
             };
             let (name, endpoint, delay) =
                 result.map_err(|_| AppError::new("cancelled", "Probe cancelled", true))?;
+            done += 1;
+            self.report(done, total);
             let mut snapshot = self.current.lock().await;
             if snapshot.key != key || self.output.borrow().source != PanelSource::Configuration {
                 break;

@@ -325,6 +325,11 @@ mirror! {
 }
 
 mirror! {
+    /// Nodes the latest delay test has measured, and in all.
+    DelayProgress { done: f64, total: f64 }
+}
+
+mirror! {
     /// Measurement method used and whether it replaced the requested method.
     DelayResult { method: String, fallback: bool }
 }
@@ -857,6 +862,19 @@ impl Home {
             source: PanelSource::Configuration,
             mode: Mode::Rule,
             groups: vec![],
+        })
+    }
+
+    /// Watch the latest delay test's progress.
+    pub async fn delay_progress() -> Signal<DelayProgress> {
+        if let Some(app) = live::app() {
+            return live::watch(app.home.delay_progress(), |value| {
+                DelayProgress::from(value)
+            });
+        }
+        signal(DelayProgress {
+            done: 0.0,
+            total: 0.0,
         })
     }
 

@@ -1,4 +1,4 @@
-import { computed, effect, lifecycle, signal } from "nsh";
+import { computed, effect, lifecycle, signal, untracked } from "nsh";
 import type * as Api from "../api/types";
 import type { Node, Region } from "../fixtures/home";
 import { mapPoint } from "../geo";
@@ -23,6 +23,7 @@ export interface LiveGroup {
   node: Node | null;
 }
 const automatic = new Set(["URLTest", "Fallback", "LoadBalance"]);
+const GLOBAL = "GLOBAL";
 
 export interface TrafficView {
   elapsed: string; down: string; up: string; total: string; received: string; sent: string;
@@ -165,13 +166,16 @@ export function createBusinessHome() {
   }
   const refusal = signal<unknown>(null);
   let refusalTimer: ReturnType<typeof setTimeout> | undefined;
+  const settleGlobal = signal(false);
   function setMode(next: Mode) {
     const api = business();
     if (!api) return;
     chosenMode.set(next);
+    settleGlobal.set(next === "global");
     refusal.set(null);
     api.Tunnel.setMode(fromMode[next]).catch(error => {
       chosenMode.set(null);
+      settleGlobal.set(false);
       refusal.set(error);
       clearTimeout(refusalTimer);
       refusalTimer = setTimeout(() => refusal.set(null), 6000);
@@ -181,6 +185,7 @@ export function createBusinessHome() {
 
   const testing = signal(false);
   const lastTest = signal<Api.DelayResult | null>(null);
+  const delayProgress = watched(async api => api.Home.delayProgress(), { done: 0, total: 0 } satisfies Api.DelayProgress);
   async function testDelays(group?: string) {
     const api = business();
     if (!api || testing()) return;
@@ -204,8 +209,9 @@ export function createBusinessHome() {
   const release = (group: string) => {
     if (picks()[group] !== undefined) picks.update(({ [group]: _, ...rest }) => rest);
   };
-  const fastestIn = (row: LiveRegion) => row.nodes.reduce<Node | null>((found, item) =>
-    item.latency != null && (found?.latency == null || item.latency < found.latency) ? item : found, null) ?? row.nodes[0] ?? null;
+  const fastestOf = (members: Node[]) => members.reduce<Node | null>((found, item) =>
+    item.latency != null && (found?.latency == null || item.latency < found.latency) ? item : found, null) ?? members[0] ?? null;
+  const fastestIn = (row: LiveRegion) => fastestOf(row.nodes);
   effect(() => {
     for (const [name, code] of Object.entries(picks())) {
       const group = groups().find(item => item.name === name);
@@ -229,6 +235,22 @@ export function createBusinessHome() {
     try { if (fastest.name !== group.now) await select(group.name, fastest.name); }
     catch (error) { release(group.name); throw error; }
   }
+  const globalGroup = () => groups().find(item => item.name === GLOBAL);
+  const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
+  async function chooseFastestGlobal() {
+    if (!globalNodes().some(item => item.latency != null)) await testDelays(GLOBAL);
+    const group = globalGroup();
+    const fastest = fastestOf(globalNodes());
+    if (mode() !== "global" || !group?.selectable || group.node || !fastest) return;
+    await selectIn(GLOBAL, fastest.name).catch(error => console.error(`global node: ${codeOf(error)}`));
+  }
+  effect(() => {
+    if (!settleGlobal() || mode() !== "global" || testing()) return;
+    const group = globalGroup();
+    if (!group) return;
+    settleGlobal.set(false);
+    if (group.selectable && !group.node) untracked(() => void chooseFastestGlobal());
+  });
   const regionChosen = (group: LiveGroup, row: LiveRegion) => row.via !== null ? group.now === row.via : picks()[group.name] === row.region.code;
   const regionsChosen = (only?: string) => groups().filter(group => only === undefined || group.name === only)
     .flatMap(group => group.regions.filter(row => regionChosen(group, row)).map(row => row.region));
@@ -254,7 +276,7 @@ export function createBusinessHome() {
   });
 
   const source = () => panel().source;
-  return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, lastTest, selectIn,
+  return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, delayProgress, lastTest, selectIn,
     chooseRegion, regionChosen, regionsChosen, forgetRegionPicks, traffic, source, regionOf };
 }
 

@@ -1,5 +1,14 @@
 use super::*;
 
+impl From<&app::DelayProgress> for DelayProgress {
+    fn from(progress: &app::DelayProgress) -> Self {
+        Self {
+            done: progress.done.into(),
+            total: progress.total.into(),
+        }
+    }
+}
+
 impl From<&app::HomePanel> for HomePanel {
     fn from(panel: &app::HomePanel) -> Self {
         Self {
