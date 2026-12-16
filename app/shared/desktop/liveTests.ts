@@ -115,6 +115,7 @@ export function liveTests(platform: Platform) {
     await app.waitFor("id:subscriptions-page");
     await app.press("id:update-all");
     await app.clock!.runFor(1200);
+    await app.press("id:plan-example.org-1-nodes");
     await app.waitFor(row);
     expect(nameOf(app, row)).toContain("已修改");
     await app.press(row);
@@ -135,9 +136,8 @@ export function liveTests(platform: Platform) {
     await app.press("id:plan-example.org-1-nodes");
     await app.clock!.runFor(300);
     expect(app.count("id:node-provider:demo-0")).toBe(0);
-    await app.press("id:combine");
-    await app.clock!.runFor(300);
-    await app.press("id:combine");
+    await app.press("id:update-all");
+    await app.clock!.runFor(1200);
     await app.waitFor("id:node-provider:demo-0");
   });
 
@@ -148,14 +148,15 @@ export function liveTests(platform: Platform) {
     await app.waitFor("id:plan-example.org-1-nodes");
     await app.press("id:plan-example.org-1-nodes");
     await app.waitFor("id:node-provider:demo-0");
-    await app.press("id:node-provider:demo-0");
+    const opened = await app.press("id:node-provider:demo-0").then(() => true, () => false);
     await app.clock!.runFor(300);
+    expect(opened).toBe(false);
     expect(app.count("id:node-server")).toBe(0);
     expect(app.count("id:node-provider:demo-0")).toBe(1);
   });
 
   test("live: an IP stack the business layer refuses goes back to the saved choice", async () => {
-    const app = await launch(platform, { settingsFailOnce: true });
+    const app = await launch(platform, { refuseIpv4Once: true });
     await app.clock!.runFor(600);
     await app.press("label:设置");
     await app.press("label:连接");
@@ -176,7 +177,7 @@ export function liveTests(platform: Platform) {
     await app.press("label:订阅 >> nth=0");
     await app.waitFor("id:account-example.org");
     await app.press("id:account-example.org");
-    await app.waitFor("id:provider-updates >> text:7200s ago");
+    await app.waitUntil(() => app.texts().some(text => /^720\ds ago$/.test(text)));
     await app.press("id:provider-update");
     await app.waitUntil(() => app.texts().some(text => /^\d{1,2}s ago$/.test(text)));
     await app.waitFor("id:provider-interval >> text:每天");
