@@ -314,7 +314,7 @@ export function createNetworks() {
     setWarp(next: Omit<Warp, "registered">) {
       const old = warp();
       warp.set({ ...next, registered: old.protocol === next.protocol ? old.registered : undefined });
-      if (next.enabled && (!old.enabled || !warp().registered)) void register(false);
+      if (next.enabled && (!old.enabled || !warp().registered) && (!business() || connected)) void register(false);
       if (!next.enabled) registration++;
     },
     resetWarp: () => register(true),
