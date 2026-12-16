@@ -30,7 +30,7 @@
 
 ## 功能
 
-- **智能、全局、直连三种模式。** 智能模式按订阅的规则分流，多个策略组同时工作，地图会点亮每个在用的出口；全局让所有流量走同一个节点；直连不经过代理。
+- **智能、全局、直连三种模式。** 智能模式按当前分流方案（内置默认、自建或订阅自带）的规则分流，多个策略组同时工作，地图会点亮每个在用的出口；全局让所有流量走同一个节点；直连不经过代理。
 - **按地区看节点。** 按国家筛选，延迟一目了然；可以自己选节点，也可以交给「自动选择」挑最快的。
 - **支持各种订阅。** 用链接、文件或深链导入常见格式的订阅（由 [subconv](https://github.com/openweir/subconv) 解析），也可以登录服务商直接选它的订阅。
 - **账号状态一眼看清。** 每个套餐的已用流量和到期时间，以及服务商自己页面的链接。应用里没有任何购买入口。
@@ -117,6 +117,7 @@ flowchart LR
 | `apple/` | macOS 系统扩展及其管理库 |
 | `android/` | Gradle 宿主应用和 `:vpn` VpnService |
 | `packaging/` | macOS 打包与公证、Windows 安装程序、Linux deb/rpm、更新清单 |
+| `resources/` | 内置默认路由模板及其版本与出处说明 |
 | `docs/` | [架构](docs/architecture.md)、[许可](docs/licensing.md) |
 
 </details>
@@ -132,7 +133,7 @@ mise exec -- nsh run       # 运行界面，支持热重载
 mise exec -- nsh test      # 运行这个应用的测试
 ```
 
-要真正连接，需要打包好的应用及其系统扩展或服务；各平台安装包的构建和签名见 [packaging/README.md](packaging/README.md)。
+要真正连接，需要打包好的应用及其系统扩展、系统服务或 `VpnService`；桌面端安装包的构建和签名见 [packaging/README.md](packaging/README.md)，Android 宿主构建与热重载见 [android/README.md](android/README.md)。
 
 ## 参与贡献
 

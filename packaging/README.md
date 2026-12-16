@@ -7,12 +7,15 @@ the target:
 
 - macOS: install full Xcode with the macOS 26 SDK or newer from the App Store,
   open it to finish setup and select its Command Line Tools in Settings →
-  Locations. macOS provides `codesign`, `sips`, `ditto` and `tar`; check Xcode
+  Locations. macOS provides `codesign`, `sips`, `ditto`, `hdiutil` and `tar`; check Xcode
   with `xcrun --find notarytool` and `xcrun --find stapler`.
 - Linux: `mise install nfpm@2.49.2`, then prefix the package command with
-  `mise exec nfpm@2.49.2 --`. Install `tar` and `gzip` with the host package
-  manager and OpenSSL 3 for release signing.
-- Windows: install the .NET SDK on Windows, then run
+  `mise exec nfpm@2.49.2 --`. Install `libgtk-4-dev`, `libwebkitgtk-6.0-dev`,
+  `libsqlite3-dev`, `tar` and `gzip` (or your distribution's equivalent packages),
+  and OpenSSL 3 for release signing.
+- Windows: install static SQLite via vcpkg
+  (`vcpkg install sqlite3:x64-windows-static` or `sqlite3:arm64-windows-static`)
+  and set `VCPKG_ROOT`; install the .NET SDK, then run
   `dotnet tool install --global wix --version "5.*"` and check `wix --version`.
   `--prepare` needs neither .NET nor WiX. For releases install Microsoft’s
   `ArtifactSigningClientTools.msi` bundle and put its `signtool.exe` on PATH.
@@ -61,8 +64,9 @@ and release tags, restrict pushes to trusted maintainers, and allow the Actions
 `GITHUB_TOKEN` to write contents and create `v*` tags and releases. Merge `develop` into `main` to release.
 
 CI runs on pushes to `develop` and PRs into `develop` or `main`. Changes confined to Markdown,
-`docs/` and root `LICENSE*` files skip automatic CI. New runs cancel older runs on the same branch
-or PR. CI can also run manually.
+`docs/` and root `LICENSE*` files skip automatic CI. New PR runs cancel older runs for the same PR;
+branch push runs are not cancelled so the release gate can wait on a specific commit. CI can also
+run manually.
 
 A push to `main` or a manual release starts the release workflow. With Actions read access,
 `GITHUB_TOKEN` looks up the latest push run of `ci.yml` for the exact SHA on any branch.
@@ -93,8 +97,8 @@ Three digits per lower component prevent collisions across rollovers. Only
 canonical nonzero stable versions are accepted; major and minor are limited
 to 255 for MSI, patch to 999, keeping codes below Android's limit.
 
-Native arm64 and x64 runners attach notarized macOS app archives, signed
-Windows MSIs and ZIPs, and Linux deb/rpm files and signed-checksum tarballs.
+Native arm64 and x64 runners attach notarized macOS `.dmg` installers and app archives,
+signed Windows MSIs and ZIPs, and Linux deb/rpm files and signed-checksum tarballs.
 Android attaches a signed universal APK and AAB. Only after all builds succeed
 does CI download the six desktop archives from that release, sign the combined
 feed and attach the signature followed by `latest.json`. For build or upload
@@ -235,7 +239,9 @@ Test on a systemd host with `systemd-analyze verify openweir.service openweir.so
 
 Set `googleDesktopClientId` in `product.json` (empty until provisioned) to a
 Google OAuth **Desktop app** client ID with Drive API enabled, or supply
-`OPENWEIR_GOOGLE_CLIENT_ID` at build time or runtime. Windows and Linux use
+`OPENWEIR_GOOGLE_CLIENT_ID` at build time or runtime (and
+`OPENWEIR_GOOGLE_CLIENT_SECRET` at runtime if the OAuth client requires a
+client secret). Windows and Linux use
 the system browser, PKCE and a random port on `127.0.0.1`; tokens stay in the
 system credential store. Do not put credentials in `product.json`. For macOS,
 provision the signed host for the CloudKit container in `OpenWeir.entitlements`.

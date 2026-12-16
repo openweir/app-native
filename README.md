@@ -30,7 +30,7 @@ English · [简体中文](README.zh-CN.md)
 
 ## Features
 
-- **Smart, Global or Direct.** Smart mode routes by your subscription's rules through several policy groups at once, and the map lights up every exit in use. Global sends everything through one node; Direct bypasses the proxy.
+- **Smart, Global or Direct.** Smart mode routes by the active routing plan (built-in, custom or from a subscription) through several policy groups at once, and the map lights up every exit in use. Global sends everything through one node; Direct bypasses the proxy.
 - **Nodes by region.** Filter by country, read latency at a glance, pick a node yourself or let Auto choose the fastest.
 - **Any subscription.** Import from a link, a file or a deep link in any common format, read by [subconv](https://github.com/openweir/subconv), or sign in to your provider and choose its subscriptions.
 - **Your account at a glance.** Usage and expiry for each plan, and links to your provider's own pages. There is nothing to buy in the app.
@@ -117,6 +117,7 @@ Every platform draws its own UI with [NSH](https://nsh.dev) (AppKit, Win32 and D
 | `apple/` | macOS system extension and its manager |
 | `android/` | Gradle host app and the `:vpn` VpnService |
 | `packaging/` | macOS bundle and notarization, Windows installer, Linux deb/rpm, updater manifest |
+| `resources/` | Bundled default routing template and attribution |
 | `docs/` | [Architecture](docs/architecture.md), [licensing](docs/licensing.md) |
 
 </details>
@@ -132,7 +133,7 @@ mise exec -- nsh run       # the UI with hot reload
 mise exec -- nsh test      # the app's tests
 ```
 
-Connecting needs the packaged app with its system extension or service; [packaging/README.md](packaging/README.md) builds and signs each platform's packages.
+Connecting needs the packaged app with its system extension, service or `VpnService`; see [packaging/README.md](packaging/README.md) for desktop packages and [android/README.md](android/README.md) for building and running the Android host.
 
 ## Contributing
 

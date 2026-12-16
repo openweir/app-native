@@ -62,11 +62,13 @@ Reinstall without `-PnshDev=true` to return to the embedded bundle.
   The service serializes calls on a worker and owns the original descriptor until after Go
   detaches. The engine duplicates it. Mihomo's socket hook calls back through JNI to
   `VpnService.protect`; failure rejects the dial. The service does not auto-restart.
-- On reconnect the host applies IPv6, LAN exclusions, the include-all stack constraint,
-  loopback mixed port, HTTP proxy compatibility mode (API 29+, not with Include All),
-  keep-alive, UDP timeout, UDP port allowlist, direct UDP and QUIC blocking rules, and log level. Rules apply in
-  rule mode. The memory guard uses Android low/critical callbacks to flush DNS and, at
-  critical pressure, close connections. Disconnect alerts cover VPN revocation.
+- On reconnect the host applies LAN exclusions, per-app proxy rules (`Builder.applyAppPolicy`),
+  the include-all stack constraint, loopback mixed port, HTTP proxy compatibility mode
+  (API 29+, not with Include All), keep-alive, UDP timeout, UDP port allowlist, direct UDP
+  and QUIC blocking rules, and log level; the IPv4/IPv6 stack preference is applied by the
+  Rust business layer in the kernel configuration while the TUN keeps dual-stack addresses and
+  routes. Rules apply in rule mode. The memory guard uses Android low/critical callbacks to
+  flush DNS and, at critical pressure, close connections. Disconnect alerts cover VPN revocation.
 - Android lockdown belongs to system settings. Apple-specific exclusions, on-demand rules,
   sleep handling, proxy sharing/chaining, other transport options and mesh settings are not
-  implemented here. FD mode pins the fake-IP range. `Builder.applyAppPolicy` is the per-app seam.
+  implemented here. FD mode pins the fake-IP range.
