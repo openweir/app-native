@@ -50,7 +50,7 @@ func (e *Engine) applyRuntime(admitted *admittedConfig) {
 	}
 	hub.ApplyConfig(&runtimeConfig)
 	e.settleTUN()
-	e.setEntries(admitted.entries)
+	e.setEntries(admitted.entries, admitted.ipStack)
 	e.clearTCPDelays()
 	e.groupURLs.Clear()
 	e.runMesh(mesh)
@@ -258,7 +258,7 @@ func idleConfig() (*config.Config, error) {
 
 func (e *Engine) teardown() {
 	e.stopGeo()
-	e.setEntries(nil)
+	e.setEntries(nil, 0)
 	e.clearTCPDelays()
 	e.groupURLs.Clear()
 	proxies := tunnel.Proxies()

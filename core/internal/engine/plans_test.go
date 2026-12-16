@@ -80,6 +80,39 @@ func TestMatchRuleOnADraft(t *testing.T) {
 	}
 }
 
+func TestRulesLeaveTheIPStackToItsSetting(t *testing.T) {
+	for _, version := range []string{"ipv4", "ipv4-prefer", "ipv6-prefer"} {
+		t.Run(version, func(t *testing.T) {
+			engine := openEngine(t, admission.TunNone)
+			profile := directProfile(porttest.Free(t), "http://127.0.0.1:9/generate_204")
+			profile.Overrides = [][]byte{[]byte("openweir-ip-version: " + version)}
+			if version == "ipv4" {
+				profile.Overrides = append(profile.Overrides, []byte("prepend-rules: ['IP-CIDR6,::/0,REJECT,no-resolve']"))
+			}
+			if _, err := engine.Start(profile); err != nil {
+				t.Fatal(err)
+			}
+			defer engine.Stop()
+			if rules := mustQuery(engine.ListRules()); len(rules) != 1 || rules[0].GetType() != "MATCH" || rules[0].GetProxy() != "PROXY" {
+				t.Fatalf("rules = %v", rules)
+			}
+			for _, draft := range []*admission.Profile{nil, &profile} {
+				matched, err := engine.MatchRule(MatchRequest{Draft: draft, Host: "example.org", Port: 443})
+				if err != nil || !matched.GetMatched() || matched.GetIndex() != 0 || matched.GetRule().GetType() != "MATCH" {
+					t.Errorf("draft %v: %v, %v", draft != nil, matched, err)
+				}
+				if version != "ipv4" {
+					continue
+				}
+				matched, err = engine.MatchRule(MatchRequest{Draft: draft, Host: "2001:db8::1", Port: 443})
+				if err != nil || matched.GetMatched() || matched.GetRule() != nil || !slices.Equal(matched.GetChain(), []string{"REJECT"}) {
+					t.Errorf("IPv6 with IPv4 only, draft %v: %v, %v", draft != nil, matched, err)
+				}
+			}
+		})
+	}
+}
+
 func TestMatchRuleAgreesWithConnections(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	server, release := slowTarget(t)

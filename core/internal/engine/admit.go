@@ -23,6 +23,7 @@ type admittedConfig struct {
 	networks  []string
 	report    *controlpb.CompositionReport
 	entries   *ruleEntries
+	ipStack   int
 }
 
 func (e *Engine) admit(profile admission.Profile) (*admittedConfig, error) {
@@ -75,7 +76,8 @@ func parsePrepared(prepared *admission.Prepared) (*admittedConfig, error) {
 	if err := admission.Verify(cfg, prepared); err != nil {
 		return nil, err
 	}
-	admitted := &admittedConfig{cfg: cfg, files: files, geoBefore: before, prepared: prepared, doc: prepared.Document, networks: prepared.Networks}
+	admitted := &admittedConfig{cfg: cfg, files: files, geoBefore: before, prepared: prepared, doc: prepared.Document, networks: prepared.Networks,
+		ipStack: ipStackRules(prepared.IPVersion)}
 	if composed := prepared.Composed; composed != nil {
 		admitted.report = composed.Report
 		lines := raw.Rule

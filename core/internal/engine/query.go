@@ -490,14 +490,15 @@ func (e *Engine) ListRules() ([]*controlpb.Rule, error) {
 		return nil, nil
 	}
 	rules := T.Rules()
-	entries := e.ruleEntries()
-	out := make([]*controlpb.Rule, 0, len(rules))
-	for i, rule := range rules {
+	entries, ipStack := e.ruleEntries()
+	ipStack = min(ipStack, len(rules))
+	out := make([]*controlpb.Rule, 0, len(rules)-ipStack)
+	for i, rule := range rules[ipStack:] {
 		out = append(out, &controlpb.Rule{
 			Type:    ruleKeyword(rule.RuleType().String()),
 			Payload: rule.Payload(),
 			Proxy:   rule.Adapter(),
-			EntryId: entries.index(i),
+			EntryId: entries.index(ipStack + i),
 		})
 	}
 	return out, nil
@@ -557,7 +558,7 @@ func nonNegative(n int64) uint64 {
 
 func (e *Engine) Connections() *controlpb.ConnectionSnapshot {
 	snapshot := &controlpb.ConnectionSnapshot{}
-	entries := e.ruleEntries()
+	entries, _ := e.ruleEntries()
 	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
 		connection := connectionToProto(c.Info())
 		connection.RuleEntryId = entries.connection(c.Info())

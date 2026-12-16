@@ -51,6 +51,7 @@ func (e *Engine) MatchRule(request MatchRequest) (*controlpb.MatchRuleResponse, 
 		rules   []C.Rule
 		proxies map[string]C.Proxy
 		entries *ruleEntries
+		ipStack int
 	)
 	if request.Draft == nil {
 		e.lifecycle.RLock()
@@ -58,13 +59,14 @@ func (e *Engine) MatchRule(request MatchRequest) (*controlpb.MatchRuleResponse, 
 		if !e.running() {
 			return nil, ErrNotRunning
 		}
-		rules, proxies, entries = T.Rules(), T.Proxies(), e.ruleEntries()
+		rules, proxies = T.Rules(), T.Proxies()
+		entries, ipStack = e.ruleEntries()
 	} else {
 		admitted, err := e.draft(*request.Draft)
 		if err != nil {
 			return nil, err
 		}
-		rules, proxies, entries = admitted.cfg.Rules, admitted.cfg.Proxies, admitted.entries
+		rules, proxies, entries, ipStack = admitted.cfg.Rules, admitted.cfg.Proxies, admitted.entries, admitted.ipStack
 		e.lifecycle.RLock()
 		defer e.lifecycle.RUnlock()
 	}
@@ -86,8 +88,12 @@ func (e *Engine) MatchRule(request MatchRequest) (*controlpb.MatchRuleResponse, 
 		out.Chain = []string{"DIRECT"}
 		return out, nil
 	}
+	if index < ipStack {
+		out.Chain = e.chain(rule.Adapter(), metadata)
+		return out, nil
+	}
 	out.Matched = true
-	out.Index = uint32(index)
+	out.Index = uint32(index - ipStack)
 	out.Rule = &controlpb.Rule{
 		Type:    ruleKeyword(rule.RuleType().String()),
 		Payload: rule.Payload(),

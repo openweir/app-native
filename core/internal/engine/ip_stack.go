@@ -63,6 +63,13 @@ func (p *guardedProxy) ListenPacketContext(ctx context.Context, m *C.Metadata) (
 	return p.target(m).ListenPacketContext(ctx, m)
 }
 
+func ipStackRules(version C.DNSPrefer) int {
+	if version == C.DualStack {
+		return 0
+	}
+	return 1
+}
+
 func configureIPStack(cfg *config.Config, version C.DNSPrefer) {
 	direct := cfg.Proxies["DIRECT"].(*adapter.Proxy)
 	direct.ProxyAdapter = outbound.NewDirectWithOption(outbound.DirectOption{

@@ -68,6 +68,7 @@ type Engine struct {
 	lastError  error
 	closed     bool
 	entries    *ruleEntries
+	ipStack    int
 
 	tcpMu     sync.Mutex
 	tcpDelays map[string]tcpResult

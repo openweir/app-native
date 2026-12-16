@@ -54,14 +54,14 @@ func (r *ruleEntries) connection(info *statistic.TrackerInfo) string {
 	return r.byRule[ruleKey{info.Rule, info.RulePayload, target}]
 }
 
-func (e *Engine) setEntries(entries *ruleEntries) {
+func (e *Engine) setEntries(entries *ruleEntries, ipStack int) {
 	e.mu.Lock()
-	e.entries = entries
+	e.entries, e.ipStack = entries, ipStack
 	e.mu.Unlock()
 }
 
-func (e *Engine) ruleEntries() *ruleEntries {
+func (e *Engine) ruleEntries() (*ruleEntries, int) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	return e.entries
+	return e.entries, e.ipStack
 }
