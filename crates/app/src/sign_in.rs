@@ -233,12 +233,13 @@ impl SignInFlow {
         let state = self.state.clone();
         self.shared
             .command(move |library| async move {
-                let mut state = state
-                    .try_lock()
-                    .map_err(|_| AppError::new("busy", "Sign-in in progress", true))?;
+                // Before the lock: a cancelled flow's state is still being cleared, and that is not busy.
                 if *disposed.borrow() {
                     return Err(cancelled());
                 }
+                let mut state = state
+                    .try_lock()
+                    .map_err(|_| AppError::new("busy", "Sign-in in progress", true))?;
                 let Some(SignInOutcome::Session(session)) = &state.answer else {
                     return Err(invalid_step());
                 };
