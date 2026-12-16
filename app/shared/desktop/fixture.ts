@@ -14,6 +14,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   const signedIn = signal(params.meshLogin !== true);
   let nodesFail = params.nodesFailOnce === true;
   let refuseIpv4 = params.refuseIpv4Once === true;
+  let tunnelRefusals = typeof params.tunnelRefusals === "number" ? params.tunnelRefusals : 0;
   const readOnly = params.nodesReadOnly === true;
   const mesh = (): MeshNetwork[] => !running() ? [] : signedIn()
     ? [{ name: "家里", id: "home", kind: "Tailscale", state: "online", loginUrl: "", addresses: ["100.101.102.103"], peerCount: 3, nodeId: "", networkName: "", error: "" }]
@@ -50,6 +51,10 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
     Settings: {
       ...base.Settings,
       async update(patch) {
+        if (tunnelRefusals > 0 && patch.tunnelSettings != null) {
+          tunnelRefusals--;
+          throw { code: "unavailable", message: "tunnel unavailable", retryable: true };
+        }
         if (!refuseIpv4 || patch.tunnelSettings == null || JSON.parse(patch.tunnelSettings).ipStack !== "ipv4") return base.Settings.update(patch);
         refuseIpv4 = false;
         throw { code: "engine", message: "reload refused", retryable: false };

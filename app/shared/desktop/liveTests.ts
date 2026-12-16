@@ -171,6 +171,23 @@ export function liveTests(platform: Platform) {
     await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
   });
 
+  test("live: a setting the business layer keeps refusing is written once per change, not again and again", async () => {
+    const app = await launch(platform, { tunnelRefusals: 3 });
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.press("label:连接");
+    await app.waitFor("id:settings-ip-stack");
+    for (let refused = 0; refused < 2; refused++) {
+      await app.press("id:settings-ip-stack");
+      await app.press("仅 IPv4");
+      await app.clock!.runFor(300);
+      expect(app.count("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝")).toBe(0);
+    }
+    await app.press("id:settings-ip-stack");
+    await app.press("仅 IPv4");
+    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
+  });
+
   test("live: a provider's plan downloads again on its update, and keeps its automatic updates in the business layer", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);

@@ -33,6 +33,7 @@ export const preferences = watched(api => api.Settings.settings(), null as Api.S
 export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "desktopSettings", current: () => unknown, restore: (stored: Record<string, unknown>) => void) {
   let saved: string | null = null;
   let pending = 0;
+  let reverting = false;
   effect(() => {
     const text = business() ? preferences()?.[field] : undefined;
     if (text === undefined || pending > 0 || text === saved) return;
@@ -44,7 +45,7 @@ export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "de
   effect(() => {
     const text = JSON.stringify(current());
     const api = business();
-    if (!api || saved === null || text === saved) return;
+    if (!api || saved === null || reverting || text === saved) return;
     const before = saved;
     saved = text;
     pending++;
@@ -55,7 +56,11 @@ export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "de
         saved = before;
         let stored: unknown;
         try { stored = JSON.parse(before); } catch { return; }
-        if (stored && typeof stored === "object" && !Array.isArray(stored)) untracked(() => restore(stored as Record<string, unknown>));
+        if (!stored || typeof stored !== "object" || Array.isArray(stored)) return;
+        reverting = true;
+        try { untracked(() => restore(stored as Record<string, unknown>)); }
+        finally { reverting = false; }
+        saved = untracked(() => JSON.stringify(current()));
       })
       .finally(() => { pending--; });
   });
