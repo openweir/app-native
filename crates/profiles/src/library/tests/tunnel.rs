@@ -367,6 +367,49 @@ async fn ip_stack_follows_start_and_pending_settings() {
 }
 
 #[tokio::test]
+async fn the_rule_tester_without_the_kernel_follows_the_ip_stack() {
+    let (scene, _host) = setup(RULES, false, false).await;
+    let tunnel = &scene.library.tunnel;
+    let count = tunnel.rules().await.unwrap().len();
+    let outcome = async |host: &str| {
+        let found = tunnel.match_rule(host, 443, "tcp").await.unwrap();
+        (
+            found.matched,
+            found.index,
+            found.rule.map(|rule| rule.kind),
+            found.chain,
+        )
+    };
+    let domain = outcome("example.org").await;
+    let ipv6 = outcome("2001:db8::1").await;
+    assert_ne!(ipv6.3, ["REJECT"]);
+    for (document, rejected) in [
+        (r#"{"ipStack":"prefer-ipv6"}"#, false),
+        (r#"{"ipStack":"ipv4"}"#, true),
+        (r#"{"ipv6":false}"#, true),
+        (r#"{"ipStack":"auto"}"#, false),
+    ] {
+        scene
+            .core()
+            .deps
+            .settings
+            .update(SettingsPatch {
+                tunnel_settings: Some(document.into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(tunnel.rules().await.unwrap().len(), count, "{document}");
+        assert_eq!(outcome("example.org").await, domain, "{document}");
+        let found = outcome("2001:db8::1").await;
+        if rejected {
+            assert_eq!(found, (false, 0, None, vec!["REJECT".into()]), "{document}");
+        } else {
+            assert_eq!(found, ipv6, "{document}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn switches_reload_or_wait_for_the_next_start() {
     let (scene, host) = setup(RULES, true, false).await;
     let tunnel = &scene.library.tunnel;

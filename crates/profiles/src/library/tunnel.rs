@@ -327,6 +327,7 @@ impl Tunnel {
                 host,
                 port,
                 network,
+                ip_stack(&core.deps.settings.current().tunnel_settings),
             ));
         };
         apply_ip_stack(&mut config, &core.deps.settings.current());

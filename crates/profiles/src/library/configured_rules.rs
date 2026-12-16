@@ -92,9 +92,24 @@ impl Tunnel {
     }
 }
 
-pub(super) fn test(rules: Vec<Rule>, host: &str, port: u16, network: &str) -> RuleMatch {
+pub(super) fn test(
+    rules: Vec<Rule>,
+    host: &str,
+    port: u16,
+    network: &str,
+    stack: IpStack,
+) -> RuleMatch {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
     let address = host.parse::<IpAddr>().ok();
+    if stack == IpStack::Ipv4 && address.is_some_and(|ip| ip.to_canonical().is_ipv6()) {
+        return RuleMatch {
+            matched: false,
+            index: 0,
+            rule: None,
+            chain: vec!["REJECT".into()],
+            resolved_ip: String::new(),
+        };
+    }
     let port = if port == 0 { 443 } else { port };
     let mut uncertain = None;
     for (index, rule) in rules.into_iter().enumerate() {
@@ -179,12 +194,40 @@ mod tests {
                 host,
                 0,
                 "tcp",
+                IpStack::Auto,
             )
         };
         assert_eq!(run("A.example.org").index, 0);
         assert_eq!(run("2001:db8::1").index, 1);
         assert_eq!(run("nonexample.org").index, 2);
-        let geo = test(vec![parse("GEOIP,CN,DIRECT").unwrap()], "1.2.3.4", 0, "tcp");
+        let geo = test(
+            vec![parse("GEOIP,CN,DIRECT").unwrap()],
+            "1.2.3.4",
+            0,
+            "tcp",
+            IpStack::Auto,
+        );
         assert!(!geo.matched && geo.chain[0].contains("needs the kernel"));
+    }
+
+    #[test]
+    fn ipv4_only_rejects_ipv6_before_the_rules() {
+        let rules = || {
+            ["IP-CIDR6,2001:db8::/32,DIRECT,no-resolve", "MATCH,Proxy"]
+                .into_iter()
+                .filter_map(parse)
+                .collect()
+        };
+        for stack in [IpStack::Auto, IpStack::PreferIpv6] {
+            let found = test(rules(), "2001:db8::1", 0, "tcp", stack);
+            assert_eq!((found.matched, found.index), (true, 0));
+        }
+        let rejected = test(rules(), "2001:db8::1", 0, "tcp", IpStack::Ipv4);
+        assert!(!rejected.matched && rejected.rule.is_none());
+        assert_eq!(rejected.chain, ["REJECT"]);
+        for host in ["example.org", "192.0.2.1", "::ffff:192.0.2.1"] {
+            let found = test(rules(), host, 0, "tcp", IpStack::Ipv4);
+            assert_eq!((found.matched, found.index), (true, 1), "{host}");
+        }
     }
 }
