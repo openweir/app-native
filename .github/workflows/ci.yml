@@ -70,7 +70,7 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          vcpkg install sqlite3:x64-windows-static-md
+          vcpkg install sqlite3:x64-windows-static
           "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
       - if: matrix.app == 'linux'
         run: |
@@ -168,6 +168,39 @@ jobs:
             target/native/OpenWeir.swift -Ltarget/debug/examples -lnative -o target/native/libOpenWeir.dylib
       - if: matrix.app == 'macos'
         run: mise exec -- cargo check -p nsh-bindings --no-default-features --locked
+
+  windows-package:
+    # The runner and the service as release builds them, unsigned and without the MSI: what they
+    # import must be on every supported Windows (`cargo xtask check-imports`).
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2025, arch: amd64, machine: x64}
+          - {runner: windows-11-arm, arch: arm64, machine: arm64}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-package-${{ matrix.machine }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-package-${{ matrix.machine }}-${{ env.RUSTUP_TOOLCHAIN }}-
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - shell: pwsh
+        run: |
+          vcpkg install sqlite3:${{ matrix.machine }}-windows-static
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+      - run: cargo xtask package --target windows --arch ${{ matrix.arch }} --prepare
 
   go-licenses:
     runs-on: ubuntu-24.04

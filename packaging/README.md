@@ -191,6 +191,12 @@ removes the old service inside the transaction, then starts the new automatic
 LocalSystem service. Uninstall stops and deletes it and removes installed files
 and the shortcut; it does not erase user data.
 
+The runner links the C runtime in (`crt-static`, with vcpkg's `*-windows-static` SQLite) and
+delay-loads Media Foundation (`.cargo/config.toml`): no Visual C++ Redistributable to install, and
+N editions without the Media Feature Pack still start. Packaging fails when the runner or the
+service imports `VCRUNTIME*`, `MSVCP*` or a Media Foundation DLL; `cargo xtask check-imports
+<exe>...` runs the same check on any build.
+
 The service, not MSI, creates `\\.\pipe\ProtectedPrefix\Administrators\openweir`
 on each start with `product.PipeSDDL` (`D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`).
 SYSTEM and administrators have full access; interactive users get read/write.

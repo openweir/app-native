@@ -188,7 +188,7 @@ jobs:
       - if: matrix.app == 'windows'
         shell: pwsh
         run: |
-          vcpkg install sqlite3:${{ matrix.machine }}-windows-static-md
+          vcpkg install sqlite3:${{ matrix.machine }}-windows-static
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
           dotnet tool install --global wix --version '5.*'

@@ -86,6 +86,10 @@ impl Package {
             ])
             .arg(&service)
             .arg("./service"))?;
+        if windows {
+            crate::imports::check(&runner)?;
+            crate::imports::check(&service)?;
+        }
         if !windows {
             return self.linux(root, ui, output, version, archive);
         }

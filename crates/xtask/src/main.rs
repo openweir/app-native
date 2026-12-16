@@ -1,3 +1,4 @@
+mod imports;
 mod installers;
 mod macos;
 mod version;
@@ -18,6 +19,11 @@ enum Task {
     SetVersion { version: String },
     /// Build a desktop package and its update manifest.
     Package(Package),
+    /// Fail when a Windows executable imports a DLL some supported Windows lacks.
+    CheckImports {
+        #[arg(required = true, num_args = 1..)]
+        files: Vec<PathBuf>,
+    },
     /// Combine final update archives into a single feed.
     UpdateManifest {
         #[arg(long, required = true, num_args = 1..)]
@@ -227,6 +233,9 @@ fn main() -> Result<()> {
     let task = Task::parse();
     let (target, mode) = match &task {
         Task::SetVersion { version } => return version::stamp(root, version),
+        Task::CheckImports { files } => {
+            return files.iter().try_for_each(|file| imports::check(file));
+        }
         Task::Package(args) => {
             args.validate()?;
             (args.target.as_str(), args.signing.sign)
@@ -303,7 +312,7 @@ fn main() -> Result<()> {
             return manifest(&entry, &output, version, mode, &archives);
         }
         Task::Package(args) => args,
-        Task::SetVersion { .. } => unreachable!(),
+        Task::SetVersion { .. } | Task::CheckImports { .. } => unreachable!(),
     };
     let target = &args.target;
     let ui = work.join("ui");
