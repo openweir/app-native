@@ -185,7 +185,10 @@ impl Session {
         } else {
             state.sample(None);
         }
-        self.panel.refresh(state.mode, running, fetch).await?;
+        match self.panel.refresh(state.mode, running, fetch).await {
+            Err(error) if error.code() == "busy" => {}
+            result => result?,
+        }
         self.publish(state);
         Ok(())
     }

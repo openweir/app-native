@@ -688,6 +688,22 @@ async fn mode_is_saved_offline_and_applied_before_publishing_connected() {
 }
 
 #[tokio::test]
+async fn a_core_applying_a_configuration_stays_connected_and_takes_the_mode() {
+    let (_dir, host, app) = fixture().await;
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    for _ in 0..5 {
+        host.inner
+            .fail_next(Op::ListGroups, error(ErrorCode::Other("busy".into())));
+    }
+    app.tunnel.refresh().await.unwrap();
+    assert_eq!(snapshot(&app).phase, Phase::Connected);
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
+    assert_eq!(snapshot(&app).mode, Mode::Direct);
+}
+
+#[tokio::test]
 async fn unavailable_tunnel_keeps_the_preference_across_reopen() {
     let (dir, host, app) = fixture().await;
     host.fail(Some(ErrorCode::ServiceUnavailable));
