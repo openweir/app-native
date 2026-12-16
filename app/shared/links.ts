@@ -1,7 +1,3 @@
-// The links that open the app (D75), as the business layer reads them (profiles::links): a subscription
-// to import (install-config, under the app's scheme and the ones Clash apps use), a provider to sign in
-// to, and the tunnel's switch. Anything else is not a link of the app's.
-
 export const schemes = ["openweir", "clash", "mihomo", "clashmeta"];
 
 export type Link =

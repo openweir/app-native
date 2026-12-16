@@ -1,21 +1,16 @@
-//! Native status, error, region and formatting catalog.
 mod place;
 pub use place::{city_in_region_zh, city_name_zh, country_name, isp_name_zh};
 #[cfg(test)]
 mod tests;
 type Patterns = (&'static str, &'static str);
 const MESSAGES: &[(&str, Patterns, Patterns)] = include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
-pub use chrono_tz::Tz;
-/// Named substitutions in a native message.
 pub type Args = std::collections::BTreeMap<String, String>;
-/// Resolved native language.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Lang {
     Zh,
     En,
 }
 
-/// User preference before system resolution.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum LanguagePref {
     System,
@@ -23,7 +18,6 @@ pub enum LanguagePref {
     En,
 }
 
-/// Delay display category.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum LatencyLevel {
     Unknown,
@@ -32,7 +26,6 @@ pub enum LatencyLevel {
     Poor,
 }
 
-/// Choose an explicit preference or resolve the environment and system languages.
 pub fn resolve(pref: LanguagePref, env_override: Option<&str>, ui_languages: &[String]) -> Lang {
     match pref {
         LanguagePref::Zh => Lang::Zh,
@@ -52,7 +45,6 @@ pub fn resolve(pref: LanguagePref, env_override: Option<&str>, ui_languages: &[S
     }
 }
 
-/// Format a native status key with named arguments.
 pub fn t(lang: Lang, key: &str, args: &Args) -> String {
     let Ok(index) = MESSAGES.binary_search_by_key(&key, |entry| entry.0) else {
         return key.into();
@@ -81,12 +73,10 @@ pub fn t(lang: Lang, key: &str, args: &Args) -> String {
     result
 }
 
-/// Localize a stable error identifier.
 pub fn error_text(lang: Lang, code: &str) -> String {
     failure_text(lang, code, "")
 }
 
-/// Include only a scrubbed, actionable diagnostic, never raw request data.
 pub fn failure_text(lang: Lang, code: &str, detail: &str) -> String {
     if cfg!(target_os = "linux") && code == "credentials_unavailable" {
         return t(lang, "error-secret_service", &Args::new());
@@ -134,17 +124,14 @@ pub fn failure_text(lang: Lang, code: &str, detail: &str) -> String {
     text
 }
 
-/// Localize a region code.
 pub fn region_name(lang: Lang, code: &str) -> String {
     let key = format!("region-{code}");
     let name = t(lang, &key, &Args::new());
     if name == key { code.into() } else { name }
 }
 
-/// Localized provider statuses.
 pub mod provider {
     use super::*;
-    /// Subscription eligibility and usage warning state.
     #[derive(Debug, Clone, PartialEq, Eq, Copy)]
     pub enum Condition {
         Active,
@@ -157,7 +144,6 @@ pub mod provider {
         Unusable,
     }
 
-    /// Authentication state independent of connectivity.
     #[derive(Debug, Clone, PartialEq, Eq, Copy)]
     pub enum ProviderState {
         SignedIn,
@@ -166,7 +152,6 @@ pub mod provider {
         CredentialsUnavailable,
     }
 
-    /// Describe subscription eligibility.
     pub fn condition(lang: Lang, c: Condition) -> String {
         use Condition::*;
         t(
@@ -185,7 +170,6 @@ pub mod provider {
         )
     }
 
-    /// Describe authentication state.
     pub fn state(lang: Lang, s: ProviderState) -> String {
         use ProviderState::*;
         t(
@@ -201,11 +185,9 @@ pub mod provider {
     }
 }
 
-/// Shared presentation formats.
 pub mod format {
     use super::*;
     use jiff::{Timestamp, Zoned, tz::TimeZone};
-    /// Format bytes.
     pub fn size(b: u64) -> String {
         let units = ["B", "KB", "MB", "GB", "TB"];
         if b < 1024 {
@@ -227,12 +209,10 @@ pub mod format {
         format!("{text} {}", units[unit])
     }
 
-    /// Format bytes per second.
     pub fn rate(bps: u64) -> String {
         format!("{}/s", size(bps))
     }
 
-    /// Format elapsed seconds.
     pub fn uptime(s: u64) -> String {
         if s < 3600 {
             format!("{}:{:02}", s / 60, s % 60)
@@ -241,12 +221,10 @@ pub mod format {
         }
     }
 
-    /// Display delay and classify its severity.
     pub fn latency(ms: Option<u32>) -> (String, LatencyLevel) {
         latency_in(Lang::En, ms)
     }
 
-    /// Localized timeout; a failed measurement uses the worst display level.
     pub fn latency_in(lang: Lang, ms: Option<u32>) -> (String, LatencyLevel) {
         use LatencyLevel::*;
         match ms {
@@ -263,7 +241,6 @@ pub mod format {
         }
     }
 
-    /// Format used and total traffic.
     pub fn usage(used: u64, total: u64) -> String {
         let used = size(used);
         let total = size(total);
@@ -275,8 +252,7 @@ pub mod format {
         }
     }
 
-    /// Format Unix seconds in the supplied time zone.
-    pub fn date(lang: Lang, ts: f64, tz: Tz) -> String {
+    pub fn date(lang: Lang, ts: f64, tz: TimeZone) -> String {
         local(ts, tz).map_or_else(
             || "—".into(),
             |time| {
@@ -290,24 +266,18 @@ pub mod format {
         )
     }
 
-    fn local(ts: f64, tz: Tz) -> Option<Zoned> {
+    fn local(ts: f64, tz: TimeZone) -> Option<Zoned> {
         if !ts.is_finite() {
             return None;
         }
-        Some(
-            Timestamp::from_second(ts.floor() as i64)
-                .ok()?
-                .to_zoned(TimeZone::get(tz.name()).ok()?),
-        )
+        Some(Timestamp::from_second(ts.floor() as i64).ok()?.to_zoned(tz))
     }
 
-    /// Format relative time against an injected clock.
     pub fn ago(lang: Lang, ts: f64, now: f64) -> String {
-        ago_in(lang, ts, now, chrono_tz::UTC)
+        ago_in(lang, ts, now, TimeZone::UTC)
     }
 
-    /// Use the same supplied time zone for both calendar dates.
-    pub fn ago_in(lang: Lang, ts: f64, now: f64, tz: Tz) -> String {
+    pub fn ago_in(lang: Lang, ts: f64, now: f64, tz: TimeZone) -> String {
         if !ts.is_finite() || !now.is_finite() {
             return "—".into();
         }
@@ -318,7 +288,7 @@ pub mod format {
             3600..86400 => ("ago-hour", seconds / 3600),
             86400..604800 => ("ago-day", seconds / 86400),
             _ => {
-                if let (Some(then), Some(today)) = (local(ts, tz), local(now, tz))
+                if let (Some(then), Some(today)) = (local(ts, tz.clone()), local(now, tz.clone()))
                     && then.year() == today.year()
                 {
                     return then
@@ -339,7 +309,6 @@ pub mod format {
         )
     }
 
-    /// Extract a display version.
     pub fn version_number(v: &str) -> String {
         static PSEUDO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
             regex::Regex::new(r"[-.](?:0\.)?[0-9]{14}-[0-9A-Za-z]+$").unwrap()
@@ -350,7 +319,6 @@ pub mod format {
     }
 }
 
-/// Enumerate native catalog keys for parity tests.
 pub fn keys() -> std::vec::IntoIter<&'static str> {
     MESSAGES
         .iter()

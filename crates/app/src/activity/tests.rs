@@ -41,11 +41,9 @@ fn rates_average_over_the_last_polls() {
 async fn a_stopped_core_has_no_connections() {
     let (_dir, host, app) = fixture().await;
     app.set_foreground(true);
-    let mut rows = app.activity.connections();
-    timeout(Duration::from_secs(3), rows.changed())
-        .await
-        .unwrap()
-        .unwrap();
+    let rows = app.activity.connections();
+    app.tunnel.refresh().await.unwrap();
+    assert!(!rows.has_changed().unwrap());
     assert!(rows.borrow().is_empty());
     assert_eq!(host.count("poll_connections"), 0);
 }
@@ -122,16 +120,25 @@ async fn connections_poll_only_while_shown() {
         rows: watch::Sender::new(vec![]),
         wake: Notify::new(),
     });
-    let mut rows = connections.rows.subscribe();
-    tokio::spawn(connections.monitor(host.clone(), shown));
+    let (_dir, _, app) = fixture().await;
+    let mut connected = app.tunnel.state().borrow().clone();
+    connected.phase = Phase::Connected;
+    let (_state, state) = watch::channel(connected);
+    let rows = connections.rows.subscribe();
+    tokio::spawn(connections.monitor(host.clone(), shown, state));
     tick(2000).await;
     assert_eq!(host.count("get_status"), 0);
+    assert_eq!(host.count("poll_connections"), 0);
     visible.send(true).unwrap();
-    rows.changed().await.unwrap();
-    assert_eq!(host.count("get_status"), 1);
+    tick(999).await;
+    assert_eq!(host.count("poll_connections"), 1);
+    tick(1).await;
+    assert_eq!(host.count("poll_connections"), 2);
+    assert!(!rows.has_changed().unwrap());
     drop(rows);
     tick(3000).await;
-    assert_eq!(host.count("get_status"), 1);
+    assert_eq!(host.count("poll_connections"), 2);
+    assert_eq!(host.count("get_status"), 0);
 }
 #[tokio::test]
 async fn closing_connections_and_the_detail() {
@@ -243,20 +250,25 @@ async fn tick(ms: u64) {
 async fn logs_keep_arriving_slower_while_the_window_hides() {
     let host = Arc::new(Host::default());
     let (visible, shown) = watch::channel(false);
-    let (_page, current) = watch::channel(Page::Activity);
+    let (page, current) = watch::channel(Page::Activity);
     let (_level, threshold) = watch::channel(Info);
     let logs = Arc::new(Logs {
         buffer: Mutex::default(),
         cursor: watch::Sender::new(Buffer::default().cursor()),
     });
     tokio::spawn(logs.monitor(host.clone(), shown, current, threshold));
-    tick(9999).await;
+    tick(59999).await;
     assert_eq!(host.count("poll_logs"), 0);
     tick(1).await;
     assert_eq!(host.count("poll_logs"), 1);
     visible.send(true).unwrap();
     tick(500).await;
     assert_eq!(host.count("poll_logs"), 3);
+    page.send(Page::Home).unwrap();
+    tick(9999).await;
+    assert_eq!(host.count("poll_logs"), 3);
+    tick(1).await;
+    assert_eq!(host.count("poll_logs"), 4);
 }
 #[test]
 fn buffer_limit_drops_the_oldest_lines() {
@@ -280,10 +292,33 @@ fn export_preserves_unicode_sequences() {
 #[test]
 fn the_logs_are_read_at_full_rate_only_while_the_activity_page_shows() {
     for page in [Page::Activity, Page::Home, Page::Settings] {
-        assert_eq!(log_interval(false, page), Duration::from_secs(10));
+        assert_eq!(log_interval(false, page), Duration::from_secs(60));
         assert_eq!(
             log_interval(true, page),
             Duration::from_millis(if page == Page::Activity { 500 } else { 10000 })
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn repeated_hidden_log_reads() {
+    let host = Arc::new(Host::default());
+    let (_visible, shown) = watch::channel(false);
+    let (_page, current) = watch::channel(Page::Home);
+    let (_level, threshold) = watch::channel(Info);
+    let logs = Arc::new(Logs {
+        buffer: Mutex::default(),
+        cursor: watch::Sender::new(Buffer::default().cursor()),
+    });
+    tokio::spawn(logs.monitor(host.clone(), shown, current, threshold));
+    let start = std::time::Instant::now();
+    for _ in 0..360 {
+        tick(10000).await;
+    }
+    println!(
+        "hidden logs {:?} polls {}",
+        start.elapsed(),
+        host.count("poll_logs")
+    );
+    assert_eq!(host.count("poll_logs"), 60);
 }

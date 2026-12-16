@@ -35,12 +35,10 @@ impl Profiles {
         })
     }
 
-    /// Validate and import a subscription.
     pub async fn import_url(&self, input: UrlImport) -> Result<ProfileList, ProfileError> {
         self.import_url_in_pool(input, true).await
     }
 
-    /// Set membership before checking or reloading the composition.
     pub async fn import_url_in_pool(
         &self,
         input: UrlImport,
@@ -80,7 +78,6 @@ impl Profiles {
         self.add(profile, text, download.etag).await
     }
 
-    /// Import configuration from a file.
     pub async fn import_file(&self, path: &Path) -> Result<ProfileList, ProfileError> {
         let source = path.to_owned();
         let text = tokio::task::spawn_blocking(move || read_config_file(&source))
@@ -104,7 +101,6 @@ impl Profiles {
         .await
     }
 
-    /// Import pasted node links.
     pub async fn import_links(&self, text: &str, name: &str) -> Result<ProfileList, ProfileError> {
         let text = node_links(text)?;
         let name = name.trim();
@@ -187,7 +183,6 @@ impl Profiles {
         Ok(list)
     }
 
-    /// Activate validated content.
     pub async fn activate(&self, id: &ProfileId) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -207,7 +202,6 @@ impl Profiles {
         Ok(core.state.borrow().list.clone())
     }
 
-    /// Change pool membership.
     pub async fn set_in_pool(&self, id: &ProfileId, on: bool) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;

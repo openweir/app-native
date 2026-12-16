@@ -98,7 +98,6 @@ fn project(
 }
 
 impl HomePanel {
-    /// Follow the current choices without changing the selected member in each group.
     pub fn resolved_name(&self, name: &str) -> Option<&str> {
         let mut group = self.groups.iter().find(|group| group.name == name)?;
         for _ in 0..8 {
@@ -111,7 +110,6 @@ impl HomePanel {
         None
     }
 
-    /// Filter a snapshot without changing selection or the backing watch stream.
     pub fn filtered(&self, query: &str, region: &str) -> Self {
         let mut panel = self.clone();
         let query = query.trim().to_lowercase();
@@ -150,7 +148,6 @@ impl Group {
     }
 }
 
-/// Mode-specific proxy choices and region artwork.
 pub struct HomeService {
     local: Arc<net::place::LocalPlace>,
     network: watch::Sender<()>,
@@ -181,12 +178,10 @@ impl HomeService {
         }
     }
 
-    /// Watch current proxy groups.
     pub fn panel(&self) -> watch::Receiver<HomePanel> {
         self.tunnel.session.panel.subscribe()
     }
 
-    /// Select a member of a manual group.
     pub async fn select_proxy(&self, group: String, proxy: String) -> Result<(), AppError> {
         let shared = &self.tunnel._shared;
         let session = self.tunnel.session.clone();
@@ -195,12 +190,10 @@ impl HomeService {
             .await
     }
 
-    /// Measure delays for one group or all groups.
     pub async fn test_delays(&self, group: Option<String>) -> Result<DelayResult, AppError> {
         self.measure(group, None).await
     }
 
-    /// Measure with the caller's latency preferences.
     pub async fn measure(
         &self,
         group: Option<String>,
@@ -213,7 +206,6 @@ impl HomeService {
             .await
     }
 
-    /// List localized map regions.
     pub fn regions(&self) -> Vec<RegionInfo> {
         let shared = &self.tunnel._shared;
         let zh = match shared._settings.current().language.as_str() {
@@ -267,7 +259,6 @@ impl HomeService {
             .collect()
     }
 
-    /// Resolve a cached flag path if available.
     pub async fn flag_path(&self, code: String) -> Result<Option<String>, AppError> {
         let flags = self.flags.clone();
         self.tunnel

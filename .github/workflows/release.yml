@@ -1,6 +1,4 @@
 name: Release
-# Reuse push CI for this SHA across branches. Only a missing run calls CI before tagging.
-# A push to main releases; workflow_dispatch reruns the release by hand (D179).
 on:
   push:
     branches: [main]
@@ -16,7 +14,7 @@ env:
   CARGO_BUILD_JOBS: '4'
   CARGO_INCREMENTAL: '0'
   CARGO_PROFILE_DEV_DEBUG: '0'
-  MISE_DISABLE_TOOLS: android-sdk,rust,java
+  MISE_DISABLE_TOOLS: android-sdk,rust,java,actionlint,shellcheck
   NODE_VERSION: '26.15.0'
   SEMANTIC_RELEASE: >-
     semantic-release@26.0.2
@@ -69,6 +67,10 @@ jobs:
           while true; do
             if [[ $(jq -er '.status' <<< "$run") == completed ]]; then
               result=$(jq -r '.conclusion' <<< "$run")
+              if [[ "$result" == cancelled ]]; then
+                echo "missing=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
               if [[ "$result" != success ]]; then
                 echo "::error::Push CI $id ended with $result for $GITHUB_SHA"
                 exit 1
@@ -96,6 +98,7 @@ jobs:
       ((needs.ci-status.outputs.missing == 'false' && needs.run-ci.result == 'skipped') ||
        (needs.ci-status.outputs.missing == 'true' && needs.run-ci.result == 'success'))
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: write
     outputs:
@@ -104,8 +107,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
-      # Nothing is tagged unless every signing secret and variable is present and usable: certificates
-      # open and are current, profiles match the app and the certificate, keys match their public halves.
+          persist-credentials: false
       - name: Release preflight
         env:
           NSH_UPDATE_SECRET: ${{ secrets.NSH_UPDATE_SECRET }}
@@ -135,7 +137,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: npm install --no-save --no-package-lock --no-fund --no-audit --prefix "$RUNNER_TEMP/semantic-release" $SEMANTIC_RELEASE
+      - run: |
+          read -r -a packages <<< "$SEMANTIC_RELEASE"
+          npm install --ignore-scripts --no-save --no-package-lock --no-fund --no-audit --prefix "$RUNNER_TEMP/semantic-release" "${packages[@]}"
       - id: release
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -174,19 +178,12 @@ jobs:
           ref: v${{ env.VERSION }}
           persist-credentials: false
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/debug
-          key: release-${{ matrix.app }}-${{ runner.os }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock', 'crates/**/Cargo.toml') }}
-          restore-keys: release-${{ matrix.app }}-${{ runner.os }}-${{ runner.arch }}-${{ env.RUSTUP_TOOLCHAIN }}-
+          cache: false
       - run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo xtask set-version "$VERSION"
           mkdir -p "$RUNNER_TEMP/signing"
-          # Git Bash on Windows can't set Unix permissions; the runner's temp folder is the job's own there.
           if [[ $RUNNER_OS != Windows ]]; then chmod 700 "$RUNNER_TEMP/signing"; fi
       - if: matrix.app == 'windows'
         shell: pwsh
@@ -200,16 +197,11 @@ jobs:
           if (!$sdk) { throw 'Windows SDK x64 SignTool not found' }
           $sdk.DirectoryName >> $env:GITHUB_PATH
           nuget install Microsoft.Trusted.Signing.Client -Version 1.0.95 -ExcludeVersion -OutputDirectory $env:RUNNER_TEMP -NonInteractive
-      # GTK 4 and WebKitGTK 6.0 for the NSH Linux host, and the system SQLite the business layer links.
       - if: matrix.app == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libsqlite3-dev
           mise install nfpm@2.49.2
-      - if: matrix.app != 'android'
-        env:
-          KEY: ${{ secrets.NSH_UPDATE_SECRET }}
-        run: printf '%s' "$KEY" > "$RUNNER_TEMP/signing/update.secret"
       - if: matrix.app == 'macos'
         name: Import Developer ID and store notarization credentials
         env:
@@ -249,7 +241,6 @@ jobs:
           DEVELOPER_ID: ${{ vars.DEVELOPER_ID }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
-          export NSH_UPDATE_SECRET="$RUNNER_TEMP/signing/update.secret"
           export APP_PROFILE="$RUNNER_TEMP/signing/host.provisionprofile" TUNNEL_PROFILE="$RUNNER_TEMP/signing/tunnel.provisionprofile"
           export NOTARY_KEYCHAIN="$RUNNER_TEMP/signing/release.keychain-db"
           cargo xtask package --target macos --arch "$ARCH" --sign release --notarize release
@@ -264,7 +255,6 @@ jobs:
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         run: |
-          $env:NSH_UPDATE_SECRET = "$env:RUNNER_TEMP\signing\update.secret"
           $env:AZURE_SIGNING_DLIB = "$env:RUNNER_TEMP\Microsoft.Trusted.Signing.Client\bin\x64\Azure.CodeSigning.Dlib.dll"
           $env:AZURE_SIGNING_METADATA = "$env:RUNNER_TEMP\signing\metadata.json"
           Set-Content $env:AZURE_SIGNING_METADATA $env:METADATA -Encoding utf8NoBOM
@@ -275,7 +265,6 @@ jobs:
           OPENWEIR_LINUX_UPDATE_KEY: ${{ vars.OPENWEIR_LINUX_UPDATE_KEY }}
           KEY: ${{ secrets.LINUX_UPDATE_PRIVATE_KEY }}
         run: |
-          export NSH_UPDATE_SECRET="$RUNNER_TEMP/signing/update.secret"
           export LINUX_UPDATE_PRIVATE_KEY="$RUNNER_TEMP/signing/linux.pem"
           printf '%s' "$KEY" > "$LINUX_UPDATE_PRIVATE_KEY"
           unset KEY
@@ -327,6 +316,7 @@ jobs:
     needs: [release, build]
     if: ${{ !cancelled() && needs.release.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
@@ -337,6 +327,8 @@ jobs:
           ref: v${{ env.VERSION }}
           persist-credentials: false
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          cache: false
       - run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo xtask set-version "$VERSION"

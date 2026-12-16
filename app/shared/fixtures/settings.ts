@@ -1,5 +1,5 @@
 import { samples } from "../samples";
-import type { Platform } from "../../ui/FormControls";
+import type { Platform } from "../../ui/skin";
 import type { Language } from "../strings/feedback";
 
 export const defaults = {
@@ -20,7 +20,6 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
   const file: Backup = { name: "openweir-2026-12-10.owbak", records: ["Main", "Office", "Travel"], settings: { ...initial, port: 8080 }, modified: 10 };
   let local: Backup = { name: "openweir.owbak", records: ["Main", "Home"], settings: initial, modified: 9 };
   let cloud: Backup[] = scenario === "empty" || !samples ? [] : [file, { ...file, name: "openweir-2026-12-04.owbak", records: ["Main"], modified: 4 }];
-  // Without the samples, iCloud backup starts off and there is no backup yet.
   let signedIn = samples;
   let running = true;
   let reports = scenario === "reports";

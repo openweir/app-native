@@ -1,8 +1,3 @@
-//! UI-independent services. Watch receivers publish snapshots; commands execute on the business runtime.
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
 pub use backup::RestoreMode;
 use backup::{ICloudLibrary, OAuthRedirect};
 use client::{ElevatedHelper, KernelBackend};
@@ -23,7 +18,6 @@ mod runtime;
 use runtime::Shared;
 #[cfg(test)]
 mod tests;
-/// Supported phase values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Phase {
     Idle,
@@ -38,7 +32,6 @@ pub enum Phase {
     NeedsReboot,
 }
 
-/// Supported page values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Page {
     Home,
@@ -50,21 +43,18 @@ pub enum Page {
     About,
 }
 
-/// Supported quit outcome values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum QuitOutcome {
     Quit,
     Cancelled,
 }
 
-/// Supported language values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Language {
     Zh,
     En,
 }
 
-/// Supported language pref values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum LanguagePref {
     System,
@@ -72,7 +62,6 @@ pub enum LanguagePref {
     En,
 }
 
-/// Supported appearance values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Appearance {
     System,
@@ -80,14 +69,12 @@ pub enum Appearance {
     Dark,
 }
 
-/// Supported close action values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum CloseAction {
     Hide,
     Quit,
 }
 
-/// Supported tun stack values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum TunStack {
     Profile,
@@ -97,14 +84,12 @@ pub enum TunStack {
     Mixed,
 }
 
-/// Supported delay test values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum DelayTest {
     Http,
     Tcp,
 }
 
-/// Supported per app mode values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum PerAppMode {
     Off,
@@ -112,7 +97,6 @@ pub enum PerAppMode {
     Exclude,
 }
 
-/// Supported link kind values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum LinkKind {
     Install,
@@ -120,7 +104,6 @@ pub enum LinkKind {
     Ignored,
 }
 
-/// Supported profile kind values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum ProfileKind {
     Link,
@@ -129,7 +112,6 @@ pub enum ProfileKind {
     Provider,
 }
 
-/// Supported condition values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Condition {
     Active,
@@ -142,7 +124,6 @@ pub enum Condition {
     Unusable,
 }
 
-/// Supported provider state values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum ProviderState {
     SignedIn,
@@ -151,7 +132,6 @@ pub enum ProviderState {
     CredentialsUnavailable,
 }
 
-/// Supported step kind values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum StepKind {
     TwoFactor,
@@ -159,7 +139,6 @@ pub enum StepKind {
     Replace,
 }
 
-/// Supported latency level values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum LatencyLevel {
     Unknown,
@@ -168,7 +147,6 @@ pub enum LatencyLevel {
     Poor,
 }
 
-/// Sanitized error with a stable identifier and optional retry delay.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AppError {
     pub code: String,
@@ -177,7 +155,6 @@ pub struct AppError {
     pub retry_after_s: Option<f64>,
 }
 
-/// Bytes per second and cumulative bytes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Traffic {
     pub up: u64,
@@ -186,14 +163,12 @@ pub struct Traffic {
     pub down_total: u64,
 }
 
-/// Forty samples per direction, oldest first.
 #[derive(Clone, Debug, PartialEq)]
 pub struct History {
     pub up: [u64; 40],
     pub down: [u64; 40],
 }
 
-/// Tunnel snapshot with effective capture settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TunnelState {
     pub phase: Phase,
@@ -209,7 +184,6 @@ pub struct TunnelState {
     pub last_error: Option<AppError>,
 }
 
-/// An install handle replaces sensitive URL contents.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkAction {
     pub kind: LinkKind,
@@ -218,7 +192,6 @@ pub struct LinkAction {
     pub handle: Option<String>,
 }
 
-/// A selectable proxy with its last delay.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub name: String,
@@ -227,14 +200,12 @@ pub struct Node {
     pub selected: bool,
 }
 
-/// Proxies grouped by region.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Region {
     pub code: String,
     pub nodes: Vec<Node>,
 }
 
-/// Active choice and available members of a proxy group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
     pub name: String,
@@ -246,14 +217,12 @@ pub struct Group {
     pub others: Vec<String>,
 }
 
-/// Origin of the displayed policy groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelSource {
     Kernel,
     Configuration,
 }
 
-/// Mode-specific groups and their origin.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HomePanel {
     pub source: PanelSource,
@@ -261,7 +230,6 @@ pub struct HomePanel {
     pub groups: Vec<Group>,
 }
 
-/// Localized region and map coordinates.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionInfo {
     pub code: String,
@@ -270,7 +238,6 @@ pub struct RegionInfo {
     pub lat: f64,
 }
 
-/// Traffic in bytes and expiry in epoch seconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Usage {
     pub upload: u64,
@@ -279,7 +246,6 @@ pub struct Usage {
     pub expire: f64,
 }
 
-/// Profile metadata without configuration or subscription URLs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProfileRow {
     pub id: String,
@@ -295,6 +261,7 @@ pub struct ProfileRow {
     pub updated_at: f64,
     pub usage: Option<Usage>,
     pub proxy_count: Option<u32>,
+    pub dropped_edits: Option<u32>,
     pub nodes_left_out: u32,
     pub status: String,
     pub condition: Option<Condition>,
@@ -302,16 +269,13 @@ pub struct ProfileRow {
     pub update_failed: bool,
 }
 
-/// Ordered profiles and active id.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProfilesView {
     pub rows: Vec<ProfileRow>,
     pub active: Option<String>,
-    /// Alternative local profile id, never selected without consent.
     pub suggested: Option<String>,
 }
 
-/// Omitted fields retain their previous values.
 #[derive(Clone, PartialEq)]
 pub struct ProfileEdit {
     pub name: Option<String>,
@@ -320,7 +284,6 @@ pub struct ProfileEdit {
     pub hours: Option<f64>,
 }
 
-/// Selection and pool impact before removal.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Removal {
     pub profile: ProfileRow,
@@ -329,7 +292,6 @@ pub struct Removal {
     pub pool_nodes: Option<u32>,
 }
 
-/// Public directory entry.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ListedProvider {
     pub name: String,
@@ -337,7 +299,6 @@ pub struct ListedProvider {
     pub logo: Option<String>,
 }
 
-/// Sanitized subscription summary without download links.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Subscription {
     pub id: i64,
@@ -350,7 +311,6 @@ pub struct Subscription {
     pub notice: Option<String>,
 }
 
-/// Provider account with last known billing status.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AccountRow {
     pub id: String,
@@ -364,13 +324,11 @@ pub struct AccountRow {
     pub error: Option<AppError>,
 }
 
-/// Account list in display order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AccountsView {
     pub rows: Vec<AccountRow>,
 }
 
-/// Managed profiles removed by sign-out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProviderRemoval {
     pub provider: AccountRow,
@@ -379,7 +337,6 @@ pub struct ProviderRemoval {
     pub successor: Option<ProfileRow>,
 }
 
-/// Public authentication policy and existing account match.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Probe {
     pub origin: String,
@@ -390,7 +347,6 @@ pub struct Probe {
     pub provider_id: Option<String>,
 }
 
-/// Next sign-in prompt without session or challenge credentials.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub kind: StepKind,
@@ -399,14 +355,12 @@ pub struct Step {
     pub expires_at: Option<f64>,
 }
 
-/// Result of committing a completed sign-in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignedIn {
     pub provider: AccountRow,
     pub profiles: ProfilesView,
 }
 
-/// Effective user preferences including platform options.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingsView {
     pub language: LanguagePref,
@@ -424,15 +378,11 @@ pub struct SettingsView {
     pub per_app_mode: PerAppMode,
     pub per_app_packages: Vec<String>,
     pub notifications: bool,
-    /// The tunnel's options as the app keeps them: a JSON object (D152).
     pub tunnel_settings: String,
-    /// The networks and chained exits as the app keeps them: a JSON object (D152).
     pub network_settings: String,
-    /// The desktops' own preferences as the app keeps them: a JSON object (D162).
     pub desktop_settings: String,
 }
 
-/// Unspecified preferences are unchanged.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SettingsPatch {
     pub language: Option<LanguagePref>,
@@ -455,14 +405,12 @@ pub struct SettingsPatch {
     pub desktop_settings: Option<String>,
 }
 
-/// Effective login item registration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoginItemStatus {
     pub enabled: bool,
     pub needs_approval: bool,
 }
 
-/// Live flow with byte totals and per-second rates.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConnectionRow {
     pub id: String,
@@ -481,7 +429,6 @@ pub struct ConnectionRow {
     pub rule_entry_id: String,
 }
 
-/// One sanitized log line with monotonic sequence number.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogRow {
     pub seq: u64,
@@ -490,7 +437,6 @@ pub struct LogRow {
     pub time_ms: u64,
 }
 
-/// Filtered log slice and continuation cursor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogPage {
     pub rows: Vec<LogRow>,
@@ -498,14 +444,12 @@ pub struct LogPage {
     pub truncated: bool,
 }
 
-/// Notification of newly available log data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogsCursor {
     pub seq: u64,
     pub paused: bool,
 }
 
-/// Backup destination and last upload outcome.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BackupTarget {
     pub id: String,
@@ -515,7 +459,6 @@ pub struct BackupTarget {
     pub last_error: Option<String>,
 }
 
-/// Enabled destinations and progress state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BackupView {
     pub targets: Vec<BackupTarget>,
@@ -527,7 +470,6 @@ pub struct BackupView {
     pub last_error: Option<String>,
 }
 
-/// Backup preview before destructive operations.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileInfo {
     pub legacy: bool,
@@ -538,7 +480,6 @@ pub struct FileInfo {
     pub plans: u32,
 }
 
-/// Remote backup preview and byte length.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BackupEntry {
     pub id: String,
@@ -546,7 +487,6 @@ pub struct BackupEntry {
     pub size: u64,
 }
 
-/// Installed component versions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Versions {
     pub app: String,
@@ -554,7 +494,6 @@ pub struct Versions {
     pub service: String,
 }
 
-/// Bundled dependency notice.
 #[derive(Clone, Debug, PartialEq)]
 pub struct License {
     pub name: String,
@@ -563,7 +502,6 @@ pub struct License {
     pub text: String,
 }
 
-/// Local crash metadata without raw report contents.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CrashReport {
     pub id: String,
@@ -571,7 +509,6 @@ pub struct CrashReport {
     pub summary: String,
 }
 
-/// Formatted delay and display category.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Latency {
     pub text: String,
@@ -580,13 +517,11 @@ pub struct Latency {
 
 pub use platform::tray::{TrayItem, TrayModel};
 impl AppError {
-    /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
         &self.code
     }
 }
 
-/// Platform dependencies. Inject an iOS backend through `AppConfig::backend`; otherwise use the platform default.
 pub struct AppConfig {
     pub data_dir: PathBuf,
     pub platform: ClientPlatform,
@@ -600,7 +535,6 @@ pub struct AppConfig {
     pub elevated_helper: Option<Arc<dyn ElevatedHelper>>,
 }
 
-/// Process-wide services sharing one business runtime.
 pub struct App {
     shared: Arc<Shared>,
     pub tunnel: TunnelService,
@@ -615,7 +549,6 @@ pub struct App {
     pub i18n: I18nService,
 }
 
-/// One-shot events delivered independently of state snapshots.
 #[derive(Clone)]
 pub enum AppEvent {
     LinkReceived(LinkAction),
@@ -628,12 +561,10 @@ impl App {
         (self.shared.handle.clone(), self.shared._library.clone())
     }
 
-    /// Open the application and its separate two-worker runtime.
     pub fn open(config: AppConfig) -> Result<Arc<App>, AppError> {
         Self::open_with_provider(config, None)
     }
 
-    /// Allow embedded test hosts to supply their provider transport.
     pub fn open_with_provider(
         config: AppConfig,
         api: Option<Arc<dyn accounts::ProviderApi>>,
@@ -649,6 +580,7 @@ impl App {
             home: HomeService::new(tunnel.clone()),
             settings: SettingsService::new(tunnel.clone(), tray.subscribe()),
             desktop: DesktopService::new(tunnel.clone(), tray),
+            activity: ActivityService::new(shared.clone(), tunnel.session.subscribe_state()),
             tunnel,
             profiles: ProfilesService {
                 _shared: shared.clone(),
@@ -656,7 +588,6 @@ impl App {
             accounts: AccountsService {
                 _shared: shared.clone(),
             },
-            activity: ActivityService::new(shared.clone()),
             backup: BackupService::new(shared.clone()),
             about: AboutService::new(shared.clone()),
             i18n: I18nService {
@@ -666,7 +597,6 @@ impl App {
         })
     }
 
-    /// Install the process-wide application once.
     pub fn install_global(app: Arc<App>) {
         if runtime::GLOBAL.set(app.clone()).is_ok() && !cfg!(test) {
             #[cfg(any(windows, target_os = "linux"))]
@@ -680,31 +610,26 @@ impl App {
         runtime::GLOBAL.get().cloned()
     }
 
-    /// Get the installed application. Panics if called before installation.
     pub fn global() -> Arc<App> {
         Self::try_global().expect("install_global must precede global")
     }
 
-    /// Adjust polling to match visibility.
     pub fn set_foreground(&self, visible: bool) {
         self.shared
             .foreground
             .send_if_modified(|current| std::mem::replace(current, visible) != visible);
     }
 
-    /// Set the visible page for polling.
     pub fn set_page(&self, page: Page) {
         self.shared
             .page
             .send_if_modified(|current| std::mem::replace(current, page) != page);
     }
 
-    /// Subscribe to one-shot events.
     pub fn events(&self) -> broadcast::Receiver<AppEvent> {
         self.shared.events.subscribe()
     }
 
-    /// Shut down according to the platform termination policy.
     pub async fn quit(&self, reason: QuitReason) -> QuitOutcome {
         self.tunnel.quit(reason).await
     }
@@ -717,11 +642,9 @@ mod home;
 pub use home::{DelayOptions, DelayResult, HomeService, PlaceNamesZh, PolicyPanel};
 pub use net::place::Place;
 
-/// Shared profiles operations.
 pub struct ProfilesService {
     _shared: Arc<Shared>,
 }
-/// Shared accounts operations.
 pub struct AccountsService {
     _shared: Arc<Shared>,
 }
@@ -736,13 +659,10 @@ pub use backup_service::BackupService;
 mod about;
 pub use about::AboutService;
 
-/// Shared i18n operations: the native catalogue (`crates/i18n`) in the language the settings choose,
-/// "system" resolved from the host's UI languages (or `OPENWEIR_LANG`).
 pub struct I18nService {
     shared: Arc<Shared>,
 }
 
-/// The catalogue's language for a stored preference.
 fn resolve_language(preference: &str, ui_languages: &[String]) -> i18n::Lang {
     let preference = match preference {
         "zh" => i18n::LanguagePref::Zh,
@@ -771,7 +691,6 @@ impl I18nService {
         )
     }
 
-    /// Watch the resolved language.
     pub fn language(&self) -> watch::Receiver<Language> {
         let mut settings = self.shared._settings.subscribe();
         let ui_languages = self.shared.config.ui_languages.clone();
@@ -795,7 +714,6 @@ impl I18nService {
         receiver
     }
 
-    /// Format a native message synchronously.
     pub fn t(
         &self,
         key: String,
@@ -804,8 +722,6 @@ impl I18nService {
         i18n::t(self.lang(), &key, &args.unwrap_or_default())
     }
 
-    /// Translate an error by stable code; a refused configuration keeps the kernel's detail (which
-    /// node, which option), as the catalogue allows for that code.
     pub fn error_text(&self, err: AppError) -> String {
         let detail = if err.message == err.code {
             ""
@@ -816,22 +732,18 @@ impl I18nService {
     }
 }
 impl I18nService {
-    /// Format a byte count.
     pub fn size(&self, bytes: u64) -> String {
         i18n::format::size(bytes)
     }
 
-    /// Format bytes per second.
     pub fn rate(&self, bps: u64) -> String {
         i18n::format::rate(bps)
     }
 
-    /// Format elapsed seconds.
     pub fn uptime(&self, seconds: u64) -> String {
         i18n::format::uptime(seconds)
     }
 
-    /// Format delay and classify quality.
     pub fn latency(&self, ms: Option<u32>) -> Latency {
         let (text, level) = i18n::format::latency_in(self.lang(), ms);
         Latency {
@@ -845,14 +757,17 @@ impl I18nService {
         }
     }
 
-    /// Format Unix seconds as a calendar date (UTC: the business layer knows no local time zone).
     pub fn date(&self, ts: f64) -> String {
-        i18n::format::date(self.lang(), ts, i18n::Tz::UTC)
+        i18n::format::date(self.lang(), ts, jiff::tz::TimeZone::system())
     }
 
-    /// Format relative time against the business layer's clock.
     pub fn ago(&self, ts: f64) -> String {
-        i18n::format::ago(self.lang(), ts, self.shared.clock.now())
+        i18n::format::ago_in(
+            self.lang(),
+            ts,
+            self.shared.clock.now(),
+            jiff::tz::TimeZone::system(),
+        )
     }
 }
 

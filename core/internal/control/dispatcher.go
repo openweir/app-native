@@ -1,5 +1,3 @@
-// Package control decodes control Requests, runs the method and encodes the Response.
-// The Windows service and the macOS extension share it (docs/architecture.md §4).
 package control
 
 import (
@@ -32,6 +30,7 @@ const (
 	CodeUnsupportedMethod    = "unsupported_method"
 	CodeNotImplemented       = "not_implemented"
 	CodeInvalidConfig        = "invalid_config"
+	CodeBusy                 = "busy"
 	CodeNotRunning           = "not_running"
 	CodeAlreadyRunning       = "already_running"
 	CodeApplyFailed          = "apply_failed"
@@ -44,8 +43,6 @@ const (
 	CodeResponseTooLarge     = "response_too_large"
 	codeInternal             = "internal_error"
 
-	// What failed, for the failures that used to be operation_failed with English the UI
-	// could only show as it is (docs/architecture.md §4.3).
 	CodeInboundFailed             = "inbound_failed"
 	CodeSystemProxyFailed         = "system_proxy_failed"
 	CodeSystemProxyUnavailable    = "system_proxy_unavailable"
@@ -56,18 +53,12 @@ const (
 	CodeTakeOverFailed            = "take_over_failed"
 )
 
-// The Windows service's answers to callers that are not its owner (docs/architecture.md §5.4).
 var (
-	// ErrNotClaimed: the caller is not the owner, and Claim would make them so.
-	ErrNotClaimed = errors.New("the service is not yours; claim it first")
-	// ErrOwnedByOtherUser: another user owns the service and their tunnel is up.
+	ErrNotClaimed       = errors.New("the service is not yours; claim it first")
 	ErrOwnedByOtherUser = errors.New("another user's tunnel is running")
-	// ErrRestarting: a new service process takes on the new owner, since mihomo's home is
-	// fixed for the life of a process; claim again once it is back.
-	ErrRestarting = errors.New("the service restarts for its new owner; claim again")
+	ErrRestarting       = errors.New("the service restarts for its new owner; claim again")
 )
 
-// Engine is what the dispatcher needs from internal/engine.
 type Engine interface {
 	CoreVersion() string
 	State() controlpb.RunState
@@ -77,14 +68,14 @@ type Engine interface {
 	Stop() error
 	Status() *controlpb.GetStatusResponse
 	SetMode(controlpb.Mode) error
-	ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) []*controlpb.ProxyGroup
+	ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) ([]*controlpb.ProxyGroup, error)
 	GetGroup(name string, sort controlpb.GroupSort) (*controlpb.ProxyGroup, error)
 	SelectProxy(group, proxy string) error
 	HealthCheck(ctx context.Context, group string, test controlpb.DelayTest) error
 	TestDelay(ctx context.Context, proxy, url string, timeout time.Duration, test controlpb.DelayTest) (uint32, error)
-	ListProviders() []*controlpb.Provider
+	ListProviders() ([]*controlpb.Provider, error)
 	UpdateProvider(kind controlpb.ProviderKind, name string) error
-	ListRules() []*controlpb.Rule
+	ListRules() ([]*controlpb.Rule, error)
 	CloseConnection(id string) error
 	CloseAllConnections() error
 	FlushFakeIP() error
@@ -93,47 +84,22 @@ type Engine interface {
 	Connections() *controlpb.ConnectionSnapshot
 	WatchLogs(emit func(*controlpb.LogEntry)) (stop func())
 	InspectSource(source []byte, infoFilter string) (*controlpb.InspectSourceResponse, error)
-	ListGeoCategories() (*controlpb.ListGeoCategoriesResponse, error)
-	PreviewGroup(composition compose.Composition, groupID string) (*controlpb.PreviewGroupResponse, error)
 	MatchRule(engine.MatchRequest) (*controlpb.MatchRuleResponse, error)
-	ConvertToPlan(source []byte, options compose.Conversion) (*controlpb.ConvertToPlanResponse, error)
-	ExportPlan(profile admission.Profile, format controlpb.ExportFormat) ([]byte, error)
 	RegisterWarp(ctx context.Context, via string, request warp.Request) (*controlpb.WarpAccount, error)
 	ListVpnGate(ctx context.Context, via string) ([]*controlpb.VpnGateServer, error)
 	MeshStatus(ctx context.Context) ([]*controlpb.MeshStatus, error)
 	LoginMesh(ctx context.Context, name string) (string, error)
 }
 
-// Host is the Windows service's part of the host methods (docs/architecture.md §5): who may
-// use the core, the profile that comes back when the owner signs in again, and the owner's
-// system proxy. The macOS extension and the development server have none.
 type Host interface {
-	// Ownership is how caller stands to the owner, for GetInfo.
 	Ownership(caller peer.Identity) controlpb.Ownership
-	// Admit lets the owner through; anyone else gets ErrNotClaimed or ErrOwnedByOtherUser.
 	Admit(caller peer.Identity) error
-	// Claim makes caller the owner when the service has none, is theirs already, or its
-	// owner's tunnel is down. ErrRestarting means a new process will serve them.
 	Claim(ctx context.Context, caller peer.Identity) error
-	// TakeOver is Claim that lets an administrator take over another user's running tunnel
-	// too (decision D5b): stop brings it down first. Anyone else gets what Claim gives them.
 	TakeOver(ctx context.Context, caller peer.Identity, stop func() error) error
-	// Applied follows Start, Reload and ResumeContext once the core took start: the service
-	// keeps it for the next sign-in and sets the owner's system proxy as its options say.
-	// It keeps nothing, and returns context.Canceled, unless current still holds under the
-	// lock StopRequested takes to supersede earlier starts.
 	Applied(start *controlpb.StartRequest, current func() bool) error
-	// StopRequested authorizes caller again and keeps the stop intent before waiting
-	// for a busy core. Once caller is admitted it runs supersede, which ends every
-	// earlier Start, Reload and ResumeContext. Neither it nor Applied waits for the OS or
-	// the core under that lock, so a Stop never waits behind them. ResumeAllowed rechecks
-	// the intent when an automatic resume executes.
 	StopRequested(caller peer.Identity, supersede func()) error
 	ResumeAllowed() bool
 	RecoveryStatus() (controlpb.RecoveryState, string)
-	// Stopped follows Stop, after which the tunnel stays down; Suspended follows
-	// SuspendContext, after which it comes back at the owner's next sign-in. Both restore
-	// their proxy.
 	Stopped() error
 	Suspending(controlpb.Mode)
 	Suspended() error
@@ -142,22 +108,10 @@ type Host interface {
 }
 
 type Options struct {
-	// Engine is nil in a Windows service that has no owner yet: it answers GetInfo and Claim
-	// only, since mihomo's home is the owner's (§3.2).
-	Engine Engine
-	// HostMethods enables Claim and SetSystemProxy, which only the Windows service (and
-	// the development server) has. Validate, Start, Reload and Stop run on every host: the
-	// macOS extension gets its configuration the same way (D7), while
-	// NETunnelProviderManager starts and stops the tunnel around it.
-	HostMethods bool
-	// Development marks the development server (docs/architecture.md §11), which never
-	// changes the machine's network: turning on the system proxy fails with
-	// unsupported_method, as does the TUN through the engine's no-TUN mode.
-	Development bool
-	// Host is the Windows service's owner, persistence and system proxy.
-	Host Host
-	// OnUnresponsive runs once when work outlives its core deadline. The host must replace
-	// the process: mihomo's package state cannot safely be reused after a stuck mutation.
+	Engine         Engine
+	HostMethods    bool
+	Development    bool
+	Host           Host
 	OnUnresponsive func(operation.Failure)
 }
 
@@ -194,25 +148,15 @@ func New(options Options) *Dispatcher {
 	return dispatcher
 }
 
-// Close ends every subscription and withdraws the requests still waiting for their turn.
-// It does not stop the engine.
 func (d *Dispatcher) Close() {
 	d.closeLifetime()
 	d.subscriptions.close()
 }
 
-// Wait returns once the serialized work already in the core returned, after Close: a Start
-// holds the engine's lifecycle lock, which closing the engine needs, for as long as its
-// deadline allows. The watchdog bounds the wait, by replacing a host whose work hangs.
 func (d *Dispatcher) Wait() {
 	d.operations.Wait()
 }
 
-// Handle answers one encoded Request. Every failure, including an undecodable request,
-// becomes an Error result, so the caller always has a Response to send back. ctx lives
-// as long as the caller's connection; subscriptions made on it end with it. No answer
-// exceeds frame.MaxResponseBytes: the Windows pipe could not carry it, and dropping the
-// connection would drop every other request and subscription on it too.
 func (d *Dispatcher) Handle(ctx context.Context, caller peer.Identity, payload []byte) []byte {
 	if len(payload) > frame.MaxRequestBytes {
 		return EncodeFailure(0, CodeInvalidRequest, "request exceeds the size limit")
@@ -241,9 +185,6 @@ func (d *Dispatcher) Handle(ctx context.Context, caller peer.Identity, payload [
 	return response
 }
 
-// Refusal is server.Gate's. The Windows service lets anyone but its owner call GetInfo and
-// Claim alone, which take a few bytes, so the server refuses a larger request from them
-// unread, with the answer any other method would get them. head is its first bytes.
 func (d *Dispatcher) Refusal(caller peer.Identity) func(head []byte) []byte {
 	if d.host == nil {
 		return nil
@@ -255,11 +196,8 @@ func (d *Dispatcher) Refusal(caller peer.Identity) func(head []byte) []byte {
 	return func(head []byte) []byte { return encode(requestID(head), hostFailure(err)) }
 }
 
-// requestIDField is Request.id's field number.
 var requestIDField = (&controlpb.Request{}).ProtoReflect().Descriptor().Fields().ByName("id").Number()
 
-// requestID reads a Request's id from the first bytes of its encoding, where encoders put
-// it, ahead of the method; zero when they do not hold it.
 func requestID(head []byte) uint64 {
 	for len(head) > 0 {
 		number, kind, n := protowire.ConsumeTag(head)
@@ -293,7 +231,6 @@ func (d *Dispatcher) dispatch(ctx context.Context, caller peer.Identity, request
 		takeOver := request.GetClaim().GetTakeOver()
 		return d.claim(ctx, caller, takeOver)
 	}
-	// Only the owner reaches the core (§5.4).
 	if d.host != nil {
 		if err := d.host.Admit(caller); err != nil {
 			return hostFailure(err)
@@ -365,8 +302,6 @@ func (d *Dispatcher) hostMethod(ctx context.Context, request *controlpb.Request)
 	return failure(codeInternal, "unrouted host method")
 }
 
-// claim answers Claim. The development socket only admits the user running the server, who
-// owns it already. A take-over stops the core as Stop does, under the same lock.
 func (d *Dispatcher) claim(ctx context.Context, caller peer.Identity, takeOver bool) *controlpb.Response {
 	if err := d.operationActive(ctx); err != nil {
 		return engineFailure(err)
@@ -412,7 +347,6 @@ func (d *Dispatcher) reload(ctx context.Context, reload *controlpb.ReloadRequest
 	return d.applied(report, err)
 }
 
-// asStart is a Reload's profile as Start would carry it, which is how the service keeps it.
 func asStart(reload *controlpb.ReloadRequest) *controlpb.StartRequest {
 	start := &controlpb.StartRequest{Overrides: reload.GetOverrides(), Options: reload.GetOptions()}
 	switch source := reload.GetSource().(type) {
@@ -424,8 +358,6 @@ func asStart(reload *controlpb.ReloadRequest) *controlpb.StartRequest {
 	return start
 }
 
-// Running reports whether the core is up or on its way up or down; a stopped or failed core
-// leaves the tunnel down.
 func (d *Dispatcher) Running() bool {
 	if d.engine == nil {
 		return false
@@ -437,9 +369,6 @@ func (d *Dispatcher) Running() bool {
 	return true
 }
 
-// ResumeContext starts the core with the profile the Windows service kept, as Start does,
-// when its owner signs in again or the machine wakes (docs/architecture.md §5.2). A core
-// that runs is left alone. ctx withdraws it only while it waits for its turn.
 func (d *Dispatcher) ResumeContext(ctx context.Context, start *controlpb.StartRequest) error {
 	return d.runLifecycle(ctx, "start", func(work context.Context) error { return d.resume(work, start) })
 }
@@ -464,9 +393,6 @@ func (d *Dispatcher) resume(ctx context.Context, start *controlpb.StartRequest) 
 	return d.commitApplied(ctx, start)
 }
 
-// SuspendContext stops the core when its owner signs out (decision D5) or the machine
-// sleeps. Unlike Stop, the tunnel comes back at their next sign-in or the wake. ctx
-// withdraws it only while it waits for its turn.
 func (d *Dispatcher) SuspendContext(ctx context.Context) error {
 	return d.runLifecycle(ctx, "stop", func(work context.Context) error {
 		if d.Running() && d.host != nil {
@@ -485,7 +411,6 @@ func (d *Dispatcher) SuspendContext(ctx context.Context) error {
 	})
 }
 
-// applied answers Validate, Start and Reload: a composition's report, or Empty.
 func (d *Dispatcher) applied(report *controlpb.CompositionReport, err error) *controlpb.Response {
 	if err != nil || report == nil {
 		return d.result(err)
@@ -493,7 +418,6 @@ func (d *Dispatcher) applied(report *controlpb.CompositionReport, err error) *co
 	return &controlpb.Response{Result: &controlpb.Response_Composition{Composition: report}}
 }
 
-// overrides keeps the order the UI sends: the global override, then the profile's own.
 func overrides(sources []string) [][]byte {
 	out := make([][]byte, len(sources))
 	for i, source := range sources {
@@ -520,7 +444,6 @@ func (d *Dispatcher) profile(configYAML string, source *controlpb.Composition, o
 	}, nil
 }
 
-// tunStacks are mihomo's names for the stacks RunOptions may ask for.
 var tunStacks = map[controlpb.TunStack]string{
 	controlpb.TunStack_TUN_STACK_UNSPECIFIED: "",
 	controlpb.TunStack_TUN_STACK_SYSTEM:      "system",
@@ -545,8 +468,6 @@ func runOptions(options *controlpb.RunOptions) (admission.RunOptions, *controlpb
 	}, nil
 }
 
-// systemProxy answers a request to set the owner's system proxy (§5.5). The macOS extension
-// has none, and the development server never touches it.
 func (d *Dispatcher) systemProxy(enabled bool) *controlpb.Response {
 	if !enabled && d.development {
 		return empty()
@@ -556,14 +477,11 @@ func (d *Dispatcher) systemProxy(enabled bool) *controlpb.Response {
 	}
 	err := d.host.SetSystemProxy(enabled)
 	if errors.Is(err, sysproxy.ErrUnsupportedDesktop) {
-		// Trying again will not help: the UI turns the row off instead (Linux, D63).
 		return failure(CodeSystemProxyUnavailable, err.Error())
 	}
 	return d.result(coded(CodeSystemProxyFailed, err))
 }
 
-// systemProxyServed is nil when this host can turn the system proxy on, and the refusal
-// otherwise.
 func (d *Dispatcher) systemProxyServed() *controlpb.Response {
 	switch {
 	case !d.hostMethods:
@@ -578,10 +496,6 @@ func (d *Dispatcher) systemProxyServed() *controlpb.Response {
 
 func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, request *controlpb.Request) *controlpb.Response {
 	switch method := request.Method.(type) {
-	case *controlpb.Request_GetGeoUpdate:
-		return d.getGeoUpdate()
-	case *controlpb.Request_UploadGeo:
-		return d.uploadGeo(ctx, method.UploadGeo)
 	case *controlpb.Request_GetStatus:
 		status := d.engine.Status()
 		if d.host != nil {
@@ -596,7 +510,10 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		if !knownSort(sort) {
 			return failure(CodeInvalidRequest, "unknown group sort")
 		}
-		groups := d.engine.ListGroups(sort, method.ListGroups.GetExcludeNotSelectable())
+		groups, err := d.engine.ListGroups(sort, method.ListGroups.GetExcludeNotSelectable())
+		if err != nil {
+			return engineFailure(err)
+		}
 		return &controlpb.Response{Result: &controlpb.Response_ListGroups{ListGroups: &controlpb.ListGroupsResponse{Groups: groups}}}
 	case *controlpb.Request_GetGroup:
 		get := method.GetGroup
@@ -628,7 +545,10 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		}
 		return &controlpb.Response{Result: &controlpb.Response_TestDelay{TestDelay: &controlpb.TestDelayResponse{DelayMs: delay}}}
 	case *controlpb.Request_ListProviders:
-		providers := d.engine.ListProviders()
+		providers, err := d.engine.ListProviders()
+		if err != nil {
+			return engineFailure(err)
+		}
 		return &controlpb.Response{Result: &controlpb.Response_ListProviders{ListProviders: &controlpb.ListProvidersResponse{Providers: providers}}}
 	case *controlpb.Request_UpdateProvider:
 		update := method.UpdateProvider
@@ -637,7 +557,10 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		}
 		return d.result(coded(CodeProviderUpdateFailed, d.engine.UpdateProvider(update.GetKind(), update.GetName())))
 	case *controlpb.Request_ListRules:
-		rules := d.engine.ListRules()
+		rules, err := d.engine.ListRules()
+		if err != nil {
+			return engineFailure(err)
+		}
 		return &controlpb.Response{Result: &controlpb.Response_ListRules{ListRules: &controlpb.ListRulesResponse{Rules: rules}}}
 	case *controlpb.Request_CloseConnection:
 		if method.CloseConnection.GetId() == "" {
@@ -685,56 +608,11 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 			return engineFailure(err)
 		}
 		return &controlpb.Response{Result: &controlpb.Response_InspectSource{InspectSource: inspection}}
-	case *controlpb.Request_ListGeoCategories:
-		categories, err := d.engine.ListGeoCategories()
-		if err != nil {
-			return engineFailure(err)
-		}
-		return &controlpb.Response{Result: &controlpb.Response_ListGeoCategories{ListGeoCategories: categories}}
-	case *controlpb.Request_PreviewGroup:
-		preview := method.PreviewGroup
-		if preview.GetComposition() == nil || preview.GetGroupId() == "" {
-			return failure(CodeInvalidRequest, "preview_group needs a composition and a group id")
-		}
-		members, err := d.engine.PreviewGroup(*compose.FromMessage(preview.GetComposition()), preview.GetGroupId())
-		if err != nil {
-			return engineFailure(err)
-		}
-		return &controlpb.Response{Result: &controlpb.Response_PreviewGroup{PreviewGroup: members}}
 	case *controlpb.Request_MatchRule:
 		return d.matchRule(method.MatchRule)
-	case *controlpb.Request_ConvertToPlan:
-		convert := method.ConvertToPlan
-		converted, err := d.engine.ConvertToPlan([]byte(convert.GetYaml()), compose.Conversion{
-			SourceID:   convert.GetSourceId(),
-			Locale:     convert.GetLocale(),
-			InfoFilter: convert.GetInfoFilter(),
-		})
-		if err != nil {
-			return engineFailure(err)
-		}
-		return &controlpb.Response{Result: &controlpb.Response_ConvertToPlan{ConvertToPlan: converted}}
-	case *controlpb.Request_ExportPlan:
-		export := method.ExportPlan
-		if export.GetComposition() == nil {
-			return failure(CodeInvalidRequest, "export_plan needs a composition")
-		}
-		if _, ok := controlpb.ExportFormat_name[int32(export.GetFormat())]; !ok {
-			return failure(CodeInvalidRequest, "unknown export format")
-		}
-		profile, response := d.draftProfile("", export.GetComposition(), export.GetOverrides(), export.GetOptions())
-		if response != nil {
-			return response
-		}
-		exported, err := d.engine.ExportPlan(profile, export.GetFormat())
-		if err != nil {
-			return engineFailure(err)
-		}
-		return &controlpb.Response{Result: &controlpb.Response_ExportPlan{ExportPlan: &controlpb.ExportPlanResponse{Yaml: string(exported)}}}
 	case *controlpb.Request_RegisterWarp:
 		return d.registerWarp(ctx, method.RegisterWarp)
 	case *controlpb.Request_ListVpnGate:
-		// Outside the operation lock too, as registerWarp: the list takes a while to arrive.
 		if method.ListVpnGate.GetVia() == "" {
 			return failure(CodeInvalidRequest, "list_vpngate needs the via group")
 		}
@@ -755,9 +633,6 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 	return failure(CodeNotImplemented, methodName(request)+" is not implemented")
 }
 
-// registerWarp answers RegisterWarp (docs/exits.md §3.2). It runs outside the operation
-// lock: it changes nothing the core runs, and Cloudflare may take seconds to answer.
-// Cloudflare's refusals come back as operation_failed with its text.
 func (d *Dispatcher) registerWarp(ctx context.Context, register *controlpb.RegisterWarpRequest) *controlpb.Response {
 	switch _, known := controlpb.WarpProtocol_name[int32(register.GetProtocol())]; {
 	case register.GetVia() == "":
@@ -778,9 +653,6 @@ func (d *Dispatcher) registerWarp(ctx context.Context, register *controlpb.Regis
 	return &controlpb.Response{Result: &controlpb.Response_RegisterWarp{RegisterWarp: &controlpb.RegisterWarpResponse{Account: account}}}
 }
 
-// loginMesh answers LoginMesh (docs/mesh.md §10.5). Like registerWarp it runs outside the
-// operation lock: Tailscale may take seconds to hand out a URL. A URL that did not come in
-// time is worth asking for again.
 func (d *Dispatcher) loginMesh(ctx context.Context, login *controlpb.LoginMeshRequest) *controlpb.Response {
 	if login.GetName() == "" {
 		return failure(CodeInvalidRequest, "login_mesh needs the outbound's name")
@@ -817,8 +689,6 @@ func (d *Dispatcher) matchRule(match *controlpb.MatchRuleRequest) *controlpb.Res
 	return &controlpb.Response{Result: &controlpb.Response_MatchRule{MatchRule: matched}}
 }
 
-// draftProfile is a configuration the routing methods build on the side; unlike profile,
-// it never touches the system proxy.
 func (d *Dispatcher) draftProfile(configYAML string, source *controlpb.Composition, overrideYAML []string, options *controlpb.RunOptions) (admission.Profile, *controlpb.Response) {
 	run, response := runOptions(options)
 	if response != nil {
@@ -859,7 +729,6 @@ func (d *Dispatcher) info(caller peer.Identity) *controlpb.GetInfoResponse {
 	case d.host != nil:
 		info.Ownership = d.host.Ownership(caller)
 	case d.development:
-		// The development socket only admits the user running the server.
 		info.Ownership = controlpb.Ownership_OWNERSHIP_CALLER
 	case d.hostMethods:
 		info.Ownership = controlpb.Ownership_OWNERSHIP_AVAILABLE
@@ -874,9 +743,6 @@ func (d *Dispatcher) result(err error) *controlpb.Response {
 	return empty()
 }
 
-// codedError tags an error that no sentinel describes with the code of what failed, so
-// that the UI can say it in its own words rather than show the English of a library or
-// the OS.
 type codedError struct {
 	code string
 	err  error
@@ -886,8 +752,6 @@ func (e codedError) Error() string { return e.err.Error() }
 
 func (e codedError) Unwrap() error { return e.err }
 
-// coded marks err, if any, as code's. A sentinel it wraps, such as a deadline or a core
-// that is not running, still decides the code.
 func coded(code string, err error) error {
 	if err == nil {
 		return nil
@@ -895,12 +759,9 @@ func coded(code string, err error) error {
 	return codedError{code: code, err: err}
 }
 
-// engineFailure maps engine errors to protocol codes. The message drops the sentinel's
-// own text so the UI can show mihomo's error as it is.
 func engineFailure(err error) *controlpb.Response {
 	var inbound *engine.InboundError
 	if errors.As(err, &inbound) {
-		// The ports and the TUN that did not open, as data the UI words itself.
 		response := failure(CodeInboundFailed, strings.Join(inbound.Missing, ", "))
 		response.GetError().Retryable = true
 		return response
@@ -914,6 +775,7 @@ func engineFailure(err error) *controlpb.Response {
 		{context.Canceled, CodeCancelled, true},
 		{operation.ErrUnresponsive, CodeUnresponsive, true},
 		{engine.ErrInvalidConfig, CodeInvalidConfig, false},
+		{engine.ErrBusy, CodeBusy, true},
 		{engine.ErrNotRunning, CodeNotRunning, false},
 		{engine.ErrAlreadyRunning, CodeAlreadyRunning, false},
 		{engine.ErrUnsupported, CodeUnsupportedMethod, false},
@@ -936,7 +798,6 @@ func engineFailure(err error) *controlpb.Response {
 	return response
 }
 
-// hostFailure maps the Windows service's refusals; anything else is an engine error.
 func hostFailure(err error) *controlpb.Response {
 	switch {
 	case errors.Is(err, ErrNotClaimed):
@@ -980,8 +841,6 @@ func failure(code string, message string) *controlpb.Response {
 	}}}
 }
 
-// EncodeFailure builds an encoded Error response for hosts that reject a request
-// before it reaches Handle.
 func EncodeFailure(id uint64, code string, message string) []byte {
 	return encode(id, failure(code, message))
 }

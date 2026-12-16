@@ -248,7 +248,6 @@ impl Package {
         let dylib = contents.join("Frameworks/OpenWeirManager.dylib");
         manager(root, work, &dylib)?;
         let mode = self.signing.sign;
-        // The manager is code the app loads: signed (or left unsigned) like the app, before it.
         if mode == Mode::Unsigned {
             run(Command::new("codesign")
                 .arg("--remove-signature")
@@ -353,7 +352,6 @@ fn notary_field(mut command: Command, field: &str) -> Result<String> {
         .output()
         .context("running notarytool")?;
     println!("{}", String::from_utf8_lossy(&output.stdout).trim_end());
-    // A submission id or final status takes precedence over the exit code.
     let response: serde_json::Value = serde_json::from_slice(&output.stdout)
         .with_context(|| format!("invalid notarytool response ({})", output.status))?;
     let value = response[field]

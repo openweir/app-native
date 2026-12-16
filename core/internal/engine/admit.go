@@ -2,31 +2,29 @@ package engine
 
 import (
 	"fmt"
+	"net/netip"
+	"slices"
 
 	geo "github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/config"
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
 
 	"github.com/openweir/app-native/core/internal/admission"
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// admittedConfig is a configuration that passed the admission pipeline.
 type admittedConfig struct {
 	cfg       *config.Config
 	files     geoFiles
 	geoBefore geo.UsageCounters
 	prepared  *admission.Prepared
-	// doc is the configuration as it went to mihomo's parser.
-	doc map[string]any
-	// report and entries come with a composition, and so do the ids of its mesh networks,
-	// whose state stays in the home; networks is nil otherwise.
-	networks []string
-	report   *controlpb.CompositionReport
-	entries  *ruleEntries
+	doc       map[string]any
+	networks  []string
+	report    *controlpb.CompositionReport
+	entries   *ruleEntries
 }
 
-// admit runs a profile through the admission pipeline on this engine's host.
 func (e *Engine) admit(profile admission.Profile) (*admittedConfig, error) {
 	homeInUse = e.home
 	return admitProfile(profile, admission.Host{
@@ -34,12 +32,7 @@ func (e *Engine) admit(profile admission.Profile) (*admittedConfig, error) {
 	})
 }
 
-// admitProfile runs the configuration admission pipeline (docs/architecture.md §3.2):
-// admission.Prepare → defer unavailable GEO matchers → config.ParseRawConfig → admission.Verify
-// on the parsed result. Parsing is the engine's because it touches mihomo's global state.
 func admitProfile(profile admission.Profile, host admission.Host) (*admittedConfig, error) {
-	// What the pipeline changes beyond what the profile asked goes to mihomo's log as it
-	// happens, whether or not the profile passes.
 	host.Warn = func(message string) { log.Warnln("[engine] %s", message) }
 	prepared, err := admission.Prepare(profile, host)
 	if err != nil {
@@ -68,13 +61,28 @@ func parsePrepared(prepared *admission.Prepared) (*admittedConfig, error) {
 	if err != nil {
 		return nil, invalidConfig(err)
 	}
+	if cfg.General.Tun.Enable {
+		tun := &cfg.General.Tun
+		tun.Inet6Address = []netip.Prefix{admission.FDNetwork.Inet6}
+		ipv6 := func(p netip.Prefix) bool { return p.Addr().Is6() }
+		tun.RouteAddress = slices.DeleteFunc(tun.RouteAddress, ipv6)
+		tun.RouteExcludeAddress = slices.DeleteFunc(tun.RouteExcludeAddress, ipv6)
+		tun.Inet4RouteExcludeAddress = slices.DeleteFunc(tun.Inet4RouteExcludeAddress, ipv6)
+	}
+	if prepared.IPVersion != C.DualStack {
+		configureIPStack(cfg, prepared.IPVersion)
+	}
 	if err := admission.Verify(cfg, prepared); err != nil {
 		return nil, err
 	}
 	admitted := &admittedConfig{cfg: cfg, files: files, geoBefore: before, prepared: prepared, doc: prepared.Document, networks: prepared.Networks}
 	if composed := prepared.Composed; composed != nil {
 		admitted.report = composed.Report
-		admitted.entries = newRuleEntries(composed, raw.Rule, cfg)
+		lines := raw.Rule
+		if prepared.IPVersion == C.IPv4Prefer || prepared.IPVersion == C.IPv6Prefer {
+			lines = append([]string{""}, lines...)
+		}
+		admitted.entries = newRuleEntries(composed, lines, cfg)
 	}
 	return admitted, nil
 }

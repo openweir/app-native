@@ -23,18 +23,17 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// cloudflare stands in for the registration API on loopback; no test reaches the real one.
 type cloudflare struct {
 	t *testing.T
 
 	mu       sync.Mutex
 	calls    []string
 	bodies   []map[string]any
-	key      string // the device's public key, as last sent
+	key      string
 	enabled  bool
 	failWith func(w http.ResponseWriter) bool
 
-	masquePeer string // PEM, as the API sends MASQUE's peer key
+	masquePeer string
 }
 
 const (
@@ -100,7 +99,6 @@ func (c *cloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// answer writes the device as the API describes it; only registration carries the token.
 func (c *cloudflare) answer(w http.ResponseWriter, tunnel string, withToken bool) {
 	peer := map[string]any{
 		"public_key": wgPeer,
@@ -165,7 +163,6 @@ func TestRegisterMASQUE(t *testing.T) {
 		t.Fatalf("enable = %v", enable)
 	}
 
-	// The private key is the one whose public half Cloudflare got, as mihomo reads both.
 	privateDER, err := base64.StdEncoding.DecodeString(account.PrivateKey)
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +231,6 @@ func TestRegisterWireGuard(t *testing.T) {
 	}
 }
 
-// Switching protocols keeps the device: its key changes, and nothing registers anew.
 func TestRekeyKeepsTheDevice(t *testing.T) {
 	fake, server := newCloudflare(t)
 	fake.enabled = true
@@ -246,7 +242,6 @@ func TestRekeyKeepsTheDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// WARP was already on, so the new key is the only call.
 	if len(fake.calls) != 1 || fake.calls[0] != "PATCH /"+apiVersion+"/reg/"+deviceID {
 		t.Fatalf("calls = %v", fake.calls)
 	}
@@ -300,7 +295,6 @@ func TestRegistrationErrorsQuoteCloudflare(t *testing.T) {
 		}
 	}
 
-	// WARP must end up on, or the device cannot connect.
 	fake.failWith = func(w http.ResponseWriter) bool {
 		last := fake.bodies[len(fake.bodies)-1]
 		if _, ok := last["warp_enabled"]; ok {

@@ -29,6 +29,12 @@ choice!(TunStack, Profile => "profile", System => "system", Mixed => "mixed", Mi
 choice!(DelayTest, Http => "http", Tcp => "tcp");
 choice!(PerAppMode, Off => "off", Include => "include", Exclude => "exclude");
 
+impl Default for SettingsView {
+    fn default() -> Self {
+        let settings = store::Settings::default();
+        view(&settings, true, true, true, settings.launch_at_login)
+    }
+}
 fn view(
     current: &store::Settings,
     tray: bool,
@@ -62,7 +68,6 @@ fn view(
     }
 }
 
-/// Preferences and effective system integration state.
 #[derive(Clone)]
 pub struct SettingsService {
     tunnel: TunnelService,
@@ -108,7 +113,6 @@ impl SettingsService {
         service
     }
 
-    /// Watch effective preferences, including external writes and system changes.
     pub fn settings(&self) -> watch::Receiver<SettingsView> {
         let shared = &self.tunnel._shared;
         let mac = shared.config.platform == ClientPlatform::MacOs;
@@ -148,7 +152,6 @@ impl SettingsService {
         receiver
     }
 
-    /// Persist only supplied choices, after applying live changes successfully.
     pub async fn update(&self, patch: SettingsPatch) -> Result<(), AppError> {
         let service = self.clone();
         self.tunnel
@@ -193,7 +196,7 @@ impl SettingsService {
         candidate.mixed_port = patch.mixed_port.unwrap_or(current.mixed_port);
         candidate.allow_lan = patch.allow_lan.unwrap_or(current.allow_lan);
         if let Some(document) = &patch.tunnel_settings
-            && profiles::desktop_ipv6(document) != profiles::desktop_ipv6(&current.tunnel_settings)
+            && profiles::ip_stack(document) != profiles::ip_stack(&current.tunnel_settings)
         {
             candidate.tunnel_settings.clone_from(document);
         }
@@ -283,11 +286,9 @@ impl SettingsService {
         .map_err(|_| AppError::new("login_item_failed", "Login item worker stopped", false))?
     }
 
-    /// Watch effective registration and approval.
     pub fn login_item(&self) -> watch::Receiver<LoginItemStatus> {
         self.login.subscribe()
     }
-    /// Re-read registration after returning from system settings.
     pub async fn refresh_login_item(&self) -> Result<(), AppError> {
         let service = self.clone();
         self.tunnel
@@ -298,7 +299,6 @@ impl SettingsService {
             })
             .await
     }
-    /// Open the native approval page without changing registration.
     pub fn open_login_settings(&self) {
         let item = self.tunnel._shared.config.login_item.clone();
         self.tunnel
@@ -306,14 +306,12 @@ impl SettingsService {
             .handle
             .spawn_blocking(move || item.open_settings());
     }
-    /// Whether a login launch also attempts a connection.
     pub fn connects_at_login(&self) -> bool {
         matches!(
             self.tunnel._shared.config.platform,
             ClientPlatform::Windows | ClientPlatform::Linux
         )
     }
-    /// Request launch registration or removal.
     pub async fn set_launch_at_login(&self, on: bool) -> Result<(), AppError> {
         self.update(SettingsPatch {
             launch_at_login: Some(on),
@@ -321,7 +319,6 @@ impl SettingsService {
         })
         .await
     }
-    /// Watch system proxy availability.
     pub fn system_proxy_available(&self) -> watch::Receiver<bool> {
         self.proxy.subscribe()
     }

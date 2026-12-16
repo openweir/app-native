@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The brand's primary (nsh.json theme `primary`). -->
     <color name="ic_launcher_background">#365FF5</color>
 </resources>

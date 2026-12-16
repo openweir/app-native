@@ -179,7 +179,7 @@ fn filter(pattern: &str) -> Result<Option<Regex>> {
 
 fn subscription(input: &str, filter: Option<&Regex>) -> Result<(SourceInspection, Value)> {
     let mut warnings = vec![];
-    let mut document = match serde_yaml_ng::from_str::<Value>(input) {
+    let mut document = match serde_yaml_ng::from_str::<Value>(&input.replace("\n\t", "\n  ")) {
         Ok(value)
             if [
                 "proxies",
@@ -208,7 +208,7 @@ fn subscription(input: &str, filter: Option<&Regex>) -> Result<(SourceInspection
     if let Some(proxies) = document["proxies"].as_array_mut() {
         proxies.retain_mut(|proxy| {
             let original = text(&proxy["name"]);
-            if original.is_empty() {
+            if original.is_empty() || proxy["port"] == 0 {
                 return false;
             }
             let name = unique(&mut taken, original, "");
@@ -635,11 +635,9 @@ fn configured(config: &TunnelConfig) -> Result<(Option<CompositionReport>, Vec<P
     Ok((report, groups))
 }
 
-/// Recorded kernel requests.
 #[derive(Default)]
 pub struct Recorder(Mutex<Vec<String>>);
 impl Recorder {
-    /// Return operation names in call order.
     pub fn calls(&self) -> Vec<String> {
         lock(&self.0).clone()
     }
@@ -652,7 +650,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
-/// Scriptable kernel for deterministic service tests.
 pub struct FakeKernel {
     recorder: Recorder,
     state: Mutex<State>,
@@ -681,11 +678,9 @@ impl Default for FakeKernel {
     }
 }
 impl FakeKernel {
-    /// Create a disconnected, scriptable backend.
     pub fn new() -> Self {
         Self::seeded(1)
     }
-    /// Use deterministic traffic and connection data.
     pub fn seeded(seed: u64) -> Self {
         Self {
             recorder: Recorder::default(),
@@ -717,21 +712,17 @@ impl FakeKernel {
             }),
         }
     }
-    /// Inspect calls made by services.
     pub fn recorder(&self) -> &Recorder {
         &self.recorder
     }
-    /// Queue a failure for the next fallible operation.
     pub fn fail_next(&self, error: KernelError) {
         lock(&self.state).failures.push_back(error);
     }
-    /// Control whether the core is available without preparing a tunnel.
     pub fn set_core_available(&self, available: bool) {
         let mut state = lock(&self.state);
         state.available = available;
         state.prepared = false;
     }
-    /// Choose the capture policy applied on start and reload.
     pub fn set_takeover(&self, takeover: Takeover) {
         lock(&self.state).takeover = takeover;
     }
@@ -850,7 +841,7 @@ impl State {
 impl ExitsBackend for FakeKernel {
     async fn register_warp(
         &self,
-        via: &str,
+        _via: &str,
         protocol: WarpProtocol,
         account: Option<&WarpAccount>,
     ) -> Result<WarpAccount> {
@@ -868,7 +859,7 @@ impl ExitsBackend for FakeKernel {
             registered_at_unix_ms: 1234,
         })
     }
-    async fn list_vpn_gate(&self, via: &str) -> Result<Vec<VpnGateServer>> {
+    async fn list_vpn_gate(&self, _via: &str) -> Result<Vec<VpnGateServer>> {
         self.operation("list_vpn_gate")?.require_running()?;
         Ok(["KR", "JP", "US"]
             .into_iter()

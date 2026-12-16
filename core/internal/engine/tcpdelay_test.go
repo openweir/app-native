@@ -16,7 +16,6 @@ import (
 
 const tcpTest = controlpb.DelayTest_DELAY_TEST_TCP
 
-// tcpServer takes TCP connections on loopback and closes them.
 func tcpServer(t *testing.T) int {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -36,9 +35,6 @@ func tcpServer(t *testing.T) int {
 	return listener.Addr().(*net.TCPAddr).Port
 }
 
-// tcpProfile has a node that takes connections, one that refuses them, and the entries a
-// TCP test leaves out: a UDP node, a chained node, a load-balance group and DIRECT. Its
-// groups that test on their own do so against testURL.
 func tcpProfile(t *testing.T, testURL string) admission.Profile {
 	t.Helper()
 	source := fmt.Sprintf(`mixed-port: %d
@@ -60,7 +56,6 @@ rules:
 	return admission.Profile{Config: []byte(source)}
 }
 
-// startTCPProfile starts tcpProfile while its groups' background URL tests are running.
 func startTCPProfile(t *testing.T, engine *Engine) (profile admission.Profile, testURL string) {
 	t.Helper()
 	testURL = target(t).URL + "/generate_204"
@@ -72,10 +67,9 @@ func startTCPProfile(t *testing.T, engine *Engine) (profile admission.Profile, t
 	return profile, testURL
 }
 
-// tcpDelays reads each member's TCP delay as "group/member"; nil when untested.
 func tcpDelays(engine *Engine) map[string]*uint32 {
 	delays := map[string]*uint32{}
-	for _, group := range engine.ListGroups(controlpb.GroupSort_GROUP_SORT_UNSPECIFIED, false) {
+	for _, group := range mustQuery(engine.ListGroups(controlpb.GroupSort_GROUP_SORT_UNSPECIFIED, false)) {
 		for _, proxy := range group.GetProxies() {
 			delays[group.GetName()+"/"+proxy.GetName()] = proxy.TcpDelayMs
 		}
@@ -102,7 +96,6 @@ func TestTCPHealthCheckMeasuresNodesWithATCPServer(t *testing.T) {
 	if dead := delays["PROXY/dead"]; dead == nil || *dead != 0 {
 		t.Errorf("dead after its test: %v, want 0", dead)
 	}
-	// A group reads as the node it uses now.
 	if inner := delays["PROXY/inner"]; inner == nil || *inner != *live {
 		t.Errorf("inner = %v, want live's %d", inner, *live)
 	}
@@ -111,11 +104,9 @@ func TestTCPHealthCheckMeasuresNodesWithATCPServer(t *testing.T) {
 			t.Errorf("%s has a TCP delay: %d", name, *delay)
 		}
 	}
-	// Results belong to the node, whichever group lists it.
 	if delay := delays["inner/live"]; delay == nil || *delay != *live {
 		t.Errorf("inner/live = %v, want %d", delay, *live)
 	}
-	// The TCP test leaves the URL tests' history alone.
 	group, err := engine.GetGroup("PROXY", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -134,8 +125,6 @@ func TestTCPHealthCheckMeasuresNodesWithATCPServer(t *testing.T) {
 	}
 }
 
-// Groups that choose by their URL tests stay as the user pinned them; mihomo shows the
-// pin as the group's "fixed" member.
 func TestTCPHealthCheckLeavesPinnedGroups(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	startTCPProfile(t, engine)

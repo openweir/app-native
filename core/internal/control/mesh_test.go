@@ -12,7 +12,6 @@ import (
 	"github.com/openweir/app-native/core/internal/engine"
 )
 
-// meshEngine answers the mesh methods with fixed results.
 type meshEngine struct {
 	warpEngine
 	statuses []*controlpb.MeshStatus
@@ -69,19 +68,16 @@ func TestLoginMesh(t *testing.T) {
 
 	fake.err = fmt.Errorf("%w: 实验室 has no login", engine.ErrInvalidArgument)
 	expectError(t, call(t, dispatcher, loginMesh(3, "实验室")), 3, CodeInvalidRequest)
-	// Tailscale that took too long is worth another try.
 	fake.err = errors.New("Tailscale gave no login URL in time")
 	failed := call(t, dispatcher, loginMesh(4, "家里"))
 	expectError(t, failed, 4, CodeMeshLoginFailed)
 	if !failed.GetError().GetRetryable() {
 		t.Fatalf("error = %v", failed.GetError())
 	}
-	// A deadline is a timeout, not a refusal.
 	fake.err = fmt.Errorf("tailscale: %w", context.DeadlineExceeded)
 	expectError(t, call(t, dispatcher, loginMesh(5, "家里")), 5, CodeTimeout)
 }
 
-// The mesh methods ask the running core, on every host.
 func TestMeshMethodsNeedARunningCore(t *testing.T) {
 	for _, host := range []bool{true, false} {
 		dispatcher := New(Options{Engine: core, HostMethods: host})
@@ -91,7 +87,6 @@ func TestMeshMethodsNeedARunningCore(t *testing.T) {
 	}
 }
 
-// The networks ride in every composition the UI sends.
 func TestCompositionCarriesTheNetworks(t *testing.T) {
 	fake := &meshEngine{}
 	dispatcher := New(Options{Engine: fake, HostMethods: true})

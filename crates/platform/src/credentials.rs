@@ -1,4 +1,3 @@
-//! Credential storage never falls back to a file or an in-memory store.
 use CredentialError::{Failed, Unavailable};
 pub use store::secrets::{CredentialError, CredentialStore, MemoryCredentials, Secret};
 
@@ -7,14 +6,12 @@ mod linux;
 #[cfg(windows)]
 mod windows;
 
-/// Host-provided Android Keystore operations.
 pub trait ForeignKeystore: Send + Sync {
     fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError>;
     fn write(&self, key: &str, s: &str) -> Result<(), CredentialError>;
     fn delete(&self, key: &str) -> Result<(), CredentialError>;
 }
 
-/// Adapt a host vault for injection through AppConfig.
 pub struct AndroidCredentials(pub std::sync::Arc<dyn ForeignKeystore>);
 impl CredentialStore for AndroidCredentials {
     fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError> {
@@ -66,15 +63,6 @@ fn native(key: &str, operation: Operation<'_>) -> Reply {
     return linux::access(key, operation);
     #[cfg(not(any(target_vendor = "apple", windows, target_os = "linux")))]
     Err(Unavailable)
-}
-
-/// Localization key for an unavailable native vault.
-pub fn unavailable_key() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "secret_service"
-    } else {
-        "credentials_unavailable"
-    }
 }
 
 #[cfg(any(test, target_os = "linux"))]
@@ -174,13 +162,6 @@ mod tests {
         assert_eq!(
             dispatch("key", Operation::Read, |_, _| Err(Unavailable)).unwrap_err(),
             Unavailable
-        )
-    }
-    #[test]
-    fn linux_names_the_secret_service() {
-        assert_eq!(
-            unavailable_key() == "secret_service",
-            cfg!(target_os = "linux")
         )
     }
     #[test]

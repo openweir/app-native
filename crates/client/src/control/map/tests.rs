@@ -194,7 +194,7 @@ fn config_sources_options_and_overrides() {
         }),
         ..Default::default()
     };
-    config.source = ConfigSource::Composition(Composition {
+    config.source = ConfigSource::Composition(Box::new(Composition {
         sources: vec![CompositionSource {
             id: "profile".into(),
             name: "source".into(),
@@ -215,7 +215,7 @@ fn config_sources_options_and_overrides() {
                 identity_secret: "".into(),
             }),
         }],
-    });
+    }));
     let reload = pb::ReloadRequest::from(&config);
     assert_eq!(reload.overrides, config.overrides);
     assert_eq!(reload.options, start.options);
@@ -284,28 +284,6 @@ fn composition_report_is_optional() {
 }
 
 #[test]
-fn dataset_falls_back_only_for_empty_names() {
-    let bundled = GeoDataset {
-        names: vec!["local".into()],
-        sha256: String::new(),
-        updated_at_unix_ms: 0,
-        bundled: true,
-    };
-    let fallback = dataset(pb::GeoCategories::default(), bundled.clone());
-    assert!(fallback.bundled);
-    assert_eq!(fallback.names, ["local"]);
-    let current = dataset(
-        pb::GeoCategories {
-            names: vec!["remote".into()],
-            ..Default::default()
-        },
-        bundled,
-    );
-    assert!(!current.bundled);
-    assert_eq!(current.names, ["remote"]);
-}
-
-#[test]
 fn host_status_and_events() {
     let info = HostInfo::from(pb::GetInfoResponse {
         state: pb::RunState::Running as i32,
@@ -344,7 +322,7 @@ fn host_status_and_events() {
 }
 
 #[test]
-fn inspection_and_plan_details() {
+fn inspection_details() {
     let inspected = SourceInspection::from(pb::InspectSourceResponse {
         nodes: vec![pb::SourceNode {
             mesh: true,
@@ -358,23 +336,6 @@ fn inspection_and_plan_details() {
     });
     assert!(inspected.template());
     assert_eq!(inspected.node_count(), 0);
-    let preview = GroupPreview::from(pb::PreviewGroupResponse {
-        others: vec!["DIRECT".into()],
-        ..Default::default()
-    });
-    assert_eq!(preview.others, ["DIRECT"]);
-    let plan = PlanConversion::from(pb::ConvertToPlanResponse {
-        skipped: vec![pb::SkippedRule {
-            rule: "rule".into(),
-            reason: "reason".into(),
-        }],
-        ..Default::default()
-    });
-    assert_eq!(plan.skipped[0].reason, "reason");
-    assert_eq!(
-        pb::ExportFormat::from(ExportFormat::Share),
-        pb::ExportFormat::Share
-    );
 }
 
 #[test]

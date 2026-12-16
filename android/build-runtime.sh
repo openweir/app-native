@@ -6,7 +6,8 @@ export CARGO_TARGET_DIR="$PWD/../app/build/rust"
 variant=${1:?expected debug or release}
 features=()
 if [[ $variant == debug ]]; then features=(--features dev); fi
-export CORE_VERSION=$(awk '$1 == "replace" && $2 == "github.com/metacubex/mihomo" {print $5}' ../../core/go.mod)
+CORE_VERSION=$(awk '$1 == "replace" && $2 == "github.com/metacubex/mihomo" {print $5}' ../../core/go.mod)
+export CORE_VERSION
 for abi in arm64-v8a armeabi-v7a x86_64; do
     case "$abi" in
         arm64-v8a) target=aarch64-linux-android ;;

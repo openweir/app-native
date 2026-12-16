@@ -17,7 +17,6 @@ import (
 	"github.com/openweir/app-native/core/internal/warp"
 )
 
-// fakeWarpAPI answers registration on loopback with a fixed device and counts the calls.
 func fakeWarpAPI(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var calls atomic.Int32
@@ -44,7 +43,6 @@ func fakeWarpAPI(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	return server, &calls
 }
 
-// Registration goes out through the group it names: a group that rejects stops it.
 func TestRegisterWarpGoesThroughTheGroup(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	_, calls := fakeWarpAPI(t)

@@ -22,7 +22,6 @@ def load(package, lang, name):
 def cities(zone, english):
     for key, value in zone.items():
         if "exemplarCity" in value:
-            # CLDR defaults to the last component of the zone identifier.
             yield english.get(key, {}).get("exemplarCity", key.replace("_", " ")), value["exemplarCity"]
         elif isinstance(value, dict):
             yield from cities(value, english.get(key, {}))

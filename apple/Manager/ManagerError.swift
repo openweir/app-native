@@ -1,6 +1,5 @@
 import OpenWeirManagerHeader
 
-/// Why a call failed: `result` is its OPENWEIR_MANAGER_ code from OpenWeirManager.h.
 struct ManagerError: Error {
   let result: Int
   let message: String

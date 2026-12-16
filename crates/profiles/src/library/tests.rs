@@ -774,8 +774,20 @@ async fn manual_nodes_validate_edit_and_remove() {
         .unwrap();
     scene.reopen();
     let profiles = &scene.library.profiles;
-    let summary = profiles.manual_nodes().await.unwrap();
-    assert!(summary.contains("Paris") && !summary.contains("secret"));
+    let id = ProfileId::new("manual".into()).unwrap();
+    let summary = profiles.nodes(&id).await.unwrap();
+    assert_eq!(summary.len(), 1);
+    assert_eq!(summary[0].name, "Paris");
+    assert_eq!(summary[0].protocol, "trojan");
+    assert!(!summary[0].edited);
+    assert_eq!(
+        profiles
+            .edit_node(&id, "Paris", &node.replace("Tokyo", "Paris"))
+            .await
+            .unwrap_err()
+            .code,
+        ProfileCode::InvalidConfig
+    );
     profiles
         .change_manual_node(Some("Paris"), None)
         .await
@@ -874,4 +886,95 @@ async fn edited_plan_routes_a_pool_and_restores() {
     ));
     profiles.delete_plan(&id).await.unwrap();
     assert!(profiles.get_plan(&id).await.is_err());
+}
+
+#[tokio::test]
+async fn saved_nodes_match_the_inspection_after_reopening_without_a_core() {
+    let mut scene = Scene::new(
+        &format!(
+            "{NODES}  - {{name: Home, type: tailscale}}\n  - {{name: Mesh, type: zerotier}}\n  - {{name: VPN, type: easytier}}\n"
+        ),
+        "zh",
+    );
+    let id = scene.import().await;
+    assert!(scene.state().inspections.contains_key(&id));
+    let nodes = scene.library.profiles.nodes(&id).await.unwrap();
+    assert_eq!(
+        nodes.len() as u32,
+        scene.stored().profiles[0].proxy_count.unwrap()
+    );
+    assert_eq!(
+        nodes
+            .iter()
+            .map(|n| (n.name.as_str(), n.protocol.as_str(), n.region.as_str()))
+            .collect::<Vec<_>>(),
+        [("香港 01", "ss", "HK"), ("日本 01", "ss", "JP")]
+    );
+    scene.kernel.set_core_available(false);
+    scene.reopen();
+    assert!(scene.state().inspections.is_empty());
+    assert_eq!(scene.library.profiles.nodes(&id).await.unwrap(), nodes);
+}
+
+#[tokio::test]
+async fn node_reads_all_fields_and_reports_missing_names() {
+    let scene = Scene::new(
+        "defaults: &base {server: a.test, port: 8080}\nproxies: [{<<: *base, name: A, type: http, headers: {Host: b.test}, tls: true}]",
+        "en",
+    );
+    let id = scene.import().await;
+    let profiles = &scene.library.profiles;
+    let value: serde_json::Value =
+        serde_json::from_str(&profiles.node(&id, "A").await.unwrap()).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"name":"A","type":"http","server":"a.test","port":8080,"headers":{"Host":"b.test"},"tls":true})
+    );
+    let missing = ProfileId::new("absent".into()).unwrap();
+    assert_eq!(
+        profiles.nodes(&missing).await.unwrap_err().code,
+        ProfileCode::UnknownProfile
+    );
+    assert_eq!(
+        profiles.node(&missing, "A").await.unwrap_err().code,
+        ProfileCode::UnknownProfile
+    );
+    assert_eq!(
+        profiles.node(&id, "B").await.unwrap_err().code,
+        ProfileCode::NodeNotEditable
+    );
+    assert_eq!(
+        profiles.restore_node(&id, "B").await.unwrap_err().code,
+        ProfileCode::NodeNotEditable
+    );
+}
+
+#[tokio::test]
+async fn blank_plan_keeps_only_the_catch_all_and_reachable_groups() {
+    let scene = Scene::new(NODES, "en");
+    let profiles = &scene.library.profiles;
+    let id = profiles.create_plan("Empty", ":blank").await.unwrap();
+    let copy = profiles.create_plan("Template", "").await.unwrap();
+    let mut blank: serde_json::Value =
+        serde_json::from_str(&profiles.get_plan(&id).await.unwrap()).unwrap();
+    let template: serde_json::Value =
+        serde_json::from_str(&profiles.get_plan(&copy).await.unwrap()).unwrap();
+    let rules = template["rules"].as_array().unwrap();
+    assert!(rules.len() > 1);
+    assert_eq!(blank["rules"], serde_json::json!([rules.last().unwrap()]));
+    assert_eq!(blank["rules"][0]["kind"], "MATCH");
+    assert_eq!(
+        blank["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["name"].as_str().unwrap())
+            .collect::<std::collections::BTreeSet<_>>(),
+        std::collections::BTreeSet::from(["🚀 Proxy", "🎯 Domestic", "🐟 Others", "♻️ Auto"])
+    );
+    blank["rules"][0]["target"] = serde_json::json!("DIRECT");
+    profiles.update_plan(&id, &blank.to_string()).await.unwrap();
+    let updated: serde_json::Value =
+        serde_json::from_str(&profiles.get_plan(&id).await.unwrap()).unwrap();
+    assert_eq!(updated["rules"][0]["target"], "DIRECT");
 }

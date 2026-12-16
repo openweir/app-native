@@ -13,7 +13,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// shortDir is a directory for sockets, whose paths must fit in 108 bytes.
 func shortDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "service-")
@@ -34,7 +33,7 @@ func TestSystemdPassesOneSocketToThisProcess(t *testing.T) {
 		t.Fatalf("no variables: %v", err)
 	}
 	for _, tc := range [][2]string{
-		{fmt.Sprint(pid + 1), "1"}, // passed to the parent, say, before it started this one
+		{fmt.Sprint(pid + 1), "1"},
 		{"", "1"},
 		{this, "0"},
 		{this, "2"},
@@ -47,7 +46,6 @@ func TestSystemdPassesOneSocketToThisProcess(t *testing.T) {
 	}
 }
 
-// duplicate returns a descriptor of file's own, for listenerFrom to take over.
 func duplicate(t *testing.T, file *os.File) int {
 	t.Helper()
 	defer file.Close()
@@ -69,7 +67,6 @@ func TestTheSocketFromSystemdIsServed(t *testing.T) {
 		t.Fatal(err)
 	}
 	fd := duplicate(t, file)
-	// systemd keeps the socket; only this process's listener goes.
 	passed.SetUnlinkOnClose(false)
 	passed.Close()
 	listener, err := listenerFrom(fd)
@@ -116,7 +113,6 @@ func TestOnlyAUnixSocketFromSystemdIsServed(t *testing.T) {
 	}
 }
 
-// In the foreground the service makes its socket as the socket unit does, for every user.
 func TestTheForegroundListensAsTheSocketUnit(t *testing.T) {
 	dir := shortDir(t)
 	socket := filepath.Join(dir, "openweir", "control.sock")
@@ -153,7 +149,6 @@ func TestTheForegroundReplacesOnlyAStaleSocket(t *testing.T) {
 	}
 	listener.Close()
 
-	// The socket unit listening there: removing its socket would leave it unreachable.
 	listing := "Num       RefCount Protocol Flags    Type St Inode Path\n" +
 		"0000000000000000: 00000002 00000000 00010000 0001 01 4242 " + socket + "\n"
 	if err := os.WriteFile(sockets, []byte(listing), 0o644); err != nil {
@@ -174,7 +169,6 @@ func TestTheForegroundReplacesOnlyAStaleSocket(t *testing.T) {
 	}
 }
 
-// listenedOn reads the kernel's own list: this process listening on a socket shows there.
 func TestListenedOnReadsProcNetUnix(t *testing.T) {
 	socket := filepath.Join(shortDir(t), "control.sock")
 	if listening, err := listenedOn(procNetUnix, socket); err != nil || listening {
@@ -188,7 +182,6 @@ func TestListenedOnReadsProcNetUnix(t *testing.T) {
 	if listening, err := listenedOn(procNetUnix, socket); err != nil || !listening {
 		t.Fatalf("while listening: %v, %v", listening, err)
 	}
-	// A connected socket bound to the path, without __SO_ACCEPTCON, is not listening.
 	sockets := filepath.Join(shortDir(t), "unix")
 	listing := "Num RefCount Protocol Flags Type St Inode Path\n0: 00000003 00000000 00000000 0001 03 4242 " + socket + "\n"
 	if err := os.WriteFile(sockets, []byte(listing), 0o644); err != nil {
@@ -199,7 +192,6 @@ func TestListenedOnReadsProcNetUnix(t *testing.T) {
 	}
 }
 
-// READY=1 reaches systemd's socket, by path or in the abstract namespace.
 func TestNotifyTellsSystemd(t *testing.T) {
 	for _, address := range []string{
 		filepath.Join(shortDir(t), "notify"),

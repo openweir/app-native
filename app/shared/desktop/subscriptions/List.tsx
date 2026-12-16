@@ -16,26 +16,15 @@ import { bilingual } from "../../strings/feedback";
 import { phoneSubscriptionStrings } from "../../strings/subscriptions";
 import { trafficLine } from "../../traffic";
 import { zh as home } from "../../zh";
-import { planKey, planName, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
-import { nodeTitle, protocolText, settingsOf } from "./nodes";
+import { nodeRoute, planKey, planName, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
 import { s } from "./strings";
-
-// 订阅's root (D23, D45, D61): with two or more subscriptions the switch to use several at once; a section per
-// provider account (its account row leading to its page, then its plans); the imported subscriptions; the
-// global override. A row uses its subscription (or switches it while combining), its chevron opens it onto
-// its nodes, its ⋯ and a right click open the same menu. 添加 holds every way in (D53).
 
 const t = bilingual(phoneSubscriptionStrings);
 const w = bilingual(accountStrings);
 const pa = bilingual(phoneAccountStrings);
 
-/** Opens `items` where a right click (or Shift+F10) asked, or under the pointer's row. */
 export const popup = (items: (MenuItem | false)[], event?: ContextMenuEvent) => void Menu.popup(items, event?.pagePosition);
 
-/** A protocol's name for the add menu and the form's title. */
-export const protocolLabel = (id: string) => protocols.find(item => item.id === id)?.label ?? id;
-
-/** The add menu (D53): sign in, the three imports, and a node of any protocol by hand. */
 export function addMenu(ui: SubscriptionsUi): MenuItem[] {
   const keys = os === "macos" ? { link: "mod+n", file: "mod+o", text: "mod+shift+v" } : { link: "ctrl+l", file: "ctrl+o", text: "ctrl+shift+v" };
   return [
@@ -49,19 +38,20 @@ export function addMenu(ui: SubscriptionsUi): MenuItem[] {
   ];
 }
 
-/** A latency as the lists write it: green under 100 ms, amber to 300, red beyond or timed out. */
-export function Latency(props: { value: number | null }) {
-  const tone = () => props.value === null || props.value > 300 ? "destructive" : props.value >= 100 ? "warning" : "success";
-  return <Label size="small" weight="medium" tone={tone()}>{props.value === null ? home.timeout : s.latency(props.value)}</Label>;
+export function Latency(props: { value: number | null | undefined }) {
+  const tone = () => props.value == null || props.value > 300 ? "destructive" : props.value >= 100 ? "warning" : "success";
+  return <If when={props.value !== undefined}>
+    <Label size="small" weight="medium" tone={tone()}>{props.value == null ? home.timeout : s.latency(props.value)}</Label>
+  </If>;
 }
 
-/** A subscription's nodes under its row (D44): flag, name and protocol, latency; each opens its form. */
 export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; count: number }) {
   return <Each of={nodesOf(props.subscription, props.count)}>{(node, index) =>
-    <ItemRow nested lane strong={false} title={nodeTitle(node())} lines={[{ text: protocolText(settingsOf(node())) }]} id={`node-${props.subscription}-${index()}`}
-      describe={s.join([nodeTitle(node()), node().region.name, protocolText(settingsOf(node())), node().latency === null ? home.timeout : s.latency(node().latency!)])}
-      leading={<Flag code={node().region.code} size={18} />} trailing={<Latency value={node().latency} />} chevron
-      onPress={() => props.ui.nav.push("node", `${props.subscription}#${index()}`)} />
+    <ItemRow nested lane strong={false} title={node().name} lines={[{ text: node().protocol }]} id={`node-${props.subscription}-${index()}`}
+      badges={<If when={node().edited}><Badge label={home.editedNode} tone="info" /></If>}
+      describe={s.join([node().name, node().edited ? home.editedNode : "", node().region.name, node().protocol, node().latency === undefined ? "" : node().latency === null ? home.timeout : s.latency(node().latency!)])}
+      leading={<Flag code={node().region.code} size={18} />} trailing={<Latency value={node().latency} />} chevron={node().editable !== false}
+      onPress={node().editable === false ? undefined : () => props.ui.nav.push("node", nodeRoute(props.subscription, node().name))} />
   }</Each>;
 }
 
@@ -93,7 +83,6 @@ export function SubscriptionList(props: { ui: SubscriptionsUi; loading: boolean 
           <Button id="empty-link" label={s.importLink} onPress={() => void ui.openLink()} />
         </Empty>
       }>
-        {/* Several at once (D61): with two or more, a switch lets a click switch each on or off. */}
         <If when={count() > 1}>
           <Section>
             <SwitchRow id="combine" title={s.combine} subtitle={combine() ? s.combineOnNote : s.combineNote} icon="layers" checked={combine()} onChange={setCombine} />
@@ -120,7 +109,6 @@ export function SubscriptionList(props: { ui: SubscriptionsUi; loading: boolean 
   </Page>;
 }
 
-/** A provider account (D45): its logo and email, leading to its page; refreshed from here (D51). */
 function AccountRow(props: { ui: SubscriptionsUi; account: AccountData }) {
   const host = () => props.account.provider.host;
   const busy = () => props.ui.refreshing().includes(host());
@@ -133,7 +121,6 @@ function AccountRow(props: { ui: SubscriptionsUi; account: AccountData }) {
     </If>} />;
 }
 
-/** The parts every subscription row shares: the chevron, the title and its badges, the line, the meter, ⋯. */
 function SubscriptionRow(props: {
   ui: SubscriptionsUi; keyName: string; title: string; count: number; lines: { text: string; tone?: "warning" | "destructive" }[];
   badges?: JSX.Element; used?: number; updating: boolean; menu: () => (MenuItem | false)[]; onPress: () => void; id: string;
@@ -156,10 +143,8 @@ function SubscriptionRow(props: {
   </>;
 }
 
-/** A provider's plan (D45): used with a click, its traffic on one line (D56). */
 function PlanRow(props: { ui: SubscriptionsUi; account: AccountData; plan: Entitlement }) {
   const key = () => planKey(props.account, props.plan);
-  // Its traffic as subscription-userinfo gives it (D56), from the profile the home routes through.
   const traffic = () => { const usage = profiles().find(item => item.key === key())?.traffic; return usage ? trafficLine(usage, t.traffic) : ""; };
   const high = () => props.plan.status === "high" || props.plan.status === "expiring";
   return <SubscriptionRow ui={props.ui} id={`plan-${props.account.provider.host}-${props.plan.id}`} keyName={key()} title={planName(props.plan)} count={props.plan.nodes}
@@ -171,8 +156,6 @@ function PlanRow(props: { ui: SubscriptionsUi; account: AccountData; plan: Entit
     menu={() => props.ui.planMenu(props.account, props.plan)} onPress={() => props.ui.usePlan(props.account, props.plan)} />;
 }
 
-/** An imported subscription (D44): its traffic (D56) or where it comes from; a failed update says so on its
- * own line in the warning colour, an unusable one is tagged and opens its page instead of being used. */
 function SourceRow(props: { ui: SubscriptionsUi; row: Source }) {
   const key = () => `source:${props.row.id}`;
   const usage = () => props.row.traffic?.total ? (props.row.traffic.download + props.row.traffic.upload) / props.row.traffic.total * 100 : undefined;

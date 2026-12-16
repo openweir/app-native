@@ -785,7 +785,10 @@ async fn hidden_the_status_is_read_less_often_but_the_uptime_still_counts() {
     let start = snapshot(&app).started_at_ms;
     app.tunnel.refresh().await.unwrap();
     assert_eq!(start, snapshot(&app).started_at_ms);
-    assert_eq!(pace(false, Phase::Connected, false), Duration::from_secs(5));
+    assert_eq!(
+        pace(false, Phase::Connected, false),
+        Duration::from_secs(30)
+    );
     assert_eq!(pace(true, Phase::Connected, false), Duration::from_secs(1));
 }
 #[tokio::test]
@@ -814,4 +817,25 @@ async fn session_reads_only_the_status_while_the_window_hides() {
     assert_eq!(host.count("poll_traffic"), 0);
     assert_eq!(host.count("list_groups"), 0);
     assert_eq!(snapshot(&app).traffic, EMPTY);
+}
+
+#[tokio::test(start_paused = true)]
+async fn status_polling_tracks_window_visibility() {
+    let dir = TempDir::new();
+    let host = Arc::new(Host::default());
+    let mut shared = Shared::open(config(&dir, host.clone()), None).unwrap();
+    shared.handle = tokio::runtime::Handle::current();
+    let shared = Arc::new(shared);
+    let _service = TunnelService::new(shared.clone());
+    for (visible, seconds) in [(true, 1), (false, 30), (true, 1)] {
+        shared.foreground.send_replace(visible);
+        tokio::task::yield_now().await;
+        let before = host.count("get_status");
+        tokio::time::advance(Duration::from_millis(seconds * 1000 - 1)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(host.count("get_status"), before);
+        tokio::time::advance(Duration::from_millis(1)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(host.count("get_status"), before + 1);
+    }
 }

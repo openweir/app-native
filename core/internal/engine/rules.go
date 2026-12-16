@@ -7,20 +7,13 @@ import (
 	"github.com/openweir/app-native/core/internal/compose"
 )
 
-// ruleEntries ties the rules of a composed configuration to the plan's rule entries, so
-// the rule list and the connections can name the entry (docs/routing.md §8.1).
 type ruleEntries struct {
-	byIndex []string // the entry of each rule, in order; empty for an override's rule
-	// byRule finds the entry from what a connection records of its rule: the type, the
-	// payload and the target, which is the outermost link of its chain. The first rule
-	// with that key is the one mihomo matches.
-	byRule map[ruleKey]string
+	byIndex []string
+	byRule  map[ruleKey]string
 }
 
 type ruleKey struct{ kind, payload, target string }
 
-// newRuleEntries matches the final rules, after the overrides, to the lines the plan
-// produced. It gives up when the parsed rules do not line up with the configuration's.
 func newRuleEntries(composed *compose.Result, lines []string, cfg *config.Config) *ruleEntries {
 	byLine := map[string]string{}
 	for i, line := range composed.Lines {

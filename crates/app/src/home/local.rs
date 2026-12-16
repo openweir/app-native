@@ -2,7 +2,6 @@ use super::*;
 use net::place::{LocalPlace, PlaceError};
 
 impl HomeService {
-    /// Last successful lookup, or None until the first success.
     pub fn local_place(&self) -> Option<Place> {
         self.local.subscribe().borrow().clone()
     }
@@ -15,7 +14,6 @@ impl HomeService {
         self.local.subscribe()
     }
 
-    /// Shells call this when the underlying network changes.
     pub fn network_changed(&self) {
         self.network.send_replace(());
     }
@@ -55,32 +53,52 @@ async fn refresh(
 pub(super) async fn monitor(
     session: Arc<tunnel::Session>,
     local: Arc<LocalPlace>,
-    mut changes: watch::Receiver<()>,
+    changes: watch::Receiver<()>,
 ) {
-    let mut state = session.subscribe_state();
     let _ = session.refresh().await;
-    loop {
-        if state
-            .wait_for(|state| state.phase == Phase::Idle)
-            .await
-            .is_err()
-        {
-            return;
-        }
+    monitor_idle(session.subscribe_state(), changes, |state| {
+        refresh(&local, state)
+    })
+    .await;
+}
+
+pub(super) async fn monitor_idle<F: Future<Output = Result<Place, AppError>>>(
+    mut state: watch::Receiver<TunnelState>,
+    mut changes: watch::Receiver<()>,
+    mut lookup: impl FnMut(watch::Receiver<TunnelState>) -> F,
+) {
+    use std::time::Duration;
+    let mut backoff = 30;
+    while state
+        .wait_for(|state| state.phase == Phase::Idle)
+        .await
+        .is_ok()
+    {
         changes.borrow_and_update();
-        if let Err(error) = refresh(&local, state.clone()).await
-            && let Some(delay) = error.retry_after_s
-        {
-            tokio::time::sleep(std::time::Duration::from_secs_f64(delay)).await;
-            continue;
+        let result = lookup(state.clone()).await;
+        let retry = async {
+            let Err(error) = result else {
+                return std::future::pending().await;
+            };
+            let delay = error
+                .retry_after_s
+                .map(Duration::from_secs_f64)
+                .unwrap_or_else(|| {
+                    let delay = Duration::from_secs(backoff);
+                    backoff = (backoff * 2).min(1800);
+                    delay
+                });
+            tokio::time::sleep(delay).await;
+        };
+        tokio::select! {
+            _ = retry => continue,
+            result = state.wait_for(|state| state.phase != Phase::Idle) => if result.is_err() { return; },
+            result = changes.changed() => if result.is_err() { return; },
         }
-        if changes.changed().await.is_err() {
-            return;
-        }
+        backoff = 30;
     }
 }
 
-/// Chinese display fields alongside the unchanged provider data (D187).
 pub struct PlaceNamesZh {
     pub city: Option<String>,
     pub region: Option<String>,

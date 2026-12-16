@@ -7,7 +7,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// listInsert is an override key that adds to a list instead of replacing it.
 type listInsert struct {
 	key, target string
 	prepend     bool
@@ -22,10 +21,6 @@ var listInserts = []listInsert{
 	{"append-proxy-groups", "proxy-groups", false},
 }
 
-// ApplyOverrides merges each override into the configuration in order. Mappings merge
-// key by key; scalars and lists replace what was there; the prepend-* and append-* keys
-// put their lists before or after rules, proxies and proxy-groups. They run before the
-// platform patches and the security items, so they cannot undo either.
 func ApplyOverrides(doc map[string]any, overrides [][]byte) error {
 	for i, override := range overrides {
 		if err := applyOverride(doc, override); err != nil {
@@ -52,7 +47,6 @@ func applyOverride(doc map[string]any, source []byte) error {
 		}
 		inserts[key] = items
 	}
-	// Inserts land after this override's own replacements of the same list.
 	for _, insert := range listInserts {
 		items, ok := inserts[insert.key]
 		if !ok {

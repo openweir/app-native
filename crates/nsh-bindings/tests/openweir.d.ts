@@ -307,6 +307,20 @@ export interface ProfileEdit {
 /** Supported profile kind values. */
 export type ProfileKind = "link" | "manual" | "file" | "provider";
 
+/** A saved proxy available without a running tunnel. */
+export interface ProfileNode {
+  /** Proxy name in the source profile. */
+  name: string;
+  /** Proxy type from the configuration. */
+  protocol: string;
+  /** Region code, or an empty string when unknown. */
+  region: string;
+  /** Whether the source contains an editable proxy with this name. */
+  editable: boolean;
+  /** Whether this device has local settings for the proxy. */
+  edited: boolean;
+}
+
 /** Profile metadata without configuration or subscription URLs. */
 export interface ProfileRow {
   id: string;
@@ -322,6 +336,8 @@ export interface ProfileRow {
   updatedAt: number;
   usage: Usage | null;
   proxyCount: number | null;
+  /** Local edits discarded by the latest update, or null when none were discarded. */
+  droppedEdits: number | null;
   status: string;
   condition: Condition | null;
   notice: string | null;
@@ -595,6 +611,8 @@ export declare const Activity: ActivityModule;
 
 /** App native API. */
 export interface AppModule {
+  /** Whether the host has installed the application. */
+  installed(): boolean;
   /** Adjust polling for visibility. */
   setForeground(visible: boolean): void;
   /** Update current page for polling. */
@@ -745,7 +763,7 @@ export interface PlansModule {
   list(): Promise<string>;
   /** Read a plan. */
   get(id: string): Promise<string>;
-  /** Create from template or duplicate a source. */
+  /** Create from the template with an empty source, use ":blank" for just the catch-all, or copy a plan by id. */
   create(name: string, source: string): Promise<string>;
   /** Save plan edits. */
   update(id: string, document: string): Promise<void>;
@@ -772,8 +790,14 @@ export interface ProfilesModule {
   editManualNode(name: string, document: string): Promise<void>;
   /** Delete one manual proxy. */
   removeManualNode(name: string): Promise<void>;
-  /** Read non-secret manual proxy summaries. */
-  manualNodes(): Promise<string>;
+  /** List saved proxies in configuration order. */
+  nodes(id: string): Promise<(ProfileNode)[]>;
+  /** Read the complete proxy settings as JSON. */
+  node(id: string, name: string): Promise<string>;
+  /** Replace a subscription proxy's settings on this device. */
+  editNode(id: string, name: string, document: string): Promise<void>;
+  /** Revert to the subscription's settings for this proxy. */
+  restoreNode(id: string, name: string): Promise<void>;
   /** Check for a newer routing template and optionally apply it. */
   checkTemplate(apply: boolean): Promise<string>;
   /** Watch the profile list. */

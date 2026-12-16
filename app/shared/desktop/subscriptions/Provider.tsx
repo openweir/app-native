@@ -1,25 +1,24 @@
 import { View } from "nsh";
-import { ActionRow, Badge, Button, Icon, IconButton, Label, MenuButton, metrics, narrow, os, Page, Row, Section, ToolbarGroup } from "../../../ui/Desktop";
+import { ActionRow, Badge, Button, Icon, IconButton, Label, MenuButton, metrics, narrow, os, Page, Row, Section, SelectRow, SwitchRow, ToolbarGroup } from "../../../ui/Desktop";
+import { Banner } from "../../../ui/DesktopInputs";
 import { Avatar, ItemRow, Meter, Spinner } from "../../../ui/DesktopItems";
 import type { AccountData, Entitlement } from "../../fixtures/account";
 import { accountStore, usable } from "../../state/account";
 import { accountStrings, phoneAccountStrings } from "../../strings/account";
 import { bilingual } from "../../strings/feedback";
+import { hourChoices, subscriptionStrings } from "../../strings/subscriptions";
+import { ago } from "../../live";
 import { planKey, planName, type SubscriptionsUi } from "./controller";
 import { popup } from "./List";
 import { s } from "./strings";
 
-// A provider's page (D45, D10): who — its logo or initial, name, address and email; its plans with their
-// usage, reset and expiry; the devices; the provider's user centre (its website); refresh; signing out,
-// asked first. Nothing to buy, renew or top up: plans are only read here.
-
 const w = bilingual(accountStrings);
+const words = bilingual(subscriptionStrings);
 const pa = bilingual(phoneAccountStrings);
 type Tone = "ok" | "warn" | "bad" | "idle";
 const tones: Record<Entitlement["status"], Tone> = { valid: "ok", high: "warn", expiring: "warn", expired: "bad", disabled: "bad", reauth: "warn" };
 export const statusOf = (plan: Entitlement) => plan.status === "high" ? pa.high(Math.round(plan.used / plan.total * 100)) : (w as unknown as Record<string, string>)[plan.status] ?? w.valid;
 export const toneOf = (plan: Entitlement) => tones[plan.status];
-/** A plan's usage line: used of total and its end, or a trial's end. */
 export const usageOf = (plan: Entitlement) => plan.total ? s.usageLine(plan.used, plan.total, plan.expires) : s.trial(plan.expires);
 
 export function ProviderPage(props: { ui: SubscriptionsUi; host: string }) {
@@ -51,7 +50,31 @@ export function ProviderPage(props: { ui: SubscriptionsUi; host: string }) {
   </Page>;
 }
 
-/** The plan in use with its figures, then every plan of the account (expired ones say so and do nothing). */
+function Updates(props: { account: AccountData; plan: Entitlement }) {
+  const host = () => props.account.provider.host;
+  const plan = () => props.plan;
+  const update = () => void accountStore.updatePlan(host(), plan().id);
+  const updated = () => plan().updating ? words.updating : plan().updatedAt ? ago(plan().updatedAt!) : "—";
+  return <>
+    <If when={plan().updateFailed && !plan().updating}>
+      <Banner id="provider-update-failed" tone="warn" title={s.updateFailed} action={{ label: s.retry, onPress: update }} />
+    </If>
+    <Section id="provider-updates">
+      <Row title={s.updatedAt} value={updated()}>
+        <Button id="provider-update" label={s.update} icon="refresh" size={os === "macos" ? "small" : "medium"} busy={!!plan().updating}
+          caption={plan().updating ? s.updating : s.update} describe={s.join([s.update, planName(plan())])} onPress={update} />
+      </Row>
+      <SwitchRow id="provider-auto" title={s.autoUpdate} icon="clock" checked={plan().autoUpdate !== false}
+        onChange={on => accountStore.configurePlan(host(), plan().id, { autoUpdate: on })} />
+      <If when={plan().autoUpdate !== false}>
+        <SelectRow id="provider-interval" title={s.interval} nested value={String(plan().hours ?? 12)}
+          options={hourChoices(plan().hours).map(hours => ({ value: String(hours), label: words.every(hours) }))}
+          onChange={value => accountStore.configurePlan(host(), plan().id, { hours: Number(value) })} />
+      </If>
+    </Section>
+  </>;
+}
+
 function Plans(props: { ui: SubscriptionsUi; account: AccountData }) {
   const ui = props.ui;
   const current = () => props.account.subscriptions.find(plan => ui.isUsed(planKey(props.account, plan)))
@@ -72,6 +95,7 @@ function Plans(props: { ui: SubscriptionsUi; account: AccountData }) {
         <Row title={w.expiry} value={current()!.expires} />
         <Row title={w.devices} value={`${props.account.online} / ${props.account.limit} ${w.online}`} />
       </Section>
+      <Updates account={props.account} plan={current()!} />
     </If>
     <If when={props.account.subscriptions.length}>
       <Section title={s.plans(props.account.subscriptions.length)} list id="provider-plans">
@@ -91,7 +115,6 @@ function Plans(props: { ui: SubscriptionsUi; account: AccountData }) {
   </>;
 }
 
-/** The provider's website for the profile and security, then signing out. */
 function Account(props: { ui: SubscriptionsUi; account: AccountData }) {
   return <>
     <Section title={w.security}>

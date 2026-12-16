@@ -2,19 +2,6 @@
 
 package engine
 
-// The crash test plays the Linux service dying with its TUN up, and the clean-up systemd runs
-// after it and before the next start (-cleanup, tunclean.Clean). A child process, this test
-// binary again, runs owned mode with the product's pins and strict-route on a profile without
-// IPv6, and the test kills it the way a crash would. The kernel removes the TUN with the
-// child's last descriptor, and its routes with it, but sing-tun's rules stay: strict-route
-// made IPv6, which the TUN has no address for, unreachable, and so it stays until something
-// removes them. The test then freezes a second child instead, a service that hangs with its
-// TUN, table and rules in place, which take every packet. In both, Clean must bring the
-// namespace back to how it was, connectivity and all, and leave rules and routes beside the
-// pins alone. Like the other TUN tests it runs only with OPENWEIR_TUN_TEST=1, as root and
-// outside the host's namespace; OPENWEIR_TUN_TARGET6 names an HTTP server the namespace
-// reaches over IPv6.
-
 import (
 	"bufio"
 	"bytes"
@@ -33,7 +20,6 @@ import (
 	"github.com/openweir/app-native/core/internal/tunclean"
 )
 
-// crashChildEnv makes TestCrashedTUN the child that runs the TUN until it is killed.
 const crashChildEnv = "OPENWEIR_TUN_CRASH_CHILD"
 
 func TestCrashedTUN(t *testing.T) {
@@ -111,7 +97,6 @@ func TestCrashedTUN(t *testing.T) {
 		if reachable(t, target) {
 			t.Fatalf("%s is in reach through a TUN nobody reads", target)
 		}
-		// The child still holds the TUN, which Clean deletes from under it.
 		if err := tunclean.Clean(pins); err != nil {
 			t.Fatalf("Clean: %v", err)
 		}
@@ -122,8 +107,6 @@ func TestCrashedTUN(t *testing.T) {
 	})
 }
 
-// neighbours are rules just outside the pins and a route in the next table, someone else's
-// that Clean must leave; the routes are for documentation addresses, so they catch nothing.
 func neighbours(t *testing.T, pins tunclean.Pins) {
 	t.Helper()
 	table := strconv.Itoa(pins.Table + 1)
@@ -154,8 +137,6 @@ type crashChild struct {
 	once   sync.Once
 }
 
-// startCrashChild runs TestCrashedTUN again as the child and returns once its TUN and rules
-// are up. The child's home is the test's own temporary directory, which outlives the kill.
 func startCrashChild(t *testing.T) *crashChild {
 	t.Helper()
 	ready, readyWriter, err := os.Pipe()
@@ -168,8 +149,6 @@ func startCrashChild(t *testing.T) *crashChild {
 	child.cmd.Env = append(os.Environ(), crashChildEnv+"=1", "TMPDIR="+t.TempDir())
 	child.cmd.ExtraFiles = []*os.File{readyWriter}
 	child.cmd.Stdout, child.cmd.Stderr = child.output, child.output
-	// Nothing the child starts should hold its output once it is killed; should anything, Wait
-	// gives up on the output rather than hang.
 	child.cmd.WaitDelay = 5 * time.Second
 	if err := child.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -205,8 +184,6 @@ func (c *crashChild) signal(t *testing.T, signal syscall.Signal) {
 	}
 }
 
-// waitStopped returns once every thread of the child has stopped, so that none of them still
-// reads the TUN when the test sends into it.
 func (c *crashChild) waitStopped(t *testing.T) {
 	t.Helper()
 	tasks := fmt.Sprintf("/proc/%d/task", c.cmd.Process.Pid)
@@ -217,7 +194,6 @@ func (c *crashChild) waitStopped(t *testing.T) {
 		}
 		stopped := 0
 		for _, entry := range entries {
-			// The state follows the command name, which is in parentheses and may hold any byte.
 			stat, err := os.ReadFile(filepath.Join(tasks, entry.Name(), "stat"))
 			if end := bytes.LastIndexByte(stat, ')'); err == nil && end >= 0 && end+2 < len(stat) &&
 				(stat[end+2] == 'T' || stat[end+2] == 't') {
@@ -234,14 +210,10 @@ func (c *crashChild) waitStopped(t *testing.T) {
 	}
 }
 
-// wait reaps the child once, however many times it is asked.
 func (c *crashChild) wait() {
 	c.once.Do(func() { _ = c.cmd.Wait() })
 }
 
-// runCrashChild brings the pinned TUN up as the service would, says so on descriptor 3 and
-// waits to be killed. ipv6: false leaves the TUN without an IPv6 address, which is what makes
-// strict-route write the unreachable rule a crash leaves behind.
 func runCrashChild(t *testing.T) {
 	pins := productPins()
 	engine, err := New(Options{HomeDir: testHome, Tun: admission.TunOwned, Pins: pins})
@@ -288,7 +260,6 @@ func heldRule(t *testing.T, pins tunclean.Pins, rules []string) bool {
 	return false
 }
 
-// lockedBuffer collects the child's output, which its pipes write while the test reads.
 type lockedBuffer struct {
 	mu     sync.Mutex
 	buffer bytes.Buffer

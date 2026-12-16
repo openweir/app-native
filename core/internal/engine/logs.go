@@ -8,9 +8,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// WatchLogs calls emit for every mihomo log line until stop is called. emit runs on one
-// goroutine and must return quickly: mihomo's logger waits for every watcher.
-// mihomo logs whether or not the core runs, so parsing errors reach watchers too.
 func (e *Engine) WatchLogs(emit func(*controlpb.LogEntry)) (stop func()) {
 	subscription := log.Subscribe()
 	done := make(chan struct{})
@@ -25,8 +22,6 @@ func (e *Engine) WatchLogs(emit func(*controlpb.LogEntry)) (stop func()) {
 		}
 	}()
 	return func() {
-		// UnSubscribe waits on the lock mihomo holds while it hands out a line, so the
-		// loop above keeps draining until the channel closes.
 		log.UnSubscribe(subscription)
 		<-done
 	}

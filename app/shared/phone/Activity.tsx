@@ -1,4 +1,4 @@
-import { signal, Text, token, View } from "nsh";
+import { cleanup, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Area, Plot } from "nsh/base/plot";
 import { Glyph } from "../../ui/Controls";
@@ -7,16 +7,12 @@ import { Cell, Chip, InfoButton, type ChipTone, type Choice, CollapsingPage, Gla
 import type { Skin } from "../../ui/skin";
 import { levels, type Connection, type LogEntry } from "../fixtures/activity";
 import type { HomeState } from "../state";
+import { business } from "../live";
 import { createActivity } from "../state/activity";
 import { planStore, type Rule } from "../state/plans";
 import { phoneActivityStrings } from "../strings/activity";
 import { zh } from "../zh";
 import { bilingual, common, say, shown } from "../strings/feedback";
-
-// The phone 活动 tab (iOS 活动与日志 board): live rates, connections to filter, sort, inspect and
-// close, and the log with its level, pause, export and clear. Smart mode names no single node (D20).
-// Every text is read in a binding (`state.text`, `say`, the bilingual table), so it follows the
-// app's language.
 
 const t = bilingual(phoneActivityStrings);
 const activityTitle = ["连接与日志", "Connections & Logs"] as const;
@@ -26,23 +22,21 @@ const size = (kb: number) => kb >= 1000000 ? `${(kb / 1000000).toFixed(1)} GB` :
 const clock = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 const toneOf: Record<LogEntry["level"], ChipTone> = { debug: "plain", info: "plain", warn: "warn", errorLevel: "bad" };
 
-// 连接与日志 (D34, D47): a page of 设置 once logging is on; 连接 · 日志 in one segmented control. What routes the traffic (方案, rules, groups) is the
-// home's top-right 分流 page; a connection's page is pushed from its row.
 export function PhoneActivity(props: {
   home: HomeState; skin: Skin; bottom: number; choose: (request: Choice) => void; back: () => void;
-  /** A connection's page, pushed from its row. */ openConnection: (detail: ConnectionDetail) => void;
+  openConnection: (detail: ConnectionDetail) => void;
 }) {
   const state = createActivity("macos", shown);
+  business()?.App.setPage("activity");
+  cleanup(() => business()?.App.setPage("home"));
   const openConnection = props.openConnection;
   const tab = signal<"connections" | "logs">("connections");
-  const route = () => props.home.mode() === "global" ? props.home.node().name : props.home.mode() === "smart" ? t.smart : t.direct;
-  // Connections exist only while connected: otherwise the tab says so instead of showing zeros.
   const live = () => props.home.phase() === "on";
   const latest = () => state.samples()[state.samples().length - 1] ?? { down: 0, up: 0 };
+  const chartTop = () => Math.max(1, ...state.samples().map(sample => Math.max(sample.down, sample.up))) * 1.15;
 
   return <View class="flex-1 bg-background">
     <CollapsingPage title={say(activityTitle)} back={props.back} bottom={props.bottom} actions={<View class="flex-row gap-2">
-      {/* The bar's buttons follow the segment: 连接 closes them all; 日志 pauses, exports, clears. */}
       <If when={tab() === "logs"}>
         <>
           <GlassButton label={state.paused() ? state.text("resume") : state.text("pause")} round onPress={state.togglePause}>
@@ -82,7 +76,7 @@ export function PhoneActivity(props: {
             <Text class="text-muted-foreground text-[12px] ml-auto">{state.text("mobileSpeed")}</Text>
           </View>
           <Plot class="h-16 mt-2" data={state.samples().map((sample, index) => ({ index, ...sample }))} interactive={false}
-            accessibilityLabel={state.text("speed")} yScale={{ type: "linear", domain: [0, 16] }}>
+            accessibilityLabel={state.text("speed")} yScale={{ type: "linear", domain: [0, chartTop()] }}>
             <Area x="index" y1="down" y0={0} class="fill-accent-foreground/30 stroke-accent-foreground stroke-[1.5]" />
             <Area x="index" y1="up" y0={0} class="fill-warning/30 stroke-warning stroke-[1.5]" />
           </Plot>
@@ -95,7 +89,6 @@ export function PhoneActivity(props: {
         <View class="mx-4 mb-3 flex-row items-center gap-2">
           <View class="flex-1"><ModeSwitch label={state.text("protocol")} options={{ all: state.text("all"), TCP: "TCP", UDP: "UDP" }}
             value={state.protocol()} disabled={false} choose={value => state.protocol.set(value)} /></View>
-          {/* The order is chosen on a list page, with a row that turns it the other way. */}
           <Button accessibilityLabel={t.sort} onPress={() => props.choose({
             title: t.sort, value: () => state.sort(),
             options: (["rate", "volume", "duration", "host"] as const).map(key => ({ id: key, label: state.text(key) })),
@@ -134,25 +127,21 @@ export function PhoneActivity(props: {
   </View>;
 }
 
-/** What a connection's page shows and can do, handed over by 路由, which owns the activity state. */
 export interface ConnectionDetail {
   row: Connection;
   text: ReturnType<typeof createActivity>["text"];
   close: () => Promise<void> | void;
 }
 
-/** A connection's page, pushed from its row in 路由's 连接: where it goes and why, and closing it. */
 export function ConnectionPage(props: {
   detail: ConnectionDetail; back: () => void; bottom: number;
-  /** 新建规则 with this connection's host filled in. */ addRule: (prefill: Partial<Rule>) => void;
+  addRule: (prefill: Partial<Rule>) => void;
 }) {
   const row = props.detail.row;
   const text = props.detail.text;
-  // The host without its port: an IPv4 address becomes a /32 range, a name a domain suffix.
   const host = row.host.replace(/:\d+$/, "");
   const ip = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
   const prefill: Partial<Rule> = ip ? { kind: "IP-CIDR", value: `${host}/32`, noResolve: true } : { kind: "DOMAIN-SUFFIX", value: host };
-  // A subscription's plan in use can't be added to (D189): it is copied first.
   const locked = () => planStore.readOnly(planStore.current());
   return <View class="flex-1 bg-background">
     <CollapsingPage title={row.host} back={props.back} bottom={props.bottom}>

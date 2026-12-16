@@ -36,6 +36,7 @@ error-not_text = The profile isn’t UTF-8 text
 error-empty_config = The profile is empty
 error-file_unreadable = Can’t read the file
 error-config_missing = The profile file is missing; import it again
+error-node_not_editable = This node cannot be edited
 error-unknown_profile = Profile not found
 error-no_profile = No profiles imported
 error-profile_in_use = Disconnect before deleting the profile in use

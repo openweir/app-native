@@ -1,5 +1,3 @@
-// Package vpngatetest writes VPN Gate's server list as its API does, for tests that must
-// never reach the real one.
 package vpngatetest
 
 import (
@@ -10,7 +8,6 @@ import (
 	"strings"
 )
 
-// pemBlock reads as PEM, which is all the outbound checks of its files before it dials.
 func pemBlock(kind, seed string) string {
 	body := base64.StdEncoding.EncodeToString([]byte(strings.Repeat(seed, 48)))
 	var lines []string
@@ -22,8 +19,6 @@ func pemBlock(kind, seed string) string {
 	return "-----BEGIN " + kind + "-----\n" + strings.Join(lines, "\n") + "\n-----END " + kind + "-----\n"
 }
 
-// Config is an OpenVPN configuration as VPN Gate's servers write theirs: TCP, AES-128-CBC
-// with SHA1, a CA and a client certificate inline. extra lines go before the files.
 func Config(remote string, port int, extra ...string) string {
 	lines := []string{
 		"###############################################################################",
@@ -56,19 +51,16 @@ func Config(remote string, port int, extra ...string) string {
 	return strings.Join(lines, "\r\n") + "\r\n"
 }
 
-// Server is one row of the list.
 type Server struct {
 	Host     string
 	IP       string
 	Score    int64
-	Country  string // CountryShort; CountryLong is made up from it
+	Country  string
 	Operator string
 	Message  string
-	Config   string // the OpenVPN configuration; Config(IP, 443) when empty
+	Config   string
 }
 
-// List is the list's CSV, with its first and last lines, as the API writes it; a field with
-// a comma or a quote is quoted.
 func List(servers ...Server) []byte {
 	var out bytes.Buffer
 	out.WriteString("*vpn_servers\r\n")

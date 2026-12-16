@@ -1,15 +1,10 @@
 import { bilingual } from "../../strings/feedback";
 import { desktopName } from "../../../ui/look";
 
-// The desktop 设置's words (D23, D64, D68–D75, D82), Chinese as the boards write them with English beside.
-// Where the three desktops say a thing their own way (the menu bar, the notification area, GNOME's
-// background apps), the entry is a table by look.
-
 const zh = {
   title: "设置", sections: "设置的分区", general: "通用", connection: "连接", advanced: "高级",
   errorTitle: "没能读取设置", errorBody: "设置暂时读不出来，订阅和连接不受影响。",
 
-  // 通用
   ui: "界面", language: "语言", appearance: "外观", system: "跟随系统", light: "浅色", dark: "深色",
   languageNote: "跟随系统时，中文系统用简体中文，其他用英文", appearanceNote: "默认跟随 Windows 的应用模式",
   startup: { macos: "启动", windows: "启动与通知区域", linux: "启动与后台" },
@@ -30,14 +25,12 @@ const zh = {
   hasCrash: "有崩溃报告可以导出", clear: "清除…", aboutApp: `关于 ${desktopName}`,
   appLine: (version: string) => `OpenWeir ${version}`, appNote: (kernel: string) => `内核 ${kernel} · 许可证 GPL-3.0-only`,
 
-  // 连接
   takeover: "接管方式", whenConnected: "连接时使用", takeoverNote: "两项都关闭时，连接后只开放混合端口",
   takeoverExpander: "连接时怎样接管流量；两项都关闭时，连接后只开放混合端口", connectionGroup: "连接",
   tun: "TUN 模式", tunAlways: "macOS 上总是启用", enabled: "已启用",
   tunNote: { macos: "", windows: "由 OpenWeir 服务创建虚拟网卡（Wintun），接管全部流量", linux: "由 openweir 服务创建 TUN 设备，接管全部流量；第一次需要管理员认证（polkit）" },
   proxy: "系统代理", proxyNote: { macos: "", windows: "游戏、语音通话等 UDP 流量不经过系统代理，需要 TUN 模式", linux: "设置 GNOME 的网络代理；游戏、语音通话等 UDP 流量不经过系统代理" },
   stack: "TUN 协议栈", config: "跟随配置", networks: "包含所有网络", networksNote: "系统默认绕开隧道的流量也进入隧道，下次连接时生效",
-  ipv6Note: "关闭后只用 IPv4，IPv6 的地址不再解析",
   ports: "端口", port: "混合端口", portInvalid: "请输入 1–65535 之间的整数",
   lan: "允许局域网连接", lanNote: "同一网络的设备可以使用混合端口", lanOnNote: "同一网络的设备可以使用混合端口；设置用户名与密码后需要验证",
   user: "用户名", password: "密码", optional: "可选", showPassword: "显示密码", hidePassword: "隐藏密码",
@@ -45,7 +38,6 @@ const zh = {
   protocols: "协议", realIp: "真实 IP", meshNetworks: "组网",
   meshValue: (total: number, online: number) => total === 0 ? "无" : online ? `${online} 个在线` : `${total} 个`,
 
-  // 高级
   data: "数据", updates: "自动更新", updatesValue: (subscriptions: string, rules: string) => `订阅${subscriptions} · 规则${rules}`,
   backup: "备份与同步", exportFile: "导出到文件", exportFileNote: "订阅、分流方案、覆写和设置，不含登录信息", exportAction: "导出…",
   fromFile: "从文件恢复", fromFileNote: "恢复时选择合并或替换本机已有的内容", restoreAction: "恢复…",
@@ -65,14 +57,12 @@ const zh = {
   daemon: "openweir 服务", daemonNote: "systemd 服务 · 开机自动启动 · 创建 TUN 设备", restartShort: "重启",
   runningBadge: "运行中", stoppedBadge: "未启用", diagnosticsPage: "诊断", reset: "还原",
 
-  // 测速 (D73)
   latencyTitle: "测速", method: "方式",
   methods: { url: "URL 测试", connect: "Connect", tcp: "TCP", icmp: "ICMP" } as Record<string, string>,
   methodDetails: { url: "经过节点请求测试地址，最接近实际使用", connect: "经过节点连上测试地址，不发请求", tcp: "只测到节点服务器的 TCP 握手", icmp: "向节点服务器发送 ping，部分服务器不响应" } as Record<string, string>,
   testUrl: "测试地址", urlInvalid: "填 http:// 或 https:// 开头的地址", urlNote: "URL 测试与 Connect 都经过节点访问这个地址；它应快速返回、不跳转，例如 204。",
   timeout: "超时", concurrency: "同时测试", concurrencyNote: "数量越多测得越快，但同时占用更多连接。", seconds: (value: number) => `${value} 秒`,
 
-  // DNS (D64)
   mode: "模式", modes: { "fake-ip": "Fake-IP", "redir-host": "真实 IP" } as Record<string, string>,
   modeDetails: { "fake-ip": "应用先拿到保留地址，由节点解析，连接更快", "redir-host": "先在本机解析，应用拿到真实地址，兼容性更好" } as Record<string, string>,
   fakeIpRange: "Fake-IP 范围", fakeIpNote: "改动后重新连接才生效", cidrInvalid: "填 CIDR 网段，例如 198.18.0.0/16",
@@ -84,12 +74,11 @@ const zh = {
   entry: { overseas: "服务器", domestic: "服务器", nodes: "服务器", bootstrap: "IP 地址", filter: "域名" } as Record<string, string>,
   add: "添加", addTo: (list: string) => `添加到「${list}」`, edit: "编辑…", delete: "删除", done: "完成",
   invalid: { server: "填 https://、tls://、quic:// 开头的地址或 IP", bootstrap: "只能填 IP 地址", filter: "填域名，可用 + 和 *" } as Record<string, string>,
-  duplicate: "列表里已经有这一项", keepOne: "服务器列表至少保留一项", removeEntryTitle: "删除这一项？",
+  duplicate: "列表里已经有这一项", removeEntryTitle: "删除这一项？",
   maintenance: "维护", flushCache: "清除 DNS 缓存", flushFakeIp: "清除 Fake-IP 记录", clearShort: "清除",
   clearedCache: "已清除 DNS 缓存", clearedFakeIp: "已清除 Fake-IP 记录",
   restoreDefaults: "恢复默认", restoreDnsTitle: "恢复默认 DNS？", restoreDnsNote: "模式、Fake-IP 范围与所有列表回到内置的设置。",
 
-  // TCP · UDP · 前置代理 (D68, D80); Tailscale is a network in 规则 (D105)
   tlsNote: "内核用 Go 的 TLS；指纹决定 TLS 握手模仿哪种客户端，用于自身没有设置指纹的节点。", fingerprint: "指纹",
   fingerprints: { none: "不模仿", safari16: "Safari 16.0", safari26: "Safari 26", chrome120: "Chrome 120", chrome131: "Chrome 131",
     firefox120: "Firefox 120", ios14: "iOS 14", edge106: "Edge 106", random: "随机" } as Record<string, string>,
@@ -104,26 +93,22 @@ const zh = {
   unsupported: "节点不支持 UDP 时", unsupportedOptions: { direct: "直连", reject: "拒绝" } as Record<string, string>,
   frontNote: "开启后，连接每个节点都先经过这个代理。", proxyType: "代理类型", server: "服务器", serverPort: "端口",
 
-  // 自动更新 (D71)
   subscriptions: "订阅", rules: "规则", autoUpdate: "自动更新", interval: "更新间隔",
   every: (hours: number) => hours % 24 ? `每 ${hours} 小时` : hours === 24 ? "每天" : hours === 168 ? "每周" : hours === 720 ? "每月" : `每 ${hours / 24} 天`,
   subscriptionsNote: "链接订阅与服务商账号。订阅自己要求的间隔更短时，按订阅的来。", rulesNote: "分流模板、规则集与 GeoIP / GeoSite 数据。",
   metered: "按流量计费的网络上暂停", meteredNote: "连着按流量计费的网络时不自动更新；手动更新不受影响。",
 
-  // 诊断 (D69)
   logs: "连接与日志", logging: "记录连接与日志", loggingNote: "默认关闭。开启后记录每个连接和运行日志；关闭时什么都不记录。",
   viewActivity: "查看连接与日志", level: "日志级别",
   levelNames: { debug: "调试", info: "信息", warning: "警告", error: "错误" } as Record<string, string>,
   levelDetails: { debug: "记录全部细节，占用更多内存", info: "连接、规则与状态变化", warning: "只记录警告与错误", error: "只记录错误" } as Record<string, string>,
   exports: "导出", exportNote: "诊断信息含内核日志，其中有访问过的网站。",
 
-  // 还原 (D74)
   resetSettings: "还原所有设置", resetSettingsNote: "设置回到默认：接管方式、端口、DNS、测速、协议、自动更新、通知、诊断、外观与语言；订阅、方案和账号保留。",
   eraseAll: "抹掉所有内容和设置", eraseAllNote: "删除全部订阅、方案和登录的账号，设置也回到默认，如同刚安装。",
   resetSettingsTitle: "还原所有设置？", eraseAllTitle: "抹掉所有内容和设置？", resetAction: "还原…", eraseAction: "抹掉…",
   resetConfirm2: "还原", eraseConfirm: "抹掉", resetDone: "已还原所有设置", eraseDone: "已抹掉所有内容和设置",
 
-  // 关于 (D72, D75, D82)
   versionLine: (version: string) => `版本 ${version}`, kernelLine: (kernel: string) => `内核 ${kernel}`, copyright: "© 2026 OpenWeir · GPL-3.0-only",
   schemes: "URL Scheme", schemesNote: "这些链接可以从网页、其他应用和自动化工具打开 OpenWeir；clash://、mihomo://、clashmeta:// 开头的导入链接同样可用。",
   copy: (link: string) => `复制 ${link}`, copied: "已复制",
@@ -166,7 +151,6 @@ const en: typeof zh = {
   proxy: "System proxy", proxyNote: { macos: "", windows: "Games, voice calls and other UDP traffic bypass the system proxy and need TUN mode",
     linux: "Sets GNOME's network proxy; games, voice calls and other UDP traffic bypass it" },
   stack: "TUN stack", config: "Configuration", networks: "Include all networks", networksNote: "Traffic the system routes around tunnels goes through it too, from the next connection",
-  ipv6Note: "When off, only IPv4 is used and IPv6 addresses aren't resolved",
   ports: "Ports", port: "Mixed port", portInvalid: "Enter a whole number from 1 to 65535",
   lan: "Allow LAN connections", lanNote: "Devices on the same network can use the mixed port", lanOnNote: "Devices on the same network can use the mixed port; with a user and password they must sign in",
   user: "User", password: "Password", optional: "Optional", showPassword: "Show password", hidePassword: "Hide password",
@@ -211,7 +195,7 @@ const en: typeof zh = {
   entry: { overseas: "Server", domestic: "Server", nodes: "Server", bootstrap: "IP address", filter: "Domain" },
   add: "Add", addTo: (list: string) => `Add to ${list}`, edit: "Edit…", delete: "Delete", done: "Done",
   invalid: { server: "Use an https://, tls:// or quic:// address, or an IP", bootstrap: "IP addresses only", filter: "A domain; + and * allowed" },
-  duplicate: "The list already has this entry", keepOne: "A server list keeps one entry at least", removeEntryTitle: "Delete this entry?",
+  duplicate: "The list already has this entry", removeEntryTitle: "Delete this entry?",
   maintenance: "Maintenance", flushCache: "Clear DNS cache", flushFakeIp: "Clear Fake-IP records", clearShort: "Clear",
   clearedCache: "DNS cache cleared", clearedFakeIp: "Fake-IP records cleared",
   restoreDefaults: "Restore defaults", restoreDnsTitle: "Restore the default DNS?", restoreDnsNote: "The mode, the Fake-IP range and every list go back to the built-in settings.",

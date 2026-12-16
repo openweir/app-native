@@ -4,14 +4,15 @@ import { Expander, NumberRow } from "../../../ui/DesktopForm";
 import { dnsStore } from "../../state/dns";
 import { latencyStore } from "../../state/latency";
 import { networkStore } from "../../state/networks";
-import { tunnelStore } from "../../state/tunnel";
+import { ipStacks, tunnelStore } from "../../state/tunnel";
+import { say } from "../../strings/feedback";
+import { ipStackStrings } from "../../strings/settings";
 import type { DesktopApp } from "../app";
 import { card } from "./shared";
 import { t } from "./strings";
 
 type Stack = "config" | "system" | "mixed";
 
-/** A password typed into a row, hidden until its eye is pressed. */
 export function SecretRow(props: { title: string; value: string; onChange: (value: string) => void; placeholder?: string; show: string; hide: string; icon?: Parameters<typeof Row>[0]["icon"]; mono?: boolean; width?: number }) {
   const shown = signal(false);
   return <Row title={props.title} icon={props.icon}>
@@ -20,8 +21,6 @@ export function SecretRow(props: { title: string; value: string; onChange: (valu
   </Row>;
 }
 
-/** 设置 › 连接: 接管方式 (TUN, the system proxy on Windows and GNOME, the TUN stack), the mixed port and the
- * LAN, then the pages of the proxy and the protocols (D64, D68, D73), each row saying where it stands. */
 export function Connection(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const nav = props.app.navs[5];
@@ -36,10 +35,10 @@ export function Connection(props: { app: DesktopApp }) {
     : <SwitchRow id="settings-tun" title={t.tun} subtitle={t.tunNote[os]} checked={prefs().tun} onChange={on => s.save({ tun: on })} />;
   const systemProxy = () => <SwitchRow id="settings-system-proxy" title={t.proxy} subtitle={t.proxyNote[os]} checked={prefs().proxy} onChange={on => s.save({ proxy: on })} />;
   const stack = () => <SelectRow title={t.stack} options={stacks()} value={prefs().stack} onChange={value => s.save({ stack: value })} />;
-  const ipv6 = () => <SwitchRow title="IPv6" subtitle={t.ipv6Note} checked={tunnelStore.value().ipv6} onChange={on => tunnelStore.set({ ipv6: on })} />;
+  const ipv6 = () => <SelectRow id="settings-ip-stack" title="IPv6" subtitle={say(ipStackStrings[tunnelStore.value().ipStack].note)} value={tunnelStore.value().ipStack}
+    options={ipStacks.map(value => ({ value, label: say(ipStackStrings[value].label) }))} onChange={ipStack => tunnelStore.set({ ipStack })} />;
   const mixedPort = () => <NumberRow id="settings-port" title={t.port} icon={card("server")} value={port()} min={1} max={65535}
     onChange={value => s.port.set(value === null ? "" : String(value))} onCommit={s.savePort} error={s.invalid() ? t.portInvalid : undefined} />;
-  // 代理共享 on the desktop is the mixed port opened to the LAN (D68's sharing), with its optional sign-in.
   const lan = () => <>
     <SwitchRow id="settings-lan" title={t.lan} subtitle={prefs().lan ? t.lanOnNote : t.lanNote} icon={card("network")} checked={prefs().lan} onChange={on => s.save({ lan: on })} />
     <If when={prefs().lan}>
@@ -89,7 +88,6 @@ export function Connection(props: { app: DesktopApp }) {
       <Row id="settings-dns" title="DNS" icon={card("globe")} value={t.modes[dnsStore.value().mode]} chevron onPress={() => nav.push("dns")} />
       <Row id="settings-tcp" title="TCP" icon={card("arrows")} value={t.fingerprints[tunnelStore.value().tcp.fingerprint || "none"]} chevron onPress={() => nav.push("tcp")} />
       <Row id="settings-udp" title="UDP" icon={card("zap")} value={tunnelStore.value().udp.forward ? t.on : t.off} chevron onPress={() => nav.push("udp")} />
-      {/* Tailscale is one of the networks now (D105): they live in 规则 › 策略组, where rules use them. */}
       <Row id="settings-networks" title={t.meshNetworks} icon={card("waypoints")} value={t.meshValue(networkStore.networks().length, networkStore.networks().filter(item => item.status === "online").length)}
         chevron onPress={() => props.app.go(1, "networks")} />
     </Section>

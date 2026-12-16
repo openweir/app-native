@@ -15,15 +15,10 @@ import (
 	"github.com/openweir/app-native/core/internal/geodata/geodatatest"
 )
 
-// testHome is shared by every test: mihomo opens cache.db in the first home it uses and
-// keeps it for the life of the process.
 var testHome string
 
-// helperEnv makes the test binary open one engine and report the result, for checks
-// that need environment variables mihomo reads before main.
 const helperEnv = "OPENWEIR_ENGINE_HELPER"
 
-// noTUN is the host most tests admit profiles on: the development server's.
 var noTUN = admission.Host{Tun: admission.TunNone}
 
 func TestMain(m *testing.M) {
@@ -37,9 +32,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	testHome = dir
-	// Tests that only run the pipeline still resolve provider paths against the home.
 	C.SetHomeDir(dir)
-	// Composed configurations read GEO data; keep background downloads offline.
 	if err := geodatatest.Write(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -75,8 +68,6 @@ func openEngine(t *testing.T, mode admission.TunMode) *Engine {
 	return engine
 }
 
-// eventually says whether condition holds within five seconds, for state mihomo settles
-// after the call that changed it has returned.
 func eventually(condition func() bool) bool {
 	deadline := time.Now().Add(5 * time.Second)
 	for !condition() {
@@ -88,7 +79,6 @@ func eventually(condition func() bool) bool {
 	return true
 }
 
-// target is a loopback HTTP server, so no test needs the internet.
 func target(t *testing.T) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +92,6 @@ func target(t *testing.T) *httptest.Server {
 	return server
 }
 
-// directProfile has two direct outbounds behind a selector, tested against testURL.
 func directProfile(mixedPort int, testURL string, extra ...string) admission.Profile {
 	source := fmt.Sprintf(`mixed-port: %d
 mode: rule

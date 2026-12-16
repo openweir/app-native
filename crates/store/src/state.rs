@@ -11,7 +11,6 @@ pub(super) fn encode<T: Serialize>(value: &T) -> Result<String, StoreError> {
 }
 
 impl State<'_> {
-    /// Decode a typed JSON value if present.
     pub fn get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, StoreError> {
         let text: Option<String> = self.0.read(|connection| {
             Ok(connection
@@ -23,7 +22,6 @@ impl State<'_> {
         text.as_deref().map(decode).transpose()
     }
 
-    /// Encode and replace a typed JSON value.
     pub fn set<T: Serialize>(&self, key: &str, value: &T) -> Result<(), StoreError> {
         let text = encode(value)?;
         self.0.transaction(|transaction| {
@@ -37,7 +35,6 @@ impl State<'_> {
         })
     }
 
-    /// Remove a saved key.
     pub fn delete(&self, key: &str) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             transaction.execute("DELETE FROM state WHERE key=?", [key])?;

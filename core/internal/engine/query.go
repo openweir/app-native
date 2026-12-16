@@ -17,7 +17,7 @@ import (
 	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
 	P "github.com/metacubex/mihomo/constant/provider"
-	"github.com/metacubex/mihomo/listener"
+
 	T "github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 
@@ -27,19 +27,16 @@ import (
 const (
 	defaultDelayTimeout = 5 * time.Second
 	maxDelayTimeout     = time.Minute
-	// unknownDelay is what mihomo reports for a proxy that is not alive or never tested.
-	unknownDelay = 0xffff
-	globalGroup  = "GLOBAL"
+	unknownDelay        = 0xffff
+	globalGroup         = "GLOBAL"
 )
 
-// Status describes the core. The host fills in what it owns, such as the system proxy.
 func (e *Engine) Status() *controlpb.GetStatusResponse {
-	e.lifecycle.RLock()
-	defer e.lifecycle.RUnlock()
 	e.mu.RLock()
 	status := &controlpb.GetStatusResponse{
-		State: e.state,
-		Mode:  modeToProto(T.Mode()),
+		State:      e.state,
+		TunEnabled: e.tunEnabled && e.state == controlpb.RunState_RUN_STATE_RUNNING,
+		Mode:       modeToProto(T.Mode()),
 	}
 	if !e.startedAt.IsZero() {
 		status.StartedAtUnixMs = uint64(e.startedAt.UnixMilli())
@@ -56,7 +53,6 @@ func (e *Engine) Status() *controlpb.GetStatusResponse {
 			status.ConnectionCount++
 			return true
 		})
-		status.TunEnabled = listener.GetTunConf().Enable
 	}
 	return status
 }
@@ -73,7 +69,6 @@ func modeToProto(mode T.TunnelMode) controlpb.Mode {
 	return controlpb.Mode_MODE_UNSPECIFIED
 }
 
-// SetMode switches the routing mode of the running core.
 func (e *Engine) SetMode(mode controlpb.Mode) error {
 	e.lifecycle.RLock()
 	defer e.lifecycle.RUnlock()
@@ -105,13 +100,13 @@ func selectable(proxy C.Proxy) bool {
 	return ok
 }
 
-// ListGroups returns the proxy groups in configuration order, which mihomo keeps as the
-// member order of GLOBAL; GLOBAL itself comes last. Hidden groups are left out.
-func (e *Engine) ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) []*controlpb.ProxyGroup {
-	e.lifecycle.RLock()
+func (e *Engine) ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) ([]*controlpb.ProxyGroup, error) {
+	if !e.lifecycle.TryRLock() {
+		return nil, ErrBusy
+	}
 	defer e.lifecycle.RUnlock()
 	if !e.running() {
-		return nil
+		return nil, nil
 	}
 	proxies := T.Proxies()
 	var ordered []C.Proxy
@@ -136,11 +131,13 @@ func (e *Engine) ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool)
 		}
 		groups = append(groups, e.groupToProto(proxy, group, sort))
 	}
-	return groups
+	return groups, nil
 }
 
 func (e *Engine) GetGroup(name string, sort controlpb.GroupSort) (*controlpb.ProxyGroup, error) {
-	e.lifecycle.RLock()
+	if !e.lifecycle.TryRLock() {
+		return nil, ErrBusy
+	}
 	defer e.lifecycle.RUnlock()
 	if !e.running() {
 		return nil, ErrNotRunning
@@ -164,8 +161,6 @@ func findGroup(name string) (C.Proxy, outboundgroup.ProxyGroup, error) {
 	return proxy, group, nil
 }
 
-// testURL is the URL a group measures its members with. mihomo only exposes it through
-// the group's JSON, and leaves it empty there when it is the default.
 func testURL(group outboundgroup.ProxyGroup) string {
 	var fields struct {
 		TestURL string `json:"testUrl"`
@@ -180,7 +175,12 @@ func testURL(group outboundgroup.ProxyGroup) string {
 }
 
 func (e *Engine) groupToProto(proxy C.Proxy, group outboundgroup.ProxyGroup, sort controlpb.GroupSort) *controlpb.ProxyGroup {
-	url := testURL(group)
+	cached, ok := e.groupURLs.Load(group)
+	if !ok {
+		cached = testURL(group)
+		e.groupURLs.Store(group, cached)
+	}
+	url := cached.(string)
 	members := group.Proxies()
 	out := &controlpb.ProxyGroup{
 		Name:    proxy.Name(),
@@ -191,13 +191,11 @@ func (e *Engine) groupToProto(proxy C.Proxy, group outboundgroup.ProxyGroup, sor
 	}
 	for _, member := range members {
 		entry := &controlpb.Proxy{Name: member.Name(), Type: member.Type().String()}
-		if _, tested := member.ExtraDelayHistories()[url]; tested {
-			// A failed test is 0; mihomo reports it as the largest delay.
-			var value uint32
-			if delay := member.LastDelayForTestUrl(url); delay != unknownDelay {
-				value = uint32(delay)
-			}
+		if delay := member.LastDelayForTestUrl(url); delay != unknownDelay {
+			value := uint32(delay)
 			entry.DelayMs = &value
+		} else if testedURL(member, url) {
+			entry.DelayMs = new(uint32)
 		}
 		if delay, tested := e.tcpDelay(member); tested {
 			entry.TcpDelayMs = &delay
@@ -208,12 +206,19 @@ func (e *Engine) groupToProto(proxy C.Proxy, group outboundgroup.ProxyGroup, sor
 	case controlpb.GroupSort_GROUP_SORT_NAME:
 		slices.SortStableFunc(out.Proxies, func(a, b *controlpb.Proxy) int { return strings.Compare(a.Name, b.Name) })
 	case controlpb.GroupSort_GROUP_SORT_DELAY:
-		// Untested and failed proxies go last.
 		slices.SortStableFunc(out.Proxies, func(a, b *controlpb.Proxy) int {
 			return cmp.Compare(sortableDelay(a), sortableDelay(b))
 		})
 	}
 	return out
+}
+
+func testedURL(member C.Proxy, url string) bool {
+	if history, ok := member.(interface{ DelayHistoryForTestUrl(string) []C.DelayHistory }); ok {
+		return len(history.DelayHistoryForTestUrl(url)) != 0
+	}
+	_, tested := member.ExtraDelayHistories()[url]
+	return tested
 }
 
 func sortableDelay(proxy *controlpb.Proxy) uint64 {
@@ -223,8 +228,6 @@ func sortableDelay(proxy *controlpb.Proxy) uint64 {
 	return uint64(*proxy.DelayMs)
 }
 
-// SelectProxy picks a group member and records it, so a restart keeps the choice (§3.3 #5).
-// Groups that choose for themselves (url-test, fallback) are pinned to the member.
 func (e *Engine) SelectProxy(groupName, proxyName string) error {
 	e.lifecycle.RLock()
 	defer e.lifecycle.RUnlock()
@@ -246,17 +249,17 @@ func (e *Engine) SelectProxy(groupName, proxyName string) error {
 	return nil
 }
 
-// HealthCheck tests every member of a group, or of every group when name is empty.
-// Like mihomo's own group delay test, the HTTP test unpins url-test and fallback groups;
-// the TCP test only measures, since those groups choose by their URL tests (D32).
 func (e *Engine) HealthCheck(ctx context.Context, name string, test controlpb.DelayTest) error {
 	if err := checkDelayTest(test); err != nil {
 		return err
 	}
+	if !e.lifecycle.TryRLock() {
+		return ErrBusy
+	}
 	if !e.running() {
+		e.lifecycle.RUnlock()
 		return ErrNotRunning
 	}
-	e.lifecycle.RLock()
 	var targets []C.Proxy
 	if name == "" {
 		for _, proxy := range T.Proxies() {
@@ -300,16 +303,17 @@ func checkDelayTest(test controlpb.DelayTest) error {
 	return fmt.Errorf("%w: unknown delay test %v", ErrInvalidArgument, test)
 }
 
-// TestDelay measures one proxy, configured directly or supplied by a provider. The TCP
-// test measures a group through the node it uses now.
 func (e *Engine) TestDelay(ctx context.Context, name, url string, timeout time.Duration, test controlpb.DelayTest) (uint32, error) {
 	if err := checkDelayTest(test); err != nil {
 		return 0, err
 	}
+	if !e.lifecycle.TryRLock() {
+		return 0, ErrBusy
+	}
 	if !e.running() {
+		e.lifecycle.RUnlock()
 		return 0, ErrNotRunning
 	}
-	e.lifecycle.RLock()
 	proxy, ok := findProxy(name)
 	e.lifecycle.RUnlock()
 	if !ok {
@@ -358,13 +362,13 @@ func findProxy(name string) (C.Proxy, bool) {
 	return nil, false
 }
 
-// ListProviders returns the providers the profile declares. mihomo also wraps the
-// proxies listed inline in each group in a compatible provider; those are internal.
-func (e *Engine) ListProviders() []*controlpb.Provider {
-	e.lifecycle.RLock()
+func (e *Engine) ListProviders() ([]*controlpb.Provider, error) {
+	if !e.lifecycle.TryRLock() {
+		return nil, ErrBusy
+	}
 	defer e.lifecycle.RUnlock()
 	if !e.running() {
-		return nil
+		return nil, nil
 	}
 	var out []*controlpb.Provider
 	for _, provider := range T.Providers() {
@@ -379,7 +383,7 @@ func (e *Engine) ListProviders() []*controlpb.Provider {
 	slices.SortFunc(out, func(a, b *controlpb.Provider) int {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), strings.Compare(a.Name, b.Name))
 	})
-	return out
+	return out, nil
 }
 
 func providerToProto(provider P.Provider, kind controlpb.ProviderKind) *controlpb.Provider {
@@ -426,8 +430,6 @@ func (e *Engine) UpdateProvider(kind controlpb.ProviderKind, name string) error 
 	return nil
 }
 
-// ruleKeywords names mihomo's rule types as profiles write them; the core names them in
-// CamelCase ("DstPort" for DST-PORT).
 var ruleKeywords = map[C.RuleType]string{
 	C.Domain:              "DOMAIN",
 	C.DomainSuffix:        "DOMAIN-SUFFIX",
@@ -467,7 +469,6 @@ var ruleKeywords = map[C.RuleType]string{
 	C.NOT:                 "NOT",
 }
 
-// ruleKeywordsByName finds the keyword from the name a connection records.
 var ruleKeywordsByName = func() map[string]string {
 	byName := make(map[string]string, len(ruleKeywords))
 	for ruleType, keyword := range ruleKeywords {
@@ -476,16 +477,17 @@ var ruleKeywordsByName = func() map[string]string {
 	return byName
 }()
 
-// ruleKeyword is the profile's spelling of a rule type; an unknown one stays as it is.
 func ruleKeyword(name string) string {
 	return cmp.Or(ruleKeywordsByName[name], name)
 }
 
-func (e *Engine) ListRules() []*controlpb.Rule {
-	e.lifecycle.RLock()
+func (e *Engine) ListRules() ([]*controlpb.Rule, error) {
+	if !e.lifecycle.TryRLock() {
+		return nil, ErrBusy
+	}
 	defer e.lifecycle.RUnlock()
 	if !e.running() {
-		return nil
+		return nil, nil
 	}
 	rules := T.Rules()
 	entries := e.ruleEntries()
@@ -498,7 +500,7 @@ func (e *Engine) ListRules() []*controlpb.Rule {
 			EntryId: entries.index(i),
 		})
 	}
-	return out
+	return out, nil
 }
 
 func (e *Engine) CloseConnection(id string) error {
@@ -538,7 +540,6 @@ func (e *Engine) FlushDNSCache() error {
 	return nil
 }
 
-// Traffic samples the rates of the last second and the totals since start-up.
 func (e *Engine) Traffic() *controlpb.TrafficSample {
 	up, down := statistic.DefaultManager.Now()
 	upTotal, downTotal := statistic.DefaultManager.Total()
@@ -554,7 +555,6 @@ func nonNegative(n int64) uint64 {
 	return uint64(max(n, 0))
 }
 
-// Connections snapshots the open connections, oldest first.
 func (e *Engine) Connections() *controlpb.ConnectionSnapshot {
 	snapshot := &controlpb.ConnectionSnapshot{}
 	entries := e.ruleEntries()

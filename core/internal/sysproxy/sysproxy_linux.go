@@ -14,19 +14,9 @@ import (
 	"time"
 )
 
-// On Linux the service, root, sets its owner's system proxy in their desktop's own settings,
-// as them (D63): systemd-run --user --machine=<user>@.host runs the desktop's tool in their
-// user manager, where their session bus and settings daemon are, and the service writes every
-// store that is there. GNOME keeps the settings in GSettings' org.gnome.system.proxy, which
-// GTK, Firefox and Chromium read too; KDE in kioslaverc's [Proxy Settings]. Read keeps what
-// was there in Settings.Desktop, and Write puts exactly that back.
-
-// tools are the programs the service runs as the user, by absolute path: they run in the
-// user's manager, whose PATH is theirs.
 type tools struct {
 	shell, gsettings, dbusSend string
-	// kde are kreadconfig and kwriteconfig, Plasma 6's before Plasma 5's.
-	kde [][2]string
+	kde                        [][2]string
 }
 
 var installed = tools{
@@ -39,10 +29,8 @@ var installed = tools{
 	},
 }
 
-// runner runs argv as user in their user manager and returns what it printed.
 type runner func(ctx context.Context, user string, argv []string) ([]byte, error)
 
-// desktops reaches users' desktop settings; tests stand in for the runner and the tools.
 type desktops struct {
 	run    runner
 	tools  tools
@@ -51,36 +39,19 @@ type desktops struct {
 
 var system = desktops{run: systemdRun, tools: installed, exists: executable}
 
-// timeout bounds a Read or a Write: each store's tool runs once, but systemd-run may have to
-// start the user's manager first.
 const timeout = 30 * time.Second
 
-// Read returns the proxy settings of user (a user name, or a uid, as systemd-run's --machine
-// takes it) with a snapshot of every desktop store that is there; ErrUnsupportedDesktop when
-// none is.
 func Read(user string) (Settings, error) { return system.read(user) }
 
-// Write sets user's proxy settings in every desktop store that is there: settings' snapshot
-// where it has one of the store, else the store's form of the WinINet fields.
 func Write(user string, settings Settings) error { return system.write(user, settings) }
 
-// A store is one place a desktop keeps a user's proxy settings, as key-value pairs in the
-// form of its own tool.
 type store interface {
 	name() string
-	// read returns the store's values, false when the user's desktop does not have it.
 	read(ctx context.Context, d desktops, user string) (map[string]string, bool, error)
-	// apply sets values; with restore it also deletes the store's keys that values lack,
-	// which a snapshot leaves out because they were not set. false when the store is not
-	// there.
 	apply(ctx context.Context, d desktops, user string, values map[string]string, restore bool) (bool, error)
-	// ours is the port of the service's own settings when values hold them.
 	ours(values map[string]string) (uint16, bool)
-	// encode is the store's form of settings' WinINet fields.
 	encode(settings Settings) map[string]string
-	// derive is the WinINet form of values, as near as it goes.
 	derive(values map[string]string) Settings
-	// snapshot is the store's part of desktop, nil when it has none; keep sets it.
 	snapshot(desktop *Desktop) map[string]string
 	keep(desktop *Desktop, values map[string]string)
 }
@@ -111,8 +82,6 @@ func (d desktops) read(user string) (Settings, error) {
 			theirs = &settings
 		}
 	}
-	// The fields say what the user has: their own settings where a store holds them, the
-	// service's where every store does, so that Owned gives them no proxy back.
 	var settings Settings
 	switch {
 	case theirs != nil:
@@ -139,8 +108,6 @@ func (d desktops) write(user string, settings Settings) error {
 		case values == nil:
 			present, err = store.apply(ctx, d, user, store.encode(settings), false)
 		case isOurs(store, values):
-			// The service's own settings, left by a crash, are never given back: they
-			// point at a port that nothing may listen on.
 			present, err = store.apply(ctx, d, user, store.encode(Settings{Flags: Direct}), false)
 		default:
 			present, err = store.apply(ctx, d, user, values, true)
@@ -165,7 +132,6 @@ func isOurs(store store, values map[string]string) bool {
 	return ok
 }
 
-// holds reports whether values have every pair of want.
 func holds(values, want map[string]string) bool {
 	for key, value := range want {
 		if current, ok := values[key]; !ok || current != value {
@@ -175,10 +141,8 @@ func holds(values, want map[string]string) bool {
 	return true
 }
 
-// linuxBypass is Bypass for the desktops, which take networks rather than WinINet's wildcards.
 var linuxBypass = []string{"localhost", "127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
 
-// ourPort is the port of the service's own settings.
 func ourPort(settings Settings) (uint16, bool) {
 	if !Ours(settings) {
 		return 0, false
@@ -188,8 +152,6 @@ func ourPort(settings Settings) (uint16, bool) {
 	return uint16(number), err == nil
 }
 
-// server splits a WinINet proxy server, "host:port" or "http=host:port;https=…", into the
-// HTTP proxy's host and port.
 func server(value string) (string, string, bool) {
 	for entry := range strings.SplitSeq(value, ";") {
 		if protocol, address, ok := strings.Cut(entry, "="); ok {
@@ -206,7 +168,6 @@ func server(value string) (string, string, bool) {
 	return "", "", false
 }
 
-// bypassList splits WinINet's bypass list; "<local>" has no equivalent on the desktops.
 func bypassList(bypass string) []string {
 	var hosts []string
 	for host := range strings.SplitSeq(bypass, ";") {
@@ -217,28 +178,19 @@ func bypassList(bypass string) []string {
 	return hosts
 }
 
-// GNOME's org.gnome.system.proxy, through gsettings. Values are GVariant text, as gsettings
-// prints and takes them: 'manual', 9347, ['localhost', '::1'].
 type gnome struct{}
 
 const gnomeSchema = "org.gnome.system.proxy"
 
-// gnomeKeys are those the service writes and gives back, relative to gnomeSchema; mode comes
-// last, so that programs following it see the rest in place. The proxies' credentials and the
-// FTP proxy stay as the user set them.
 var gnomeKeys = []string{
 	"autoconfig-url", "ignore-hosts", "http.host", "http.port", "https.host", "https.port",
 	"socks.host", "socks.port", "mode",
 }
 
-// gnomeRead prints the schema's keys, or nothing where it is not installed: then the user has
-// no GNOME store. $1 is gsettings.
 const gnomeRead = `"$1" list-schemas | grep -qx org.gnome.system.proxy || exit 0
 exec "$1" list-recursively org.gnome.system.proxy
 `
 
-// gnomeWrite sets each schema, key and value after gsettings ($1), and prints "written"; or
-// nothing where the schema is not installed.
 const gnomeWrite = `tool=$1
 shift
 "$tool" list-schemas | grep -qx org.gnome.system.proxy || exit 0
@@ -296,8 +248,6 @@ func (gnome) apply(ctx context.Context, d desktops, user string, values map[stri
 		return false, nil
 	}
 	argv := []string{d.tools.shell, "-c", gnomeWrite, "sh", d.tools.gsettings}
-	// Every key has a value in GSettings, so a snapshot holds them all and restoring sets
-	// them all: nothing to delete.
 	for _, name := range gnomeKeys {
 		value, ok := values[name]
 		if !ok {
@@ -377,12 +327,10 @@ func (gnome) derive(values map[string]string) Settings {
 	return Settings{Flags: Direct}
 }
 
-// gvariantString is s as GVariant text.
 func gvariantString(s string) string {
 	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s) + "'"
 }
 
-// gvariantStrings is a list of strings as GVariant text, as gsettings prints it.
 func gvariantStrings(list []string) string {
 	if len(list) == 0 {
 		return "@as []"
@@ -394,7 +342,6 @@ func gvariantStrings(list []string) string {
 	return "[" + strings.Join(quoted, ", ") + "]"
 }
 
-// gvariantList reads the strings of GVariant text, such as a list of them.
 func gvariantList(text string) []string {
 	var list []string
 	for i := 0; i < len(text); i++ {
@@ -414,7 +361,6 @@ func gvariantList(text string) []string {
 	return list
 }
 
-// gvariantUnquote reads a GVariant string; "" for anything else.
 func gvariantUnquote(text string) string {
 	if list := gvariantList(text); len(list) == 1 {
 		return list[0]
@@ -422,18 +368,12 @@ func gvariantUnquote(text string) string {
 	return ""
 }
 
-// KDE's kioslaverc [Proxy Settings], through kreadconfig and kwriteconfig. Values are as
-// kwriteconfig takes them; a key that is not set is not in a snapshot.
 type kde struct{}
 
-// kdeKeys are those the service writes and gives back; ProxyType comes last, as mode does
-// for GNOME.
 var kdeKeys = []string{"httpProxy", "httpsProxy", "socksProxy", "NoProxyFor", "ReversedException", "Proxy Config Script", "ProxyType"}
 
-// kdeAbsent is what kreadconfig prints for a key that is not set.
 const kdeAbsent = "<openweir: not set>"
 
-// kdeRead prints the value of each key after kreadconfig ($1) and kdeAbsent ($2), one a line.
 const kdeRead = `tool=$1 absent=$2
 shift 2
 for key do
@@ -442,8 +382,6 @@ for key do
 done
 `
 
-// kdeWrite applies each "set" or "delete", key and value after kwriteconfig ($1), then has
-// running KDE programs read the settings again through dbus-send ($2), if there is one.
 const kdeWrite = `tool=$1 notify=$2
 shift 2
 while [ $# -ge 3 ]; do
@@ -470,7 +408,6 @@ func (kde) snapshot(desktop *Desktop) map[string]string {
 
 func (kde) keep(desktop *Desktop, values map[string]string) { desktop.KDE = values }
 
-// tools are the kreadconfig and kwriteconfig that are installed.
 func (kde) tools(d desktops) ([2]string, bool) {
 	for _, pair := range d.tools.kde {
 		if d.exists(pair[0]) && d.exists(pair[1]) {
@@ -526,7 +463,6 @@ func (k kde) apply(ctx context.Context, d desktops, user string, values map[stri
 	return true, nil
 }
 
-// kdeProxy is a proxy as KDE's settings write it: "http://127.0.0.1 9347".
 func kdeProxy(scheme, host, port string) string {
 	return scheme + "://" + host + " " + port
 }
@@ -540,8 +476,6 @@ func kdeOurs(port uint16) map[string]string {
 	}
 }
 
-// kdeAddress reads a proxy KDE keeps, "http://host port" or "http://host:port", as host and
-// port.
 func kdeAddress(value string) (string, string, bool) {
 	if _, rest, ok := strings.Cut(value, "://"); ok {
 		value = rest
@@ -604,8 +538,6 @@ func (kde) derive(values map[string]string) Settings {
 	return Settings{Flags: Direct}
 }
 
-// systemdRun runs argv as user through their user manager: a transient unit that systemd-run
-// waits for, with its output piped back (systemd 248 or later).
 func systemdRun(ctx context.Context, user string, argv []string) ([]byte, error) {
 	command := exec.CommandContext(ctx, "systemd-run", systemdRunArgs(user, argv)...)
 	var stderr bytes.Buffer
@@ -624,13 +556,11 @@ func systemdRun(ctx context.Context, user string, argv []string) ([]byte, error)
 func systemdRunArgs(user string, argv []string) []string {
 	args := []string{"--user", "--machine=" + user + "@.host", "--wait", "--pipe", "--quiet", "--collect", "--"}
 	for _, arg := range argv {
-		// The manager expands $NAME and ${NAME} in a command's arguments; $$ stays a $.
 		args = append(args, strings.ReplaceAll(arg, "$", "$$"))
 	}
 	return args
 }
 
-// executable reports whether path is a program the service may run.
 func executable(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0

@@ -10,12 +10,6 @@ import (
 	"github.com/openweir/app-native/core/internal/operation"
 )
 
-// A UI can disappear between bringing up NE and sending its configuration. Do not
-// leave an empty TUN swallowing traffic forever. Each configuring message (session.go's
-// configures) proves a configuration is still on its way, so long batches of profile
-// inspection get a fresh idle budget; status polls do not, or a UI started again after
-// the one that brought the tunnel up would keep it alive without ever configuring it.
-// Start or detach cancels the guard permanently; running tunnels need no UI heartbeat.
 func guardInitialConfiguration(limit time.Duration, running func() bool, fail func(operation.Failure)) (touch func(), stop func()) {
 	var finished atomic.Bool
 	started := time.Now()

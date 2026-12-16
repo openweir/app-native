@@ -7,7 +7,6 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// logind's properties as the bus delivers them (busctl introspect org.freedesktop.login1).
 func TestDecode(t *testing.T) {
 	user, sessions, err := decodeUser(map[string]dbus.Variant{
 		"UID":       dbus.MakeVariant(uint32(1000)),
@@ -28,7 +27,6 @@ func TestDecode(t *testing.T) {
 		!slices.Equal(sessions, []dbus.ObjectPath{"/org/freedesktop/login1/session/_34", "/org/freedesktop/login1/session/_31"}) {
 		t.Fatalf("user %+v, sessions %v", user, sessions)
 	}
-	// A user without a display session has ("", "/").
 	if user, _, err := decodeUser(map[string]dbus.Variant{
 		"UID": dbus.MakeVariant(uint32(1001)), "Name": dbus.MakeVariant("bob"), "Timestamp": dbus.MakeVariant(uint64(1)),
 		"Display": dbus.MakeVariant([]any{"", dbus.ObjectPath("/")}), "Sessions": dbus.MakeVariant([][]any{}),

@@ -22,26 +22,19 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// session is one attached tunnel: an engine in fd mode and its dispatcher.
 type session struct {
 	engine     *engine.Engine
 	dispatcher *control.Dispatcher
-	// ctx ends the requests in flight and the subscriptions when the tunnel detaches.
 	ctx        context.Context
 	cancel     context.CancelFunc
 	configured func()
-	// contact refreshes the initial configuration guard; handle calls it for the
-	// configuring methods only.
-	contact func()
+	contact    func()
 }
 
 var (
-	// lifecycle serializes attach and detach.
 	lifecycle sync.Mutex
-	// mu guards current. handle holds the read lock while it dispatches, so that detach
-	// waits for the requests in flight.
-	mu      sync.RWMutex
-	current *session
+	mu        sync.RWMutex
+	current   *session
 )
 
 func attach(fd int, home string, includeAllNetworks bool) error {
@@ -97,22 +90,14 @@ func detach() {
 	current = nil
 	mu.Unlock()
 	detaching.dispatcher.Close()
-	// Work already in the core keeps the engine's lifecycle lock for as long as its deadline
-	// allows, 50 s for a Start: longer than detachLimit, which would replace the extension
-	// for waiting on it. That deadline and the dispatcher's watchdog bound the wait; the
-	// limit is for detaching itself.
 	guard()
 	detaching.dispatcher.Wait()
 	guard = operation.Guard("detach_tunnel", detachLimit, operation.Terminate)
-	// Close stops the core; mihomo closes the duplicate its TUN runs on.
 	_ = detaching.engine.Close()
 }
 
-// detachLimit bounds detaching the tunnel, apart from waiting for the work in flight.
 const detachLimit = 20 * time.Second
 
-// handle answers one Request with the attached tunnel's dispatcher. The system restricts
-// provider messages to this app, so there is no peer identity.
 func handle(request []byte) []byte {
 	mu.RLock()
 	defer mu.RUnlock()
@@ -129,11 +114,6 @@ func handle(request []byte) []byte {
 	return response
 }
 
-// configuring holds the Request fields of the methods that work toward the first
-// configuration: reading the profiles stored while no core could (D27), validating, and
-// Start itself. Status reads, polls and the other queries are not among them: a UI that
-// came back after its predecessor brought the tunnel up polls the status every second,
-// which says nothing about a configuration on its way.
 var configuring = requestFields("inspect_source", "validate", "start")
 
 func requestFields(names ...protoreflect.Name) map[protowire.Number]bool {
@@ -145,9 +125,6 @@ func requestFields(names ...protoreflect.Name) map[protowire.Number]bool {
 	return numbers
 }
 
-// configures reports whether request calls one of the configuring methods. It reads the
-// top-level tags only, rather than decode a configuration that may be megabytes long; the
-// dispatcher still decodes and checks the whole request.
 func configures(request []byte) bool {
 	for len(request) > 0 {
 		number, kind, n := protowire.ConsumeTag(request)
@@ -167,7 +144,6 @@ func configures(request []byte) bool {
 	return false
 }
 
-// network is admission.FDNetwork in the shape the extension's network settings take.
 type network struct {
 	IPv4Address      string `json:"ipv4_address"`
 	IPv4SubnetMask   string `json:"ipv4_subnet_mask"`

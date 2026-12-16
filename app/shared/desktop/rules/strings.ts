@@ -1,11 +1,7 @@
 import { bilingual } from "../../strings/feedback";
 
-// The words of the desktop's 规则 entry, Chinese as the boards and the phone's pages write them, with
-// English beside them. Functions take what changes (a name, a count).
-
 export const t = bilingual({
   zh: {
-    // The page and the plans.
     list: (items: string[]) => items.join("、"), gripOf: (name: string) => `拖动以调整顺序：${name}`, tagged: (name: string, tag: string) => `${name}（${tag}）`,
     plans: "分流方案", defaultPlan: "默认", subscriptionTag: "订阅", current: "当前", readOnly: "只读", file: { updated: "更新", size: "大小" },
     use: "使用", useNamed: (name: string) => `使用「${name}」`, plan: "方案", planMenu: "方案的更多操作",
@@ -13,21 +9,19 @@ export const t = bilingual({
     rules: "规则", groups: "策略组", rulesCount: (n: number) => `规则 ${n}`, groupsCount: (n: number) => `策略组 ${n}`,
     newPlan: "新建方案…", duplicate: "复制方案…", rename: "重命名…", reset: "恢复默认…", remove: "删除方案…",
     checkTemplate: "检查模板更新", checking: "正在检查…",
-    templateNote: "默认方案基于内置分流模板，新建方案也从它开始。", templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。",
+    templateNote: "默认方案基于内置分流模板。", templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。",
     templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。",
     noSubscription: "还没有订阅：方案照样可以编辑，导入订阅后按选中的方案分流。",
     fromSource: (name: string) => `来自订阅「${name}」，随订阅更新。要修改，请复制一份。`,
     planInfo: (rules: number, groups: number) => `${rules} 条规则 · ${groups} 个策略组`,
-    // Plan names.
     newTitle: "新建方案", duplicateTitle: "复制方案", renameTitle: "重命名方案", name: "名称", namePlaceholder: "比如：工作、出差",
-    basedOn: "基于", template: "内置分流模板", create: "创建", copy: "复制", renameAction: "重命名",
+    basedOn: "基于", template: "内置分流模板", blank: "空白方案", create: "创建", copy: "复制", renameAction: "重命名",
     nameEmpty: "请填写名称", nameTaken: "已有同名的方案", copyName: (name: string) => `${name} 副本`,
     resetTitle: "恢复默认方案？", resetNote: "默认方案会回到内置分流模板，你做的修改会丢失。", resetAction: "恢复默认",
     removeTitle: (name: string) => `删除「${name}」？`,
     removeInUse: (rules: number) => `这是正在使用的方案，删除后改用默认方案。它的 ${rules} 条规则会一起删除，无法恢复。`,
     removeIdle: (rules: number, current: string) => `它的 ${rules} 条规则会一起删除，无法恢复。正在用的「${current}」不受影响。`,
     removeAction: "删除",
-    // Rules.
     tester: "测试分流", testerPlaceholder: "输入网址或 IP，测试分流", search: "搜索规则", allTargets: "全部目标", clear: "清除",
     hit: (host: string, at: number, name: string, target: string) => `${host} 匹配第 ${at} 条「${name}」→ ${target}`,
     badProbe: "输入域名或 IP 地址，比如 api.openai.com 或 192.168.1.10", show: "定位",
@@ -38,7 +32,6 @@ export const t = bilingual({
     deletedRule: (name: string) => `已删除规则「${name}」`, deletedGroup: (name: string) => `已删除策略组「${name}」`,
     ownRules: (n: number) => `${n} 条 · 只读`,
     ownGroups: (n: number) => `${n} 个`, match: "匹配", target: "目标",
-    // A rule's form.
     addRule: "添加规则", editRule: "编辑规则", add: "添加", save: "保存", cancel: "取消", deleteRule: "删除规则",
     kind: "类型", content: "内容", set: "规则集", policy: "策略", noResolve: "不解析域名", noResolveNote: "按连接的 IP 匹配，不为域名查询 DNS",
     matchNote: "以上规则都不匹配的流量走这里；这条固定在最后，只能改策略。",
@@ -46,9 +39,8 @@ export const t = bilingual({
     kinds: { "RULE-SET": "规则集", "DOMAIN-SUFFIX": "域名后缀", DOMAIN: "完整域名", "DOMAIN-KEYWORD": "域名关键词", "IP-CIDR": "IP 段", GEOIP: "国家或地区 IP", "DST-PORT": "目标端口", "PROCESS-NAME": "进程名" } as Record<string, string>,
     kindHelp: { "DOMAIN-SUFFIX": "匹配这个域名和它的子域名", DOMAIN: "只匹配这一个域名", "DOMAIN-KEYWORD": "域名里含有这段文字就匹配",
       "IP-CIDR": "IPv4 或 IPv6 地址段", GEOIP: "两个字母的国家或地区代码", "DST-PORT": "一个端口，或用 - 连起的范围", "PROCESS-NAME": "发起连接的程序的文件名" } as Record<string, string>,
-    valueEmpty: "请填写内容", valueComma: "不能含有逗号或空格", valueDomain: "填写域名，比如 example.com", valueKeyword: "填写一段文字，比如 example",
+    valueEmpty: "请填写内容", valueComma: "不能含有逗号或空格", valueDomain: "填写域名，比如 example.com",
     valueCidr: "填写地址段，比如 10.0.0.0/8 或 2001:db8::/32", valueCountry: "填写两个字母的代码，比如 CN 或 JP", valuePort: "填写 1–65535 之间的端口，或 8000-8100 这样的范围",
-    // Groups.
     base: "基础", services: "服务", groupsNote: "每组默认用第一项；在首页的节点里切换。",
     addGroup: "新建策略组", editGroup: "编辑策略组", deleteGroup: "删除策略组", groupKind: "类型", groupMembers: "成员",
     allNodes: "包含所有节点", allNodesNote: "订阅里的节点排在这些成员之后", testUrl: "测试地址", interval: "测速间隔",
@@ -59,7 +51,6 @@ export const t = bilingual({
     summary: (kind: string, members: string) => members ? `${kind} · ${members}` : kind, andMore: (names: string, n: number) => `${names} 等 ${n} 项`, nodes: "所有节点",
     inUse: (n: number) => `有 ${n} 处在用它（规则或别的策略组），先改掉它们才能删除。`, deleteInUse: (n: number) => `删除（${n} 处在用）`,
     groupNameTaken: "已有同名的策略组", groupNameEmpty: "请填写名称", membersEmpty: "至少选一个成员，或包含所有节点", urlInvalid: "填写 http:// 或 https:// 开头的地址",
-    // Networks and exits.
     networks: "组网", networksNote: "只作规则的目标，用来访问自己的设备，不当代理出口", exits: "链式出口", exitsNote: "经由代理节点再出去",
     addNetwork: "添加网络…", addNetworkTitle: "添加网络", editNetwork: (name: string) => `编辑「${name}」`, networkKinds: "Tailscale、ZeroTier、EasyTier",
     networkKind: "类型", device: "设备名", login: "登录方式", browserLogin: "浏览器登录", keyLogin: "授权密钥", authKey: "授权密钥",
@@ -73,7 +64,7 @@ export const t = bilingual({
     resetConfirm: "重置",
     tailscaleLine: (address: string | undefined, devices: number | undefined) => address ? `Tailscale · ${address}${devices ? ` · ${devices} 台设备` : ""}` : "Tailscale",
     zerotierLine: (id: string | undefined) => id ? `ZeroTier · 本机 ID ${id}` : "ZeroTier", easytierLine: (address: string | undefined) => address ? `EasyTier · ${address}` : "EasyTier",
-    viaLine: (name: string) => `经由 ${name}`, waitingBrowser: "在浏览器里登录后连上",
+    viaLine: (name: string) => `经由 ${name}`,
     waitingSignIn: "等待登录", signInAction: "登录…", signInOf: (name: string) => `登录「${name}」`, copyNodeId: "复制本机 ID",
     signInOpened: "已在浏览器里打开登录页，登录后连上", signInBlocked: "没能打开浏览器，请稍后再试",
     nodeIdCopied: "已复制本机 ID，请网络管理员授权这台设备", copyFailed: "没能复制，请稍后再试",
@@ -101,13 +92,13 @@ export const t = bilingual({
     rules: "Rules", groups: "Groups", rulesCount: (n: number) => `Rules ${n}`, groupsCount: (n: number) => `Groups ${n}`,
     newPlan: "New Plan…", duplicate: "Duplicate Plan…", rename: "Rename…", reset: "Restore Default…", remove: "Delete Plan…",
     checkTemplate: "Check for Template Update", checking: "Checking…",
-    templateNote: "The default plan follows the built-in routing template; new plans start from it too.", templateChecking: "Checking for a newer routing template…",
+    templateNote: "The default plan follows the built-in routing template.", templateChecking: "Checking for a newer routing template…",
     templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.",
     noSubscription: "No subscription yet: plans can still be edited, and route traffic once you add one.",
     fromSource: (name: string) => `From the subscription “${name}”, updated with it. Copy it to make changes.`,
     planInfo: (rules: number, groups: number) => `${rules} rules · ${groups} groups`,
     newTitle: "New Plan", duplicateTitle: "Duplicate Plan", renameTitle: "Rename Plan", name: "Name", namePlaceholder: "For example, Work or Travel",
-    basedOn: "Based On", template: "Built-in routing template", create: "Create", copy: "Duplicate", renameAction: "Rename",
+    basedOn: "Based On", template: "Built-in routing template", blank: "Blank plan", create: "Create", copy: "Duplicate", renameAction: "Rename",
     nameEmpty: "Enter a name", nameTaken: "A plan has this name", copyName: (name: string) => `${name} Copy`,
     resetTitle: "Restore the Default Plan?", resetNote: "The default plan goes back to the built-in routing template and your changes are lost.", resetAction: "Restore Default",
     removeTitle: (name: string) => `Delete “${name}”?`,
@@ -131,7 +122,7 @@ export const t = bilingual({
     kinds: { "RULE-SET": "Rule Set", "DOMAIN-SUFFIX": "Domain Suffix", DOMAIN: "Domain", "DOMAIN-KEYWORD": "Domain Keyword", "IP-CIDR": "IP Range", GEOIP: "Country IPs", "DST-PORT": "Destination Port", "PROCESS-NAME": "Process Name" } as Record<string, string>,
     kindHelp: { "DOMAIN-SUFFIX": "Matches this domain and its subdomains", DOMAIN: "Matches this domain only", "DOMAIN-KEYWORD": "Matches domains that contain this text",
       "IP-CIDR": "An IPv4 or IPv6 range", GEOIP: "A two-letter country or region code", "DST-PORT": "A port, or a range joined by -", "PROCESS-NAME": "The file name of the program that connects" } as Record<string, string>,
-    valueEmpty: "Enter a value", valueComma: "No commas or spaces", valueDomain: "Enter a domain, like example.com", valueKeyword: "Enter some text, like example",
+    valueEmpty: "Enter a value", valueComma: "No commas or spaces", valueDomain: "Enter a domain, like example.com",
     valueCidr: "Enter a range, like 10.0.0.0/8 or 2001:db8::/32", valueCountry: "Enter a two-letter code, like CN or JP", valuePort: "Enter a port from 1 to 65535, or a range like 8000-8100",
     base: "Base", services: "Services", groupsNote: "Each group uses its first choice; switch it among the nodes on Home.",
     addGroup: "New Group", editGroup: "Edit Group", deleteGroup: "Delete Group", groupKind: "Type", groupMembers: "Members",
@@ -156,7 +147,7 @@ export const t = bilingual({
     resetConfirm: "Reset",
     tailscaleLine: (address: string | undefined, devices: number | undefined) => address ? `Tailscale · ${address}${devices ? ` · ${devices === 1 ? "1 device" : `${devices} devices`}` : ""}` : "Tailscale",
     zerotierLine: (id: string | undefined) => id ? `ZeroTier · node ${id}` : "ZeroTier", easytierLine: (address: string | undefined) => address ? `EasyTier · ${address}` : "EasyTier",
-    viaLine: (name: string) => `Through ${name}`, waitingBrowser: "Connects once you sign in in the browser",
+    viaLine: (name: string) => `Through ${name}`,
     waitingSignIn: "Awaiting Sign-In", signInAction: "Sign In…", signInOf: (name: string) => `Sign in to “${name}”`, copyNodeId: "Copy Node ID",
     signInOpened: "Opened the sign-in page in your browser; it connects once you sign in", signInBlocked: "Couldn't open the browser. Try again later.",
     nodeIdCopied: "Node ID copied: ask the network's admin to approve this device", copyFailed: "Couldn't copy. Try again later.",

@@ -13,9 +13,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// The core's answers that the UI's tests rely on, shared with tests/test_simulated.py: the
-// simulated host stands in for the core there, and checks itself against the same file.
-
 var update = flag.Bool("update", false, "rewrite the answers in testdata/core-vectors.json")
 
 const vectorsPath = "../../testdata/core-vectors.json"
@@ -24,12 +21,8 @@ type coreVectors struct {
 	Comment string          `json:"comment"`
 	Compose []composeVector `json:"compose"`
 	Inspect []inspectVector `json:"inspect"`
-	Preview []previewVector `json:"preview"`
-	Convert []convertVector `json:"convert"`
 }
 
-// Messages are protojson with the .proto field names; Error is the message the UI gets
-// with invalid_config.
 type composeVector struct {
 	Name        string          `json:"name"`
 	Composition json.RawMessage `json:"composition"`
@@ -42,21 +35,6 @@ type inspectVector struct {
 	YAML       string          `json:"yaml"`
 	InfoFilter string          `json:"info_filter"`
 	Inspection json.RawMessage `json:"inspection,omitempty"`
-	Error      string          `json:"error,omitempty"`
-}
-
-type previewVector struct {
-	Name        string          `json:"name"`
-	Composition json.RawMessage `json:"composition"`
-	GroupID     string          `json:"group_id"`
-	Preview     json.RawMessage `json:"preview,omitempty"`
-	Error       string          `json:"error,omitempty"`
-}
-
-type convertVector struct {
-	Name       string          `json:"name"`
-	Request    json.RawMessage `json:"request"`
-	Conversion json.RawMessage `json:"conversion,omitempty"`
 	Error      string          `json:"error,omitempty"`
 }
 
@@ -86,30 +64,11 @@ func TestVectors(t *testing.T) {
 		}
 		check(t, v.Name, inspection, err, &v.Inspection, &v.Error, &controlpb.InspectSourceResponse{})
 	}
-	for i := range vectors.Preview {
-		v := &vectors.Preview[i]
-		preview, err := Preview(vectorComposition(t, v.Composition), v.GroupID)
-		check(t, v.Name, preview, err, &v.Preview, &v.Error, &controlpb.PreviewGroupResponse{})
-	}
-	for i := range vectors.Convert {
-		v := &vectors.Convert[i]
-		var request controlpb.ConvertToPlanRequest
-		if err := protojson.Unmarshal(v.Request, &request); err != nil {
-			t.Fatalf("%s: %v", v.Name, err)
-		}
-		converted, err := Convert([]byte(request.GetYaml()), Conversion{
-			SourceID:   request.GetSourceId(),
-			Locale:     request.GetLocale(),
-			InfoFilter: request.GetInfoFilter(),
-		})
-		check(t, v.Name, converted, err, &v.Conversion, &v.Error, &controlpb.ConvertToPlanResponse{})
-	}
 	if *update {
 		writeVectors(t, &vectors)
 	}
 }
 
-// vectorComposition reads a composition as the dispatcher does.
 func vectorComposition(t *testing.T, raw json.RawMessage) Composition {
 	t.Helper()
 	var message controlpb.Composition
@@ -133,7 +92,6 @@ func vectorComposition(t *testing.T, raw json.RawMessage) Composition {
 	return composition
 }
 
-// check compares the core's answer with the vector's, or with -update records it.
 func check(t *testing.T, name string, got proto.Message, err error, answer *json.RawMessage, failure *string, want proto.Message) {
 	t.Helper()
 	if *update {

@@ -90,7 +90,6 @@ fn budget(request: &pb::Request) -> Result<Duration, KernelError> {
         .ok_or_else(unexpected)
 }
 
-/// Shared service connection, claims and subscriptions.
 pub struct ControlBackend {
     connection: FramedConnection,
     takeover: Takeover,
@@ -99,7 +98,6 @@ pub struct ControlBackend {
     logs: Mutex<Logs>,
 }
 impl ControlBackend {
-    /// Configure a stream backend and capture policy.
     pub fn new(transport: Arc<dyn StreamTransport>, takeover: Takeover) -> Self {
         Self {
             connection: FramedConnection::new(transport),
@@ -483,16 +481,6 @@ impl KernelBackend for ControlBackend {
     }
 }
 
-pub(crate) fn unsupported(what: &str) -> KernelError {
-    KernelError {
-        code: ErrorCode::UnsupportedMethod,
-        message: format!("{what} is not offered by this client yet"),
-        retryable: false,
-    }
-}
-
-/// The routing calls the app makes today: the running core's rules and the rule a destination
-/// meets (the desktop's rule tester, D163). Both only read; neither needs the core claimed.
 #[async_trait::async_trait]
 impl RoutingBackend for ControlBackend {
     async fn list_rules(&self) -> Result<Vec<Rule>, KernelError> {
@@ -506,16 +494,6 @@ impl RoutingBackend for ControlBackend {
                     _ => Err(unexpected()),
                 }),
         )
-    }
-    async fn list_geo_categories(&self) -> Result<GeoCategories, KernelError> {
-        Err(unsupported("listing geo categories"))
-    }
-    async fn preview_group(
-        &self,
-        _composition: &Composition,
-        _group_id: &str,
-    ) -> Result<GroupPreview, KernelError> {
-        Err(unsupported("previewing a group"))
     }
     async fn match_rule(
         &self,
@@ -537,22 +515,6 @@ impl RoutingBackend for ControlBackend {
             Some(Reply::MatchRule(found)) => Ok(found.into()),
             _ => Err(unexpected()),
         }
-    }
-    async fn convert_to_plan(
-        &self,
-        _yaml: &str,
-        _source_id: &str,
-        _locale: &str,
-        _info_filter: &str,
-    ) -> Result<PlanConversion, KernelError> {
-        Err(unsupported("converting to a plan"))
-    }
-    async fn export_plan(
-        &self,
-        _config: &TunnelConfig,
-        _format: ExportFormat,
-    ) -> Result<String, KernelError> {
-        Err(unsupported("exporting a plan"))
     }
 }
 
@@ -594,7 +556,6 @@ impl ExitsBackend for ControlBackend {
     }
 }
 
-/// The mesh networks of the running configuration and their sign-in (D163).
 #[async_trait::async_trait]
 impl MeshBackend for ControlBackend {
     async fn get_mesh_status(&self) -> Result<Vec<MeshStatus>, KernelError> {

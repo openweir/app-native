@@ -1,4 +1,4 @@
-use super::{Link, SCHEMES, from_arguments, is_link, parse as parse_link};
+use super::{Link, SCHEMES, is_link, parse as parse_link};
 
 const SUBSCRIPTION: &str = "https://sub.example.com/api/v1/client/subscribe?token=abc&flag=clash";
 const ENCODED: &str =
@@ -192,44 +192,10 @@ fn every_scheme_in_any_case_is_a_link() -> Result<(), serde_json::Error> {
 }
 
 #[test]
-fn link_from_the_command_line() {
-    let link = format!("openweir://install-config?url={ENCODED}");
-    assert_eq!(
-        from_arguments(&["--background".into(), link.clone(), "clash://other".into()]),
-        Some(link)
-    );
-    assert_eq!(from_arguments(&["--background".into()]), None);
-    assert_eq!(
-        from_arguments(&[format!("openweir{}:", "x".repeat(9000))]),
-        None
-    );
-}
-
-#[test]
-fn the_command_line_takes_the_other_clients_schemes() {
-    for scheme in ["mihomo", "clashmeta", "MIHOMO", "ClashMeta"] {
-        let link = format!("{scheme}://install-config?url={ENCODED}&name=Mine");
-        assert_eq!(
-            from_arguments(&["--background".into(), link.clone()]),
-            Some(link)
-        );
-        assert_eq!(
-            from_arguments(&[format!("{scheme}x://install-config?url={ENCODED}")]),
-            None
-        );
-    }
-}
-
-#[test]
 fn link_limit_counts_characters_before_trimming() {
     let prefix = format!("clash://install-config?url={ENCODED}&name=");
     let link = format!("{prefix}{}", "界".repeat(8192 - prefix.len()));
     assert_install(&link, &"界".repeat(100));
     let long = format!("{link} ");
     assert!(parse_link(&long).is_none());
-    assert_eq!(from_arguments(&[long, link.clone()]), Some(link));
-    assert_eq!(
-        from_arguments(&["clash:unknown".into()]).as_deref(),
-        Some("clash:unknown")
-    );
 }

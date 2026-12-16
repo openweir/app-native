@@ -1,4 +1,3 @@
-//! One-shot authorization for the installed service, never an arbitrary command.
 use client::{ErrorCode, KernelError};
 type Result = std::result::Result<(), KernelError>;
 fn error(code: ErrorCode, message: impl ToString) -> KernelError {

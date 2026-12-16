@@ -18,7 +18,6 @@ use tokio::{
 const VERSION: u32 = product::PROTOCOL_VERSION as u32;
 const MAX_IN_FLIGHT: usize = 16;
 
-/// Multiplexed requests matched by id.
 pub struct FramedConnection {
     transport: Arc<dyn StreamTransport>,
     session: Mutex<Option<Arc<Session>>>,
@@ -26,7 +25,6 @@ pub struct FramedConnection {
 }
 
 impl FramedConnection {
-    /// Create a lazy connection.
     pub fn new(transport: Arc<dyn StreamTransport>) -> Self {
         Self {
             transport,
@@ -45,7 +43,6 @@ impl FramedConnection {
         Ok(session)
     }
 
-    /// Include opening, send lock and response in one budget.
     pub async fn call(
         &self,
         request: pb::Request,
@@ -84,7 +81,7 @@ impl FramedConnection {
             let mut call = Call {
                 session: &session,
                 id: request.id,
-                abort_on_drop: true,
+                abort_on_drop: false,
             };
             let reply = tokio::select! {
                 biased;
@@ -197,7 +194,6 @@ impl Call<'_> {
             stamp_deadline(&mut request, budget.saturating_sub(started.elapsed()))
                 .map_err(|_| timed_out())?;
             if request.encoded_len() > frame::MAX_REQUEST {
-                self.abort_on_drop = false;
                 return Err(invalid_request());
             }
             let bytes = frame::encode(Kind::Request, &request.encode_to_vec())
@@ -211,6 +207,7 @@ impl Call<'_> {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .insert(self.id, sender);
+            self.abort_on_drop = true;
             writer
                 .write_all(&bytes)
                 .await

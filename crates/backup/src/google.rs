@@ -78,6 +78,7 @@ pub struct GoogleDriveProvider {
     redirect: Arc<dyn OAuthRedirect>,
     credentials: Arc<dyn CredentialStore>,
     access: Mutex<Option<Secret>>,
+    #[cfg(feature = "testing")]
     origin: Option<String>,
 }
 impl GoogleDriveProvider {
@@ -94,6 +95,7 @@ impl GoogleDriveProvider {
             redirect,
             credentials,
             access: Mutex::default(),
+            #[cfg(feature = "testing")]
             origin: None,
         }
     }
@@ -101,16 +103,15 @@ impl GoogleDriveProvider {
         self.secret = Some(secret);
         self
     }
+    #[cfg(feature = "testing")]
     pub fn with_loopback_server(mut self, port: u16) -> Self {
         self.origin = Some(format!("http://127.0.0.1:{port}"));
         self
     }
     fn url(&self, origin: &str, path: &str) -> Url {
-        Url::parse(&format!(
-            "{}{path}",
-            self.origin.as_deref().unwrap_or(origin)
-        ))
-        .unwrap()
+        #[cfg(feature = "testing")]
+        let origin = self.origin.as_deref().unwrap_or(origin);
+        Url::parse(&format!("{origin}{path}")).unwrap()
     }
     async fn vault<T: Send + 'static>(
         &self,

@@ -47,7 +47,6 @@ struct Content {
     settings: Vec<Value>,
 }
 
-/// Validated portable document with no platform credentials.
 pub struct Snapshot {
     document: Document,
     bytes: Vec<u8>,
@@ -77,7 +76,6 @@ impl Snapshot {
         })
     }
 
-    /// Read preview metadata.
     pub fn info(&self) -> SnapshotInfo {
         let doc = &self.document;
         let count = |rows: &[Value]| rows.iter().filter(|row| live(row)).count() as u64;
@@ -92,7 +90,6 @@ impl Snapshot {
         }
     }
 
-    /// Whether this is a fresh library without portable changes.
     pub fn empty(&self) -> bool {
         let data = &self.document.content;
         data.profiles.is_empty()
@@ -104,17 +101,14 @@ impl Snapshot {
             && data.routing["updated_at"].as_f64() == Some(0.0)
     }
 
-    /// SHA-256 of canonical content, independent of the export header.
     pub fn digest(&self) -> String {
         self.digest.clone()
     }
 
-    /// Encode the native JSON document.
     pub fn encode(&self) -> Vec<u8> {
         self.bytes.clone()
     }
 
-    /// Validate a native snapshot before use.
     pub fn decode(bytes: &[u8]) -> Result<Self, BackupError> {
         if bytes.len() > LIMIT {
             return Err(BackupError::TooLarge);
@@ -334,7 +328,6 @@ impl Table {
                 if self.name == "profiles" && !portable(kind, name) {
                     continue;
                 }
-                // Plans from before subscription extraction lack these fields.
                 if self.name == "plans"
                     && matches!(name, "source_id" | "rule_providers")
                     && !obj.contains_key(name)
@@ -423,7 +416,11 @@ impl Table {
                 };
                 for &(name, field) in self.fields {
                     if !profile || portable(&kind, name) {
-                        record[name] = field.read(row, name)?;
+                        record[name] = if profile && name == "path" {
+                            Value::Null
+                        } else {
+                            field.read(row, name)?
+                        };
                     }
                 }
                 if profile && let Some(yaml) = row.get::<_, Option<String>>("yaml")? {
@@ -478,7 +475,6 @@ fn storage(error: StoreError) -> BackupError {
     BackupError::Storage(error.code().into())
 }
 
-/// Export a consistent view of portable state, excluding credentials and caches.
 pub fn export(db: &Database, device: &str, app_version: &str) -> Result<Snapshot, BackupError> {
     let document = db
         .read(|connection| {

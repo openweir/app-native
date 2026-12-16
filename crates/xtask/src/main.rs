@@ -136,7 +136,12 @@ fn manifest(
             product::REPOSITORY
         ));
     if mode == Mode::Release {
-        command.arg("--key").arg(required("NSH_UPDATE_SECRET")?);
+        let secret = required("NSH_UPDATE_SECRET")?;
+        ensure!(
+            Path::new(&secret).is_file(),
+            "NSH_UPDATE_SECRET must point to an existing .secret file"
+        );
+        command.arg("--key").arg(secret);
     }
     run(command.args(archives))
 }
@@ -233,10 +238,6 @@ fn main() -> Result<()> {
     };
     if mode == Mode::Release {
         required("NSH_UPDATE_PUBLIC_KEY")?;
-        ensure!(
-            Path::new(&required("NSH_UPDATE_SECRET")?).is_file(),
-            "NSH_UPDATE_SECRET must point to an existing .secret file"
-        );
     }
     let mut output = root
         .join("target/desktop")
@@ -258,7 +259,6 @@ fn main() -> Result<()> {
         for dir in [target, "shared", "ui", "icons"] {
             copy_tree(&source.join(dir), &work.join("app").join(dir))?;
         }
-        // The look (app/ui/look.ts) reads every desktop's theme from its nsh.json.
         for desktop in ["macos", "windows", "linux"] {
             let folder = work.join("app").join(desktop);
             if !folder.join("nsh.json").exists() {
@@ -272,8 +272,6 @@ fn main() -> Result<()> {
     }
     let mut metadata: Value =
         serde_json::from_slice(&fs::read(source.join(platform).join("nsh.json"))?)?;
-    // The app is staged in a temporary folder: its crates (the business layer's bindings, D160)
-    // are named by absolute paths there.
     if target == "feed" {
         metadata["name"] = json!(product::DISPLAY_NAME);
         metadata["id"] = json!(product::BUNDLE_ID);
@@ -310,10 +308,8 @@ fn main() -> Result<()> {
     let target = &args.target;
     let ui = work.join("ui");
     run(Command::new("nsh")
-        // The release runner's profile strips symbols, and Cargo strips its build-time code too:
-        // the stripped proc-macro dylibs this toolchain writes can have a misaligned LINKEDIT
-        // string pool that dyld refuses ("can't find crate"). Build-time code isn't shipped.
         .env("CARGO_PROFILE_RUNNER_BUILD_OVERRIDE_STRIP", "false")
+        .env_remove("NSH_UPDATE_SECRET")
         .arg("package")
         .arg(&entry)
         .arg("--target")
@@ -348,7 +344,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
     }
-    manifest(&entry, &output, version, mode, &[archive])
+    manifest(&entry, &output, version, Mode::Unsigned, &[archive])
 }
 
 #[cfg(test)]

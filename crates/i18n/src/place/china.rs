@@ -1,4 +1,3 @@
-//! Short names of provincial and prefecture-level divisions.
 #[rustfmt::skip]
 pub(super) const PROVINCES: &[(&str, &str)] = &[
     ("Beijing", "北京"),
@@ -374,7 +373,6 @@ pub(super) const PREFECTURES: &[(&str, &str)] = &[
     ("Altay", "阿勒泰"),
 ];
 
-// Alternate spellings, including pinyin alongside local romanizations.
 #[rustfmt::skip]
 pub(super) const ALIASES: &[(&str, &str)] = &[
     ("Macau", "澳门"),

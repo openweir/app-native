@@ -13,13 +13,11 @@ import (
 	"github.com/openweir/app-native/core/internal/frame"
 )
 
-// manyRules runs a profile with a hundred thousand inline rules, whose list encodes to
-// about 11 MB.
 type manyRules struct{ unlinked }
 
 func (manyRules) State() controlpb.RunState { return controlpb.RunState_RUN_STATE_RUNNING }
 
-func (manyRules) ListRules() []*controlpb.Rule {
+func (manyRules) ListRules() ([]*controlpb.Rule, error) {
 	rules := make([]*controlpb.Rule, 100_000)
 	for i := range rules {
 		rules[i] = &controlpb.Rule{
@@ -29,12 +27,9 @@ func (manyRules) ListRules() []*controlpb.Rule {
 			EntryId: "6f1c1e3a-0000-4000-8000-000000000000",
 		}
 	}
-	return rules
+	return rules, nil
 }
 
-// An answer the pipe cannot carry becomes an error the UI can show, instead of a frame the
-// server refuses to write: that would close the connection, and every other request and
-// subscription on it with it.
 func TestOversizedAnswerBecomesAnError(t *testing.T) {
 	d := New(Options{Engine: manyRules{}})
 	defer d.Close()
@@ -53,13 +48,11 @@ func TestOversizedAnswerBecomesAnError(t *testing.T) {
 	if response.GetError().GetRetryable() {
 		t.Fatal("asking again would only get the same answer")
 	}
-	// The dispatcher goes on answering.
 	if call(t, d, request(8, getInfo)).GetGetInfo() == nil {
 		t.Fatal("no answer after an oversized one")
 	}
 }
 
-// crowd has tens of thousands of connections, more than one snapshot can carry.
 type crowd struct {
 	sampler
 	count int
@@ -87,8 +80,6 @@ func (c *crowd) Connections() *controlpb.ConnectionSnapshot {
 	return snapshot
 }
 
-// With some forty thousand connections the first snapshot alone used to exceed the frame
-// limit, so every poll of it failed. A snapshot keeps the oldest connections that fit.
 func TestConnectionSnapshotFitsAPoll(t *testing.T) {
 	engine := &crowd{count: 40_000}
 	if size := proto.Size(engine.Connections()); size <= frame.MaxResponseBytes {
@@ -122,7 +113,6 @@ func TestConnectionSnapshotFitsAPoll(t *testing.T) {
 	}
 }
 
-// A snapshot within the limit comes through untouched.
 func TestSmallConnectionSnapshotIsKept(t *testing.T) {
 	snapshot := (&crowd{count: 3}).Connections()
 	if got := capSnapshot(snapshot, maxSnapshotBytes); got != snapshot || len(got.GetConnections()) != 3 {

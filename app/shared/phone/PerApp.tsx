@@ -4,9 +4,6 @@ import { feel } from "../../ui/feel";
 import { type PerAppMode, perAppStore } from "../state/apps";
 import { bilingual } from "../strings/feedback";
 
-// 设置 › 分应用代理 (D103, Android only): every app through the tunnel, only the chosen ones, or all
-// but the chosen ones; then the installed apps to choose from.
-
 const t = bilingual({
   zh: {
     title: "分应用代理",
@@ -24,7 +21,6 @@ const t = bilingual({
   },
 });
 
-/** What 设置's entry says. */
 export const perAppSummary = () => {
   const mode = perAppStore.mode();
   return mode === "all" ? t.summary.all : t.summary[mode](perAppStore.picked().length);

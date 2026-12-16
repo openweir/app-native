@@ -2,7 +2,6 @@ use super::*;
 use accounts::{ProviderCode, SignInOutcome, sync};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
-/// A single authentication attempt. Only the public prompts leave the flow.
 pub struct SignInFlow {
     shared: Arc<Shared>,
     address: Option<String>,
@@ -128,7 +127,6 @@ impl SignInFlow {
             .await
     }
 
-    /// Resolve site policy and reset earlier credentials.
     pub async fn probe(&self, address: String) -> Result<Probe, AppError> {
         let address = if address.is_empty() {
             self.address.clone().unwrap_or_default()
@@ -162,7 +160,6 @@ impl SignInFlow {
         .await
     }
 
-    /// Submit credentials and return only the next prompt.
     pub async fn sign_in_password(&self, identifier: String, pw: String) -> Result<Step, AppError> {
         self.request(move |library, mut state| async move {
             let answer = library
@@ -174,7 +171,6 @@ impl SignInFlow {
         .await
     }
 
-    /// Request an email verification code.
     pub async fn send_email_code(&self, email: String) -> Result<(), AppError> {
         self.request(move |library, state| async move {
             library
@@ -186,7 +182,6 @@ impl SignInFlow {
         .await
     }
 
-    /// Submit the one-time code.
     pub async fn sign_in_email_code(&self, email: String, code: String) -> Result<Step, AppError> {
         self.request(move |library, mut state| async move {
             let answer = library
@@ -198,7 +193,6 @@ impl SignInFlow {
         .await
     }
 
-    /// Verify TOTP against the in-memory challenge.
     pub async fn verify_two_factor(&self, code: String) -> Result<Step, AppError> {
         let clock = self.shared.clock.clone();
         self.request(move |library, mut state| async move {
@@ -226,14 +220,12 @@ impl SignInFlow {
         .await
     }
 
-    /// Persist the session after replacement consent.
     pub async fn complete(&self, replace: bool) -> Result<SignedIn, AppError> {
         let disposed = self.disposed.subscribe();
         let clock = self.shared.clock.clone();
         let state = self.state.clone();
         self.shared
             .command(move |library| async move {
-                // Before the lock: a cancelled flow's state is still being cleared, and that is not busy.
                 if *disposed.borrow() {
                     return Err(cancelled());
                 }
@@ -285,7 +277,6 @@ impl SignInFlow {
             .await
     }
 
-    /// Cancel outstanding work and discard all secrets.
     pub fn dispose(&self) {
         if self.disposed.send_replace(true) {
             return;

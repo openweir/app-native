@@ -68,7 +68,6 @@ const ACTIVATE: Duration = Duration::from_secs(60);
 const CONNECT: Duration = Duration::from_secs(30);
 const STOP: Duration = Duration::from_secs(15);
 const VERSION: u32 = product::PROTOCOL_VERSION as u32;
-/// Native tunnel lifecycle.
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum TunnelStatus {
     NotConfigured,
@@ -80,7 +79,6 @@ pub enum TunnelStatus {
     Disconnecting,
 }
 
-/// Controller or message failure.
 #[derive(Debug, Clone)]
 pub enum TransportError {
     NotConfigured,
@@ -90,7 +88,6 @@ pub enum TransportError {
     Failed(KernelError),
 }
 impl TransportError {
-    /// Stable, untranslated error identifier for feedback and diagnostics.
     pub fn code(&self) -> &str {
         match self {
             Self::NotConfigured => "not_configured",
@@ -117,25 +114,17 @@ impl TransportError {
     }
 }
 
-/// Message-oriented control channel.
 #[async_trait::async_trait]
 pub trait MessageTransport: Send + Sync {
-    /// Exchange a bare control message within the timeout.
     async fn send(&self, request: Vec<u8>, timeout: Duration) -> Result<Vec<u8>, TransportError>;
 }
 
-/// Native tunnel lifecycle control.
 #[async_trait::async_trait]
 pub trait TunnelController: Send + Sync {
-    /// Activate the native service.
     async fn activate(&self, t: Duration) -> Result<(), TransportError>;
-    /// Start with platform capture options.
     async fn start(&self, t: Duration, o: &PlatformTunnelOptions) -> Result<(), TransportError>;
-    /// Stop the native service.
     async fn stop(&self, t: Duration) -> Result<(), TransportError>;
-    /// Read native lifecycle state.
     async fn status(&self) -> Result<TunnelStatus, TransportError>;
-    /// Remove the native configuration.
     async fn deactivate(&self, t: Duration) -> Result<(), TransportError>;
 }
 
@@ -272,7 +261,6 @@ impl Drop for PendingStart {
     }
 }
 
-/// Serialized lifecycle and message requests.
 pub struct ExtensionBackend {
     native: Arc<Native>,
     transport: Arc<dyn MessageTransport>,
@@ -280,7 +268,6 @@ pub struct ExtensionBackend {
     core_version: RwLock<String>,
 }
 impl ExtensionBackend {
-    /// Pair a native controller with its message channel.
     pub fn new(
         transport: Arc<dyn MessageTransport>,
         controller: Arc<dyn TunnelController>,
@@ -465,16 +452,6 @@ impl RoutingBackend for ExtensionBackend {
                 }),
         )
     }
-    async fn list_geo_categories(&self) -> Result<GeoCategories, KernelError> {
-        Err(super::control::unsupported("listing geo categories"))
-    }
-    async fn preview_group(
-        &self,
-        _composition: &Composition,
-        _group_id: &str,
-    ) -> Result<GroupPreview, KernelError> {
-        Err(super::control::unsupported("previewing a group"))
-    }
     async fn match_rule(
         &self,
         config: &TunnelConfig,
@@ -496,22 +473,6 @@ impl RoutingBackend for ExtensionBackend {
             Reply::MatchRule(found) => Ok(found.into()),
             _ => Err(unexpected()),
         }
-    }
-    async fn convert_to_plan(
-        &self,
-        _yaml: &str,
-        _source_id: &str,
-        _locale: &str,
-        _info_filter: &str,
-    ) -> Result<PlanConversion, KernelError> {
-        Err(super::control::unsupported("converting to a plan"))
-    }
-    async fn export_plan(
-        &self,
-        _config: &TunnelConfig,
-        _format: ExportFormat,
-    ) -> Result<String, KernelError> {
-        Err(super::control::unsupported("exporting a plan"))
     }
 }
 

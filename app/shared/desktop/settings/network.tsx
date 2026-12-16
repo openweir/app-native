@@ -14,8 +14,6 @@ import { t } from "./strings";
 
 const seconds = (values: number[]): Option<string>[] => values.map(value => ({ value: String(value), label: t.seconds(value) }));
 
-/** 设置 › 测速 (D73): the method, each saying what it measures; the URL the URL test and Connect reach; the
- * timeout and how many nodes are measured at once. */
 export function LatencyPage(props: { app: DesktopApp }) {
   const value = () => latencyStore.value();
   const methods: LatencyMethod[] = ["url", "connect", "tcp", "icmp"];
@@ -49,9 +47,6 @@ export function LatencyPage(props: { app: DesktopApp }) {
 const lists: DnsList[] = ["overseas", "domestic", "nodes", "bootstrap"];
 const cidr = (text: string) => /^(\d{1,3})(\.\d{1,3}){3}\/(\d|[12]\d|3[0-2])$/.test(text.trim()) && text.trim().split("/")[0].split(".").every(part => Number(part) <= 255);
 
-/** 设置 › DNS (D64): the mode, each saying what it does; the Fake-IP range; the four server lists and the
- * Fake-IP exceptions, each entry edited in a small dialog; clearing the cache and the Fake-IP records;
- * restoring the defaults (after asking). */
 export function DnsPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const value = () => dnsStore.value();
@@ -61,7 +56,6 @@ export function DnsPage(props: { app: DesktopApp }) {
   const draft = signal("");
   const tried = signal(false);
   const shown = () => fakeIp() ? [...lists, "filter" as const] : lists;
-  // A server list keeps one entry: its last can be changed, not deleted.
   const removable = (list: DnsList) => list === "filter" || value()[list].length > 1;
   const problem = () => {
     const edit = editing();
@@ -143,11 +137,8 @@ export function DnsPage(props: { app: DesktopApp }) {
   </Page>;
 }
 
-/** 设置 › TCP (D68, D80): the core's TLS (Go's, on the desktops) and the ClientHello it imitates; the read
- * size; the connection's own options. */
 export function TcpPage(props: { app: DesktopApp }) {
   const tcp = () => tunnelStore.value().tcp;
-  // Versioned, as the ClientHellos they imitate are (D80); the newest carry the post-quantum key share.
   const fingerprints = ["none", "safari16", "safari26", "chrome120", "chrome131", "firefox120", "ios14", "edge106", "random"];
   return <Page title="TCP" parents={crumbs(props.app)} id="settings-tcp-page">
     <Section title="TLS" note={t.tlsNote}>
@@ -172,8 +163,6 @@ const portList = (text: string) => !text.trim() || text.split(",").every(part =>
   return !!match && Number(match[1]) <= 65535 && (!match[2] || (Number(match[2]) <= 65535 && Number(match[2]) >= Number(match[1])));
 });
 
-/** 设置 › UDP (D68): forwarding, STUN, the ports UDP may use and its session timeout; QUIC and what happens
- * on a node that doesn't carry UDP. */
 export function UdpPage(props: { app: DesktopApp }) {
   const udp = () => tunnelStore.value().udp;
   const ports = signal(untracked(() => tunnelStore.value().udp.ports));
@@ -210,7 +199,6 @@ export function UdpPage(props: { app: DesktopApp }) {
   </Page>;
 }
 
-/** 设置 › 前置代理 (D68): every node is reached through this proxy first. */
 export function FrontProxyPage(props: { app: DesktopApp }) {
   const front = () => tunnelStore.value().proxy.front;
   const port = signal<number | null>(untracked(() => tunnelStore.value().proxy.front.port));
@@ -240,4 +228,3 @@ export function FrontProxyPage(props: { app: DesktopApp }) {
     </If>
   </Page>;
 }
-

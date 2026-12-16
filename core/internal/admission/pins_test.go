@@ -14,7 +14,6 @@ import (
 
 var linuxPins = tunclean.Pins{Device: "openweir0", Table: 9347, RuleIndex: 9347}
 
-// movedTun names another device, table and rules, and every option that pins delete.
 const movedTun = `redir-port: 7892
 tproxy-port: 7893
 tun:
@@ -63,7 +62,6 @@ func TestPinsHoldTheOwnedTUN(t *testing.T) {
 			if doc["redir-port"] != 0 || doc["tproxy-port"] != 0 {
 				t.Errorf("%s, TUN %v: redir-port %v, tproxy-port %v", name, on, doc["redir-port"], doc["tproxy-port"])
 			}
-			// What does not choose the device, table, rules or users stays the profile's.
 			if tun["mtu"] == nil || tun["exclude-dst-port"] == nil || tun["auto-redirect"] != false {
 				t.Errorf("%s, TUN %v: tun = %v", name, on, tun)
 			}
@@ -71,8 +69,6 @@ func TestPinsHoldTheOwnedTUN(t *testing.T) {
 	}
 }
 
-// Without pins, on Windows and in the TUN tests that name their own device, owned mode
-// leaves the TUN's device and lists to the profile, as before.
 func TestNoPinsLeaveTheTUNToTheProfile(t *testing.T) {
 	profile := Profile{Config: []byte(minimal + movedTun), Options: RunOptions{TUN: true}}
 	prepared, err := Prepare(profile, Host{Tun: TunOwned})
@@ -98,8 +94,6 @@ func TestPrepareRefusesPinsThatAreNotTheTunnels(t *testing.T) {
 	}
 }
 
-// Every option pins delete is one mihomo reads into the TUN, so a renamed one cannot slip
-// past the patch.
 func TestUnpinnedKeysAreMihomos(t *testing.T) {
 	var keys []string
 	fields := reflect.TypeFor[LC.Tun]()

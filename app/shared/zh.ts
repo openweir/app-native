@@ -10,14 +10,12 @@ const chinese = {
   groups: ["节点选择", "自动选择", "流媒体", "AI 服务", "全球直连"],
   title: { off: "未保护", connecting: "连接中…", on: "已保护", disconnecting: "断开中…", failed: "连接失败" },
   action: { off: "快速连接", connecting: "取消", on: "断开", disconnecting: "断开中…", failed: "重试" },
-  // The local IP and where it is (D81), read where shown so they follow the lookup.
   get local() { const place = knownPlace(); return place ? [`本机 IP ${place.ip}`, [place.city[0], place.isp[0]].filter(Boolean).join(" ")].filter(Boolean).join(" · ") : "本机网络"; }, unprotected: "流量没有经过代理",
   connecting: "正在连接", connectingTo: (place: string) => `正在连接 ${place}`, connected: "已连接", exit: "出口 IP 203.0.113.8",
   failure: "没有连上 · 网络照常直连", reason: "连续 3 次没有响应", fallback: "改用 香港 01",
   direct: "直连模式下所有流量不经过代理", offline: "连接后显示这份订阅的节点",
   search: "搜索国家、城市或节点", all: "全部", change: "更换", nodes: "节点", back: "返回",
   test: "全部测速", testing: "取消测速", tested: "刚刚测速", previous: "2 分钟前测速",
-  switched: (mode: string) => `已切换到${mode}模式`,
   count: (count: number) => `${count} 个节点`, policies: "5 个策略组", groupCount: (count: number) => `${count} 个策略组`, auto: "延迟最低 · 当前",
   timeout: "超时", latency: "延迟", empty: "没有匹配的节点", filter: "按地区筛选",
   filterBy: (region: string) => `按地区筛选，${region}`,
@@ -27,7 +25,7 @@ const chinese = {
   list: (items: string[]) => items.join("、"), smart: "智能分流", byRules: "按规则分流", view: "查看", exits: (count: number) => `${count} 个出口`,
   last: "上次", noReply: "10 秒内没有响应", unreachable: (name: string) => `连不上 ${name}`, unreachableIn: (name: string) => `${name} 连不上`,
   notProxied: "流量没有经过代理", get pendingProxy() { const place = knownPlace(); return place ? `本机 IP ${place.ip} · 流量暂未经过代理` : "流量暂未经过代理"; },
-  building: "正在建立连接", useInstead: "改用", notThroughProxy: "不经过代理", cancel: "取消",
+  useInstead: "改用", notThroughProxy: "不经过代理", cancel: "取消",
   switchProfile: (name: string) => `切换订阅，当前 ${name}`, subscriptionTitle: "订阅", subscriptionsCount: (count: number) => `${count} 个订阅`, manage: "管理订阅", disconnecting: "断开中…",
   measuring: "测速中", testingAll: (done: number, total: number) => `正在测速 ${done} / ${total}`,
   lowest: (name: string) => `延迟最低 · 当前 ${name}`, groupCurrent: (name: string) => `策略组 · 当前 ${name}`,
@@ -36,12 +34,10 @@ const chinese = {
   noGroupsTitle: "没有可选的策略组", noGroupsBody: "这份配置没有可选的策略组，按规则直接使用节点",
   noNodesTitle: "没有可选的节点", noNodesBody: "全局模式下所有流量经过这里选的节点；这份配置还没有节点",
   tcpFallback: (method: string) => `未连接，${method} 改用 TCP 测速：直接连接节点服务器`,
-  globalNote: "全局模式下所有流量都走 GLOBAL 选中的地区、节点或路线",
   useIn: (group: string) => `在「${group}」中使用`, measure: "测速", copyInfo: "复制节点信息",
-  exclude: "在自动选择中排除", include: "在自动选择中恢复", excluded: "排除", backHome: "返回首页",
-  nameRow: "名称", serverRow: "服务器", portRow: "端口", required: "必填", optional: "可选", serverHint: "域名或 IP", listHint: "可选，用逗号分隔", requiredList: "必填，用逗号分隔", pasteHint: "粘贴到这里", passwordRow: "密码", auth: "认证", security: "安全", sniRow: "SNI", skipVerify: "跳过证书验证", save: "完成",
-  fromSubscription: (name: string) => `这个节点来自订阅「${name}」。修改保存在本机，订阅更新后仍然有效。`, restoreNode: "还原为订阅中的设置", portInvalid: "端口应在 1 到 65535 之间。",
-  inUse: "已选", newNode: "添加节点", manualSource: "手动添加的节点", transportSection: "传输", advanced: "高级", none: "无", routing: "分流", details: "详细信息", inAuto: "参与自动选择", inAutoNote: "关闭后，自动选择和故障转移都不会选它；手动仍可选用。", protocolRow: "协议", regionRow: "地区",
+  nameRow: "名称", serverRow: "服务器", portRow: "端口", required: "必填", optional: "可选", serverHint: "域名或 IP", listHint: "可选，用逗号分隔", requiredList: "必填，用逗号分隔", pasteHint: "粘贴到这里", auth: "认证", security: "安全", skipVerify: "跳过证书验证", save: "完成",
+  fromSubscription: (name: string) => `这个节点来自订阅「${name}」。修改保存在本机，订阅更新后仍然有效。`, restoreNode: "还原为订阅中的设置", restoreNodeTitle: (name: string) => `把「${name}」还原为订阅中的设置？`, restoreNodeNote: "你在本机做的修改会丢失。", restoreAction: "还原", editedNode: "已修改", nodeRestored: "已还原为订阅中的设置", droppedEdits: (count: number) => `上次更新后，订阅里不再有 ${count} 个改过的节点，这些修改已移除。`, deleteNode: "删除节点", deleteNodeTitle: (name: string) => `删除节点「${name}」？`, deleteNodeNote: "删除后无法恢复。", portInvalid: "端口应在 1 到 65535 之间。",
+  inUse: "已选", newNode: "添加节点", manualSource: "手动添加的节点", transportSection: "传输", advanced: "高级", none: "无", routing: "分流", details: "详细信息", protocolRow: "协议", regionRow: "地区",
 };
 
 const nodeCount = (count: number) => `${count} ${count === 1 ? "node" : "nodes"}`;
@@ -52,7 +48,6 @@ const english: typeof chinese = {
   brand: "OpenWeir", profile: "Pro", provider: "Example Cloud",
   modes: { smart: "Smart", global: "Global", direct: "Direct" },
   mode: "Proxy Mode", regions: ["Hong Kong", "Japan", "Singapore", "Taiwan", "United States"],
-  // The bundled routing template's names for the same groups.
   groups: ["Proxy", "Auto", "Streaming", "AI Suite", "Domestic"],
   title: { off: "Unprotected", connecting: "Connecting…", on: "Protected", disconnecting: "Disconnecting…", failed: "Connection Failed" },
   action: { off: "Quick Connect", connecting: "Cancel", on: "Disconnect", disconnecting: "Disconnecting…", failed: "Retry" },
@@ -62,7 +57,6 @@ const english: typeof chinese = {
   direct: "In Direct mode, no traffic goes through the proxy", offline: "Connect to see this subscription's nodes",
   search: "Search countries, cities or nodes", all: "All", change: "Change", nodes: "Nodes", back: "Back",
   test: "Test All", testing: "Stop Testing", tested: "Tested just now", previous: "Tested 2 min ago",
-  switched: mode => `Switched to ${mode} mode`,
   count: nodeCount, policies: "5 policy groups", groupCount: (count: number) => `${count} policy ${count === 1 ? "group" : "groups"}`, auto: "Lowest latency · Using",
   timeout: "Timeout", latency: "Latency", empty: "No matching nodes", filter: "Filter by region",
   filterBy: region => `Filter by region, ${region}`,
@@ -72,7 +66,7 @@ const english: typeof chinese = {
   list: items => items.join(", "), smart: "Smart Routing", byRules: "Routing by rules", view: "View", exits: count => `${count} ${count === 1 ? "exit" : "exits"}`,
   last: "Last", noReply: "No response in 10 s", unreachable: name => `Can't reach ${name}`, unreachableIn: name => `${name} unreachable`,
   notProxied: "Traffic isn't going through the proxy", get pendingProxy() { const place = knownPlace(); return place ? `Local IP ${place.ip} · Not through the proxy yet` : "Not through the proxy yet"; },
-  building: "Establishing connection", useInstead: "Use", notThroughProxy: "Bypasses the proxy", cancel: "Cancel",
+  useInstead: "Use", notThroughProxy: "Bypasses the proxy", cancel: "Cancel",
   switchProfile: name => `Switch subscription, current: ${name}`, subscriptionTitle: "Subscription", subscriptionsCount: (count: number) => `${count} subscriptions`, manage: "Manage Subscriptions", disconnecting: "Disconnecting…",
   measuring: "Testing", testingAll: (done, total) => `Testing ${done} of ${total}`,
   lowest: name => `Lowest latency · Using ${name}`, groupCurrent: name => `Policy group · Using ${name}`,
@@ -80,16 +74,12 @@ const english: typeof chinese = {
   offBody: "Policy groups appear once connected. Tap Quick Connect on Home.", notConnected: "Not connected", noGroupsTitle: "No Policy Groups", noGroupsBody: "This configuration has no policy groups to choose from: its rules use the nodes directly.",
   noNodesTitle: "No Nodes", noNodesBody: "In Global mode all traffic goes through the node chosen here; this configuration has none yet",
   tcpFallback: (method: string) => `Not connected: ${method} fell back to TCP, dialing each node's server.`,
-  globalNote: "In Global mode, all traffic goes through what GLOBAL chooses: a region, a node or a route.",
   useIn: group => `Use in “${group}”`, measure: "Test Latency", copyInfo: "Copy Node Info",
-  exclude: "Exclude from Auto", include: "Include in Auto", excluded: "Excluded", backHome: "Back to Home",
-  nameRow: "Name", serverRow: "Server", portRow: "Port", required: "Required", optional: "Optional", serverHint: "Domain or IP", listHint: "Optional, comma-separated", requiredList: "Required, comma-separated", pasteHint: "Paste here", passwordRow: "Password", auth: "Authentication", security: "Security", sniRow: "SNI", skipVerify: "Skip Certificate Check", save: "Done",
-  fromSubscription: (name: string) => `This node comes from the subscription “${name}”. Your changes stay on this device and still apply after the subscription updates.`, restoreNode: "Restore the Subscription’s Settings", portInvalid: "The port is a number from 1 to 65535.",
-  inUse: "Selected", newNode: "Add Node", manualSource: "Nodes Added by Hand", transportSection: "Transport", advanced: "Advanced", none: "None", routing: "Routing", details: "Details", inAuto: "Use in Auto-Select", inAutoNote: "When off, auto-select and fallback skip this node; you can still choose it yourself.", protocolRow: "Protocol", regionRow: "Region",
+  nameRow: "Name", serverRow: "Server", portRow: "Port", required: "Required", optional: "Optional", serverHint: "Domain or IP", listHint: "Optional, comma-separated", requiredList: "Required, comma-separated", pasteHint: "Paste here", auth: "Authentication", security: "Security", skipVerify: "Skip Certificate Check", save: "Done",
+  fromSubscription: (name: string) => `This node comes from the subscription “${name}”. Changes are kept on this device and still apply after the subscription updates.`, restoreNode: "Restore Subscription Settings", restoreNodeTitle: (name: string) => `Restore “${name}” to the Subscription’s Settings?`, restoreNodeNote: "The changes you made on this device are lost.", restoreAction: "Restore", editedNode: "Edited", nodeRestored: "Restored the subscription's settings", droppedEdits: (count: number) => count === 1 ? "The last update no longer has 1 edited node, so its changes were removed." : `The last update no longer has ${count} edited nodes, so their changes were removed.`, deleteNode: "Delete Node", deleteNodeTitle: (name: string) => `Delete “${name}”?`, deleteNodeNote: "This can’t be undone.", portInvalid: "The port is a number from 1 to 65535.",
+  inUse: "Selected", newNode: "Add Node", manualSource: "Nodes Added by Hand", transportSection: "Transport", advanced: "Advanced", none: "None", routing: "Routing", details: "Details", protocolRow: "Protocol", regionRow: "Region",
 };
 
-/** Both tables, for tests that open the app in one language. */
 export const homeStrings = { zh: chinese, en: english };
 
-// The name `zh` is historical: the table follows the app's language (Chinese, English for any other).
 export const zh = bilingual({ zh: chinese, en: english });

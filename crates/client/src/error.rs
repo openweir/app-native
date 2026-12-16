@@ -1,6 +1,5 @@
 macro_rules! error_codes {
     ($($variant:ident => $code:literal),+ $(,)?) => {
-        /// Host and local errors independent of protobuf.
         #[derive(Debug, Clone, PartialEq, Eq)]
         pub enum ErrorCode {
             $($variant,)+
@@ -17,7 +16,6 @@ macro_rules! error_codes {
         }
 
         impl KernelError {
-            /// Stable, untranslated error identifier for feedback and diagnostics.
             pub fn code(&self) -> &str {
                 match &self.code {
                     $(ErrorCode::$variant => $code,)+
@@ -66,7 +64,6 @@ error_codes! {
     NotAuthorized => "not_authorized",
 }
 
-/// Scrubbed failure with a stable code and retry hint.
 #[derive(Clone, Debug)]
 pub struct KernelError {
     pub code: ErrorCode,
@@ -75,7 +72,6 @@ pub struct KernelError {
 }
 
 impl KernelError {
-    /// Distinguish unsupported desktops from transient proxy failures.
     pub fn system_proxy_unavailable(&self) -> bool {
         self.code == ErrorCode::SystemProxyUnavailable
             || (self.code == ErrorCode::StartedWithoutSystemProxy

@@ -204,7 +204,9 @@ pub extern "system" fn Java_org_openweir_app_Business_setForeground(
     _: JObject,
     visible: bool,
 ) {
-    app::App::global().set_foreground(visible);
+    if let Some(application) = app::App::try_global() {
+        application.set_foreground(visible);
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -213,7 +215,9 @@ pub extern "system" fn Java_org_openweir_app_Business_setConnected(
     _: JObject,
     connect: bool,
 ) {
-    let application = app::App::global();
+    let Some(application) = app::App::try_global() else {
+        return;
+    };
     let (runtime, _) = application.binding_handles();
     let result = runtime.block_on(async {
         if connect {

@@ -13,19 +13,9 @@ pub struct Services {
 }
 
 static SERVICES: OnceLock<Services> = OnceLock::new();
-pub(super) static TUNNEL: std::sync::LazyLock<watch::Sender<TunnelState>> =
-    std::sync::LazyLock::new(|| watch::Sender::new(TunnelState::unavailable()));
-
-/// Supply the host's existing handles once, before opening the first surface.
-pub fn install_services(services: Services) -> Result<(), String> {
-    let mode = app::saved_mode(&services.settings.current());
-    SERVICES
-        .set(services)
-        .map_err(|_| "already_installed".to_owned())?;
-    TUNNEL.send_modify(|state| state.mode = mode.into());
+pub fn install_services(_services: Services) -> Result<(), String> {
     Ok(())
 }
-
 impl From<app::Mode> for Mode {
     fn from(mode: app::Mode) -> Self {
         match mode {
@@ -47,9 +37,6 @@ impl From<Mode> for app::Mode {
 }
 
 pub(super) fn services() -> Result<&'static Services, String> {
-    if let Some(host) = SERVICES.get() {
-        return Ok(host);
-    }
     let app = app::App::try_global().ok_or("unavailable")?;
     Ok(SERVICES.get_or_init(|| {
         let (runtime, library) = app.binding_handles();
@@ -173,7 +160,7 @@ impl From<app::LinkAction> for LinkAction {
 }
 
 impl TunnelState {
-    fn unavailable() -> Self {
+    pub(super) fn unavailable() -> Self {
         Self {
             phase: Phase::Unavailable,
             mode: Mode::Rule,
@@ -209,147 +196,18 @@ pub(super) enum Command {
     Refresh,
 }
 
-impl Services {
-    async fn refresh(&self) -> Result<(), app::AppError> {
-        use client::{RecoveryState, RunState};
-        let caps = self.backend.capabilities();
-        let mut state = TunnelState::unavailable();
-        let saved = app::saved_mode(&self.settings.current());
-        state.mode = saved.into();
-        state.can_take_over = caps.can_take_over;
-        state.core_available = self.backend.core_available();
-        if self.backend.get_info().await?.ownership == client::Ownership::Other {
-            state.phase = Phase::OtherUser;
-            TUNNEL.send_replace(state);
-            return Ok(());
-        }
-        let status = self.backend.get_status().await?;
-        state.phase = match (status.recovery_state, status.state) {
-            (RecoveryState::Failed, _) => Phase::RecoveryFailed,
-            (
-                RecoveryState::Sleeping | RecoveryState::WaitingNetwork | RecoveryState::Connecting,
-                _,
-            ) => Phase::Recovering,
-            (_, RunState::Running) => Phase::Connected,
-            (_, RunState::Starting) => Phase::Connecting,
-            (_, RunState::Stopping) => Phase::Disconnecting,
-            (_, RunState::Stopped) => Phase::Idle,
-            _ => Phase::Unavailable,
-        };
-        state.takeover = match caps.takeover {
-            client::Takeover::Settings => Takeover::Settings,
-            client::Takeover::Tun => Takeover::Tun,
-            client::Takeover::None => Takeover::None,
-        };
-        state.started_at_ms = status.started_at_unix_ms as f64;
-        state.tun_enabled = status.tun_enabled;
-        state.system_proxy_enabled = status.system_proxy_enabled;
-        if state.phase == Phase::Connected {
-            let previous = TUNNEL.borrow().clone();
-            if previous.phase == Phase::Connected && previous.started_at_ms == state.started_at_ms {
-                state.mode = status.mode.into();
-            } else if status.mode != saved {
-                self.backend.set_mode(saved).await?;
-            }
-            if previous.started_at_ms == state.started_at_ms {
-                state.history = previous.history;
-                state.traffic = previous.traffic;
-            }
-            for sample in self.backend.poll_traffic().await.unwrap_or_default() {
-                state.traffic = Traffic {
-                    up: sample.up_bps as f64,
-                    down: sample.down_bps as f64,
-                    up_total: sample.up_total as f64,
-                    down_total: sample.down_total as f64,
-                };
-                state.history.up.rotate_left(1);
-                state.history.down.rotate_left(1);
-                state.history.up[39] = state.traffic.up;
-                state.history.down[39] = state.traffic.down;
-            }
-        }
-        TUNNEL.send_replace(state);
-        Ok(())
-    }
-
-    async fn execute(&self, command: Command) -> Result<(), app::AppError> {
-        let tunnel = &self.library.tunnel;
-        match command {
-            Command::Start => tunnel.start().await?,
-            Command::Stop => tunnel.stop().await?,
-            Command::Toggle => match self.backend.get_status().await?.state {
-                client::RunState::Running | client::RunState::Starting => tunnel.stop().await?,
-                _ => tunnel.start().await?,
-            },
-            Command::Mode(mode) => {
-                let live = TUNNEL.borrow().phase == Phase::Connected;
-                let backend = live.then_some(self.backend.as_ref());
-                app::change_mode(&self.settings, backend, mode.into()).await?;
-                TUNNEL.send_modify(|state| state.mode = mode);
-                return Ok(());
-            }
-            Command::Tun(on) => {
-                tunnel.set_tun(on).await?;
-                self.settings.update(store::SettingsPatch {
-                    tun: Some(on),
-                    ..Default::default()
-                })?;
-            }
-            Command::Proxy(on) => {
-                tunnel.set_system_proxy(on).await?;
-                self.settings.update(store::SettingsPatch {
-                    system_proxy: Some(on),
-                    ..Default::default()
-                })?;
-            }
-            Command::Deactivate => tunnel.deactivate_extension().await?,
-            Command::Refresh => (),
-        }
-        self.refresh().await
-    }
-}
-
 pub(super) async fn tunnel(command: Command) -> Result<(), String> {
-    if let Some(app) = app::App::try_global() {
-        let tunnel = &app.tunnel;
-        return match command {
-            Command::Start => tunnel.connect().await,
-            Command::Stop => tunnel.disconnect().await,
-            Command::Toggle => tunnel.toggle().await,
-            Command::Mode(mode) => tunnel.set_mode(mode.into()).await,
-            Command::Tun(on) => tunnel.set_tun(on).await,
-            Command::Proxy(on) => tunnel.set_system_proxy(on).await,
-            Command::Deactivate => tunnel.deactivate_extension().await,
-            Command::Refresh => tunnel.refresh().await,
-        }
-        .map_err(|error| error.code);
+    let app = live::app().ok_or("unavailable")?;
+    let tunnel = &app.tunnel;
+    match command {
+        Command::Start => tunnel.connect().await,
+        Command::Stop => tunnel.disconnect().await,
+        Command::Toggle => tunnel.toggle().await,
+        Command::Mode(mode) => tunnel.set_mode(mode.into()).await,
+        Command::Tun(on) => tunnel.set_tun(on).await,
+        Command::Proxy(on) => tunnel.set_system_proxy(on).await,
+        Command::Deactivate => tunnel.deactivate_extension().await,
+        Command::Refresh => tunnel.refresh().await,
     }
-    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    run(|host| async move {
-        let _guard = LOCK.lock().await;
-        let result = host.execute(command).await;
-        if let Err(error) = &result {
-            TUNNEL.send_modify(|state| {
-                state.phase = match error.code.as_str() {
-                    "owned_by_other_user" => Phase::OtherUser,
-                    "extension_needs_approval" => Phase::NeedsApproval,
-                    "extension_needs_reboot" => Phase::NeedsReboot,
-                    "service_unavailable" | "connection_closed" => Phase::Unavailable,
-                    _ => state.phase,
-                };
-                state.last_error = Some(AppError {
-                    code: error.code.clone(),
-                    message: if error.code == "invalid_config" {
-                        error.message.clone()
-                    } else {
-                        error.code.clone()
-                    },
-                    retryable: error.retryable,
-                    retry_after_s: error.retry_after_s,
-                })
-            });
-        }
-        result
-    })
-    .await
+    .map_err(live::code)
 }

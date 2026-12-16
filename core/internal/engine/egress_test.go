@@ -17,8 +17,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// warpDevice is a WARP device with keys mihomo reads as Cloudflare's would be; nothing
-// ever dials its endpoint.
 func warpDevice(t *testing.T, protocol controlpb.WarpProtocol) *controlpb.WarpAccount {
 	t.Helper()
 	account := &controlpb.WarpAccount{
@@ -65,7 +63,6 @@ const warpRulePlan = `{"version": 1, "rules": [
 	{"id": "ai", "items": [{"type": "DOMAIN-SUFFIX", "value": "openai.com"}], "target": "egress:warp"}],
 	"egress": {"warp": {"via": "region:HK"}}}`
 
-// The pinned mihomo builds the exit the composition writes, in each protocol.
 func TestWarpExitIsAnOutboundMihomoBuilds(t *testing.T) {
 	for protocol, want := range map[controlpb.WarpProtocol]C.AdapterType{
 		controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2: C.Masque,
@@ -90,7 +87,6 @@ func TestWarpExitIsAnOutboundMihomoBuilds(t *testing.T) {
 		}
 	}
 
-	// Without a device the rule rejects; the configuration still runs.
 	admitted, err := admitProfile(admission.Profile{Composition: composition(warpRulePlan)}, noTUN)
 	if err != nil {
 		t.Fatal(err)
@@ -106,8 +102,6 @@ func TestWarpExitIsAnOutboundMihomoBuilds(t *testing.T) {
 	}
 }
 
-// meshNodes is a subscription with mesh outbounds, one of which serves other devices.
-// Tailscale only builds with with_gvisor, so it is left to TestSecurity6.
 const meshNodes = `
 proxies:
   - {name: 香港 03, type: direct}
@@ -136,7 +130,6 @@ func TestMeshOutboundsInAComposition(t *testing.T) {
 			t.Errorf("%s is %v", name, proxy)
 		}
 	}
-	// The pool's groups never take them.
 	for _, group := range []string{"自动选择", "🇭🇰 香港"} {
 		for _, member := range members(t, cfg, group) {
 			if member == "公司" || member == "实验室" {

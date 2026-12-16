@@ -9,7 +9,6 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "chrono-tz",
  "httpdate",
  "icu_properties",
  "jiff",
@@ -238,6 +237,7 @@ name = "backup"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "backup",
  "base64 0.22.1",
  "getrandom 0.4.4",
  "net",
@@ -428,25 +428,6 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "rand_core",
-]
-
-[[package]]
-name = "chrono"
-version = "0.4.46"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
-name = "chrono-tz"
-version = "0.10.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6139a8597ed92cf816dfb33f5dd6cf0bb93a6adc938f11039f371bc5bcd26c3"
-dependencies = [
- "chrono",
- "phf",
 ]
 
 [[package]]
@@ -1045,7 +1026,6 @@ dependencies = [
 name = "i18n"
 version = "0.1.0"
 dependencies = [
- "chrono-tz",
  "jiff",
  "regex",
  "unicode-normalization",
@@ -1321,6 +1301,7 @@ version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "14a5f01b87b92705d07b433c06f96cbc764637d81a0bffb5734ce17cf0f9a2b3"
 dependencies = [
+ "cc",
  "pkg-config",
  "vcpkg",
 ]
@@ -1461,6 +1442,7 @@ dependencies = [
  "nsh-core",
  "platform",
  "profiles",
+ "rusqlite",
  "store",
  "tempfile",
  "testkit",
@@ -1562,24 +1544,6 @@ dependencies = [
  "fixedbitset",
  "hashbrown 0.15.5",
  "indexmap",
-]
-
-[[package]]
-name = "phf"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "913273894cec178f401a31ec4b656318d95473527be05c0752cc41cdc32be8b7"
-dependencies = [
- "phf_shared",
-]
-
-[[package]]
-name = "phf_shared"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06005508882fb681fd97892ecff4b7fd0fee13ef1aa569f8695dae7ab9099981"
-dependencies = [
- "siphasher",
 ]
 
 [[package]]

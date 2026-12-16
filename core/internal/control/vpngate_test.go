@@ -11,7 +11,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// vpnGateEngine lists fixed servers and keeps what it was asked.
 type vpnGateEngine struct {
 	unlinked
 	profile *admission.Profile
@@ -46,7 +45,6 @@ func TestListVpnGate(t *testing.T) {
 		t.Fatalf("list_vpn_gate = %v via %q", response, fake.via)
 	}
 
-	// VPN Gate's refusals are operation_failed with its text, worth another try.
 	fake.err = errors.New("VPN Gate answered 503 Service Unavailable: busy")
 	failed := call(t, dispatcher, listVpnGate(2, "节点选择"))
 	expectError(t, failed, 2, CodeOperationFailed)
@@ -56,7 +54,6 @@ func TestListVpnGate(t *testing.T) {
 	expectError(t, call(t, dispatcher, listVpnGate(3, "")), 3, CodeInvalidRequest)
 }
 
-// The picked servers ride in every composition the UI sends.
 func TestCompositionCarriesTheVpnGateServers(t *testing.T) {
 	fake := &vpnGateEngine{}
 	dispatcher := New(Options{Engine: fake, HostMethods: true})
@@ -73,7 +70,6 @@ func TestCompositionCarriesTheVpnGateServers(t *testing.T) {
 	}
 }
 
-// The list goes out through the running configuration's groups, on every host.
 func TestListVpnGateNeedsARunningCore(t *testing.T) {
 	for _, host := range []bool{true, false} {
 		dispatcher := New(Options{Engine: core, HostMethods: host})

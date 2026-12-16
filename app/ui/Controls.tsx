@@ -1,6 +1,5 @@
 import { Canvas, createMotion, effect, Path2D, Text, token, View } from "nsh";
-import { Button, Radio, RadioGroup } from "nsh/base";
-import { Line, Plot } from "nsh/base/plot";
+import { Button } from "nsh/base";
 import { say } from "../shared/strings/feedback";
 import { Badge } from "./Desktop";
 import { feedback, type Skin } from "./skin";
@@ -9,7 +8,6 @@ import { icons } from "./tabIcons";
 
 export { icons };
 
-/** The OpenWeir mark, in a 100-unit box. */
 export const markPath = "M15.56 54.92L15.56 34.01Q15.56 32.042 17.036 30.566L30.566 17.036Q32.042 15.56 34.01 15.56L65.99 15.56Q67.958 15.56 69.434 17.036L83.456 31.058Q85.178 32.78 82.718 32.78L62.054 32.78Q59.348 32.78 57.134 34.871L39.176 52.829Q37.085 54.92 34.256 54.92ZM84.44 45.08L84.44 65.99Q84.44 67.958 82.964 69.434L69.434 82.964Q67.958 84.44 65.99 84.44L34.01 84.44Q32.042 84.44 30.566 82.964L16.544 68.942Q14.822 67.22 17.282 67.22L37.946 67.22Q40.652 67.22 42.866 65.129L60.824 47.171Q62.915 45.08 65.744 45.08Z";
 
 export function Mark(props: { size: number; tile?: boolean }) {
@@ -20,7 +18,6 @@ export function Mark(props: { size: number; tile?: boolean }) {
   }} />;
 }
 
-/** A line icon from the app's one family (24-unit paths), or a filled mark with `fill` and its `box`. */
 export function Glyph(props: { path: string; active?: boolean; size?: number; color?: string; weight?: number; fill?: boolean; box?: number }) {
   return <Canvas style={{ width: props.size ?? 18, height: props.size ?? 18 }} draw={(context, size) => {
     const box = props.box ?? 24;
@@ -68,51 +65,15 @@ export function Status(props: { label: string; tone: string; skin: Skin; busy: b
   </View>;
 }
 
-export function ConnectButton(props: {
-  skin: Skin; label: string; status: string; busy: boolean; disabled: boolean; connected: boolean; onPress: () => void;
-}) {
-  return <Button testID="connect" accessibilityLabel={`${props.status}，${props.label}`} accessibilityLiveRegion="polite"
-    disabled={props.disabled} onPress={props.onPress} android={{ ripple: {}, elevation: 2 }}
-    class={`items-center justify-center focus-visible:ring-2 focus-visible:ring-ring hover:opacity-90 active:opacity-75 ${props.connected ? "bg-foreground/10" : "bg-primary"}`}
-    style={{ height: props.skin.action, borderRadius: props.skin.control }}>
-    <Text class={props.connected ? "text-destructive font-semibold" : "text-primary-foreground font-semibold"}>
-      {props.busy && !props.disabled ? `${props.status} · ${props.label}` : props.label}
-    </Text>
-  </Button>;
-}
-
-export function Segments<Value extends string>(props: {
-  skin: Skin; label: string; options: Record<Value, string>; value: Value; disabled: boolean; choose: (value: Value) => void;
-}) {
-  return <RadioGroup axis="horizontal" accessibilityLabel={props.label} class="flex-row bg-foreground/10 p-0.5 gap-0.5" classList={{ "opacity-50": props.disabled }}
-    style={{ borderRadius: props.skin.control, height: props.skin.segment }}>
-    <Each of={Object.keys(props.options) as Value[]}>{value =>
-      <Radio checked={props.value === value()} disabled={props.disabled} accessibilityLabel={props.options[value()]}
-        onChange={() => props.choose(value())} android={{ ripple: {} }}
-        class={`flex-1 items-center justify-center ${feedback}`}
-        style={{ borderRadius: props.skin.control }} classList={{ "bg-card": props.value === value() && !props.skin.mobile, "bg-primary": props.value === value() && !!props.skin.mobile }}>
-        <Text class={props.value === value() && props.skin.mobile ? "text-primary-foreground" : "text-foreground"}>{props.options[value()]}</Text>
-        <If when={props.skin.fluent && props.value === value()}><View class="absolute bottom-0 w-5 h-0.5 rounded-full bg-accent-foreground" /></If>
-      </Radio>
-    }</Each>
-  </RadioGroup>;
-}
-
-/** A row of the desktop's node panel: a policy group, a region or a node, with its flag, what it uses or
- * how many nodes it has, and its latency in the color of its band. The choice in use is tagged 已选 after its
- * name, as the phone tags it (the platform's badge; the phone's chip on an iPad), with no highlight or check. */
 export function NodeRow(props: {
   skin: Skin; name: string; detail?: string; latency?: number | null; timeout: string; selected?: boolean; flag?: string; glyph?: string;
   expanded?: boolean; inset?: number; disabled?: boolean; stacked?: boolean; trailing?: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void;
-  /** A row that is both a choice and a list (a region of a group, D182): its chevron is a button of its own that opens
-   * and closes it (`toggleLabel` says so), and the row chooses. */
   onToggle?: () => void; toggleLabel?: string;
-  /** The tag of the choice in use; 已选 by default. */ chosenLabel?: string;
+  chosenLabel?: string;
 }) {
   const tag = () => props.chosenLabel ?? say(["已选", "Selected"]);
   const badge = () => <If when={props.selected}>
     <If when={props.skin.mobile} else={<Badge label={tag()} tone="ok" />}>
-      {/* The phone's small chip (Mobile's Chip, which the desktops can't import). */}
       <View class="rounded-full bg-foreground/10 flex-row items-center gap-1 px-1.5" style={{ height: 16 }}>
         <View class="rounded-full bg-success" style={{ width: 6, height: 6 }} />
         <Text class="text-muted-foreground font-medium" style={{ fontSize: 10 }}>{tag()}</Text>
@@ -153,15 +114,8 @@ export function NodeRow(props: {
   return <If when={props.onToggle} else={row(6 + (props.inset ?? 0), true)}>
     <View class="flex-row items-stretch gap-0.5" style={{ paddingLeft: props.inset ?? 0 }}>
       <Button accessibilityLabel={props.toggleLabel ?? props.name} expanded={props.expanded} onPress={() => props.onToggle?.()} android={{ ripple: {} }}
-        class={`items-center justify-center rounded-md ${feedback}`} style={{ width: 26 }}>{chevron()}</Button>
+        class={`items-center justify-center rounded-md ${feedback}`} style={{ width: 22 }}>{chevron()}</Button>
       {row(4, false)}
     </View>
   </If>;
-}
-
-export function Sparkline(props: { label: string; samples: { down: number; up: number }[] }) {
-  return <Plot class="h-7 w-24" data={props.samples} yScale={{ type: "linear", domain: [0, 16] }} interactive={false} accessibilityLabel={props.label}>
-    <Line y="down" class="stroke-accent-foreground stroke-2" />
-    <Line y="up" class="stroke-success stroke-2" />
-  </Plot>;
 }

@@ -105,9 +105,8 @@ class TunnelService : VpnService() {
     private fun withNetworkSettings(request: Request): Request {
         if (!request.hasStart() && !request.hasReload()) return request
         val level = settings.getString("level", "info")
-        val ipv6 = settings.getBoolean("ipv6", false)
         val patch = buildString {
-            appendLine("ipv6: $ipv6\ndns: {ipv6: $ipv6}\nlog-level: $level")
+            appendLine("log-level: $level")
             appendLine("keep-alive-interval: ${settings.getInt("keepAlive", 30)}")
             appendLine("tun: {udp-timeout: ${settings.getInt("udpTimeout", 30)}}")
             val quic = settings.getBoolean("blockQuic", false)
@@ -137,19 +136,20 @@ class TunnelService : VpnService() {
 
     private fun prepareTunnel(options: JSONObject) {
         check(prepare(this) == null) { "VPN permission required" }
-        val ipv6 = settings.getBoolean("ipv6", false)
         val all = options.getBoolean("includeAll") || settings.getBoolean("includeAll", false)
         val port = settings.getInt("localPort", 1082)
         val network = JSONObject(Core.network())
         val builder = Builder().setSession("OpenWeir").setMtu(network.getInt("mtu"))
             .addAddress(network.getString("ipv4_address"), network.getInt("ipv4_prefix_length"))
             .addDnsServer(network.getString("dns_server"))
-        if (ipv6) builder.addAddress(network.getString("ipv6_address"), network.getInt("ipv6_prefix_length"))
-        if (settings.getBoolean("compat", false)) {
+            .addAddress(network.getString("ipv6_address"), network.getInt("ipv6_prefix_length"))
+        val compat = settings.getBoolean("compat", false)
+        if (compat) {
             check(Build.VERSION.SDK_INT >= 29 && port > 0 && !all) { "Proxy mode requires Android 10+, a local port and Include All off" }
             builder.setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", port))
             builder.addRoute(network.getString("dns_server"), 32)
-        } else builder.routeTraffic(ipv6, settings.getBoolean("excludeLocal", true))
+        }
+        builder.routeTraffic(settings.getBoolean("excludeLocal", true), routeIPv4 = !compat)
         builder.applyAppPolicy(options)
         startForegroundService(Intent(this, TunnelService::class.java))
         startForeground(1, notification("Connecting"))

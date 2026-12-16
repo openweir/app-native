@@ -20,8 +20,6 @@ import (
 	"github.com/openweir/app-native/core/internal/porttest"
 )
 
-// A subscription that also asks for what composition must leave behind: its rules, its
-// port, a TUN and a controller.
 const nodesSource = `
 mixed-port: 1234
 external-controller: 127.0.0.1:9090
@@ -63,7 +61,6 @@ func members(t *testing.T, cfg *config.Config, name string) []string {
 	return names
 }
 
-// mihomo builds the groups with the members the plan computed (docs/routing.md §4.5).
 func TestComposedGroupsHoldThePlannedMembers(t *testing.T) {
 	admitted, err := admitProfile(admission.Profile{Composition: composition(`{"version": 1, "groups": [
 		{"id": "cheap", "kind": "custom", "name": "低倍率", "members": {
@@ -80,9 +77,8 @@ func TestComposedGroupsHoldThePlannedMembers(t *testing.T) {
 		"自动选择":  {"🇯🇵 东京 01", "香港 01", "香港 02 0.1x", "香港 01 · B"},
 		"🇭🇰 香港": {"香港 01", "香港 02 0.1x", "香港 01 · B"},
 		"🇯🇵 日本": {"🇯🇵 东京 01"},
-		// The picked node stays although the exclusion matches it; DIRECT comes first.
-		"低倍率": {"DIRECT", "香港 01", "香港 02 0.1x", "香港 01 · B"},
-		"其余":  {"🇯🇵 东京 01"},
+		"低倍率":   {"DIRECT", "香港 01", "香港 02 0.1x", "香港 01 · B"},
+		"其余":    {"🇯🇵 东京 01"},
 	} {
 		if got := members(t, cfg, name); !slices.Equal(got, want) {
 			t.Errorf("%s = %v, want %v", name, got, want)
@@ -93,10 +89,6 @@ func TestComposedGroupsHoldThePlannedMembers(t *testing.T) {
 	}
 }
 
-// Picked nodes the pool no longer has, as after an update renamed them or their
-// subscription went, never stop the configuration (docs/routing.md §5.2): mihomo runs the
-// group without them, or with COMPATIBLE when nothing is left, and the rules that named
-// such a group go to "proxy".
 func TestStalePicksStillAdmit(t *testing.T) {
 	admitted, err := admitProfile(admission.Profile{Composition: composition(`{"version": 1, "groups": [
 		{"id": "some", "kind": "custom", "name": "还剩一个", "type": "fallback", "members": {"nodes": [
@@ -124,9 +116,6 @@ func TestStalePicksStillAdmit(t *testing.T) {
 	}
 }
 
-// The pipeline order (docs/routing.md §5.6): the composed configuration, then the
-// overrides, then the platform patches and the security items. The subscription only
-// lends its nodes.
 func TestCompositionGoesThroughThePipeline(t *testing.T) {
 	profile := admission.Profile{
 		Composition: composition(`{"version": 1, "rules": [
@@ -167,9 +156,8 @@ func TestBrokenCompositionIsAnInvalidConfig(t *testing.T) {
 	for name, composition := range map[string]*compose.Composition{
 		"plan":         {Plan: []byte(`{"version": 9}`)},
 		"subscription": {Sources: []compose.Source{{ID: "a", Name: "A", YAML: []byte("proxies: [\n")}}, Plan: []byte(`{"version": 1}`)},
-		// mihomo's own verdicts on the rules.
-		"rule":     {Plan: []byte(`{"version": 1, "rules": [{"id": "r", "items": [{"type": "IP-CIDR", "value": "not-a-prefix"}], "target": "DIRECT"}]}`)},
-		"category": {Plan: []byte(`{"version": 1, "rules": [{"id": "r", "items": [{"type": "GEOSITE", "value": "no-such-category"}], "target": "DIRECT"}]}`)},
+		"rule":         {Plan: []byte(`{"version": 1, "rules": [{"id": "r", "items": [{"type": "IP-CIDR", "value": "not-a-prefix"}], "target": "DIRECT"}]}`)},
+		"category":     {Plan: []byte(`{"version": 1, "rules": [{"id": "r", "items": [{"type": "GEOSITE", "value": "no-such-category"}], "target": "DIRECT"}]}`)},
 	} {
 		_, err := admitProfile(admission.Profile{Composition: composition}, noTUN)
 		if !errors.Is(err, ErrInvalidConfig) {
@@ -178,7 +166,6 @@ func TestBrokenCompositionIsAnInvalidConfig(t *testing.T) {
 	}
 }
 
-// slowTarget answers /slow only once release closes, so a connection stays open.
 func slowTarget(t *testing.T) (*httptest.Server, chan struct{}) {
 	t.Helper()
 	release := make(chan struct{})
@@ -205,8 +192,6 @@ func slowTarget(t *testing.T) (*httptest.Server, chan struct{}) {
 	return server, release
 }
 
-// A composed rule sends traffic to its region; the rule list and the open connection
-// name the rule entry.
 func TestComposedRulesRouteAndNameTheirEntries(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	server, release := slowTarget(t)
@@ -232,7 +217,7 @@ func TestComposedRulesRouteAndNameTheirEntries(t *testing.T) {
 	}
 
 	var entries []string
-	for _, rule := range engine.ListRules() {
+	for _, rule := range mustQuery(engine.ListRules()) {
 		entries = append(entries, rule.GetEntryId())
 	}
 	if !slices.Equal(entries, []string{"", "web", "kr", compose.FallbackEntry}) {
@@ -272,18 +257,17 @@ func TestComposedRulesRouteAndNameTheirEntries(t *testing.T) {
 		t.Fatalf("body = %q", body)
 	}
 
-	// A profile's own YAML has no entries.
 	if _, err := engine.Reload(directProfile(port, server.URL+"/generate_204")); err != nil {
 		t.Fatal(err)
 	}
-	for _, rule := range engine.ListRules() {
+	for _, rule := range mustQuery(engine.ListRules()) {
 		if rule.GetEntryId() != "" {
 			t.Fatalf("rule %v names an entry", rule)
 		}
 	}
 }
 
-func TestInspectSourceAndGeoCategories(t *testing.T) {
+func TestInspectSource(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	inspection, err := engine.InspectSource([]byte(nodesSource), "剩余")
 	if err != nil {
@@ -295,18 +279,4 @@ func TestInspectSourceAndGeoCategories(t *testing.T) {
 	if _, err := engine.InspectSource([]byte("proxies: 3\n"), ""); !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("broken source: %v", err)
 	}
-	categories, err := engine.ListGeoCategories()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sites := categories.GetGeosite()
-	if !slices.Equal(sites.GetNames(), []string{"cn", "geolocation-!cn", "openai", "private", "telegram"}) ||
-		len(sites.GetSha256()) != 64 || sites.GetUpdatedAtUnixMs() == 0 {
-		t.Fatalf("geosite = %v", sites)
-	}
-	if got := categories.GetGeoip().GetNames(); !slices.Equal(got, []string{"cn", "private", "telegram"}) {
-		t.Fatalf("geoip = %v", got)
-	}
 }
-
-// Composed configurations start and stop the updater with the core.

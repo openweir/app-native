@@ -17,7 +17,6 @@ var (
 	unregisterPower = powerDLL.NewProc("PowerUnregisterSuspendResumeNotification")
 )
 
-// DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS; Context is unused, so native code retains no Go pointer.
 type powerParameters struct{ callback, context uintptr }
 
 type powerRegistration struct {

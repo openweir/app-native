@@ -4,7 +4,6 @@ import { CodeField } from "../../../ui/DesktopCode";
 import { Avatar, Disclosure, ItemRow, Meter, Spinner } from "../../../ui/DesktopItems";
 import { Flag } from "../../../ui/Flag";
 
-/** The controls the 订阅 pages added to the `ui` layer (DesktopItems, DesktopCode), for the gallery. */
 export function SubscriptionsControls() {
   const open = signal(true);
   const yaml = signal("dns:\n  enable: true\nproxies [HK 01]\n");

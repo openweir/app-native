@@ -4,6 +4,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/openweir/app-native/core/internal/product"
 )
 
-// answer serves one request on conn with response, and hands back the request.
 func answer(t *testing.T, conn net.Conn, response *controlpb.Response) <-chan *controlpb.Request {
 	t.Helper()
 	requests := make(chan *controlpb.Request, 1)
@@ -47,8 +47,6 @@ func failure(code string) *controlpb.Response {
 	return &controlpb.Response{Result: &controlpb.Response_Error{Error: &controlpb.Error{Code: code, Message: "no"}}}
 }
 
-// The helper asks for a take-over (decision D5b); the service restarting for its new owner,
-// or already being the caller's, means it worked.
 func TestRequestTakeOver(t *testing.T) {
 	for _, tc := range []struct {
 		response *controlpb.Response
@@ -71,5 +69,22 @@ func TestRequestTakeOver(t *testing.T) {
 		if tc.fails == "" && err != nil || tc.fails != "" && (err == nil || !strings.Contains(err.Error(), tc.fails)) {
 			t.Fatalf("answered %v: %v", tc.response, err)
 		}
+	}
+}
+
+type deadlineProbe struct {
+	net.Conn
+	deadline time.Time
+}
+
+func (c *deadlineProbe) SetDeadline(d time.Time) error {
+	c.deadline = d
+	return net.ErrClosed
+}
+func TestTakeOverRequiresDeadline(t *testing.T) {
+	c := new(deadlineProbe)
+	start := time.Now()
+	if err := requestTakeOver(c); err != net.ErrClosed || c.deadline.Sub(start) < 59*time.Second || c.deadline.Sub(start) > 61*time.Second {
+		t.Fatalf("deadline %v, error %v", c.deadline, err)
 	}
 }

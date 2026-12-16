@@ -91,8 +91,6 @@ impl Core {
         Ok(())
     }
 
-    // Opening the library is synchronous. Inspect legacy content under the library
-    // lock on first use, once the backend can answer.
     pub(super) async fn migrate(&self) -> Result<(), ProfileError> {
         if self.state.borrow().routing.mode.as_deref() != Some("profile") {
             return Ok(());
@@ -110,7 +108,7 @@ impl Core {
                 if !self.deps.backend.core_available() {
                     return Ok(());
                 }
-                if let Ok(text) = self.store().read_config(&profile.id)
+                if let Ok(text) = self.effective_text(&profile.id)
                     && let Ok(read) = self
                         .deps
                         .backend
@@ -232,7 +230,6 @@ impl Core {
 }
 
 impl Profiles {
-    /// Check subconv's rules branch and install only on explicit request.
     pub async fn check_template(&self, apply: bool) -> Result<String, ProfileError> {
         let core = &self.core;
         let floors = |current: &Value| branch::Floors::new(current, core.deps.clock.now());
@@ -280,7 +277,6 @@ impl Profiles {
         state.set(TEMPLATE, &saved)?;
         Ok(format!("updated to {version}"))
     }
-    /// Toggle one source in list order, retaining at least one enabled source.
     pub async fn set_enabled(&self, id: &ProfileId, on: bool) -> Result<(), ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -308,7 +304,6 @@ impl Profiles {
         }
         core.select_plan(&selected, &sources).await
     }
-    /// Ordered editor documents and the effective routing selection.
     pub async fn list_plans(&self) -> Result<String, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -321,13 +316,11 @@ impl Profiles {
         let version = core.template()?;
         Ok(json!({"plans":plans,"current":core.selected(),"template":plans::view(&core.base_plan()?),"version":{"version":version["version"],"generated":version["generated"]}}).to_string())
     }
-    /// Read an editable plan by id.
     pub async fn get_plan(&self, id: &str) -> Result<String, ProfileError> {
         let _guard = self.core.lock.lock().await;
         self.core.migrate().await?;
         Ok(self.core.editor(&self.core.find_plan(id)?)?.to_string())
     }
-    /// Copy a saved plan or start from the bundled template.
     pub async fn create_plan(&self, name: &str, source: &str) -> Result<String, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -335,17 +328,16 @@ impl Profiles {
         if name.trim().is_empty() {
             return Err(invalid());
         }
-        let seed = if source.is_empty() {
-            core.base_plan()?
-        } else {
-            core.find_plan(source)?
+        let seed = match source {
+            "" => core.base_plan()?,
+            ":blank" => plans::blank(core.base_plan()?),
+            _ => core.find_plan(source)?,
         };
         let plan = plans::copy_plan(seed, name);
         let id = plan.id.clone();
         core.write_plan(plan, false).await?;
         Ok(id)
     }
-    /// Save an ordered editor document, applying active changes immediately.
     pub async fn update_plan(&self, id: &str, document: &str) -> Result<(), ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -375,13 +367,11 @@ impl Profiles {
         }
         core.write_plan(plan, false).await
     }
-    /// Apply a plan to the selected pool.
     pub async fn use_plan(&self, id: &str, sources: &[String]) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
         self.core.migrate().await?;
         self.core.select_plan(id, sources).await
     }
-    /// Delete a user plan, switching away first if necessary.
     pub async fn delete_plan(&self, id: &str) -> Result<(), ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -399,7 +389,6 @@ impl Profiles {
         State(&core.deps.db).delete(&format!("plan-edited:{id}"))?;
         Ok(())
     }
-    /// Restore the built-in template without changing the choice.
     pub async fn restore_plan(&self) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
         self.core.migrate().await?;

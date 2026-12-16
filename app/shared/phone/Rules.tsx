@@ -1,25 +1,19 @@
-import { signal, Text, token, untracked, View } from "nsh";
+import { computed, signal, Text, token, untracked, View } from "nsh";
 import type { JSX, TouchProps } from "nsh/types";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, createDragOrder, DragHandle, DragSlot, FieldCell, glyphs, Group, InfoButton, SwipeRow } from "../../ui/Mobile";
 import { baseGroups, groupDefault, groupName, matchHost, ruleDetail, ruleName } from "../fixtures/rules";
+import { blankSource, templateSource } from "../state/planSources";
 import { planStore, type Group as PlanGroup, type Plan, type Rule } from "../state/plans";
 import { bilingual } from "../strings/feedback";
-
-// The parts of 路由 that route (the iOS 规则 board): what routes the traffic is chosen at the top, one
-// plan for every subscription (D24, D28, D189): the default plan, a copy of the bundled routing
-// template that can go back to it, plans the user makes, and the plans of subscriptions that bring
-// rules (read only: copied to be changed). A plan's rules match top to bottom with a host to test
-// against; its rules and policy groups open in editors (PlanEditor), and a long press moves or deletes
-// a rule.
 
 const t = bilingual({
   zh: {
     title: "分流", routing: "分流", plan: "分流规则", planGroup: "分流方案", fromSubscription: "来自订阅", subscriptionTag: "订阅", file: { updated: "更新", size: "大小" }, inUse: "当前", use: "使用", plansHint: "点方案即改用它；点箭头展开它的规则，点 ⓘ 编辑。", mine: "我的方案", defaultPlan: "默认", rules: "规则", groups: "策略组",
     search: "搜索规则，或输入网址测试分流", hit: (host: string) => `${host} 会命中`, goes: (target: string) => `去往 ${target}`,
     order: "规则从上到下匹配，命中第一条就停止。按住前面的 ≡ 拖动可以调整顺序；点规则可以修改或删除。", grip: "拖动以调整顺序",
-    builtin: (date: string) => `内置模板 ${date}`, checkTemplate: "检查模板更新", checking: "正在检查…", templateNote: "默认方案基于内置分流模板，新建方案也从它开始。", templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。", templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。", edited: "已修改", custom: (rules: number) => `${rules} 条规则`, readOnly: "只读",
+    builtin: (date: string) => `内置模板 ${date}`, checkTemplate: "检查模板更新", checking: "正在检查…", templateNote: "默认方案基于内置分流模板。", templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。", templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。", edited: "已修改", custom: (rules: number) => `${rules} 条规则`, readOnly: "只读",
     base: "基础", services: "服务", groupsNote: "每组默认用第一项；在首页的节点页里切换。",
     groupCount: (count: number) => `策略组 · ${count} 个`, ruleCount: (count: number) => `规则 · ${count} 条`, more: (count: number) => `还有 ${count} 条`,
     fromSource: (name: string) => `来自订阅「${name}」，随订阅更新。要修改，请复制一份。`, noGroups: "这份配置没有策略组",
@@ -28,14 +22,14 @@ const t = bilingual({
     add: "添加", newRule: "新建规则", newGroup: "新建策略组", newPlan: "新建方案…", duplicate: "复制方案…", rename: "重命名…",
     reset: "恢复默认", remove: "删除方案", edit: "编辑", up: "上移", down: "下移", top: "移到最前", removeRule: "删除",
     planName: "方案名称", save: "完成", namePlaceholder: "比如：工作、出差", newTitle: "新建方案", duplicateTitle: "复制方案", renameTitle: "重命名方案",
-    newNote: "新方案从内置分流模板开始。", resetTitle: "恢复默认方案？", resetNote: "默认方案会回到内置分流模板，你做的修改会丢失。",
+    basedOn: "基于", template: "内置分流模板", blank: "空白方案", resetTitle: "恢复默认方案？", resetNote: "默认方案会回到内置分流模板，你做的修改会丢失。",
     removeTitle: (name: string) => `删除「${name}」？`, removeNote: "删除后改用默认方案。", cancel: "取消", copyName: (name: string) => `${name} 副本`,
   },
   en: {
     title: "Rules", routing: "Rules", plan: "Routing Rules", planGroup: "Routing Plans", fromSubscription: "From the subscription", subscriptionTag: "Subscription", file: { updated: "Updated", size: "Size" }, inUse: "Current", use: "Use", plansHint: "Tap a plan to use it, its arrow to see its rules, ⓘ to edit it.", mine: "My Plans", defaultPlan: "Default", rules: "Rules", groups: "Groups",
     search: "Search rules, or enter a website to test", hit: (host: string) => `${host} matches`, goes: (target: string) => `Goes to ${target}`,
     order: "Rules match from the top; the first one that matches wins. Drag the ≡ in front to reorder; tap a rule to change or delete it.", grip: "Drag to reorder",
-    builtin: (date: string) => `Built-in template ${date}`, checkTemplate: "Check for Template Update", checking: "Checking…", templateNote: "The default plan follows the built-in routing template; new plans start from it too.", templateChecking: "Checking for a newer routing template…", templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.", edited: "Edited", custom: (rules: number) => `${rules} rules`, readOnly: "Read only",
+    builtin: (date: string) => `Built-in template ${date}`, checkTemplate: "Check for Template Update", checking: "Checking…", templateNote: "The default plan follows the built-in routing template.", templateChecking: "Checking for a newer routing template…", templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.", edited: "Edited", custom: (rules: number) => `${rules} rules`, readOnly: "Read only",
     base: "Base", services: "Services", groupsNote: "Each group uses its first choice; switch it on the home screen's node page.",
     groupCount: (count: number) => `Groups · ${count}`, ruleCount: (count: number) => `Rules · ${count}`, more: (count: number) => `${count} more`,
     fromSource: (name: string) => `From the subscription “${name}”, updated with it. Copy it to make changes.`, noGroups: "This configuration has no policy groups",
@@ -44,35 +38,25 @@ const t = bilingual({
     add: "Add", newRule: "New Rule", newGroup: "New Group", newPlan: "New Plan…", duplicate: "Duplicate Plan…", rename: "Rename…",
     reset: "Restore Default", remove: "Delete Plan", edit: "Edit", up: "Move Up", down: "Move Down", top: "Move to Top", removeRule: "Delete",
     planName: "Plan Name", save: "Done", namePlaceholder: "For example, Work or Travel", newTitle: "New Plan", duplicateTitle: "Duplicate Plan", renameTitle: "Rename Plan",
-    newNote: "A new plan starts from the built-in routing template.", resetTitle: "Restore the Default Plan?", resetNote: "The default plan goes back to the built-in routing template and your changes are lost.",
+    basedOn: "Based On", template: "Built-in routing template", blank: "Blank plan", resetTitle: "Restore the Default Plan?", resetNote: "The default plan goes back to the built-in routing template and your changes are lost.",
     removeTitle: (name: string) => `Delete “${name}”?`, removeNote: "The default plan is used instead.", cancel: "Cancel", copyName: (name: string) => `${name} Copy`,
   },
 });
 
-/** The words 路由 shares with these parts (segment labels, + labels). */
 export const routingText = t;
 
-/** How a plan gets its name: made, copied or renamed. */
 export type PlanNaming = "new" | "duplicate" | "rename";
 
-/** A plan's name as the pages write it: 默认, a subscription's plan by the subscription's name (D189), or
- * the user's. */
 export const planTitle = (plan: Plan | undefined) => !plan ? "" : plan.builtin ? t.defaultPlan : plan.source?.name ?? plan.name;
 
-/** A rule as its configuration writes it (`KIND,value`), for a subscription's plan, shown read only (D189). */
 export const ruleLine = (rule: Rule) => rule.kind === "MATCH" ? "MATCH" : [rule.kind, rule.value, rule.noResolve ? "no-resolve" : ""].filter(Boolean).join(",");
 
-/** At most this many of a subscription's plan's rules are listed: a subscription can bring thousands. */
 export const readOnlyShown = 200;
 
-/** 方案: what routes the traffic, one plan for every subscription (D189), chosen on a list page (默认
- * first, then the others: the user's, and the subscriptions' tagged read only), with the plan actions as
- * rows there: naming pushes a page, deleting and restoring ask in a confirmation sheet. */
-export function PlanRow(props: { choose: (request: Choice) => void; name: (mode: PlanNaming) => void; /** Rows above 方案, in its group. */ before?: JSX.Element; title?: string }) {
+export function PlanRow(props: { choose: (request: Choice) => void; name: (mode: PlanNaming) => void; before?: JSX.Element; title?: string }) {
   const store = planStore;
   const name = props.name;
   const confirming = signal<"reset" | "remove" | null>(null);
-  // A subscription's plan is only copied (D189).
   const editable = () => !store.readOnly();
   const planName = () => planTitle(store.plan());
   function chooseRouting() {
@@ -106,22 +90,19 @@ export function PlanRow(props: { choose: (request: Choice) => void; name: (mode:
   </>;
 }
 
-/** The plan's rules, top to bottom, with one field that searches them or tests a website. */
 export function RulesSection(props: { openRule: (index: number) => void }) {
   const store = planStore;
   const query = signal("");
   const rules = () => store.plan().rules;
-  const host = () => {
+  const host = computed(() => {
     const value = query().trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#]/)[0].replace(/:\d+$/, "");
     return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : "";
-  };
-  const result = () => host() ? matchHost(host(), rules()) : null;
-  const shown = () => rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => !!host() ||
-    `${ruleName(rule)}${rule.value}${groupName(rule.target)}`.toLowerCase().includes(query().trim().toLowerCase()));
-  // Dragging (D39): the shared drag order; MATCH stays last, and a filtered list is not reordered.
+  });
+  const result = computed(() => host() ? matchHost(host(), rules()) : null);
+  const shown = computed(() => rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => !!host() ||
+    `${ruleName(rule)}${rule.value}${groupName(rule.target)}`.toLowerCase().includes(query().trim().toLowerCase())));
   const draggable = () => !query().trim();
   const order = createDragOrder({ height: ruleHeight, count: () => rules().length - 1, move: (from, to) => store.moveRule(from, to) });
-  // A subscription's plan (D189): its rules as its configuration writes them, without a drag, a swipe or an editor.
   const more = () => rules().length > readOnlyShown ? t.more(rules().length - readOnlyShown) : undefined;
   return <If when={!store.readOnly()} else={
     <Group title={t.ruleCount(rules().length)} note={more()}>
@@ -154,17 +135,14 @@ export function RulesSection(props: { openRule: (index: number) => void }) {
   </If>;
 }
 
-/** The plan's policy groups: the template's base ones, then one per service or kind of traffic. */
 export function GroupsSection(props: { openGroup: (name: string) => void }) {
   const store = planStore;
   const base = () => store.plan().groups.filter(group => baseGroups.includes(group.key));
   const services = () => store.plan().groups.filter(group => !baseGroups.includes(group.key));
-  // Each section drags within itself (D39): the order is the one groups are listed in.
   const within = (list: () => { name: string }[]) => createDragOrder({ height: groupHeight, count: () => list().length,
     move: (from, to) => store.moveGroup(list()[from].name, list()[to].name) });
   const baseOrder = within(base);
   const serviceOrder = within(services);
-  // A subscription's plan (D189): its groups as it names them, each with its kind and members, read only.
   const groups = () => store.plan().groups;
   return <If when={!store.readOnly()} else={
     <If when={groups().length > 0} else={<Group title={t.groupCount(0)}><Cell title={t.noGroups} /></Group>}>
@@ -185,21 +163,17 @@ export function GroupsSection(props: { openGroup: (name: string) => void }) {
   </If>;
 }
 
-/** What a subscription's group is and holds (D189): its kind, its first members as it names them, and
- * whether every node follows them. */
 function groupLine(group: PlanGroup) {
   const members = [...(group.options.length ? [t.memberList(group.options)] : []), ...(group.nodes ? [t.allNodes] : [])];
   return [t.groupKinds[group.type] ?? group.type, t.list(members)].filter(Boolean).join(" · ");
 }
 
-/** One rule row's height: fixed, so a drag knows how many rows it has passed. */
 const ruleHeight = 52;
 
-// Rows that drag keep a fixed height (the drag counts in rows), so their text grows to 1.3× at most.
 function RuleRow(props: {
   rule: Rule; first: boolean; hit: boolean; onPress: () => void;
-  /** The ≡ handle's touch handlers, for a rule that can be dragged. */ drag?: TouchProps;
-  lifted?: boolean; offset?: number; /** Swiping left deletes it (D67). */ remove?: () => void;
+  drag?: TouchProps;
+  lifted?: boolean; offset?: number; remove?: () => void;
 }) {
   return <DragSlot height={ruleHeight} offset={props.offset ?? 0} lifted={!!props.lifted}>
     <If when={!props.first && !props.lifted}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
@@ -218,10 +192,9 @@ function RuleRow(props: {
   </DragSlot>;
 }
 
-/** One policy group row, dragged by its ≡ like a rule. */
 const groupHeight = 44;
 function GroupRow(props: { title: string; value: string; first: boolean; onPress: () => void; drag?: TouchProps; lifted: boolean; offset: number;
-  /** Swiping left deletes it, when no rule routes to it (D67). */ remove?: () => void }) {
+  remove?: () => void }) {
   return <DragSlot height={groupHeight} offset={props.offset} lifted={props.lifted}>
     <If when={!props.first && !props.lifted}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <SwipeRow remove={props.remove} class="flex-1" row>
@@ -236,26 +209,37 @@ function GroupRow(props: { title: string; value: string; first: boolean; onPress
   </DragSlot>;
 }
 
-/** The name of a plan being made, copied or renamed, on its own page; 完成 saves and returns. */
-export function PlanNamePage(props: { mode: PlanNaming; back: () => void; bottom: number }) {
+export function PlanNamePage(props: { mode: PlanNaming; back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = planStore;
   const mode = props.mode;
-  // Read once: the plan's name (rename), a copy's name or nothing.
-  const name = signal(untracked(() => mode === "rename" ? store.plan().name
-    : mode === "duplicate" ? t.copyName(planTitle(store.plan())) : ""));
+  const titleOf = (from: string) => from === templateSource ? t.template : from === blankSource ? t.blank
+    : planTitle(store.plans().find(plan => plan.id === from));
+  const suggested = (from: string) => from === templateSource || from === blankSource ? "" : t.copyName(titleOf(from));
+  const from = signal(untracked(() => mode === "duplicate" ? store.plan().id : templateSource));
+  const name = signal(untracked(() => mode === "rename" ? store.plan().name : suggested(from())));
+  let typed = false;
+  function chooseSource() {
+    props.choose({ title: t.basedOn, value: () => from(),
+      options: [{ id: templateSource, label: t.template },
+        ...store.plans().map(plan => ({ id: plan.id, label: planTitle(plan), detail: plan.readOnly ? t.subscriptionTag : undefined })),
+        { id: blankSource, label: t.blank }],
+      choose: id => { from.set(id); if (!typed) name.set(suggested(id)); } });
+  }
   function save() {
     const value = name().trim();
     if (!value) return;
-    if (mode === "new") store.newPlan(value);
-    else if (mode === "duplicate") store.duplicate(value);
-    else store.rename(value);
+    if (mode === "rename") store.rename(value);
+    else store.newPlan(value, from());
     props.back();
   }
   return <View class="flex-1 bg-background">
     <CollapsingPage title={mode === "duplicate" ? t.duplicateTitle : mode === "rename" ? t.renameTitle : t.newTitle} back={props.back} bottom={props.bottom}
       actions={<BarAction testID="save-plan" label={t.save} onPress={save} disabled={!name().trim()} />}>
-      <Group note={mode === "new" ? t.newNote : undefined}>
-        <FieldCell label={t.planName} value={name()} placeholder={t.namePlaceholder} onChange={value => name.set(value)} />
+      <Group>
+        <FieldCell label={t.planName} value={name()} placeholder={t.namePlaceholder} onChange={value => { typed = true; name.set(value); }} />
+        <If when={mode !== "rename"}>
+          <Cell title={t.basedOn} value={titleOf(from())} chevron field divider onPress={chooseSource} />
+        </If>
       </Group>
     </CollapsingPage>
   </View>;

@@ -109,7 +109,6 @@ impl Shared {
 }
 
 impl App {
-    /// Publish a validated action without exposing an install URL.
     pub fn handle_link(&self, raw: &str) -> LinkAction {
         let mut action = LinkAction {
             kind: LinkKind::Ignored,
@@ -301,6 +300,7 @@ impl ProfileRow {
                 .map(Usage::billing)
                 .or_else(|| profile.usage.as_ref().map(Into::into)),
             proxy_count: profile.proxy_count,
+            dropped_edits: state.dropped_edits.get(&profile.id).copied(),
             nodes_left_out: inspection.map_or(0, |value| {
                 value.nodes_left_out().try_into().unwrap_or(u32::MAX)
             }),
@@ -336,12 +336,10 @@ fn interval(hours: Option<f64>) -> Result<Option<i32>, AppError> {
 }
 
 impl ProfilesService {
-    /// Watch the profile list.
     pub fn view(&self) -> watch::Receiver<ProfilesView> {
         self._shared.views.profiles.subscribe()
     }
 
-    /// Import a subscription URL or a pending install handle.
     pub async fn import_url(
         &self,
         url: String,
@@ -384,7 +382,6 @@ impl ProfilesService {
             .await
     }
 
-    /// Import a local configuration.
     pub async fn import_file(&self, path: String) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -394,7 +391,6 @@ impl ProfilesService {
             .await
     }
 
-    /// Import pasted node links.
     pub async fn import_links(&self, text: String, name: String) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -404,7 +400,6 @@ impl ProfilesService {
             .await
     }
 
-    /// Apply supplied profile fields.
     pub async fn edit(&self, id: String, edit: ProfileEdit) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -425,7 +420,6 @@ impl ProfilesService {
             .await
     }
 
-    /// Refresh one profile.
     pub async fn update(&self, id: String) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -435,7 +429,6 @@ impl ProfilesService {
             .await
     }
 
-    /// Select and apply a profile.
     pub async fn activate(&self, id: String) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -445,7 +438,6 @@ impl ProfilesService {
             .await
     }
 
-    /// Change scheduled updates.
     pub async fn set_auto_update(&self, id: String, on: bool) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {
@@ -458,7 +450,6 @@ impl ProfilesService {
             .await
     }
 
-    /// Preview removal before confirmation.
     pub async fn removal(&self, id: String) -> Result<Removal, AppError> {
         let clock = self._shared.clock.clone();
         self._shared
@@ -480,7 +471,6 @@ impl ProfilesService {
             .await
     }
 
-    /// Delete a confirmed profile.
     pub async fn remove(&self, id: String) -> Result<(), AppError> {
         self._shared
             .command(move |library| async move {

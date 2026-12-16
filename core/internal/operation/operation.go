@@ -1,7 +1,3 @@
-// Package operation bounds work that may enter a library which cannot be interrupted.
-// Cancellation prevents queued work from starting. Once started, a transaction keeps its
-// deadline even if its caller disconnects; exceeding it poisons the executor, so no second
-// operation can enter the same process-global runtime. The host then replaces that process.
 package operation
 
 import (
@@ -14,9 +10,6 @@ import (
 
 var ErrUnresponsive = errors.New("the core is unresponsive; its host must recover")
 
-// Check does not rely solely on the cancellation timer's callback having run. On a
-// busy runtime (notably Windows' timer granularity), the deadline can already be past
-// while ctx.Err still returns nil. No queued work or commit may exploit that interval.
 func Check(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -27,7 +20,6 @@ func Check(ctx context.Context) error {
 	return nil
 }
 
-// Gate is a cancellable mutex. Its zero value is ready to use.
 type Gate struct {
 	once sync.Once
 	free chan struct{}
@@ -40,7 +32,6 @@ func (g *Gate) Lock(ctx context.Context) error {
 	}
 	select {
 	case g.free <- struct{}{}:
-		// Cancellation and acquiring the token may have become ready together.
 		if err := Check(ctx); err != nil {
 			g.Unlock()
 			return err
@@ -53,14 +44,11 @@ func (g *Gate) Lock(ctx context.Context) error {
 
 func (g *Gate) Unlock() { <-g.free }
 
-// Failure contains no request data, only the method and its deadline failure.
 type Failure struct {
 	Method string
 	Cause  error
 }
 
-// Executor limits work in flight, including work whose caller has already timed out.
-// The slot belongs to the worker until it returns, never just until the caller returns.
 type Executor struct {
 	slots chan struct{}
 	bad   atomic.Bool
@@ -77,9 +65,6 @@ func New(concurrency int, hung func(Failure)) *Executor {
 
 func (e *Executor) Unresponsive() bool { return e.bad.Load() }
 
-// Wait returns once no work holds a slot. With its callers cancelled first, so that nothing
-// new starts, that is once the work in flight returned. Wait does not bound work that
-// outlives its deadline: the watchdog does, by poisoning the executor for its host.
 func (e *Executor) Wait() {
 	for range cap(e.slots) {
 		e.slots <- struct{}{}
@@ -89,8 +74,6 @@ func (e *Executor) Wait() {
 	}
 }
 
-// Poison closes admission before notifying the host. It does not release a worker's
-// locks or pretend that an uninterruptible library call has stopped.
 func (e *Executor) Poison(method string, cause error) {
 	e.bad.Store(true)
 	e.once.Do(func() {
@@ -100,13 +83,6 @@ func (e *Executor) Poison(method string, cause error) {
 	})
 }
 
-// Run waits for capacity within caller's lifetime and limit. The work receives a
-// deadline bounded by both. A started transaction finishes independently of a lost
-// connection; its own deadline remains enforced by the watchdog. Cancelled queued work
-// never starts. A timed-out worker cannot be followed by another operation on this executor.
-// grace is zero for non-cancellable mutations, whose late return poisons the executor.
-// Work whose late result can be dropped has a grace: it keeps its slot until it returns,
-// its caller gets the deadline error, and only outliving the grace counts as stuck.
 func Run[T any](e *Executor, caller context.Context, method string, limit, grace time.Duration, work func(context.Context) (T, error)) (T, error) {
 	var zero T
 	if e.Unresponsive() {
@@ -143,7 +119,6 @@ func Run[T any](e *Executor, caller context.Context, method string, limit, grace
 			e.Poison(method, context.DeadlineExceeded)
 		}
 	})
-	// The worker owns the slot and deadline, even if Run returns on caller cancellation.
 	go func() {
 		defer func() { <-e.slots }()
 		defer cancelWork()
@@ -170,7 +145,6 @@ func Run[T any](e *Executor, caller context.Context, method string, limit, grace
 	case result := <-done:
 		return result.value, result.err
 	case <-ctx.Done():
-		// cancelWork also closes ctx when a completed worker returns. Prefer its result.
 		select {
 		case result := <-done:
 			return result.value, result.err

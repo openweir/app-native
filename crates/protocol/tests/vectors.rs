@@ -62,19 +62,6 @@ fn request_encoding_matches_go() {
             }),
         ),
         (
-            "list_geo_categories",
-            4,
-            Method::ListGeoCategories(Default::default()),
-        ),
-        (
-            "preview_group",
-            5,
-            Method::PreviewGroup(pb::PreviewGroupRequest {
-                composition: Some(composition.clone()),
-                group_id: "g-1".into(),
-            }),
-        ),
-        (
             "match_rule",
             6,
             Method::MatchRule(pb::MatchRuleRequest {
@@ -85,30 +72,6 @@ fn request_encoding_matches_go() {
                 host: "example.com".into(),
                 port: 80,
                 network: "udp".into(),
-            }),
-        ),
-        (
-            "convert_to_plan",
-            7,
-            Method::ConvertToPlan(pb::ConvertToPlanRequest {
-                yaml: "rules: []\n".into(),
-                source_id: "sub-a".into(),
-                locale: "en".into(),
-                info_filter: "剩余".into(),
-            }),
-        ),
-        (
-            "export_plan",
-            8,
-            Method::ExportPlan(pb::ExportPlanRequest {
-                composition: Some(composition),
-                format: pb::ExportFormat::Generated.into(),
-                overrides,
-                options: Some(pb::RunOptions {
-                    mixed_port: 9347,
-                    tun_stack: pb::TunStack::Gvisor.into(),
-                    ..Default::default()
-                }),
             }),
         ),
     ];
@@ -240,25 +203,10 @@ fn decodes_go_routing_methods() {
     assert_eq!(node.r#type, "Http");
     assert_eq!(node.region, "ZZ");
     assert!(node.info);
-    let (_, Reply::ListGeoCategories(categories)) = response("list_geo_categories") else {
-        panic!()
-    };
-    let geosite = categories.geosite.unwrap();
-    assert_eq!(geosite.names, ["cn", "telegram"]);
-    assert_eq!(geosite.sha256, format!("ab{:062}", 0));
-    assert_eq!(geosite.updated_at_unix_ms, 1_761_696_000_000);
-    let geoip = categories.geoip.unwrap();
-    assert_eq!(geoip.names, ["cn"]);
-    assert_eq!(geoip.sha256, "");
 }
 
 #[test]
 fn decodes_go_plan_methods() {
-    let (_, Reply::PreviewGroup(preview)) = response("preview_group") else {
-        panic!()
-    };
-    check_node(&preview.nodes);
-    assert_eq!(preview.others, ["DIRECT"]);
     let (_, Reply::MatchRule(matched)) = response("match_rule") else {
         panic!()
     };
@@ -272,27 +220,4 @@ fn decodes_go_plan_methods() {
         "web",
     );
     assert_eq!(matched.chain, ["香港 01", "节点选择"]);
-    let (_, Reply::ConvertToPlan(converted)) = response("convert_to_plan") else {
-        panic!()
-    };
-    assert_eq!(converted.plan_json, r#"{"version":1}"#);
-    assert_eq!(
-        (
-            converted.group_count,
-            converted.merged_group_count,
-            converted.rule_count,
-            converted.raw_rule_count,
-            converted.entry_count
-        ),
-        (3, 1, 5, 1, 3)
-    );
-    let [skipped] = converted.skipped.as_slice() else {
-        panic!()
-    };
-    assert_eq!(skipped.rule, "RULE-SET,ads,REJECT");
-    assert_eq!(skipped.reason, "rule_set");
-    let (_, Reply::ExportPlan(export)) = response("export_plan") else {
-        panic!()
-    };
-    assert_eq!(export.yaml, "proxy-groups: []\n");
 }

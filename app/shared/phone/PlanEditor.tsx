@@ -1,5 +1,4 @@
-import { platform, signal, token, View } from "nsh";
-import { Glyph } from "../../ui/Controls";
+import { platform, signal, View } from "nsh";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, Toggle } from "../../ui/Mobile";
 import { groupName, ruleName } from "../fixtures/rules";
 import { templateRules } from "../fixtures/template.generated";
@@ -7,9 +6,6 @@ import { outbounds, planStore, type Group as PlanGroup, type Rule } from "../sta
 import { bilingual } from "../strings/feedback";
 import { networkStore } from "../state/networks";
 import { targetLabel } from "./Networks";
-
-// 我的方案's editors (D28), pushed over 规则: one rule (its condition and where it goes) and one
-// policy group (its name, kind and members). Changes apply with 完成; back leaves them.
 
 const t = bilingual({
   zh: {
@@ -43,25 +39,21 @@ const t = bilingual({
 });
 
 const placeholders: Record<string, string> = { "DOMAIN-SUFFIX": "example.com", DOMAIN: "www.example.com", "DOMAIN-KEYWORD": "example", "IP-CIDR": "10.0.0.0/8", GEOIP: "CN", "DST-PORT": "443", "PROCESS-NAME": "app" };
-// Process rules need a desktop: a phone's tunnel does not see which app made a connection.
 const kinds = () => Object.keys(t.kinds).filter(kind => kind !== "PROCESS-NAME" || !["ios", "android"].includes(platform.os));
 const sets = [...new Set(templateRules.filter(rule => rule.kind === "RULE-SET").map(rule => rule.value))];
 const resolvable = (rule: Rule) => rule.kind === "IP-CIDR" || rule.kind === "GEOIP" || (rule.kind === "RULE-SET" && rule.behavior === "ipcidr");
 
 export interface EditorProps { back: () => void; bottom: number; choose: (request: Choice) => void }
 
-/** One rule: `index` in the current plan, or null for a new one. */
-export function RulePage(props: EditorProps & { index: number | null; /** A new rule's condition, filled in (from a connection); it goes first. */ prefill?: Partial<Rule> | null }) {
+export function RulePage(props: EditorProps & { index: number | null; prefill?: Partial<Rule> | null }) {
   const store = planStore;
   const existing = props.index === null ? null : store.plan().rules[props.index];
-  // Where the rule is; it moves by dragging in the list (D39), not from here.
   const at = () => props.index;
   const draft = signal<Rule>(existing ? { ...existing } : props.prefill
     ? { kind: "DOMAIN-SUFFIX", value: "", target: store.plan().groups[0]?.name ?? "DIRECT", ...props.prefill }
     : { kind: "RULE-SET", value: sets[0], target: store.plan().groups[0]?.name ?? "DIRECT", behavior: "domain" });
   const match = () => draft().kind === "MATCH";
   const remove = signal(false);
-  // Groups, then the networks and the exits that are on (D105, as the desktops' D124), DIRECT and REJECT.
   const targets = () => [...store.plan().groups.map(group => group.name), ...networkStore.targets(), ...outbounds];
   function save() {
     const index = at();
@@ -108,7 +100,6 @@ export function RulePage(props: EditorProps & { index: number | null; /** A new 
   </View>;
 }
 
-/** One policy group: `name` in the current plan, or null for a new one. */
 export function GroupPage(props: EditorProps & { name: string | null }) {
   const store = planStore;
   const existing = props.name === null ? null : store.plan().groups.find(group => group.name === props.name) ?? null;
@@ -121,7 +112,6 @@ export function GroupPage(props: EditorProps & { name: string | null }) {
     if (name !== existing?.name && store.plan().groups.some(group => group.name === name)) return t.nameTaken;
     return "";
   };
-  // A group may name any other group, DIRECT or REJECT, but not itself.
   const candidates = () => [...store.plan().groups.map(group => group.name).filter(name => name !== existing?.name), ...outbounds];
   function save() {
     if (problem()) return;

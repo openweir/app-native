@@ -238,12 +238,13 @@ impl Writer<'_> {
                 if replace {
                     keep.insert(key);
                 }
-                values.extend(
-                    table
-                        .fields
-                        .iter()
-                        .map(|&(name, field)| sql_value(field, &row[name])),
-                );
+                values.extend(table.fields.iter().map(|&(name, field)| {
+                    if table.name == "profiles" && name == "path" {
+                        Sql::Null
+                    } else {
+                        sql_value(field, &row[name])
+                    }
+                }));
                 values.push(time(row).into());
                 if replace {
                     values.push(self.now.into());

@@ -17,7 +17,6 @@ import (
 	"github.com/openweir/app-native/core/internal/sysproxy"
 )
 
-// seats stands in for logind: its users by uid, and the session of each process.
 type seats struct {
 	users     map[uint32]logind.User
 	processes map[uint32]logind.Session
@@ -54,7 +53,6 @@ func (s *seats) SessionOf(_ context.Context, pid uint32) (logind.Session, error)
 	return session, nil
 }
 
-// desktopProxies stands in for the users' desktops, by the account the platform names.
 type desktopProxies map[string]sysproxy.Settings
 
 func (d desktopProxies) Read(user string) (sysproxy.Settings, error) {
@@ -83,8 +81,6 @@ func linuxMachine() (*linuxPlatform, *seats, desktopProxies) {
 	return &linuxPlatform{restart: func() {}, logind: users, proxies: proxies, dirs: rootDirs}, users, proxies
 }
 
-// A user is signed in while they have a session they signed in to that is not closing; their
-// service manager's session, which lingering keeps, does not count.
 func TestLinuxSessionsAreSignedInUsers(t *testing.T) {
 	platform, users, _ := linuxMachine()
 	users.users[1000] = logind.User{UID: 1000, Name: "alice", Timestamp: 1795340267506871, Display: "2", Sessions: []logind.Session{
@@ -121,8 +117,6 @@ func TestLinuxSessionsAreSignedInUsers(t *testing.T) {
 	}
 }
 
-// Only a user in an active local session may claim (D66). A program the desktop started under
-// the user's service manager is in no session, and their display session decides.
 func TestLinuxClaimNeedsAnActiveLocalSession(t *testing.T) {
 	platform, users, _ := linuxMachine()
 	user := logind.User{UID: 1000, Name: "alice", Display: "2", Sessions: []logind.Session{
@@ -154,12 +148,10 @@ func TestLinuxClaimNeedsAnActiveLocalSession(t *testing.T) {
 		t.Error("claim without a uid")
 	}
 
-	// The caller's own session decides where it has one: over SSH they may not claim, though
-	// they sit at the machine too.
 	users.users[1000] = user
 	users.processes[40] = user.Sessions[1]
 	users.processes[41] = user.Sessions[0]
-	users.processes[42] = graphical("9", 1001) // su to alice in bob's session, or a stale pid
+	users.processes[42] = graphical("9", 1001)
 	users.processes[44] = logind.Session{ID: "1", UID: 1000, Class: "manager", State: "active"}
 	for _, pid := range []uint32{40, 42} {
 		if err := platform.mayClaim(context.Background(), 1000, pid); !errors.Is(err, errNotLocal) {
@@ -177,8 +169,6 @@ func TestLinuxClaimNeedsAnActiveLocalSession(t *testing.T) {
 	}
 }
 
-// The service sets a user's proxy through systemd-run under the name logind knows them by, or
-// their uid where that name would not parse; never for a user who is not signed in.
 func TestLinuxProxyIsTheSignedInUsers(t *testing.T) {
 	platform, users, proxies := linuxMachine()
 	users.users[1000] = logind.User{UID: 1000, Name: "alice", Sessions: []logind.Session{graphical("2", 1000)}}
@@ -202,8 +192,6 @@ func TestLinuxProxyIsTheSignedInUsers(t *testing.T) {
 	}
 }
 
-// fakeACLs records the ACLs secure sets, as a file system that has them would keep them, or
-// fails as one without them does.
 type fakeACLs struct {
 	set     map[string][]byte
 	removed []string
@@ -239,9 +227,6 @@ func mode(t *testing.T, path string) os.FileMode {
 	return info.Mode().Perm()
 }
 
-// Root alone writes the service's directories. Others may pass through those without a reader,
-// to the home whose ACL lets its owner read it; a link, a file or someone else's directory
-// is refused.
 func TestLinuxSecureDir(t *testing.T) {
 	root := t.TempDir()
 	acls := &fakeACLs{set: map[string][]byte{}}
@@ -277,7 +262,6 @@ func TestLinuxSecureDir(t *testing.T) {
 	if !bytes.Equal(acls.set[accessACL], want) || !bytes.Equal(acls.set[defaultACL], want) {
 		t.Fatalf("ACLs %x", acls.set)
 	}
-	// Without ACLs the home stays root's alone.
 	acls.err = unix.EOPNOTSUPP
 	if err := d.secure(filepath.Join(users, "1001"), "1001"); err != nil {
 		t.Fatal(err)
@@ -309,8 +293,6 @@ func TestLinuxSecureDir(t *testing.T) {
 	}
 }
 
-// The ACL secure writes is one the kernel takes, where the test's file system has ACLs: the
-// owner of a file may set its ACL.
 func TestLinuxSecureDirSetsAnACLTheKernelTakes(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "1000")
 	d := rootDirs
@@ -331,11 +313,9 @@ func TestLinuxSecureDirSetsAnACLTheKernelTakes(t *testing.T) {
 			t.Fatalf("%s = %x, %v", name, buffer[:n], err)
 		}
 	}
-	// The access ACL's mask is the mode's group bits.
 	if got := mode(t, home); got != 0o750 {
 		t.Fatalf("home has mode %v", got)
 	}
-	// A directory without a reader loses the ACL.
 	if err := d.secure(home, ""); err != nil {
 		t.Fatal(err)
 	}

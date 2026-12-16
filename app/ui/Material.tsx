@@ -6,25 +6,14 @@ import { Glyph } from "./Controls";
 import { feel } from "./feel";
 import { glyphs, Surface, type ActionVariant } from "./Mobile";
 
-// The phone kit as Android draws it (D100–D104): Material 3 Expressive. The shared components in
-// Mobile.tsx hand their Android look to the functions here, so every page gets it and iOS keeps its
-// own untouched. Sizes are the M3 specs in dp: 48 dp touch targets, 56 dp list items, 40 dp
-// segmented buttons, 56 dp buttons on the home card, a 52 × 32 switch; type from the M3 scale (title
-// large 22, body large 16, body medium 14, label large 14, label small 11); colours from the theme's
-// tokens (app/android/nsh.json), surfaces tonal rather than drawn with lines.
-
 const words = { cancel: ["取消", "Cancel"], back: ["返回", "Back"], show: ["显示", "Show"], hide: ["隐藏", "Hide"] } as const;
 
-/** Motion (Android): colours and fades are short effects; what moves follows a spring, the
- * M3 Expressive fast spatial one, critically damped so a control lands without bouncing. */
 export const motion = {
   effect: 150,
-  /** M3's standard easing. */ ease: "cubic-bezier(0.2, 0, 0, 1)" as const,
-  /** M3 Expressive's fast spatial spring (stiffness 1400, damping ratio 0.9). */ spatial: "spring(1400, 67)" as const,
+  ease: "cubic-bezier(0.2, 0, 0, 1)" as const,
+  spatial: "spring(1400, 67)" as const,
 };
 
-/** Material Symbols-style glyphs Android uses where its idiom differs from iOS's (24-unit strokes,
- * drawn at 24 dp with a 2 dp line, as Material Symbols Rounded at weight 400). */
 export const symbols = {
   arrowBack: "M19 12H5 M11 18l-6-6 6-6",
   expandMore: "M7 10l5 5 5-5",
@@ -32,21 +21,15 @@ export const symbols = {
   openInNew: "M14 4h6v6 M20 4l-8 8 M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5",
 };
 
-/** Inside a top app bar: buttons there are plain icon and text buttons; elsewhere (over the home's
- * map) the same button floats on a tonal surface. */
 export const InBar = context(false);
 
 const ripple = { ripple: {} };
 const roundRipple = { ripple: { borderless: true, radius: 20 } };
 
-/** A floating surface over the map (the home's card, its buttons and labels): surface container,
- * opaque enough to read over any land, a level-2 shadow. */
 export function floating(radius: number): ViewStyle {
   return { borderRadius: radius, backgroundColor: token("glass"), boxShadow: `0 2px 8px 0 ${token("shadow-strong")}` };
 }
 
-/** The M3 icon button (48 dp target, a 40 dp round state layer), or, off a bar, a small FAB-like
- * tonal button floating over content. Text buttons take `round={false}`. */
 export function MaterialButton(props: { label: string; onPress: () => void; children: JSX.Element; round?: boolean; class?: string; testID?: string }) {
   const bar = InBar();
   return <If when={bar} else={
@@ -62,7 +45,6 @@ export function MaterialButton(props: { label: string; onPress: () => void; chil
   </If>;
 }
 
-/** A top app bar's text action (保存, 导入, 完成): an M3 text button, dimmed while it can't run. */
 export function MaterialTextButton(props: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; dimmed?: boolean;
   testID?: string; tone?: "primary" | "danger" }) {
   return <Button testID={props.testID} accessibilityLabel={props.label} onPress={props.onPress} disabled={props.disabled || props.busy} android={ripple}
@@ -76,17 +58,14 @@ export function MaterialTextButton(props: { label: string; onPress: () => void; 
   </Button>;
 }
 
-/** The back button of a pushed page's bar: Material's arrow. */
 export function BackButton(props: { onPress: () => void }) {
   return <Button accessibilityLabel={say(words.back)} onPress={props.onPress} android={roundRipple} class="size-12 rounded-full items-center justify-center">
     <Glyph path={symbols.arrowBack} size={24} weight={2} color={token("foreground")} />
   </Button>;
 }
 
-/** The top app bar's row (64 dp): a pushed page's back arrow and its title (title large, 22), or a tab
- * page's title, which fades in as the large title under it scrolls away; its actions at the end. */
 export function MaterialBar(props: { title: string; back?: () => void; actions?: JSX.Element; top: number; titleOpacity?: ViewStyle["opacity"];
-  /** A pushed page beside the list it was opened from (D186): its title without the arrow, the list being its way back. */ arrow?: boolean }) {
+  arrow?: boolean }) {
   const arrow = () => !!props.back && props.arrow !== false;
   return <View class="absolute left-1 right-1 h-16 flex-row items-center" style={{ top: props.top, pointerEvents: "box-none" }}>
     <InBar.Provider value={true}>
@@ -98,16 +77,12 @@ export function MaterialBar(props: { title: string; back?: () => void; actions?:
   </View>;
 }
 
-/** A tab page's large title (M3's medium flexible top app bar, headline medium 28), at the top of its
- * content: it scrolls up under the bar, whose small title then takes over. */
 export function LargeTitle(props: { title: string }) {
   return <View class="px-4 pt-2 pb-5">
     <Text class="text-foreground text-[28px] leading-9 line-clamp-2" role="header">{props.title}</Text>
   </View>;
 }
 
-/** A group of list items (D101): a section title in the primary colour, then the items on one rounded
- * tonal container, split by 2 dp gaps instead of lines, then its note. In a dialog it is the plain list. */
 export function MaterialGroup(props: { title?: string; note?: string; children: JSX.Element; class?: string }) {
   const plain = Surface() === "glass";
   return <View class={`${plain ? "" : "mx-4"} mb-6 ${props.class ?? ""}`}>
@@ -117,30 +92,20 @@ export function MaterialGroup(props: { title?: string; note?: string; children: 
   </View>;
 }
 
-/** The 2 dp gap between items of a group (what a hairline is on iOS), in the page's colour. */
 export function Gap() {
   return <If when={Surface() !== "glass"}><View class="absolute top-0 left-0 right-0 h-0.5 bg-background" /></If>;
 }
 
-/** A list pane beside the page it opened (D186): which of its rows that page came from, highlighted in the secondary
- * container, and telling it a row was pressed. Rows read it by their title. */
 export const PaneSelection = context<{ chosen: () => string | null; choose: (title: string) => void } | null>(null);
 
-/** An M3 list item: a leading icon or selection control, the headline (body large) and its supporting
- * text (body medium), a trailing control. A value that says where a setting stands is supporting text
- * under the headline, as Android's settings write it, unless a note already sits there. No chevrons:
- * Android's lists don't draw them. */
 export function MaterialCell(props: {
   title: string; note?: string; value?: string; tile?: JSX.Element; trailing?: JSX.Element; external?: boolean;
   destructive?: boolean; accent?: boolean; divider?: boolean; onPress?: () => void; disabled?: boolean; label?: string;
   selected?: boolean; testID?: string; card?: boolean; mark?: JSX.Element;
 }) {
   const below = () => !!props.value && !props.note;
-  // In a list pane, the row whose page is open beside it (D186).
   const pane = PaneSelection();
   const chosen = () => !!pane && !!props.onPress && pane.chosen() === props.title;
-  // A function, so each branch builds its own: one element moved between the branches loses its text
-  // when the branch it left is disposed (an onPress that comes and goes switches the branch).
   const body = () => <>
     <If when={props.divider}><Gap /></If>
     <If when={props.mark}><View class="w-6 items-center justify-center">{props.mark}</View></If>
@@ -163,8 +128,6 @@ export function MaterialCell(props: {
   </If>;
 }
 
-/** A list item's leading icon: 24 dp, the outlined glyph in on-surface-variant (Android's lists carry no
- * coloured tiles); a larger one is a tonal circle. */
 export function MaterialIcon(props: { path: string; size?: number }) {
   const size = () => props.size ?? 24;
   return <If when={size() > 32} else={
@@ -176,11 +139,7 @@ export function MaterialIcon(props: { path: string; size?: number }) {
   </If>;
 }
 
-/** The M3 switch: a 52 × 32 track, outlined with a small thumb while off, filled with the primary colour
- * and a larger thumb while on; the thumb travels on the spatial spring. */
 export function MaterialSwitch(props: { checked: boolean; label: string; onChange: (checked: boolean) => void; disabled?: boolean }) {
-  // Off: a 16 dp thumb centred 16 dp in; on: 24 dp, centred 16 dp from the end. The track's 2 dp
-  // border leaves 48 × 28 inside, so the thumb starts 6 dp in and moves 16 dp.
   return <Switch checked={props.checked} disabled={props.disabled} accessibilityLabel={props.label} hitSlop={8}
     onChange={({ checked }) => props.onChange(checked)}
     trackClass="w-[52px] h-8 rounded-full border-2 border-faint bg-track checked:bg-primary checked:border-primary justify-center disabled:opacity-40"
@@ -189,8 +148,6 @@ export function MaterialSwitch(props: { checked: boolean; label: string; onChang
     thumbStyle={{ transitionProperty: "all", transitionTimingFunction: motion.spatial, transitionDuration: reduceMotion() ? 0 : 250 }} />;
 }
 
-/** The M3 radio button (one of several) or checkbox (any of several), 20 dp and 18 dp, in the
- * primary colour once chosen. */
 export function MaterialMark(props: { checked: boolean; multiple?: boolean }) {
   const ring = () => token(props.checked ? "primary" : "muted-foreground");
   return <If when={props.multiple} else={
@@ -207,8 +164,6 @@ export function MaterialMark(props: { checked: boolean; multiple?: boolean }) {
   </If>;
 }
 
-/** M3 segmented buttons (the mode switch, a page's segments): one outlined 40 dp pill, the chosen
- * segment in the secondary container with a check before its label. */
 export function SegmentedButtons<Value extends string>(props: {
   label: string; options: Record<Value, string>; value: Value; disabled: boolean; choose: (value: Value) => void;
 }) {
@@ -228,8 +183,6 @@ export function SegmentedButtons<Value extends string>(props: {
   </RadioGroup>;
 }
 
-/** The home card's actions as M3 Expressive medium buttons (56 dp, label 16): filled, tonal, or tonal
- * with the error colour; the corners tighten while pressed, as M3 Expressive buttons morph. */
 export function MaterialAction(props: {
   label: string; variant: ActionVariant; onPress: () => void; icon?: string; busy?: boolean; disabled?: boolean;
   trailing?: string; accessibilityLabel?: string; class?: string; testID?: string;
@@ -250,9 +203,6 @@ export function MaterialAction(props: {
   </Button>;
 }
 
-/** A confirmation as an M3 basic dialog (D102): centred, 28 dp corners on surface container high, its
- * icon, the headline (24) and what it does, any choices, then the text buttons at the end. A
- * destructive action is in the error colour. */
 export function MaterialDialog(props: {
   open: boolean; title: string; message?: string; icon?: string; confirm: string; cancel?: string;
   destructive?: boolean; busy?: boolean; onClose: () => void; onConfirm: () => void; children?: JSX.Element;
@@ -278,8 +228,6 @@ export function MaterialDialog(props: {
   </Dialog>;
 }
 
-/** A form's text field inside a group, as M3's filled field: its label (body small) over the text (body
- * large), the label and an indicator at the bottom in the primary colour while it is being edited. */
 export function MaterialField(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
   keyboardType?: "default" | "url" | "number-pad"; mono?: boolean; masked?: boolean;
@@ -307,8 +255,6 @@ export function MaterialField(props: {
   </View>;
 }
 
-/** A field of several lines (a certificate, a key) as a filled text field: the label above, monospace text that grows
- * with what is pasted in, the 2 dp indicator in the primary colour while it is edited. */
 export function MaterialTextBlock(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
 }) {
@@ -325,7 +271,6 @@ export function MaterialTextBlock(props: {
   </View>;
 }
 
-/** A row's trailing icon button (ⓘ, update): 48 dp, on-surface-variant. */
 export function MaterialIconButton(props: { label: string; path: string; onPress: () => void; disabled?: boolean; spinning?: boolean }) {
   return <Button accessibilityLabel={props.label} disabled={props.disabled} onPress={props.onPress} android={roundRipple}
     class="size-12 -my-1 rounded-full items-center justify-center">
@@ -335,7 +280,6 @@ export function MaterialIconButton(props: { label: string; path: string; onPress
   </Button>;
 }
 
-/** M3's assist chip (从剪贴板粘贴, 扫码): 32 dp, 8 dp corners, an outline, its icon in the primary colour. */
 export function AssistChip(props: { label: string; icon: string; onPress: () => void }) {
   return <Button accessibilityLabel={props.label} onPress={props.onPress} android={ripple} hitSlop={8}
     class="h-8 rounded-lg border border-faint flex-row items-center gap-2 pl-2 pr-4">
@@ -344,8 +288,6 @@ export function AssistChip(props: { label: string; icon: string; onPress: () => 
   </Button>;
 }
 
-/** One destination of the navigation rail: its outlined glyph, and its selected glyph as the bottom bar's filled
- * icon draws it (what fills, what stays a line, a hole cut out by the even-odd rule). */
 export interface RailItem { title: string; outline: string; selected: { fill?: string; stroke?: string; evenodd?: boolean } }
 
 function RailGlyph(props: { item: RailItem; on: boolean; color: string }) {
@@ -367,10 +309,6 @@ function RailGlyph(props: { item: RailItem; on: boolean; color: string }) {
   }} />;
 }
 
-/** M3 Expressive's collapsed navigation rail (D186): 96 dp at the window's leading edge, on the page's surface, its
- * destinations from the top; each one's icon in a 56 × 32 active indicator over its label, as the bottom bar draws
- * them (the selected one filled and in the primary colour over the indicator at 12%). Screen readers hear a vertical
- * tab list; `left` is the safe area a phone turned sideways keeps under it. */
 export function NavigationRail(props: { items: RailItem[]; selected: number; onChange: (index: number) => void; label: string;
   top: number; left?: number; testID?: string }) {
   const tint = () => token("primary").slice(0, 7);

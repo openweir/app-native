@@ -1,7 +1,7 @@
 import { samples } from "../samples";
 import { cleanup, Clipboard, computed, signal } from "nsh";
 import { confirmAction, createFeedback } from "../../ui/Feedback";
-import type { Platform } from "../../ui/FormControls";
+import type { Platform } from "../../ui/skin";
 import { activityFixtures, levels, type Connection, type LogEntry, type Scenario } from "../fixtures/activity";
 import type * as Api from "../api/types";
 import { business, call } from "../live";
@@ -15,19 +15,21 @@ const time = (ms: number) => {
 };
 const levelOf: Record<Api.LogLevel, LogEntry["level"]> = { debug: "debug", info: "info", warning: "warn", error: "errorLevel" };
 
-/** Connections and logs from the business layer (D147), in the shape the pages take from the samples:
- * rates in KB/s, sizes in KB, the traffic history in MB/s, the newest log line first. */
 export function businessActivity(api: Api.OpenWeir) {
   const numbers = new Map<string, number>();
   const ids = new Map<number, string>();
+  let next = 0;
   const number = (id: string) => {
     let value = numbers.get(id);
-    if (value === undefined) { value = numbers.size; numbers.set(id, value); ids.set(value, id); }
+    if (value === undefined) { value = next++; numbers.set(id, value); ids.set(value, id); }
     return value;
+  };
+  const forgetClosed = (list: Api.ConnectionRow[]) => {
+    const open = new Set(list.map(row => row.id));
+    for (const [id, value] of numbers) if (!open.has(id)) { numbers.delete(id); ids.delete(value); }
   };
   const connection = (row: Api.ConnectionRow): Connection => ({
     id: number(row.id), host: row.host, protocol: row.network.toLowerCase() === "udp" ? "UDP" : "TCP", process: row.process, rule: row.rule,
-    // The business layer gives the chain from the rule's policy group to the node already (D147).
     route: row.chains.join(" → "), source: row.source, target: row.destination,
     rate: Math.round(row.down / 1000), volume: Math.round(row.download / 1000), up: Math.round(row.upload / 1000),
     duration: Math.max(0, Math.floor((Date.now() - row.startedAtMs) / 1000)), started: time(row.startedAtMs),
@@ -45,25 +47,25 @@ export function businessActivity(api: Api.OpenWeir) {
       seq = page.nextSeq;
       return { connections: rows, logs: page.rows.map(entry).reverse(), samples: history() };
     },
-    subscribe(receive: (rows: Connection[], entry: LogEntry | null, history: { down: number; up: number }[]) => void) {
+    subscribe(receive: (rows: Connection[], entries: LogEntry[], history: { down: number; up: number }[]) => void) {
       const stopConnections = api.Activity.onConnections(list => {
+        forgetClosed(list);
         rows = list.map(connection);
-        receive(rows, null, history());
+        receive(rows, [], history());
       });
       const stopLogs = api.Activity.onLogs(() => {
         const page = api.Activity.logs(seq, "debug", "");
         seq = page.nextSeq;
-        for (const row of page.rows) receive(rows, entry(row), history());
+        if (page.rows.length) receive(rows, page.rows.map(entry), history());
       });
       return () => { stopConnections(); stopLogs(); };
     },
     async closeConnections(list: number[]) {
       if (list.length > 1 && list.length === rows.length) await call(() => api.Activity.closeAll());
-      else for (const id of list) await call(() => api.Activity.closeConnection(ids.get(id) ?? ""));
+      else for (const key of list.map(id => ids.get(id)).filter(key => key !== undefined)) await call(() => api.Activity.closeConnection(key));
       rows = rows.filter(row => !list.includes(row.id));
       return rows;
     },
-    /** The log goes to a file in the app's Documents folder. */
     async exportLogs(text: string) {
       const folder = `${homedir()}/Documents`;
       const name = `openweir-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.log`;
@@ -120,10 +122,11 @@ export function createActivity(platform: Platform, language: () => Language, sce
       samples.set(snapshot.samples);
       entries.set(snapshot.logs.map(entry => ({ ...entry, message: maskLog(entry.message) })));
       phase.set("ready");
-      stop = api.subscribe((rows, entry, history) => {
+      stop = api.subscribe((rows, arrived, history) => {
         connections.set(rows);
         samples.set(history);
-        if (entry) (paused() ? pending : entries).update(previous => [{ ...entry, message: maskLog(entry.message) }, ...previous].slice(0, 500));
+        if (arrived.length) (paused() ? pending : entries).update(previous =>
+          [...arrived.slice(-500).reverse().map(entry => ({ ...entry, message: maskLog(entry.message) })), ...previous].slice(0, 500));
       });
     } catch { phase.set("error"); }
   }
@@ -164,5 +167,4 @@ export function createActivity(platform: Platform, language: () => Language, sce
     samples, logs, logQuery, level, paused, pending, togglePause, clear, close, output };
 }
 
-/** Whether connections and logs are recorded (D47): off until turned on in 设置, where they are then read. */
 export const activityLogging = signal(false);

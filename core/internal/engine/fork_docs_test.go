@@ -12,8 +12,6 @@ import (
 	"github.com/openweir/app-native/core/internal/admission"
 )
 
-// Keep the downloadable user templates valid as the fork evolves. Native-tag CI
-// covers Naive too; ordinary Go development builds intentionally don't include it.
 func TestForkDocumentedProfiles(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "..", "testdata", "mihomo-fork", "*.yaml"))
 	if err != nil || len(files) == 0 {
@@ -39,8 +37,6 @@ func TestForkDocumentedProfiles(t *testing.T) {
 					t.Skip("Naive examples are validated by the native-tag CI build")
 				}
 			}
-			// Templates contain no usable credentials. Substitute a parser-only key
-			// fixture and a loopback address; no connection is dialed by this test.
 			source = bytes.ReplaceAll(source, []byte("CHANGE_ME_REALITY_PUBLIC_KEY"), []byte("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))
 			source = bytes.ReplaceAll(source, []byte("CHANGE_ME_NOWHERE_KEY"), []byte("0123456789abcdef0123456789abcdef"))
 			source = bytes.ReplaceAll(source, []byte("proxy.example.com"), []byte("127.0.0.1"))

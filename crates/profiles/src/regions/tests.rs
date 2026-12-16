@@ -74,5 +74,27 @@ fn region_of_matches_go_vectors() {
     for line in include_str!("vectors.jsonl").lines() {
         let [name, code]: [String; 2] = serde_json::from_str(line).unwrap();
         assert_eq!(region_of(&name), code, "{name}");
+        assert_eq!(region_of(&name), classify(&name), "{name}");
     }
+}
+
+#[test]
+fn repeated_region_reads() {
+    let names: Vec<_> = (0..500)
+        .map(|i| {
+            format!(
+                "{} {i:03}",
+                ["HK", "Tokyo", "Seattle", "Sydney", "Transit"][i % 5]
+            )
+        })
+        .collect();
+    let start = std::time::Instant::now();
+    let known = names
+        .iter()
+        .cycle()
+        .take(10000)
+        .filter(|name| region_of(name) != OTHER)
+        .count();
+    println!("regions {:?}", start.elapsed());
+    assert_eq!(known, 8000);
 }

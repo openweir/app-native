@@ -36,6 +36,7 @@ error-not_text = 配置不是 UTF-8 文本
 error-empty_config = 配置为空
 error-file_unreadable = 无法读取文件
 error-config_missing = 配置文件丢失，请重新导入
+error-node_not_editable = 此节点无法编辑
 error-unknown_profile = 配置不存在
 error-no_profile = 尚未导入配置
 error-profile_in_use = 正在使用的配置需要先断开才能删除

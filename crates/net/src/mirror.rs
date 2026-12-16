@@ -1,8 +1,6 @@
-//! Ordered fallback for interchangeable public sources.
 use super::{HttpClient, Method, Policy, Request, Response, Url};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Candidate mirrors sharing an HTTP policy and a preferred starting host.
 pub struct Sources {
     client: HttpClient,
     policy: Policy,
@@ -10,7 +8,6 @@ pub struct Sources {
 }
 
 impl Sources {
-    /// Configure mirror requests.
     pub fn new(client: HttpClient, policy: Policy) -> Self {
         Self {
             client,
@@ -19,7 +16,6 @@ impl Sources {
         }
     }
 
-    /// Start with the last accepted host, wrapping once through the list.
     pub async fn first_answer<T>(
         &self,
         urls: &[Url],

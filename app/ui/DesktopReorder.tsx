@@ -3,14 +3,8 @@ import type { TouchProps } from "nsh/types";
 import { Button as Pressable } from "nsh/base";
 import { Icon, os } from "./Desktop";
 
-// Rows the desktops reorder by dragging (D39 on the desktops), set in a `Section` list: each row of one
-// height with a grip at its front. The row under the mouse follows it, the rows it passes make room, and
-// the list scrolls when the row nears its top or bottom edge. Dragging is the pointer's way; the same
-// moves stay in each row's menu (上移, 下移, 移到最前) for the keyboard and screen readers.
-
 type Measurable = { measure(): Promise<{ bounds: { size: { height: number } }; pagePosition: { y: number } } | null> };
 
-/** The scroll view a list drags in, so a dragged row can scroll it: give `ref` and `onScroll` to its `Scroll`. */
 export function createScroller() {
   let view: ScrollRef | undefined;
   const offset = signal(0);
@@ -18,7 +12,6 @@ export function createScroller() {
     ref: (node: ScrollRef) => { view = node; },
     onScroll: (e: { offset: { y: number } }) => offset.set(e.offset.y),
     offset: () => offset(),
-    /** Where the scroll view is on the page, for the edges that scroll it. */
     async edges() {
       const place = await (view as unknown as Measurable | undefined)?.measure();
       return place ? { top: place.pagePosition.y, bottom: place.pagePosition.y + place.bounds.size.height } : null;
@@ -29,8 +22,6 @@ export function createScroller() {
 }
 export type Scroller = ReturnType<typeof createScroller>;
 
-/** The order of `count()` rows of `height()` points, changed by dragging their grips: `move(from, to)` once
- * the mouse lets go. `enabled()` false (a filtered list) leaves the grips inert. */
 export function createReorder(options: { height: () => number; count: () => number; move: (from: number, to: number) => void;
   scroller?: Scroller; enabled?: () => boolean }) {
   const drag = signal<{ from: number; dy: number } | null>(null);
@@ -55,11 +46,8 @@ export function createReorder(options: { height: () => number; count: () => numb
   const stop = () => { clearInterval(timer); timer = undefined; drag.set(null); edges = null; };
   const allowed = () => options.enabled?.() !== false;
   return {
-    /** A row is being dragged: the others slide (only then, so a drop lands without a slide back). */
     dragging: () => drag() !== null,
-    /** The row being dragged. */
     lifted: (index: number) => drag()?.from === index,
-    /** How far a row moves: the dragged one follows the mouse, the ones it passed make room. */
     offset: (index: number) => {
       const current = drag();
       const to = target();
@@ -69,8 +57,6 @@ export function createReorder(options: { height: () => number; count: () => numb
       if (current.from > to && index >= to && index < current.from) return options.height();
       return 0;
     },
-    /** The touch handlers of a row's grip; `at` reads the row's place when a drag starts (rows keep their
-     * grips while the order changes under them). */
     handle: (at: () => number): TouchProps => PanResponder.create({
       onStartShouldSetPanResponder: allowed,
       onMoveShouldSetPanResponder: allowed,
@@ -90,7 +76,6 @@ export function createReorder(options: { height: () => number; count: () => numb
       onPanResponderRelease: () => {
         const to = target();
         const from = pointer.from;
-        // The new order and the rows' rest in one change: nothing slides back to where it was.
         batch(() => { stop(); if (to !== null && to !== from) options.move(from, to); });
       },
       onPanResponderTerminate: stop,
@@ -99,14 +84,8 @@ export function createReorder(options: { height: () => number; count: () => numb
 }
 export type Reorder = ReturnType<typeof createReorder>;
 
-/** The rows' heights on each desktop (the boards: macOS 44, Windows 46, GNOME 52). */
 export const tableRow = { macos: 44, windows: 46, linux: 52 }[os];
 
-/** A row of a list (inside a `Section` with `list`): its grip (or what holds the grip's place in a row
- * that does not move), its content, then what stays at its end (a menu button, a popup). Pressing the
- * content opens it (`onPress`; without it the row only shows); the secondary button opens its menu
- * (`onContextMenu`). While dragged it lifts over its neighbours; `animate` lets the others slide.
- * `hit` marks the row a test landed on. */
 export function TableRow(props: {
   children: JSX.Element; label: string; onPress?: () => void; onContextMenu?: (e: { pagePosition: { x: number; y: number } }) => void;
   trailing?: JSX.Element; height?: number; grip?: TouchProps; gripLabel?: string; fixed?: JSX.Element; lifted?: boolean; offset?: number;

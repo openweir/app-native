@@ -14,7 +14,7 @@ pub(super) fn parse(text: &str) -> Result<Vec<Value>, ProfileError> {
         .ok_or_else(invalid)
 }
 
-fn validate(node: &Value) -> Result<(), ProfileError> {
+pub(super) fn validate(node: &Value) -> Result<(), ProfileError> {
     let field = |key: &str| node[key].as_str().unwrap_or_default().trim();
     let kind = field("type");
     if field("name").is_empty() {
@@ -77,24 +77,6 @@ fn validate(node: &Value) -> Result<(), ProfileError> {
 }
 
 impl Profiles {
-    /// Only display metadata leaves the library; credentials stay in the config.
-    pub async fn manual_nodes(&self) -> Result<String, ProfileError> {
-        let core = &self.core;
-        let _guard = core.lock.lock().await;
-        let state = core.state.borrow();
-        let Some(profile) = state
-            .list
-            .profiles
-            .iter()
-            .find(|profile| profile.is_manual())
-        else {
-            return Ok("[]".into());
-        };
-        let nodes = parse(&core.store().read_config(&profile.id)?)?;
-        Ok(Value::Array(nodes.iter().map(|node| json!({"name":node["name"],"protocol":node["type"],"code":crate::regions::region_of(node["name"].as_str().unwrap_or_default())})).collect()).to_string())
-    }
-
-    /// Insert, replace by original name, or remove a manual proxy.
     pub async fn change_manual_node(
         &self,
         original: Option<&str>,
@@ -142,7 +124,7 @@ impl Profiles {
             let mut profile = self.profile("我的节点".into(), ProfileKind::File { path: None })?;
             profile.id = id;
             profile.has_rules = Some(false);
-            profile.proxy_count = Some(1);
+            profile.proxy_count = nodes::count(&text, &state.routing);
             self.add_locked(profile, text, None).await?;
             return Ok(());
         };
@@ -154,10 +136,15 @@ impl Profiles {
         let profile = &mut state.list.profiles[index];
         let inspection = core.read(&state.routing, profile, &text).await?;
         profile.updated_at = core.deps.clock.now();
-        profile.proxy_count = Some(count.try_into().map_err(|_| invalid())?);
+        profile.proxy_count = inspection
+            .as_ref()
+            .map(|read| read.node_count() as u32)
+            .or_else(|| nodes::count(&text, &state.routing));
         profile.unread = inspection.is_none();
         if let Some(inspection) = inspection {
             state.inspections.insert(id.clone(), inspection);
+        } else {
+            state.inspections.remove(&id);
         }
         if profile.in_pool && state.routing.mode.as_deref() == Some("plan") && !profile.unread {
             let plan = core.current_plan(&state.routing)?;

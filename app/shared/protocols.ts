@@ -1,15 +1,6 @@
-// What a node's form edits, protocol by protocol (D41, D84): every proxy type the kernels accept, each
-// with the keys of its config (as mihomo names them; a dot is a nested key) grouped the way the form
-// shows them. A field appears only where it applies (`when`). Values are kept as text or switches
-// and become the node's config through the business layer. Both kernels take every protocol and option
-// here (D84), but for what the iOS kernel doesn't support (D105): those stay listed on iOS, greyed.
-
 import { platform } from "nsh";
 
-/** What the iOS kernel doesn't support (D105): protocols, and Shadowsocks plugins (the `plugin` field's
- * values; kcptun and JLS once the form lists them). iOS shows them greyed with 此平台不支持, never hidden. */
 export const iosUnsupported = { protocols: ["sudoku", "openvpn", "zerotier", "easytier"], plugins: ["restls", "kcptun", "jls"] };
-/** Whether this platform's kernel lacks a protocol, or a Shadowsocks plugin. */
 export const unsupported = (id: string, list: keyof typeof iosUnsupported = "protocols") => platform.os === "ios" && iosUnsupported[list].includes(id);
 
 export type Value = string | boolean;
@@ -17,38 +8,27 @@ export type Values = Record<string, Value>;
 export type Section = "auth" | "transport" | "tls" | "advanced";
 
 export interface Field {
-  /** The config key; `a.b` is `b` inside `a`. */
   key: string;
-  /** `list`: comma-separated, written as a YAML list; `multiline`: text over several lines (a certificate, a key). */
   kind: "text" | "secret" | "number" | "choice" | "toggle" | "list" | "multiline";
   section: Section;
   options?: readonly string[];
-  /** How an option reads where its value alone says too little ([Chinese, English]); "" reads 无 otherwise. */
   labels?: Record<string, readonly [string, string]>;
-  /** Its name here, where the shared name for its key would mislead ([Chinese, English]). */
   label?: readonly [string, string];
-  /** Shown when unset (text); the first option or false otherwise. */
   initial?: Value;
-  /** Whether the field applies, given the others. */
+  missing?: Value;
   when?: (values: Values) => boolean;
-  /** The node can't connect without it: the form says so and keeps 完成 off until it is set. */
   required?: boolean | ((values: Values) => boolean);
-  /** A switch of the form, not a config key: the business layer writes what it turns on (Reality's options). */
-  local?: true;
-  /** Other values this one sets when it changes (turning Reality on picks a TLS fingerprint). */
+  presence?: string;
   implies?: (values: Values) => Values;
 }
 
 export interface Protocol {
-  /** The proxy's `type`. */
   id: string;
   label: string;
   fields: Field[];
-  /** False for nodes that join a network rather than dial a server (Tailscale, ZeroTier, EasyTier): no 服务器 or 端口. */
   address?: false;
 }
 
-/** Field names in both languages, by key (the last part of a nested key when not listed whole). */
 export const fieldNames: Record<string, [string, string]> = {
   password: ["密码", "Password"], uuid: ["UUID", "UUID"], username: ["用户名", "Username"], psk: ["预共享密钥", "Pre-shared key"],
   "auth-str": ["认证字符串", "Auth string"], key: ["密钥", "Key"], cipher: ["加密方式", "Cipher"], alterId: ["额外 ID", "Alter ID"],
@@ -77,7 +57,7 @@ export const fieldNames: Record<string, [string, string]> = {
   down: ["下行带宽 Mbps", "Download Mbps"], token: ["令牌（TUIC v4）", "Token (TUIC v4)"], "congestion-controller": ["拥塞控制", "Congestion control"],
   "udp-relay-mode": ["UDP 中继模式", "UDP relay mode"], "reduce-rtt": ["0-RTT", "0-RTT"], "heartbeat-interval": ["心跳间隔 ms", "Heartbeat ms"],
   "disable-sni": ["不发送 SNI", "Don't send SNI"], "private-key": ["私钥", "Private key"], "public-key": ["公钥", "Public key"],
-  "pre-shared-key": ["预共享密钥", "Pre-shared key"], ip: ["IPv4 地址", "IPv4 address"], ipv6: ["IPv6 地址", "IPv6 address"],
+  "pre-shared-key": ["预共享密钥", "Pre-shared key"], ip: ["IPv4 地址", "IPv4 address"], ipv6: ["IPv6 地址", "IPv6 address"], "ip-version": ["IP 版本", "IP version"],
   reserved: ["Reserved", "Reserved"], mtu: ["MTU", "MTU"], "persistent-keepalive": ["保活间隔 秒", "Keepalive seconds"], dns: ["DNS", "DNS"],
   "remote-dns-resolve": ["经隧道解析 DNS", "Resolve DNS through the tunnel"], amnezia: ["AmneziaWG", "AmneziaWG"],
   "idle-session-check-interval": ["空闲检查间隔 秒", "Idle check seconds"], "idle-session-timeout": ["空闲超时 秒", "Idle timeout seconds"],
@@ -103,19 +83,15 @@ export const fieldNames: Record<string, [string, string]> = {
   "identity-secret": ["身份私钥", "Identity secret"], planet: ["Planet 文件", "Planet file"], "network-name": ["网络名", "Network name"],
   "network-secret": ["网络密钥", "Network secret"], peers: ["对等节点", "Peers"], ipv4: ["IPv4 地址", "IPv4 address"], dhcp: ["DHCP", "DHCP"],
   "exit-nodes": ["出口节点", "Exit nodes"], "enable-encryption": ["加密", "Encryption"], "encryption-algorithm": ["加密算法", "Encryption algorithm"],
-  forward: ["转发目标", "Forward to"], ws: ["WebSocket", "WebSocket"], mux: ["多路复用", "Multiplexing"],
+  forward: ["服务器指定目标", "Server picks the target"], ws: ["WebSocket", "WebSocket"], mux: ["多路复用", "Multiplexing"],
 };
 
-/** Client fingerprints the desktop kernel's uTLS takes ("" sends the TLS library's own ClientHello). */
 const fingerprints = ["", "chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized",
   "chrome120", "firefox120", "safari16"] as const;
-/** QUIC congestion controllers (TUIC, ShadowQUIC, MASQUE, TrustTunnel). */
 const congestion = ["bbr", "cubic", "new_reno", "bbr_meta_v1", "bbr_meta_v2"] as const;
 const required = true;
 const unless = (key: string) => (values: Values) => !String(values[key] ?? "").trim();
 
-/** TLS as most protocols have it: an optional switch, the name to send, Reality, the check, a certificate
- * pin, ALPN, a client fingerprint, ECH. Each part can be left out where the protocol has no such key. */
 function tls(options: {
   optional?: boolean; nameKey?: "sni" | "servername"; reality?: boolean; skipVerify?: boolean; pin?: boolean;
   alpn?: boolean; fingerprint?: boolean; ech?: boolean;
@@ -126,8 +102,7 @@ function tls(options: {
   if (options.optional) fields.push({ key: "tls", kind: "toggle", section: "tls", initial: false });
   fields.push({ key: options.nameKey ?? "sni", kind: "text", section: "tls", when: on });
   if (options.reality) {
-    // Reality is uTLS: the desktop kernel refuses it without a client fingerprint, so turning it on picks Chrome.
-    fields.push({ key: "reality", kind: "toggle", section: "tls", initial: false, local: true, when: on,
+    fields.push({ key: "reality", kind: "toggle", section: "tls", initial: false, presence: "reality-opts", when: on,
       implies: (values): Values => values.reality === true && !values["client-fingerprint"] ? { "client-fingerprint": "chrome" } : {} },
     { key: "reality-opts.public-key", kind: "secret", section: "tls", required, when: values => on(values) && values.reality === true },
     { key: "reality-opts.short-id", kind: "text", section: "tls", when: values => on(values) && values.reality === true });
@@ -146,7 +121,6 @@ function tls(options: {
   return fields;
 }
 
-/** The transports V2Ray-style protocols run over, with each one's own fields. */
 function transport(networks: readonly string[]): Field[] {
   const is = (...names: string[]) => (values: Values) => names.includes(String(values.network));
   return [
@@ -168,17 +142,19 @@ function transport(networks: readonly string[]): Field[] {
   ];
 }
 
-/** ShadowTLS around a TLS protocol (`shadow-tls-opts`). */
 function shadowTls(): Field[] {
   const on = (values: Values) => values["shadow-tls"] === true;
   return [
-    { key: "shadow-tls", kind: "toggle", section: "transport", initial: false, local: true },
+    { key: "shadow-tls", kind: "toggle", section: "transport", initial: false, presence: "shadow-tls-opts" },
     { key: "shadow-tls-opts.password", kind: "secret", section: "transport", required, when: on },
-    { key: "shadow-tls-opts.version", kind: "choice", section: "transport", options: ["3", "2", "1"], when: on },
+    { key: "shadow-tls-opts.version", kind: "choice", section: "transport", options: ["3", "2", "1"], missing: "2", when: on },
   ];
 }
 
 const udp: Field = { key: "udp", kind: "toggle", section: "advanced", initial: true };
+const ipVersion: Field = { key: "ip-version", kind: "choice", section: "advanced", options: ["", "ipv4", "ipv6"], labels: {
+  "": ["自动", "Automatic"], ipv4: ["IPv4", "IPv4"], ipv6: ["IPv6", "IPv6"],
+  "ipv4-prefer": ["优先 IPv4", "Prefer IPv4"], "ipv6-prefer": ["优先 IPv6", "Prefer IPv6"], dual: ["双栈", "Dual stack"] } };
 const ssCiphers = [
   "aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
   "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305",
@@ -191,7 +167,7 @@ const ssCiphers = [
 const plugin = (values: Values, ...names: string[]) => names.includes(String(values.plugin));
 const http1 = (values: Values) => plugin(values, "v2ray-plugin", "gost-plugin");
 
-export const protocols: Protocol[] = [
+const declared: Protocol[] = [
   { id: "ss", label: "Shadowsocks", fields: [
     { key: "cipher", kind: "choice", section: "auth", options: ssCiphers, initial: "aes-256-gcm" },
     { key: "password", kind: "secret", section: "auth", required: values => values.cipher !== "none" },
@@ -205,10 +181,10 @@ export const protocols: Protocol[] = [
     { key: "plugin-opts.tls", kind: "toggle", section: "transport", initial: false, when: http1 },
     { key: "plugin-opts.skip-cert-verify", kind: "toggle", section: "transport", initial: false,
       when: values => http1(values) && values["plugin-opts.tls"] === true },
-    { key: "plugin-opts.mux", kind: "toggle", section: "transport", initial: true, when: http1 },
+    { key: "plugin-opts.mux", kind: "toggle", section: "transport", initial: true, missing: true, when: http1 },
     { key: "plugin-opts.v2ray-http-upgrade", kind: "toggle", section: "transport", initial: false, when: values => plugin(values, "v2ray-plugin") },
     { key: "plugin-opts.password", kind: "secret", section: "transport", required, when: values => plugin(values, "shadow-tls", "restls") },
-    { key: "plugin-opts.version", kind: "choice", section: "transport", options: ["3", "2", "1"], when: values => plugin(values, "shadow-tls") },
+    { key: "plugin-opts.version", kind: "choice", section: "transport", options: ["3", "2", "1"], missing: "2", when: values => plugin(values, "shadow-tls") },
     { key: "plugin-opts.version-hint", kind: "choice", section: "transport", options: ["tls13", "tls12"], when: values => plugin(values, "restls") },
     { key: "plugin-opts.restls-script", kind: "text", section: "transport", when: values => plugin(values, "restls") },
     { key: "client-fingerprint", kind: "choice", section: "transport", options: fingerprints, when: values => plugin(values, "shadow-tls", "restls") },
@@ -239,13 +215,12 @@ export const protocols: Protocol[] = [
   { id: "vless", label: "VLESS", fields: [
     { key: "uuid", kind: "secret", section: "auth", required },
     { key: "encryption", kind: "text", section: "auth" },
-    // Vision runs over raw TCP with TLS or Reality (or with VLESS encryption).
     { key: "flow", kind: "choice", section: "auth", options: ["", "xtls-rprx-vision"],
       when: values => values.network === "tcp" || !!String(values.encryption ?? "").trim() && values.encryption !== "none" },
     ...transport(["tcp", "ws", "http", "h2", "grpc", "xhttp"]),
     ...shadowTls(),
     ...tls({ optional: true, nameKey: "servername", reality: true }),
-    { key: "packet-encoding", kind: "choice", section: "advanced", options: ["xudp", "packetaddr", ""] },
+    { key: "packet-encoding", kind: "choice", section: "advanced", options: ["xudp", "packetaddr"] },
     udp,
   ] },
   { id: "trojan", label: "Trojan", fields: [
@@ -288,11 +263,10 @@ export const protocols: Protocol[] = [
     ...tls({ fingerprint: false, ech: false }),
   ] },
   { id: "tuic", label: "TUIC", fields: [
-    // TUIC v5 signs in with a UUID and password; v4 with a token alone.
     { key: "uuid", kind: "secret", section: "auth", required: unless("token") },
     { key: "password", kind: "secret", section: "auth", required: unless("token") },
     { key: "token", kind: "secret", section: "auth" },
-    { key: "congestion-controller", kind: "choice", section: "transport", options: congestion },
+    { key: "congestion-controller", kind: "choice", section: "transport", options: congestion, missing: "new_reno" },
     { key: "udp-relay-mode", kind: "choice", section: "transport", options: ["native", "quic"] },
     { key: "reduce-rtt", kind: "toggle", section: "transport", initial: false },
     { key: "udp-over-stream", kind: "toggle", section: "advanced", initial: false },
@@ -304,7 +278,6 @@ export const protocols: Protocol[] = [
     { key: "private-key", kind: "secret", section: "auth", required },
     { key: "public-key", kind: "secret", section: "auth", required },
     { key: "pre-shared-key", kind: "secret", section: "auth" },
-    // The peer's routes come from the addresses (0.0.0.0/0 and ::/0): at least one of them.
     { key: "ip", kind: "text", section: "transport", required: unless("ipv6") },
     { key: "ipv6", kind: "text", section: "transport" },
     { key: "dns", kind: "list", section: "transport" },
@@ -312,7 +285,7 @@ export const protocols: Protocol[] = [
     { key: "reserved", kind: "text", section: "advanced" },
     { key: "mtu", kind: "number", section: "advanced", initial: "1408" },
     { key: "persistent-keepalive", kind: "number", section: "advanced" },
-    { key: "amnezia", kind: "toggle", section: "advanced", initial: false, local: true },
+    { key: "amnezia", kind: "toggle", section: "advanced", initial: false, presence: "amnezia-wg-option" },
     ...["jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4"].map((name): Field => ({ key: `amnezia-wg-option.${name}`, kind: "number",
       section: "advanced", label: [name[0].toUpperCase() + name.slice(1), name[0].toUpperCase() + name.slice(1)],
       when: values => values.amnezia === true })),
@@ -332,37 +305,32 @@ export const protocols: Protocol[] = [
     { key: "username", kind: "text", section: "auth", required },
     { key: "password", kind: "secret", section: "auth", required },
     { key: "quic", kind: "toggle", section: "transport", initial: false },
-    { key: "quic-congestion-control", kind: "choice", section: "transport", options: ["bbr", "bbr2", "cubic", "reno"], when: values => values.quic === true },
-    // Naive's TLS is Chromium's: only the name to send.
+    { key: "quic-congestion-control", kind: "choice", section: "transport", options: ["bbr", "bbr2", "cubic", "reno"], missing: "cubic", when: values => values.quic === true },
     { key: "sni", kind: "text", section: "tls" },
     { key: "insecure-concurrency", kind: "number", section: "advanced" },
-    // Naive carries UDP over TCP only: the business layer writes udp-over-tcp with udp.
-    { ...udp, initial: false },
-    { key: "udp-over-tcp-version", kind: "choice", section: "advanced", options: ["1", "2"], when: values => values.udp === true },
+    { key: "udp-over-tcp", kind: "toggle", section: "advanced", label: ["UDP 转发（UDP over TCP）", "UDP relay (UDP over TCP)"], initial: false },
+    { key: "udp-over-tcp-version", kind: "choice", section: "advanced", options: ["1", "2"], missing: "2", when: values => values["udp-over-tcp"] === true },
   ] },
   { id: "nowhere", label: "Nowhere", fields: [
     { key: "password", kind: "secret", section: "auth", required },
     { key: "network", kind: "choice", section: "transport", options: ["tcp", "udp"] },
-    { key: "morph", kind: "toggle", section: "transport", initial: true },
+    { key: "morph", kind: "toggle", section: "transport", initial: true, missing: true },
     { key: "tcp-prelude", kind: "choice", section: "transport", options: ["fade", "full8", "low7"], when: values => values.network !== "udp" },
     { key: "udp-prelude", kind: "choice", section: "transport", options: ["fade", "full8", "low7"], when: values => values.network === "udp" },
-    // Nowhere's TLS takes a name and a pin, nothing else.
     { key: "sni", kind: "text", section: "tls" },
     { key: "pin", kind: "text", section: "tls" },
     { key: "handshake-timeout", kind: "number", section: "advanced" },
     { key: "setup-timeout", kind: "number", section: "advanced" },
-    udp,
+    { ...udp, missing: true },
   ] },
   { id: "snell", label: "Snell", fields: [
     { key: "psk", kind: "secret", section: "auth", required },
-    // Versions 1–6 (5 is 4's wire, without the QUIC proxy mode); 6 has its own modes and a user key.
-    { key: "version", kind: "choice", section: "auth", options: ["6", "5", "4", "3", "2", "1"], initial: "5" },
+    { key: "version", kind: "choice", section: "auth", options: ["6", "5", "4", "3", "2", "1"], initial: "5", missing: "1" },
     { key: "mode", kind: "choice", section: "auth", options: ["default", "unshaped", "unsafe-raw"], when: values => values.version === "6" },
     { key: "userkey", kind: "secret", section: "auth", when: values => values.version === "6" },
     { key: "obfs-opts.mode", kind: "choice", section: "transport", options: ["", "http", "tls"], when: values => values.version !== "6" },
     { key: "obfs-opts.host", kind: "text", section: "transport", when: values => values.version !== "6" && !!values["obfs-opts.mode"] },
     { key: "reuse", kind: "toggle", section: "advanced", initial: false, when: values => Number(values.version) >= 4 },
-    // UDP from version 3.
     { ...udp, when: values => Number(values.version) >= 3 },
   ] },
   { id: "http", label: "HTTP", fields: [
@@ -389,7 +357,7 @@ export const protocols: Protocol[] = [
   { id: "shadowquic", label: "ShadowQUIC", fields: [
     { key: "username", kind: "text", section: "auth", required },
     { key: "password", kind: "secret", section: "auth", required },
-    { key: "congestion-controller", kind: "choice", section: "transport", options: congestion },
+    { key: "congestion-controller", kind: "choice", section: "transport", options: congestion, missing: "new_reno" },
     { key: "zero-rtt", kind: "toggle", section: "transport", initial: false },
     { key: "udp-over-stream", kind: "toggle", section: "transport", initial: false },
     { key: "up", kind: "number", section: "transport" },
@@ -400,11 +368,10 @@ export const protocols: Protocol[] = [
   { id: "sudoku", label: "Sudoku", fields: [
     { key: "key", kind: "secret", section: "auth", required },
     { key: "aead-method", kind: "choice", section: "auth", options: ["chacha20-poly1305", "aes-128-gcm", "none"] },
-    { key: "table-type", kind: "choice", section: "transport", options: ["prefer_ascii", "prefer_entropy", "up_ascii_down_entropy", "up_entropy_down_ascii"] },
+    { key: "table-type", kind: "choice", section: "transport", options: ["prefer_ascii", "prefer_entropy", "up_ascii_down_entropy", "up_entropy_down_ascii"], missing: "prefer_entropy" },
     { key: "padding-min", kind: "number", section: "transport", initial: "10" },
     { key: "padding-max", kind: "number", section: "transport", initial: "30" },
-    // The HTTP mask is on unless turned off.
-    { key: "http-mask", kind: "toggle", section: "transport", initial: true },
+    { key: "http-mask", kind: "toggle", section: "transport", initial: true, missing: true },
     { key: "http-mask-mode", kind: "choice", section: "transport", options: ["legacy", "stream", "poll", "auto", "ws"], when: values => values["http-mask"] === true },
     { key: "http-mask-tls", kind: "toggle", section: "transport", initial: false,
       when: values => values["http-mask"] === true && ["stream", "poll", "auto"].includes(String(values["http-mask-mode"])) },
@@ -420,7 +387,7 @@ export const protocols: Protocol[] = [
     { key: "uri", kind: "text", section: "transport" },
     { key: "network", kind: "choice", section: "transport", options: ["", "h2", "h3-l4proxy"],
       labels: { "": ["HTTP/3", "HTTP/3"], h2: ["HTTP/2", "HTTP/2"], "h3-l4proxy": ["HTTP/3 四层代理", "HTTP/3 layer-4 proxy"] } },
-    { key: "congestion-controller", kind: "choice", section: "transport", options: congestion, when: values => values.network !== "h2" },
+    { key: "congestion-controller", kind: "choice", section: "transport", options: congestion, missing: "new_reno", when: values => values.network !== "h2" },
     { key: "sni", kind: "text", section: "tls" },
     { key: "skip-cert-verify", kind: "toggle", section: "tls", initial: false },
     { key: "mtu", kind: "number", section: "advanced", initial: "1280" },
@@ -430,7 +397,7 @@ export const protocols: Protocol[] = [
     { key: "username", kind: "text", section: "auth", required },
     { key: "password", kind: "secret", section: "auth", required },
     { key: "quic", kind: "toggle", section: "transport", initial: false },
-    { key: "congestion-controller", kind: "choice", section: "transport", options: congestion, when: values => values.quic === true },
+    { key: "congestion-controller", kind: "choice", section: "transport", options: congestion, missing: "new_reno", when: values => values.quic === true },
     ...tls(),
     { key: "max-connections", kind: "number", section: "advanced" },
     udp,
@@ -449,10 +416,10 @@ export const protocols: Protocol[] = [
     { key: "cipher", kind: "text", section: "advanced" },
     { key: "data-ciphers", kind: "list", section: "advanced" },
     { key: "auth", kind: "text", section: "advanced" },
-    { key: "comp-lzo", kind: "toggle", section: "advanced", initial: false },
+    { key: "comp-lzo", kind: "choice", section: "advanced", options: ["", "yes", "no"],
+      labels: { yes: ["开启", "On"], no: ["关闭", "Off"] } },
     { key: "mtu", kind: "number", section: "advanced" },
     { key: "dns", kind: "list", section: "advanced" },
-    udp,
   ] },
   { id: "tailscale", label: "Tailscale", address: false, fields: [
     { key: "auth-key", kind: "secret", section: "auth", required },
@@ -475,11 +442,11 @@ export const protocols: Protocol[] = [
     { key: "network-name", kind: "text", section: "auth", required },
     { key: "network-secret", kind: "secret", section: "auth" },
     { key: "peers", kind: "list", section: "transport", required },
-    { key: "dhcp", kind: "toggle", section: "transport", initial: true },
+    { key: "dhcp", kind: "toggle", section: "transport", initial: true, missing: true },
     { key: "ipv4", kind: "text", section: "transport", required: values => values.dhcp !== true, when: values => values.dhcp !== true },
     { key: "hostname", kind: "text", section: "transport" },
     { key: "exit-nodes", kind: "list", section: "transport" },
-    { key: "enable-encryption", kind: "toggle", section: "advanced", initial: true },
+    { key: "enable-encryption", kind: "toggle", section: "advanced", initial: true, missing: true },
     { key: "encryption-algorithm", kind: "text", section: "advanced", when: values => values["enable-encryption"] === true },
     { key: "mtu", kind: "number", section: "advanced" },
     udp,
@@ -487,7 +454,7 @@ export const protocols: Protocol[] = [
   { id: "gost-relay", label: "GOST Relay", fields: [
     { key: "username", kind: "text", section: "auth" },
     { key: "password", kind: "secret", section: "auth" },
-    { key: "forward", kind: "text", section: "transport" },
+    { key: "forward", kind: "toggle", section: "transport", initial: false },
     { key: "ws", kind: "toggle", section: "transport", initial: false },
     { key: "ws-opts.path", kind: "text", section: "transport", when: values => values.ws === true },
     { key: "ws-opts.headers.Host", kind: "text", section: "transport", when: values => values.ws === true },
@@ -496,13 +463,11 @@ export const protocols: Protocol[] = [
     udp,
   ] },
 ];
+export const protocols = declared.map(protocol => protocol.address === false ? protocol : { ...protocol, fields: [...protocol.fields, ipVersion] });
 
-export const protocolOf = (id: string) => protocols.find(protocol => protocol.id === id) ?? protocols[0];
-/** The fields that apply now, in the form's order. */
+export const protocolOf = (id: string): Protocol => protocols.find(protocol => protocol.id === id) ?? (id ? { id, label: id, fields: [] } : protocols[0]);
 export const visibleFields = (protocol: Protocol, values: Values) => protocol.fields.filter(field => !field.when || field.when(values));
-/** Whether the node needs this field set now. */
 export const isRequired = (field: Field, values: Values) => typeof field.required === "function" ? field.required(values) : !!field.required;
-/** A protocol's values where nothing is set: each field's initial value (the first option, off, or empty). */
 export function initialValues(protocol: Protocol): Values {
   const values: Values = {};
   for (const field of protocol.fields) {
@@ -510,4 +475,101 @@ export function initialValues(protocol: Protocol): Values {
     values[field.key] = field.initial ?? (field.kind === "toggle" ? false : field.kind === "choice" ? field.options?.[0] ?? "" : "");
   }
   return values;
+}
+
+type Proxy = Record<string, unknown>;
+export interface NodeSettings {
+  name: string; protocol: string; server: string; port: string; values: Values;
+  saved?: { document: Proxy; server: string; port: string; values: Values };
+}
+
+export const knownProtocol = (id: string) => protocols.some(protocol => protocol.id === id);
+export const protocolText = (settings: NodeSettings) => `${protocolOf(settings.protocol).label}${settings.values.reality === true ? " Reality" : ""}`;
+export const protocolLabel = (id: string) => knownProtocol(id) ? protocolOf(id).label : id;
+
+const objectAt = (proxy: Proxy, path: string[], create: boolean) => {
+  let target: Proxy | undefined = proxy;
+  for (const part of path) {
+    if (target && create && (target[part] === null || typeof target[part] !== "object")) target[part] = {};
+    target = target?.[part] as Proxy | undefined;
+  }
+  return target;
+};
+function put(proxy: Proxy, key: string, value: unknown) {
+  const path = key.split(".");
+  const last = path.pop()!;
+  objectAt(proxy, path, true)![last] = value;
+}
+function drop(proxy: Proxy, key: string) {
+  const path = key.split(".");
+  const last = path.pop()!;
+  delete objectAt(proxy, path, false)?.[last];
+  while (path.length) {
+    const parent = objectAt(proxy, path, false);
+    if (!parent || Object.keys(parent).length) return;
+    delete objectAt(proxy, path.slice(0, -1), false)?.[path[path.length - 1]];
+    path.pop();
+  }
+}
+const stored = (field: Field, value: Value) =>
+  field.kind === "number" ? Number(value) : field.kind === "list" ? String(value).split(",").map(item => item.trim()).filter(Boolean) : value;
+
+export function documentOf(settings: NodeSettings) {
+  const protocol = protocolOf(settings.protocol);
+  const saved = settings.saved?.document.type === settings.protocol ? settings.saved : undefined;
+  const proxy: Proxy = saved ? JSON.parse(JSON.stringify(saved.document)) as Proxy : {};
+  const name = settings.name.trim();
+  if (!saved || name !== String(saved.document.name ?? "").trim()) proxy.name = name;
+  proxy.type = settings.protocol;
+  if (protocol.address !== false) {
+    if (!saved || settings.server !== saved.server) proxy.server = settings.server.trim();
+    if (!saved || settings.port !== saved.port) proxy.port = Number(settings.port);
+  }
+  const before = saved ? visibleFields(protocol, saved.values) : [];
+  const shown = visibleFields(protocol, settings.values);
+  for (const field of protocol.fields) {
+    const value = settings.values[field.key];
+    const was = before.includes(field);
+    if (field.presence) {
+      if (saved && value === saved.values[field.key]) continue;
+      if (value === true) put(proxy, field.presence, objectAt(proxy, field.presence.split("."), false) ?? {});
+      else drop(proxy, field.presence);
+    } else if (!shown.includes(field)) {
+      if (was && !shown.some(other => other.key === field.key)) drop(proxy, field.key);
+    } else if (saved && was && value === saved.values[field.key]) continue;
+    else if (value === undefined || value === "") drop(proxy, field.key);
+    else put(proxy, field.key, stored(field, value));
+  }
+  return JSON.stringify(proxy);
+}
+
+export function settled(protocol: Protocol, before: Values | null, after: Values): Values {
+  const was = before ? visibleFields(protocol, before) : [];
+  const values = { ...after };
+  for (const field of visibleFields(protocol, after)) {
+    if (was.includes(field) || field.kind !== "choice" || !field.options) continue;
+    const value = values[field.key];
+    if (typeof value !== "string" || !field.options.includes(value)) values[field.key] = field.initial ?? field.missing ?? field.options[0];
+  }
+  return values;
+}
+
+const absent = (field: Field): Value => field.missing
+  ?? (field.kind === "toggle" ? false : field.kind === "choice" && !field.options?.includes("") ? field.options?.[0] ?? "" : "");
+
+export function settingsFromDocument(text: string): NodeSettings {
+  const document = JSON.parse(text) as Proxy;
+  const protocol = protocolOf(String(document.type ?? ""));
+  const at = (path: string) => objectAt(document, path.split("."), false);
+  const values: Values = {};
+  for (const field of protocol.fields) {
+    if (field.key in values) continue;
+    if (field.presence) { values[field.key] = at(field.presence) !== undefined; continue; }
+    const value = at(field.key) as unknown;
+    values[field.key] = value === undefined || value === null ? absent(field)
+      : field.kind === "toggle" ? value === true : Array.isArray(value) ? value.join(", ") : String(value);
+  }
+  const server = String(document.server ?? "");
+  const port = document.port === undefined ? "" : String(document.port);
+  return { name: String(document.name ?? ""), protocol: protocol.id, server, port, values, saved: { document, server, port, values } };
 }

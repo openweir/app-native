@@ -12,19 +12,11 @@ import { chosenProfile, hasProfile } from "./profiles";
 import { latencyStore } from "../state/latency";
 import { zh } from "../zh";
 
-// 分流 on the business layer (D143): the running kernel's own policy groups, drawn as the sample
-// pages draw theirs (MobileNodes.tsx): one row per group saying what it uses, a group's page with
-// its other choices (its automatic member, the groups it names, DIRECT) and its nodes by region.
-// Disconnected, the groups preview the next connection's configuration and a delay test dials the
-// servers over TCP (D156); connected, they are the kernel's. Global mode lists GLOBAL's nodes on this
-// page, flat, each chosen with a tap (D188): no GLOBAL row to open, no groups or DIRECT, no regions.
-
 const best = (members: Node[]) => {
   const known = members.map(server => server.latency).filter((value): value is number => value !== null);
   return known.length ? Math.min(...known) : null;
 };
 
-/** 全部测速 for the kernel: the gauge, or a spinner while its groups are measured. */
 function MeasureButton(props: { home: HomeState; available: boolean }) {
   const spin = createMotion();
   effect(() => {
@@ -40,20 +32,17 @@ function MeasureButton(props: { home: HomeState; available: boolean }) {
   </GlassButton>;
 }
 
-/** What a group uses, as its row says it: the node, or the group or route it goes through. */
 function uses(group: LiveGroup) {
   if (!group.node) return group.now;
   return group.node.name === group.now ? group.now : `${group.now} · ${group.node.name}`;
 }
 
-/** The group global mode routes through, as the kernel and the configuration name it. */
 const GLOBAL = "GLOBAL";
 
 export function LiveNodes(props: { home: HomeState; back: () => void; bottom: number; openGroup: (name: string) => void }) {
   const home = props.home;
   const groups = () => home.groups();
   const global = () => home.mode() === "global";
-  // GLOBAL's own nodes, in region order: the region groups it also names only show what they pick from.
   const globalGroup = () => groups().find(group => group.name === GLOBAL);
   const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
   const listed = () => global() ? globalNodes().length > 0 : groups().length > 0;
@@ -74,7 +63,6 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
     failed.set("");
     home.selectIn(group.name, name).catch(error => failed.set(errorText(error)));
   };
-  // A test the business layer ran over TCP instead of the method chosen in 测速 says so (D156).
   const methodNames: Record<string, string> = { url: "URL", connect: "Connect", icmp: "ICMP", tcp: "TCP" };
   const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(methodNames[latencyStore.value().method] ?? latencyStore.value().method) : "";
   return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
@@ -131,10 +119,6 @@ function Empty(props: { title: string; body: string }) {
   </View>;
 }
 
-/** A group's page: search and the region chips, its other choices, then a card per region with its
- * nodes. A choice is tagged 已选 and the page returns (D51); a group the kernel picks for itself
- * (自动选择, 故障转移) only shows. A region's own row chooses the region (D40): its region group, or its
- * fastest node kept fastest. */
 export function LiveGroupPage(props: { home: HomeState; name: string; back: () => void; bottom: number }) {
   const home = props.home;
   const group = () => home.groups().find(item => item.name === props.name);
@@ -164,15 +148,12 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
     }, error => failed.set(errorText(error)));
   };
   const regionOn = (row: LiveRegion) => !!group() && home.regionChosenIn(group()!, row);
-  // A region group's nodes aren't this group's members: they only show what it picks from.
   const using = (row: LiveRegion, name: string) => row.own && !regionOn(row) && group()?.now === name;
   const text = () => query().trim().toLowerCase();
   const filtered = () => region() !== "" || !!text();
-  // Regions in order of their fastest node; those that time out go last.
   const rows = () => [...group()?.regions ?? []].sort((a, b) => (best(a.nodes) ?? Infinity) - (best(b.nodes) ?? Infinity));
   const shown = (row: LiveRegion) => row.nodes
     .filter(server => (region() === "" || region() === row.region.code) && `${row.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text()));
-  /** A choice that isn't a node: the group's automatic member, a group it names, DIRECT or REJECT. */
   const ways = () => {
     const current = group();
     if (!current) return [];
@@ -218,7 +199,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
             chosen={regionOn(row())} chosenLabel={zh.inUse} onPress={group()?.selectable ? () => chooseRegion(row()) : undefined}
             trailing={<Latency value={best(shown(row()))} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
           <Each of={shown(row())} key={server => server.name}>{server =>
-            <CardRow flat indent title={server().name} detail={server().protocol} divider
+            <CardRow flat title={server().name} detail={server().protocol} divider
               chosen={using(row(), server().name)} chosenLabel={zh.inUse} disabled={!group()?.selectable}
               onPress={row().own ? () => choose(server().name) : undefined}
               trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />

@@ -20,6 +20,32 @@ fn builtin(id: &str, group_type: &str) -> PlanGroup {
     }
 }
 
+pub(crate) fn blank(mut plan: Plan) -> Plan {
+    let mut needed = std::collections::BTreeSet::from([plan.fallback.clone()]);
+    loop {
+        let count = needed.len();
+        for group in &plan.groups {
+            if needed.contains(&group.id) {
+                needed.extend(
+                    group.conditions["others"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned),
+                );
+            }
+        }
+        if count == needed.len() {
+            break;
+        }
+    }
+    plan.groups.retain(|group| needed.contains(&group.id));
+    plan.rules.clear();
+    plan.rule_providers.clear();
+    plan
+}
+
 pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
     plan.id = new_id("p");
     plan.source_id = None;
@@ -32,7 +58,6 @@ pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
 
 mod editor;
 pub(crate) use editor::{extract, from_view, parse_template, view};
-/// Build a plan from the same resource that generates preview fixtures.
 pub fn default_plan(name: &str) -> Plan {
     editor::template(name)
 }
@@ -165,7 +190,6 @@ fn project_egress(stored: &Value) -> serde_json::Map<String, Value> {
     result
 }
 
-/// Serialize a plan with localized built-in names.
 pub fn plan_json(plan: &Plan, locale: &str) -> String {
     let mut document = json!({"version": 1, "locale": locale, "fallback": plan.fallback});
     document["groups"] = Value::Array(plan.groups.iter().map(group_entry).collect());

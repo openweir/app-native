@@ -17,7 +17,6 @@ import (
 	"testing"
 )
 
-// The tests sign with a key pair of their own, made afresh each run.
 func testKey(t *testing.T) (string, ed25519.PrivateKey) {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
@@ -35,7 +34,6 @@ func write(t *testing.T, path string, data []byte) string {
 	return path
 }
 
-// release is a release's three files as the UI downloads them, into a directory of the user's.
 type release struct {
 	pkg, sums, signature string
 }
@@ -67,7 +65,7 @@ func TestTheUpdateKeyIsAnEd25519PublicKeyInBase64(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{
-		"", // a build without OPENWEIR_LINUX_UPDATE_KEY
+		"",
 		key[:len(key)-4],
 		base64.StdEncoding.EncodeToString(make([]byte, 64)),
 		strings.TrimRight(key, "="),
@@ -108,9 +106,6 @@ func TestTheSignatureCoversSHA256SUMS(t *testing.T) {
 	}
 }
 
-// The formats are RFC 8032's, as scripts/sign_sums.py writes them and the UI reads them
-// (tests/test_sign_sums.py checks the same vector): the public key's 32 bytes in base64, and
-// the signature's 64 bytes as they are. This is §7.1's TEST 2, over the message 0x72.
 func TestTheFormatsAreRFC8032s(t *testing.T) {
 	public, _ := hex.DecodeString("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
 	signature, _ := hex.DecodeString("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da" +
@@ -206,12 +201,12 @@ func TestThePackageIsTheReleasesAndNewer(t *testing.T) {
 		ok     bool
 	}{
 		{deb, packageInfo{"openweir", "1.1.0", "amd64"}, true},
-		{deb, packageInfo{"openweir", "1.1.0-1", "amd64"}, true}, // nfpm's release
+		{deb, packageInfo{"openweir", "1.1.0-1", "amd64"}, true},
 		{rpm, packageInfo{"openweir", "1.1.0", "aarch64"}, true},
 		{deb, packageInfo{"openweir-nightly", "1.1.0", "amd64"}, false},
 		{deb, packageInfo{"openweir", "1.1.0", "arm64"}, false},
-		{rpm, packageInfo{"openweir", "1.1.0", "arm64"}, false}, // rpm calls it aarch64
-		{deb, packageInfo{"openweir", "1.2.0", "amd64"}, false}, // not the version its name says
+		{rpm, packageInfo{"openweir", "1.1.0", "arm64"}, false},
+		{deb, packageInfo{"openweir", "1.2.0", "amd64"}, false},
 		{deb, packageInfo{"openweir", "1:1.1.0", "amd64"}, false},
 		{deb, packageInfo{"openweir", "", "amd64"}, false},
 		{update{installed: "1.1.0", arch: "amd64", format: "deb"}, packageInfo{"openweir", "1.1.0", "amd64"}, false},
@@ -254,7 +249,7 @@ func TestTheCopiesRefuseLinksAndOddFiles(t *testing.T) {
 		says   string
 	}{
 		{link, 4, "symbolic link"},
-		{fifo, 4, "not a regular file"}, // and it does not wait for a writer
+		{fifo, 4, "not a regular file"},
 		{dir, 4, "not a regular file"},
 		{source, 3, "more than 3 bytes"},
 		{filepath.Join(dir, "missing"), 4, "no such file"},
@@ -326,13 +321,12 @@ func TestThePackageManagerIsTheFormats(t *testing.T) {
 	}
 }
 
-// fakeTools answers the queries with info and records what would run.
 type fakeTools struct {
 	info    packageInfo
 	failRun error
 	queries [][]string
 	ran     [][]string
-	seen    []string // the copies' directory's files while the package manager runs
+	seen    []string
 }
 
 func (f *fakeTools) tools() packageTools {
@@ -462,7 +456,6 @@ func TestAnUpdateInstallsOnlyWhatChecksOut(t *testing.T) {
 	})
 }
 
-// dpkg-deb's answer is read from a real package; the CI runners and Debian have dpkg-deb.
 func TestDpkgDebSaysWhatAPackageIs(t *testing.T) {
 	if _, err := os.Stat(dpkgDeb); err != nil {
 		t.Skip("no dpkg-deb on this machine")
@@ -473,7 +466,6 @@ func TestDpkgDebSaysWhatAPackageIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(root, "DEBIAN", "control"), []byte(control))
-	// dpkg-deb wants the usual modes, whatever the umask.
 	for _, path := range []string{root, filepath.Join(root, "DEBIAN")} {
 		if err := os.Chmod(path, 0o755); err != nil {
 			t.Fatal(err)
@@ -528,7 +520,6 @@ func TestThePackageFormatIsTheMarkers(t *testing.T) {
 	}
 }
 
-// Run by anyone else, the helper stops before it reads a file; as root, without pkexec too.
 func TestTheUpdateHelperRunsAsRootThroughPkexec(t *testing.T) {
 	err := installUpdate("/tmp/OpenWeir-1.1.0-linux-x64.deb", "/tmp/SHA256SUMS", "/tmp/SHA256SUMS.sig")
 	if os.Geteuid() != 0 {
@@ -545,7 +536,6 @@ func TestTheUpdateHelperRunsAsRootThroughPkexec(t *testing.T) {
 	}
 }
 
-// main exits with the code an error carries through any wrapping, and 1 otherwise.
 func TestTheExitCodeSurvivesWrapping(t *testing.T) {
 	err := fmt.Errorf("outer: %w", refused(errors.New("bad signature")))
 	if code := asExit(t, err); code != exitRefused {

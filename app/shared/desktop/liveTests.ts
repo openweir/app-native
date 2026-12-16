@@ -1,27 +1,21 @@
 import { expect, open, test, type Platform } from "nsh/test";
 import { activityWords } from "./activity/strings";
 
-// The desktop app on a business layer (D160–D164): the desktops' fixture (fixture.ts, opened by each
-// app's Fixture.tsx) stands in for the `openweir` module, so these run the wiring the app runs against
-// the service, headless.
-
 const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./Fixture.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "light", host: { params },
 });
 const label = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.label ?? "";
+const nameOf = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.name ?? "";
 
 export function liveTests(platform: Platform) {
   test("live: the home connects through the business layer and 规则 lists the subscription's plan beside 默认 (D189)", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
-    // The fixture's provider brings a profile: the home offers to connect, no first-use card.
     expect(app.count("id:first-use")).toBe(0);
     await app.press("id:connect");
     await app.clock!.runFor(1200);
     await app.press("label:规则");
     await app.clock!.runFor(600);
-    // One plan routes every subscription, 默认 on a new install; the subscription's rules are a plan of
-    // its own, tagged 订阅.
     expect(label(app, "id:plan-default")).toContain("当前");
     expect(label(app, "id:plan-demo-rules")).toContain("订阅");
     await app.press("id:plan-demo-rules");
@@ -29,7 +23,6 @@ export function liveTests(platform: Platform) {
     expect(app.count("text:DOMAIN-SUFFIX,example.org")).toBe(1);
     expect(app.count("text:MATCH")).toBeGreaterThan(0);
     expect(app.count("id:rules-add")).toBe(0);
-    // The tester tries its rules, as written.
     await app.type("id:rule-tester", "www.example.org");
     await app.clock!.runFor(600);
     expect(app.texts().some(text => text.startsWith("www.example.org 匹配第 1 条"))).toBe(true);
@@ -37,7 +30,6 @@ export function liveTests(platform: Platform) {
     await app.type("id:rule-tester", "10.1.2.3");
     await app.clock!.runFor(600);
     expect(app.texts().some(text => text.startsWith("10.1.2.3 匹配第 2 条") && text.endsWith("DIRECT"))).toBe(true);
-    // 策略组: its groups as it names them (its main group, Proxy).
     await app.press("label:策略组 1");
     await app.clock!.runFor(400);
     expect(app.texts()).toContain("Proxy");
@@ -63,7 +55,6 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(400);
     await app.press("label:策略组 27");
     await app.clock!.runFor(400);
-    // Disconnected: the kernel runs no network.
     expect(label(app, "id:network-家里")).toContain("已停用");
     await app.press("label:首页 >> nth=0");
     await app.press("id:connect");
@@ -102,17 +93,127 @@ export function liveTests(platform: Platform) {
     expect(app.texts()).not.toContain(activityWords.zh.offTitle);
   });
 
+  test("live: a subscription's node lists disconnected, keeps its edit through connecting and an update, and restores", async () => {
+    const app = await launch(platform);
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:plan-example.org-1-nodes");
+    await app.press("id:plan-example.org-1-nodes");
+    const row = "id:node-provider:demo-0";
+    await app.waitFor(row);
+    expect(app.count("id:node-provider:demo-1")).toBe(1);
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "jp-1.example.net");
+    await app.clear("id:node-server");
+    await app.type("id:node-server", "jp-edit.example.net");
+    await app.press("id:save-node");
+    await app.waitUntil(() => nameOf(app, row).includes("已修改"));
+    await app.press("label:首页 >> nth=0");
+    await app.press("id:connect");
+    await app.clock!.runFor(1200);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:subscriptions-page");
+    await app.press("id:update-all");
+    await app.clock!.runFor(1200);
+    await app.press("id:plan-example.org-1-nodes");
+    await app.waitFor(row);
+    expect(nameOf(app, row)).toContain("已修改");
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "jp-edit.example.net");
+    app.onDialog(() => "还原");
+    await app.press("id:restore-node");
+    await app.waitFor("text:已还原为订阅中的设置");
+    await app.waitUntil(() => !nameOf(app, row).includes("已修改"));
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "jp-1.example.net");
+  });
+
+  test("live: a subscription's nodes that could not be read are read again when the subscriptions change", async () => {
+    const app = await launch(platform, { nodesFailOnce: true });
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:plan-example.org-1-nodes");
+    await app.press("id:plan-example.org-1-nodes");
+    await app.clock!.runFor(300);
+    expect(app.count("id:node-provider:demo-0")).toBe(0);
+    await app.press("id:update-all");
+    await app.clock!.runFor(1200);
+    await app.waitFor("id:node-provider:demo-0");
+  });
+
+  test("live: a subscription whose nodes cannot be edited lists them without a node page to open", async () => {
+    const app = await launch(platform, { nodesReadOnly: true });
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:plan-example.org-1-nodes");
+    await app.press("id:plan-example.org-1-nodes");
+    await app.waitFor("id:node-provider:demo-0");
+    const opened = await app.press("id:node-provider:demo-0").then(() => true, () => false);
+    await app.clock!.runFor(300);
+    expect(opened).toBe(false);
+    expect(app.count("id:node-server")).toBe(0);
+    expect(app.count("id:node-provider:demo-0")).toBe(1);
+  });
+
+  test("live: an IP stack the business layer refuses goes back to the saved choice", async () => {
+    const app = await launch(platform, { refuseIpv4Once: true });
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.press("label:连接");
+    await app.waitFor("id:settings-ip-stack");
+    await app.press("id:settings-ip-stack");
+    await app.press("仅 IPv4");
+    await app.clock!.runFor(300);
+    expect(app.count("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝")).toBe(0);
+    expect(app.count("text:网络支持 IPv6 时才用 IPv6，两者都能用时优先 IPv4")).toBe(1);
+    await app.press("id:settings-ip-stack");
+    await app.press("仅 IPv4");
+    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
+  });
+
+  test("live: a setting the business layer keeps refusing is written once per change, not again and again", async () => {
+    const app = await launch(platform, { tunnelRefusals: 3 });
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.press("label:连接");
+    await app.waitFor("id:settings-ip-stack");
+    for (let refused = 0; refused < 2; refused++) {
+      await app.press("id:settings-ip-stack");
+      await app.press("仅 IPv4");
+      await app.clock!.runFor(300);
+      expect(app.count("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝")).toBe(0);
+    }
+    await app.press("id:settings-ip-stack");
+    await app.press("仅 IPv4");
+    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
+  });
+
+  test("live: a provider's plan downloads again on its update, and keeps its automatic updates in the business layer", async () => {
+    const app = await launch(platform);
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:account-example.org");
+    await app.press("id:account-example.org");
+    await app.waitUntil(() => app.texts().some(text => /^720\ds ago$/.test(text)));
+    await app.press("id:provider-update");
+    await app.waitUntil(() => app.texts().some(text => /^\d{1,2}s ago$/.test(text)));
+    await app.waitFor("id:provider-interval >> text:每天");
+    await app.press("id:provider-interval");
+    await app.press("role:option[每 6 小时]");
+    await app.waitFor("id:provider-interval >> text:每 6 小时");
+    await app.press("id:provider-auto");
+    await app.waitFor("id:provider-interval", { state: "gone" });
+  });
+
   test("live: 设置 keeps the close behaviour in the business layer and says what the desktop can't do yet", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
     await app.press("label:设置");
     await app.clock!.runFor(800);
-    // The kernel's version is the business layer's; macOS says the service runs here, the others on 高级.
     if (platform === "macos") {
       expect(app.texts()).toContain("服务运行中");
       expect(app.texts()).toContain("fixture");
     } else expect(app.texts().some(text => text.includes("内核 fixture"))).toBe(true);
-    // The fixture's closeAction is hide: the window stays in the tray.
     if (platform === "linux") {
       expect(app.accessibility("id:settings-background")?.checked).toBe("true");
       await app.press("id:settings-background");
@@ -121,7 +222,6 @@ export function liveTests(platform: Platform) {
       await app.press("退出 OpenWeir");
     }
     await app.clock!.runFor(600);
-    // The tray icon is the desktop's own preference, kept in the business layer's desktopSettings.
     const tray = app.accessibility("id:settings-tray")?.checked;
     await app.press("id:settings-tray");
     await app.clock!.runFor(600);

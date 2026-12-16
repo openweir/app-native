@@ -20,8 +20,6 @@ import (
 	"github.com/openweir/app-native/core/internal/product"
 )
 
-// stubEngine is the core as the dispatcher sees it, without mihomo. Start waits for
-// release when there is one.
 type stubEngine struct {
 	control.Engine
 	running atomic.Bool
@@ -47,8 +45,6 @@ func (e *stubEngine) Start(admission.Profile) (*controlpb.CompositionReport, err
 
 func (e *stubEngine) Stop() error { e.running.Store(false); return nil }
 
-// front opens alice's service in root behind the real dispatcher, as service_windows.go
-// wires them. hung receives what the watchdog takes for a hung core.
 func front(t *testing.T, root string, platform Platform, engine *stubEngine) (service *Service, dispatcher *control.Dispatcher, hung chan operation.Failure) {
 	t.Helper()
 	if err := SaveRecord(root, Record{SID: alice, Session: 1}); err != nil {
@@ -81,10 +77,6 @@ func handle(t *testing.T, dispatcher *control.Dispatcher, caller peer.Identity, 
 	return response
 }
 
-// An owner disconnects while the OS is slow to take their system proxy. Their Stop keeps its
-// intent at once: it waits neither for the proxy write nor for the Start that made it, and
-// the watchdog takes nothing for a hung core. The Start then finds itself superseded and
-// stops the core, so a replacement process would not bring the tunnel back.
 func TestStopIsKeptWhileTheSystemProxyIsSlow(t *testing.T) {
 	machine := newMachine()
 	machine.sessions[1] = alice
@@ -134,10 +126,6 @@ func TestStopIsKeptWhileTheSystemProxyIsSlow(t *testing.T) {
 	}
 }
 
-// A sign-out or a new power event cancels an automatic resume whose Start already entered
-// the core. The resume still waits for that Start, so its crash-loop guard stays until the
-// Start is over; a guard cleared early would let a replacement process resume a hung Start
-// again.
 func TestCancelledResumeKeepsItsGuardWhileTheStartRuns(t *testing.T) {
 	root := t.TempDir()
 	machine := newMachine()
@@ -154,7 +142,6 @@ func TestCancelledResumeKeepsItsGuardWhileTheStartRuns(t *testing.T) {
 	}
 	engine := &stubEngine{entered: make(chan struct{}), release: make(chan struct{})}
 	service, dispatcher, _ := front(t, root, machine, engine)
-	// This exercises resume after the current logon has been verified by SignedIn.
 	service.loginVerified = true
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -179,9 +166,6 @@ func TestCancelledResumeKeepsItsGuardWhileTheStartRuns(t *testing.T) {
 	}
 }
 
-// After a crash, the service answers on its pipe while the owner's tunnel comes back: Attach
-// leaves the resume to the background, and a Stop the owner sends meanwhile keeps its intent
-// at once, then ends the resume once the core is done starting.
 func TestAttachLeavesTheResumeToTheBackground(t *testing.T) {
 	root := t.TempDir()
 	machine := newMachine()
@@ -198,7 +182,6 @@ func TestAttachLeavesTheResumeToTheBackground(t *testing.T) {
 	}
 	engine := &stubEngine{entered: make(chan struct{}), release: make(chan struct{})}
 	service, dispatcher, hung := front(t, root, machine, engine)
-	// The owner is still in the logon that connected before the crash.
 	logon, err := machine.SessionLogonTime(1)
 	if err != nil {
 		t.Fatal(err)

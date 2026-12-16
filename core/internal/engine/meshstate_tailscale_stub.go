@@ -10,8 +10,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// mihomo refuses Tailscale outbounds in this build, so none ever runs.
-
 func tailscaleStatus(context.Context, *outbound.Tailscale, *controlpb.MeshStatus) error {
 	return errNoTailscale
 }

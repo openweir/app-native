@@ -1,7 +1,7 @@
 use super::*;
 #[cfg(test)]
 mod tests;
-use client::{Connection, LogEntry, RunState};
+use client::{Connection, LogEntry};
 use jiff::{Timestamp, tz::TimeZone};
 use std::{
     collections::{HashMap, VecDeque},
@@ -61,7 +61,6 @@ impl Rates {
 }
 
 impl ConnectionRow {
-    /// Show the oldest connections first for duration and equal rates or byte counts.
     pub fn arrange<'a>(
         rows: &'a [Self],
         query: &str,
@@ -139,6 +138,7 @@ impl Connections {
         self: Arc<Self>,
         backend: Arc<dyn KernelBackend>,
         mut visible: watch::Receiver<bool>,
+        state: watch::Receiver<TunnelState>,
     ) {
         let mut rates = Rates::default();
         loop {
@@ -150,16 +150,20 @@ impl Connections {
                 }
                 continue;
             }
-            let running = backend
-                .get_status()
-                .await
-                .is_ok_and(|status| status.state == RunState::Running);
-            let flows = if running && self.rows.receiver_count() > 0 && *visible.borrow() {
+            let running = state.borrow().phase == Phase::Connected;
+            let flows = if running {
                 backend.poll_connections().await.unwrap_or_default()
             } else {
                 vec![]
             };
-            self.rows.send_replace(rates.track(flows, Instant::now()));
+            let rows = rates.track(flows, Instant::now());
+            self.rows.send_if_modified(|current| {
+                if *current == rows {
+                    return false;
+                }
+                *current = rows;
+                true
+            });
             tokio::select! {
                 _ = sleep(Duration::from_secs(1)) => (),
                 _ = self.rows.closed() => (),
@@ -255,7 +259,9 @@ fn subscription(level: LogLevel) -> LogLevel {
     }
 }
 fn log_interval(visible: bool, page: Page) -> Duration {
-    if visible && page == Page::Activity {
+    if !visible {
+        Duration::from_secs(60)
+    } else if page == Page::Activity {
         Duration::from_millis(500)
     } else {
         Duration::from_secs(10)
@@ -298,7 +304,7 @@ impl Logs {
                     continue;
                 }
                 interval = next;
-                if interval == Duration::from_secs(10) {
+                if interval >= Duration::from_secs(10) {
                     deadline = Instant::now() + interval;
                     continue;
                 }
@@ -314,7 +320,6 @@ impl Logs {
     }
 }
 
-/// Subscriber-paced connections and independent log collection.
 pub struct ActivityService {
     shared: Arc<Shared>,
     connections: Arc<Connections>,
@@ -323,7 +328,7 @@ pub struct ActivityService {
 }
 
 impl ActivityService {
-    pub(super) fn new(shared: Arc<Shared>) -> Self {
+    pub(super) fn new(shared: Arc<Shared>, state: watch::Receiver<TunnelState>) -> Self {
         let connections = Arc::new(Connections {
             rows: watch::Sender::new(vec![]),
             wake: Notify::new(),
@@ -336,11 +341,11 @@ impl ActivityService {
             }),
         });
         let level = watch::Sender::new(LogLevel::Info);
-        shared.handle.spawn(
-            connections
-                .clone()
-                .monitor(shared.backend.clone(), shared.foreground.subscribe()),
-        );
+        shared.handle.spawn(connections.clone().monitor(
+            shared.backend.clone(),
+            shared.foreground.subscribe(),
+            state,
+        ));
         shared.handle.spawn(logs.clone().monitor(
             shared.backend.clone(),
             shared.foreground.subscribe(),
@@ -354,7 +359,6 @@ impl ActivityService {
             level,
         }
     }
-    /// Poll only while at least one listener is active.
     pub fn connections(&self) -> watch::Receiver<Vec<ConnectionRow>> {
         let receiver = self.connections.rows.subscribe();
         if self.connections.rows.receiver_count() == 1 {
@@ -376,15 +380,12 @@ impl ActivityService {
             })
             .await
     }
-    /// Close the named connection.
     pub async fn close_connection(&self, id: String) -> Result<(), AppError> {
         self.close(Some(id)).await
     }
-    /// Close every connection.
     pub async fn close_all(&self) -> Result<(), AppError> {
         self.close(None).await
     }
-    /// Read matching lines after the cursor.
     pub fn logs(&self, since_seq: u64, level: LogLevel, query: String) -> LogPage {
         self.logs
             .buffer
@@ -392,18 +393,15 @@ impl ActivityService {
             .unwrap_or_else(|error| error.into_inner())
             .page(since_seq, level, &query)
     }
-    /// Subscribe to cursor changes without stopping collection.
     pub fn logs_cursor(&self) -> watch::Receiver<LogsCursor> {
         self.logs.cursor.subscribe()
     }
-    /// Change the minimum collected level.
     pub async fn set_log_level(&self, level: LogLevel) -> Result<(), AppError> {
         let threshold = subscription(level);
         self.level
             .send_if_modified(|current| std::mem::replace(current, threshold) != threshold);
         Ok(())
     }
-    /// Pause presentation, not collection.
     pub fn pause_logs(&self, paused: bool) {
         self.logs.update(|buffer| {
             if paused {
@@ -413,7 +411,6 @@ impl ActivityService {
             }
         });
     }
-    /// Clear buffered entries.
     pub fn clear_logs(&self) {
         self.logs.update(|buffer| {
             buffer.lines.clear();
@@ -422,7 +419,6 @@ impl ActivityService {
             }
         });
     }
-    /// Format matching lines for export.
     pub fn export_logs(&self, level: LogLevel, query: String) -> String {
         export(&self.logs(0, level, query).rows, TimeZone::system())
     }

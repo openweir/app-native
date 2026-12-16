@@ -13,9 +13,6 @@ import (
 	"github.com/openweir/app-native/core/internal/admission"
 )
 
-// These tests stand pipes in for the TUN: none of them opens a TUN or touches the
-// network. The descriptor handling on a real TUN runs in CI (tun_fd_linux_test.go).
-
 func pipe(t *testing.T) int {
 	t.Helper()
 	var fds [2]int
@@ -63,7 +60,6 @@ func TestHostTUNKeepsTheDuplicateWhileTheSettingsHold(t *testing.T) {
 	if first.FileDescriptor <= 2 || first.FileDescriptor == host.fd || !isOpen(first.FileDescriptor) {
 		t.Fatalf("mihomo got descriptor %d (host %d)", first.FileDescriptor, host.fd)
 	}
-	// mihomo runs it, as ReCreateTun records it.
 	running := first
 	running.Sort()
 
@@ -82,7 +78,6 @@ func TestHostTUNKeepsTheDuplicateWhileTheSettingsHold(t *testing.T) {
 	if changed.FileDescriptor == first.FileDescriptor || host.dup != changed.FileDescriptor {
 		t.Fatalf("changed settings kept descriptor %d", changed.FileDescriptor)
 	}
-	// mihomo closes the duplicate it replaces.
 	_ = unix.Close(first.FileDescriptor)
 }
 
@@ -99,7 +94,6 @@ func TestHostTUNSettleLeavesOtherFilesAlone(t *testing.T) {
 		t.Fatal("settle let go of the duplicate mihomo runs on")
 	}
 
-	// mihomo closed the duplicate with its TUN, and the number now belongs to another file.
 	if err := unix.Dup2(pipe(t), dup); err != nil {
 		t.Fatal(err)
 	}

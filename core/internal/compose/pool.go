@@ -13,44 +13,33 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// Source is one subscription in the pool.
 type Source struct {
 	ID   string
 	Name string
 	YAML []byte
 }
 
-// node is one proxy of the pool, or a mesh outbound.
 type node struct {
-	name     string // in the generated configuration
-	original string // in the subscription, or the network's own name
-	source   int    // index into the sources; -1 for a network of the composition
-	kind     string // mihomo adapter type
+	name     string
+	original string
+	source   int
+	kind     string
 	region   string
 	mapping  map[string]any
-	// id is how a plan names a mesh outbound: by its source and its name there, which a
-	// rename for a clashing name does not change, or by the network's id.
-	id string
-	// via is a network's via group id; empty dials directly.
-	via string
+	id       string
+	via      string
 }
 
-// subscription is what a source holds: its proxies and the profile they came in.
 type subscription struct {
 	proxies []map[string]any
 	profile map[string]any
 	read    *Normalized
 }
 
-// parseSubscription reads a subscription of any format through subconv (Normalize): a
-// mihomo profile, share links one per line or base64-encoded, sing-box, Surge and the rest.
-// A node mihomo would refuse is left out with a warning rather than failing the source.
 func parseSubscription(data []byte) (*subscription, error) {
 	return parseWithTemplate(data, nil)
 }
 
-// parseWithTemplate is parseSubscription with subconv's routing template (Normalize) for a
-// subscription that routes on its own: in InspectSource and ConvertToPlan.
 func parseWithTemplate(data []byte, template *rules.Client) (*subscription, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, errors.New("the subscription is empty")
@@ -76,7 +65,6 @@ func proxyMappings(raw any) ([]map[string]any, error) {
 	}
 	out := make([]map[string]any, 0, len(items))
 	for _, item := range items {
-		// mihomo skips entries that are not mappings or have no name.
 		if mapping, ok := item.(map[string]any); ok {
 			out = append(out, mapping)
 		}
@@ -84,8 +72,6 @@ func proxyMappings(raw any) ([]map[string]any, error) {
 	return out, nil
 }
 
-// named yields the proxies with a name, each name once: a provider keeps the first proxy
-// of a name and drops the rest.
 func (s *subscription) named(yield func(name string, mapping map[string]any) bool) {
 	seen := map[string]bool{}
 	for _, mapping := range s.proxies {
@@ -105,7 +91,6 @@ func (s *subscription) count(key string) int {
 	return len(items)
 }
 
-// adapterTypes names proxy types as mihomo's adapters report them (Proxy.type).
 var adapterTypes = map[string]string{
 	"ss": "Shadowsocks", "ssr": "ShadowsocksR", "socks5": "Socks5", "http": "Http",
 	"vmess": "Vmess", "vless": "Vless", "snell": "Snell", "trojan": "Trojan",
@@ -114,11 +99,9 @@ var adapterTypes = map[string]string{
 	"reject": "Reject", "rematch": "Rematch", "ssh": "Ssh", "mieru": "Mieru", "anytls": "AnyTLS",
 	"sudoku": "Sudoku", "masque": "Masque", "trusttunnel": "TrustTunnel", "openvpn": "OpenVPN",
 	"tailscale": "Tailscale", "zerotier": "ZeroTier", "easytier": "EasyTier",
-	"naive": "Naive", "nowhere": "Nowhere", // the fork's (D38)
+	"naive": "Naive", "nowhere": "Nowhere",
 }
 
-// meshTypes are the outbounds that reach the user's own devices and networks rather
-// than the internet: they stay out of the pool and every group (docs/mesh.md §3).
 var meshTypes = map[string]bool{"tailscale": true, "zerotier": true, "easytier": true}
 
 func isMesh(mapping map[string]any) bool {
@@ -134,31 +117,31 @@ func adapterType(mapping map[string]any) string {
 	return kind
 }
 
-// infoFilter matches information nodes; a nil filter matches nothing.
-type infoFilter struct{ re *regexp2.Regexp }
-
-func newInfoFilter(pattern string) (infoFilter, error) {
-	if pattern == "" {
-		return infoFilter{}, nil
-	}
-	re, err := regexp2.Compile(pattern, regexp2.None)
-	if err != nil {
-		return infoFilter{}, fmt.Errorf("info filter %q: %w", pattern, err)
-	}
-	return infoFilter{re}, nil
+type nameMatcher struct {
+	re       *regexp2.Regexp
+	timedOut bool
 }
 
-func (f infoFilter) matches(name string) bool {
-	if f.re == nil {
+func newInfoFilter(pattern string) (*nameMatcher, error) {
+	if pattern == "" {
+		return nil, nil
+	}
+	re, err := compilePattern(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("info filter %q: %w", pattern, err)
+	}
+	return &nameMatcher{re: re}, nil
+}
+
+func (f *nameMatcher) matches(name string) bool {
+	if f == nil || f.timedOut {
 		return false
 	}
-	found, _ := f.re.MatchString(name)
-	return found
+	found, err := f.re.MatchString(name)
+	f.timedOut = err != nil
+	return err == nil && found
 }
 
-// Inspect describes a subscription for the UI (InspectSource): its nodes with their
-// regions, how many groups and rules it routes by with its own rules or the routing template
-// (template, nil for none), and what reading it left out or changed.
 func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlpb.InspectSourceResponse, error) {
 	filter, err := newInfoFilter(infoPattern)
 	if err != nil {
@@ -198,15 +181,17 @@ func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlp
 			Mesh:   mesh,
 		})
 	}
+	if filter != nil && filter.timedOut {
+		out.Warnings = append(out.Warnings, &controlpb.SourceWarning{Code: "regex_timeout", Detail: "info filter timed out"})
+	}
 	return out, nil
 }
 
-// buildPool reads every source into one list of nodes, and the mesh outbounds into
-// another. Information nodes stay out; a node or mesh outbound whose name is taken, by an
-// earlier one or by a name in taken, gets " · " and its source's name, and a number if
-// that is taken too. Regions come from the names the subscriptions wrote, so a rename
-// never moves a node.
-func buildPool(sources []Source, filter infoFilter, taken map[string]bool) (pool, mesh []*node, err error) {
+func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool) (pool, mesh []*node, err error) {
+	var regions map[string]string
+	if len(sources) > 1 {
+		regions = make(map[string]string)
+	}
 	for index, source := range sources {
 		parsed, err := parseSubscription(source.YAML)
 		if err != nil {
@@ -230,12 +215,19 @@ func buildPool(sources []Source, filter infoFilter, taken map[string]bool) (pool
 				renamed[key] = value
 			}
 			renamed["name"] = name
+			region, ok := regions[original]
+			if !ok {
+				region = RegionOf(original)
+				if regions != nil {
+					regions[original] = region
+				}
+			}
 			n := &node{
 				name:     name,
 				original: original,
 				source:   index,
 				kind:     adapterType(mapping),
-				region:   RegionOf(original),
+				region:   region,
 				mapping:  renamed,
 			}
 			if meshOutbound {

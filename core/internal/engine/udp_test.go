@@ -1,12 +1,5 @@
 package engine
 
-// UDP end to end without a TUN: a client asks the mixed port for a SOCKS5 UDP association,
-// as a game or a QUIC client pointed at the port does, and its datagrams go through a node
-// to an echo server and back. The node is a mihomo inbound of the protocol under test,
-// run apart from the engine with a tunnel of its own that relays to loopback only, so
-// nothing leaves the machine. The TUN tests run the same exchanges through a TUN in CI
-// (tun_udp_linux_test.go).
-
 import (
 	"bytes"
 	"context"
@@ -44,25 +37,14 @@ import (
 	"github.com/openweir/app-native/core/internal/porttest"
 )
 
-// echoHost is the name the UDP exchanges use for the echo server besides its address; the
-// client's hosts and the node's own table both know it.
 const echoHost = "echo.udp.test"
 
-// fdPayloadMax is the largest UDP payload an IPv4 datagram carries unfragmented on the
-// fd-mode TUN (admission.FDNetwork.MTU): what an app behind the macOS extension may send.
 var fdPayloadMax = int(admission.FDNetwork.MTU) - 20 - 8
 
-// udpPayloadSizes cover a byte, QUIC's initial datagram, a full Ethernet frame and the
-// largest datagram the fd-mode TUN passes whole.
 var udpPayloadSizes = []int{1, 1200, 1472, fdPayloadMax}
 
-// testReadBuffer is the receive buffer of the echo server's and the node's sockets, which a
-// burst of datagrams reaches at once: Windows gives a UDP socket 64 KB, less than the TUN
-// tests' bursts of 64 datagrams, and a slow runner lost some of them there. Servers that
-// carry QUIC raise theirs the same way.
 const testReadBuffer = 4 << 20
 
-// udpEcho answers every datagram with the same bytes, from the port it was sent to.
 func udpEcho(t *testing.T) netip.AddrPort {
 	t.Helper()
 	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -86,18 +68,10 @@ func udpEcho(t *testing.T) netip.AddrPort {
 	return conn.LocalAddr().(*net.UDPAddr).AddrPort()
 }
 
-// nodeTunnel is the far side of a node: mihomo's inbound hands it what the client sent,
-// and it relays that to loopback addresses only, or to remote too. It counts the datagrams
-// it relayed, so a test can tell traffic that went through the node from traffic that went
-// around it.
 type nodeTunnel struct {
-	hosts map[string]netip.Addr
-	// remote is where the node relays besides loopback, and control binds the sockets that
-	// reach it: the TUN tests' echo server, past the TUN.
-	remote  netip.Prefix
-	control func(network, address string, c syscall.RawConn) error
-	// addresses and ports move destinations, so a client can aim at a well-known port, or
-	// at an address on the internet, and reach a server on loopback.
+	hosts     map[string]netip.Addr
+	remote    netip.Prefix
+	control   func(network, address string, c syscall.RawConn) error
 	addresses map[netip.Addr]netip.Addr
 	ports     map[uint16]uint16
 	datagram  atomic.Int64
@@ -108,17 +82,13 @@ type nodeTunnel struct {
 	wg       sync.WaitGroup
 }
 
-// nodeSession is the node's NAT for one client: a socket of its own, whose answers go back
-// the way the client's first datagram came, from the address the client sent to.
 type nodeSession struct {
 	conn *net.UDPConn
 	back C.UDPPacket
 	mu   sync.Mutex
-	seen map[netip.AddrPort]netip.AddrPort // relayed address -> the client's
+	seen map[netip.AddrPort]netip.AddrPort
 }
 
-// destination is where the node relays metadata's target, and the target as the client
-// named it.
 func (n *nodeTunnel) destination(metadata *C.Metadata) (relayed, seen netip.AddrPort, ok bool) {
 	named := metadata.DstIP.Unmap()
 	if !named.IsValid() {
@@ -152,7 +122,6 @@ func (n *nodeTunnel) HandleTCPConn(conn net.Conn, metadata *C.Metadata) {
 	N.Relay(conn, remote)
 }
 
-// HandleUDPPacket relays the datagram on its client's session.
 func (n *nodeTunnel) HandleUDPPacket(packet C.UDPPacket, metadata *C.Metadata) {
 	defer packet.Drop()
 	relayed, seen, ok := n.destination(metadata)
@@ -170,7 +139,6 @@ func (n *nodeTunnel) HandleUDPPacket(packet C.UDPPacket, metadata *C.Metadata) {
 	_, _ = session.conn.WriteToUDPAddrPort(packet.Data(), relayed)
 }
 
-// session finds the client's session, or opens it with packet as the way back.
 func (n *nodeTunnel) session(packet C.UDPPacket, metadata *C.Metadata) *nodeSession {
 	key := metadata.SourceAddress() + "|" + packet.LocalAddr().String()
 	n.mu.Lock()
@@ -212,7 +180,6 @@ func (n *nodeTunnel) session(packet C.UDPPacket, metadata *C.Metadata) *nodeSess
 	return session
 }
 
-// close ends the sessions, once the node's server no longer hands any over.
 func (n *nodeTunnel) close() {
 	n.mu.Lock()
 	n.closed = true
@@ -225,12 +192,11 @@ func (n *nodeTunnel) close() {
 
 func (n *nodeTunnel) NatTable() C.NatTable { return nil }
 
-// nodeCredentials are what the nodes' servers and the subscriptions share.
 type nodeCredentials struct {
-	certificate, key string // PEM, for node.test
+	certificate, key string
 	realityPrivate   string
 	realityPublic    string
-	realityDest      string // a TLS 1.3 server the REALITY servers borrow the handshake of
+	realityDest      string
 }
 
 const (
@@ -240,7 +206,7 @@ const (
 	realityServer   = "reality.test"
 	nodeServerName  = "node.test"
 	snellPSK        = "udp-test-snell-psk"
-	shadowsocks2022 = "MDEyMzQ1Njc4OWFiY2RlZg==" // 16 bytes, base64
+	shadowsocks2022 = "MDEyMzQ1Njc4OWFiY2RlZg=="
 )
 
 func newNodeCredentials(t *testing.T) nodeCredentials {
@@ -312,26 +278,15 @@ func selfSigned(t *testing.T, name string) (string, string) {
 		string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
 }
 
-// udpNode is one protocol under test: its server as a listener mapping and the node as a
-// subscription lists it, both without their name and address.
 type udpNode struct {
-	name     string
-	inbound  map[string]any
-	outbound map[string]any
-	// maxPayload is the largest datagram the protocol carries whole, when it carries less than
-	// the fd-mode TUN passes: a larger one comes back cut or not at all. Zero means every size
-	// in udpPayloadSizes.
-	maxPayload int
-	// windowed protocols carry more than maxPayload once their record window has grown, so a
-	// larger datagram may or may not pass.
-	windowed bool
-	// upstreamRace names a data race the race detector finds in a library this protocol runs
-	// on; the case then runs only in the tests without -race, as CI also runs them.
+	name         string
+	inbound      map[string]any
+	outbound     map[string]any
+	maxPayload   int
+	windowed     bool
 	upstreamRace string
 }
 
-// tuicRace is in mihomo's TUIC v5 client: closing a UDP session clears its stream while a
-// read still holds a copy of it (transport/tuic/v5 quicStreamPacketConn).
 const tuicRace = "mihomo's tuic/v5 quicStreamPacketConn, between Close and WaitReadFrom"
 
 func udpNodes(credentials nodeCredentials) []udpNode {
@@ -390,15 +345,12 @@ func udpNodes(credentials nodeCredentials) []udpNode {
 				"tls": true, "udp": true}),
 		},
 		{
-			// mihomo cuts a datagram into packets of at most 8192 bytes (transport/trojan), and
-			// the server sends each on as a datagram of its own.
 			name:       "trojan",
 			maxPayload: 8192,
 			inbound:    with(tlsServer, map[string]any{"type": "trojan", "users": []any{map[string]any{"password": nodePassword}}}),
 			outbound:   with(tlsClient, map[string]any{"type": "trojan", "password": nodePassword, "sni": nodeServerName, "udp": true}),
 		},
 		{
-			// sing-quic drops UDP messages over the protocol's MaxUDPSize, 4096 bytes.
 			name:         "hysteria2",
 			maxPayload:   4096,
 			upstreamRace: "sing's canceler.TimeoutPacketConn, between the server's read and write",
@@ -445,7 +397,6 @@ func udpNodes(credentials nodeCredentials) []udpNode {
 	return nodes
 }
 
-// shadowsocksNode needs no certificate or key, for the tests that need one node of any kind.
 func shadowsocksNode() udpNode {
 	return udpNode{
 		name:     "shadowsocks aes-128-gcm",
@@ -454,8 +405,6 @@ func shadowsocksNode() udpNode {
 	}
 }
 
-// vlessNode carries UDP as XUDP and needs no certificate either. Its server, unlike
-// shadowsocks's, takes bursts of datagrams without a race (TestQUICThroughNode).
 func vlessNode() udpNode {
 	return udpNode{
 		name:     "vless xudp",
@@ -464,10 +413,8 @@ func vlessNode() udpNode {
 	}
 }
 
-// startNode runs a node's server on loopback and returns the node as a subscription lists it.
 func startNode(t *testing.T, node udpNode, tunnel *nodeTunnel) map[string]any {
 	t.Helper()
-	// Inbounds that listen for TCP and UDP take both on the one port only when it is fixed.
 	port := porttest.Free(t)
 	mapping := map[string]any{"name": "udp-node-in", "listen": "127.0.0.1", "port": port}
 	for key, value := range node.inbound {
@@ -491,9 +438,6 @@ func startNode(t *testing.T, node udpNode, tunnel *nodeTunnel) map[string]any {
 	return outbound
 }
 
-// udpProfiles are the two ways a profile routes: a subscription's own configuration, with
-// its own mixed port and LAN setting for the options to replace, and "my plan" composed
-// from the same node. Both send everything to the node through their groups.
 func udpProfiles(t *testing.T, node map[string]any, mixedPort int, echo netip.AddrPort, testURL string) map[string]admission.Profile {
 	t.Helper()
 	options := admission.RunOptions{MixedPort: uint16(mixedPort)}
@@ -530,7 +474,6 @@ func udpProfiles(t *testing.T, node map[string]any, mixedPort int, echo netip.Ad
 	}
 }
 
-// udpAssociation is a SOCKS5 UDP association on the mixed port.
 type udpAssociation struct {
 	control net.Conn
 	relay   *net.UDPAddr
@@ -538,9 +481,6 @@ type udpAssociation struct {
 	seq     uint64
 }
 
-// associate asks the mixed port for a UDP association and checks the relay address its
-// reply gives: the client sends its datagrams there, so it must be the port itself on the
-// loopback address the inbound listens on.
 func associate(t *testing.T, mixedPort int) *udpAssociation {
 	t.Helper()
 	control, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", mixedPort), 5*time.Second)
@@ -566,8 +506,6 @@ func associate(t *testing.T, mixedPort int) *udpAssociation {
 	return &udpAssociation{control: control, relay: relay, conn: conn}
 }
 
-// exchange sends size bytes to target through the association and waits for the echo, up
-// to attempts times.
 func (a *udpAssociation) exchange(target string, size, attempts int) error {
 	a.seq++
 	send := func(payload []byte) error {
@@ -593,9 +531,6 @@ func (a *udpAssociation) exchange(target string, size, attempts int) error {
 	return nil
 }
 
-// echoed sends size bytes until receive gives them back, up to attempts times, as an
-// application sends a lost datagram again. Each payload starts with the sequence number,
-// so a late answer to an earlier send is told from a damaged one.
 func echoed(seq uint64, size, attempts int, send func([]byte) error, receive func(time.Time) ([]byte, error)) error {
 	payload := make([]byte, max(size, 8))[:size]
 	_, _ = rand.Read(payload)
@@ -616,7 +551,7 @@ func echoed(seq uint64, size, attempts int, send func([]byte) error, receive fun
 				return fmt.Errorf("answer to %d bytes: %w", size, err)
 			}
 			if size >= 8 && (len(answer) < 8 || binary.BigEndian.Uint64(answer) != seq) {
-				continue // a late answer to an earlier send
+				continue
 			}
 			if !bytes.Equal(answer, payload) {
 				return fmt.Errorf("sent %d bytes, got %d back that differ", size, len(answer))
@@ -632,9 +567,6 @@ func isTimeout(err error) bool {
 	return errors.As(err, &timeout) && timeout.Timeout()
 }
 
-// TestUDPThroughNodes sends UDP through each protocol's node, with the profile's own
-// configuration and with "my plan", after the admission pipeline put the mixed port on
-// 127.0.0.1 (restrictToLoopback, setMixedPort).
 func TestUDPThroughNodes(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	var mu sync.Mutex
@@ -680,7 +612,6 @@ func TestUDPThroughNodes(t *testing.T) {
 						}
 						continue
 					}
-					// Beyond the protocol's limit one send is enough: the answer never comes back whole.
 					if err := association.exchange(echo.String(), size, 1); err == nil && !node.windowed {
 						t.Errorf("%d bytes came back whole, beyond the protocol's %d", size, node.maxPayload)
 					}
@@ -696,9 +627,6 @@ func TestUDPThroughNodes(t *testing.T) {
 	}
 }
 
-// TestUDPWithoutNodeSupportGoesDirect pins mihomo's rule matching for a node that does not
-// carry UDP (no udp: true): the rule that sends UDP to it is skipped, and with no rule after
-// it the datagrams go out DIRECT, around the node, without a word above debug level.
 func TestUDPWithoutNodeSupportGoesDirect(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	echo := udpEcho(t)

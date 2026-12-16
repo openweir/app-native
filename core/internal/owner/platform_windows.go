@@ -17,15 +17,11 @@ import (
 	"github.com/openweir/app-native/core/internal/sysproxy"
 )
 
-// Administrators own what the service creates, so they can always get it back; SYSTEM alone
-// writes it. The owner may read their home but not write it: mihomo runs as SYSTEM there, and
-// a link the owner put in it would let them steer its writes anywhere (§5.1, §8).
 const (
 	rootSDDL = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
 	homeSDDL = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FR;;;%s)"
 )
 
-// Windows is the service's Platform; restart replaces the service process.
 func Windows(restart func()) Platform { return windowsPlatform{restart: restart} }
 
 type windowsPlatform struct{ restart func() }
@@ -34,7 +30,6 @@ func (p windowsPlatform) Restart() { p.restart() }
 
 func (windowsPlatform) NetworkReady() bool { return power.NetworkAvailable() }
 
-// MayClaim lets every caller that the pipe admitted claim (§5.3).
 func (windowsPlatform) MayClaim(context.Context, peer.Identity) error { return nil }
 
 func (windowsPlatform) ReadProxy(session uint32) (sysproxy.Settings, error) {
@@ -84,9 +79,6 @@ func secureDir(dir, reader string) error {
 	return nil
 }
 
-// checkDir refuses a link in place of the directory, and a directory that someone other than
-// SYSTEM or Administrators made: its owner could change its ACL again, or have left links
-// inside for the service to follow.
 func checkDir(dir string, created bool) error {
 	path, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
@@ -138,7 +130,6 @@ func (p windowsPlatform) SignedIn(sid string) []uint32 {
 	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(sessions)))
 	var found []uint32
 	for _, session := range unsafe.Slice(sessions, count) {
-		// A disconnected session is still signed in, and still runs its user's programs.
 		if session.State != windows.WTSActive && session.State != windows.WTSDisconnected {
 			continue
 		}
@@ -149,9 +140,6 @@ func (p windowsPlatform) SignedIn(sid string) []uint32 {
 	return found
 }
 
-// WTSINFOW from wtsapi32.h (WTSSessionInfo = 24). LogonTime, unlike the numeric session
-// ID, changes when a user signs in again, including after Fast Startup or an abrupt reboot.
-// https://learn.microsoft.com/windows/win32/api/wtsapi32/ns-wtsapi32-wtsinfow
 type wtsInfo struct {
 	State, SessionID                                                   uint32
 	IncomingBytes, OutgoingBytes                                       uint32

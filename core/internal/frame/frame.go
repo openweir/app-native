@@ -1,6 +1,3 @@
-// Package frame encodes the 12-byte header used on the Windows service pipe
-// (docs/architecture.md §4.2): magic, u16 version, u16 kind, u32 payload length,
-// all little-endian. macOS provider messages carry the payload without a header.
 package frame
 
 import (
@@ -34,7 +31,6 @@ func limit(kind Kind) int {
 	return MaxResponseBytes
 }
 
-// Write sends one frame. The payload must already be within the kind's limit.
 func Write(w io.Writer, kind Kind, payload []byte) error {
 	if len(payload) == 0 || len(payload) > limit(kind) {
 		return fmt.Errorf("control frame payload of %d bytes is out of range", len(payload))
@@ -49,8 +45,6 @@ func Write(w io.Writer, kind Kind, payload []byte) error {
 	return err
 }
 
-// Read receives one frame of the expected kind. The header is validated before the
-// payload buffer is allocated, so an oversized length never reaches make.
 func Read(r io.Reader, want Kind) ([]byte, error) {
 	length, err := ReadHeader(r, want)
 	if err != nil {
@@ -59,8 +53,6 @@ func Read(r io.Reader, want Kind) ([]byte, error) {
 	return ReadPayload(r, length)
 }
 
-// ReadHeader receives and validates one header, and returns the length of the payload
-// that follows it. A reader with a lower limit of its own reads the header with this.
 func ReadHeader(r io.Reader, want Kind) (int, error) {
 	var header [HeaderSize]byte
 	if _, err := io.ReadFull(r, header[:]); err != nil {
@@ -69,7 +61,6 @@ func ReadHeader(r io.Reader, want Kind) (int, error) {
 	return ParseHeader(header, want)
 }
 
-// ReadPayload receives the length bytes of payload that follow a header.
 func ReadPayload(r io.Reader, length int) ([]byte, error) {
 	payload := make([]byte, length)
 	if _, err := io.ReadFull(r, payload); err != nil {
@@ -78,8 +69,6 @@ func ReadPayload(r io.Reader, length int) ([]byte, error) {
 	return payload, nil
 }
 
-// Skip reads past length bytes of payload without keeping them, so the next frame can be
-// read. It returns the first prefix of them, at most what prefix holds.
 func Skip(r io.Reader, length int, prefix []byte) ([]byte, error) {
 	prefix = prefix[:min(len(prefix), length)]
 	if _, err := io.ReadFull(r, prefix); err != nil {

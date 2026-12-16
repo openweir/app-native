@@ -1,14 +1,10 @@
 //! Native openweir module. The TS adapter groups Format and SignInFlow and exposes the launch property.
-#![allow(
-    unused_variables,
-    reason = "Unavailable service methods retain their declared JS parameter names"
-)]
 mod bridge;
 mod live;
 mod place;
 mod signin;
 mod views;
-use bridge::{Command, TUNNEL, bridge, run, services, tunnel};
+use bridge::{Command, bridge, run, services, tunnel};
 pub use bridge::{Services, install_services};
 pub use ffi;
 use nsh_core::prelude::{
@@ -18,11 +14,11 @@ use nsh_core::prelude::{signal, spawn};
 use std::sync::Arc;
 
 macro_rules! mirror {
-    ($(#[$meta:meta])* $name:ident { $($field:ident: $ty:ty),* $(,)? }) => {
+    ($(#[$meta:meta])* $name:ident { $($(#[$doc:meta])* $field:ident: $ty:ty),* $(,)? }) => {
         $(#[$meta])*
         #[derive(Clone, PartialEq, JsObject)]
         pub struct $name {
-            $(pub $field: $ty,)*
+            $($(#[$doc])* pub $field: $ty,)*
         }
     };
 }
@@ -363,6 +359,21 @@ mirror! {
 }
 
 mirror! {
+    /// A saved proxy available without a running tunnel.
+    ProfileNode {
+        /// Proxy name in the source profile.
+        name: String,
+        /// Proxy type from the configuration.
+        protocol: String,
+        /// Region code, or an empty string when unknown.
+        region: String,
+        /// Whether the source contains an editable proxy with this name.
+        editable: bool,
+        /// Whether this device has local settings for the proxy.
+        edited: bool,
+    }
+}
+mirror! {
     /// Profile metadata without configuration or subscription URLs.
     ProfileRow {
         id: String,
@@ -378,6 +389,8 @@ mirror! {
         updated_at: f64,
         usage: Option<Usage>,
         proxy_count: Option<f64>,
+        /// Local edits discarded by the latest update, or null when none were discarded.
+        dropped_edits: Option<f64>,
         status: String,
         condition: Option<Condition>,
         notice: Option<String>,
@@ -702,14 +715,11 @@ pub struct Tunnel;
 impl Tunnel {
     /// Watch the latest tunnel and traffic snapshot.
     pub async fn state() -> Signal<TunnelState> {
-        // Every entry reads the tunnel first: the subscriptions' pump starts here (or at
-        // `Desktop.open`), in a task, where it can start theirs.
         live::pump();
         if let Some(app) = app::App::try_global() {
             return bridge(app.tunnel.state(), |state| state.into());
         }
-        let _ = tunnel(Command::Refresh).await;
-        bridge(TUNNEL.subscribe(), Clone::clone)
+        signal(TunnelState::unavailable())
     }
 
     /// Start the active configuration.
@@ -768,14 +778,22 @@ impl Tunnel {
 pub struct App;
 #[module]
 impl App {
+    /// Whether the host has installed the application.
+    pub fn installed() -> bool {
+        live::app().is_some()
+    }
+
     /// Adjust polling for visibility.
     pub fn set_foreground(visible: bool) {
-        app::App::global().set_foreground(visible)
+        if let Some(app) = live::app() {
+            app.set_foreground(visible)
+        }
     }
 
     /// Update current page for polling.
     pub fn set_page(page: Page) {
-        app::App::global().set_page(match page {
+        let Some(app) = live::app() else { return };
+        app.set_page(match page {
             Page::Home => app::Page::Home,
             Page::Profiles => app::Page::Profiles,
             Page::Accounts => app::Page::Accounts,
@@ -793,13 +811,22 @@ impl App {
 
     /// Validate an incoming link and return a safe action.
     pub fn handle_link(raw: String) -> LinkAction {
-        app::App::global().handle_link(&raw).into()
+        let Some(app) = live::app() else {
+            return LinkAction {
+                kind: LinkKind::Ignored,
+                origin: None,
+                name: None,
+                handle: None,
+            };
+        };
+        app.handle_link(&raw).into()
     }
 
     /// Apply the platform shutdown policy.
     pub async fn quit(reason: QuitReason) -> Result<QuitOutcome, String> {
         Ok(
-            match app::App::global()
+            match live::app()
+                .ok_or("unavailable")?
                 .quit(match reason {
                     QuitReason::User => app::QuitReason::User,
                     QuitReason::Logout => app::QuitReason::Logout,
@@ -826,11 +853,6 @@ impl Home {
         if let Some(app) = live::app() {
             return live::watch(app.home.panel(), |value| HomePanel::from(value));
         }
-        if let Ok(host) = services() {
-            let panel = views::policy(host);
-            let _ = tunnel(Command::Refresh).await;
-            return bridge(panel.subscribe(), |panel| panel.into());
-        }
         signal(HomePanel {
             source: PanelSource::Configuration,
             mode: Mode::Rule,
@@ -840,14 +862,12 @@ impl Home {
 
     /// Select a member of a manual group.
     pub async fn select_proxy(group: String, proxy: String) -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app
-                .home
-                .select_proxy(group, proxy)
-                .await
-                .map_err(live::code);
-        }
-        run(|host| async move { views::policy(host).select(&group, &proxy).await }).await
+        live::app()
+            .ok_or("unavailable")?
+            .home
+            .select_proxy(group, proxy)
+            .await
+            .map_err(live::code)
     }
 
     /// Measure delays for one group or all groups.
@@ -860,11 +880,12 @@ impl Home {
             timeout: whole(options.timeout),
             concurrency: whole(options.concurrency) as usize,
         });
-        let result = if let Some(app) = live::app() {
-            app.home.measure(group, options).await.map_err(live::code)?
-        } else {
-            run(|host| async move { views::policy(host).measure(group, options).await }).await?
-        };
+        let result = live::app()
+            .ok_or("unavailable")?
+            .home
+            .measure(group, options)
+            .await
+            .map_err(live::code)?;
         Ok(DelayResult {
             method: result.method,
             fallback: result.fallback,
@@ -945,9 +966,58 @@ impl Profiles {
         })
         .await
     }
-    /// Read non-secret manual proxy summaries.
-    pub async fn manual_nodes() -> Result<String, String> {
-        run(|host| async move { Ok(host.library.profiles.manual_nodes().await?) }).await
+    /// List saved proxies in configuration order.
+    pub async fn nodes(id: String) -> Result<Vec<ProfileNode>, String> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .nodes(&store::ProfileId::new(id)?)
+                .await?
+                .into_iter()
+                .map(|node| ProfileNode {
+                    name: node.name,
+                    protocol: node.protocol,
+                    region: node.region,
+                    editable: node.editable,
+                    edited: node.edited,
+                })
+                .collect())
+        })
+        .await
+    }
+    /// Read the complete proxy settings as JSON.
+    pub async fn node(id: String, name: String) -> Result<String, String> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .node(&store::ProfileId::new(id)?, &name)
+                .await?)
+        })
+        .await
+    }
+    /// Replace a subscription proxy's settings on this device.
+    pub async fn edit_node(id: String, name: String, document: String) -> Result<(), String> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .edit_node(&store::ProfileId::new(id)?, &name, &document)
+                .await?)
+        })
+        .await
+    }
+    /// Revert to the subscription's settings for this proxy.
+    pub async fn restore_node(id: String, name: String) -> Result<(), String> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .restore_node(&store::ProfileId::new(id)?, &name)
+                .await?)
+        })
+        .await
     }
     /// Check for a newer routing template and optionally apply it.
     pub async fn check_template(apply: bool) -> Result<String, String> {
@@ -955,15 +1025,13 @@ impl Profiles {
     }
     /// Watch the profile list.
     pub async fn view() -> Signal<ProfilesView> {
-        match services() {
-            Ok(host) => bridge(host.library.state(), |state| {
-                ProfilesView::read(&state.list)
-            }),
-            Err(_) => signal(ProfilesView {
-                active: None,
-                rows: vec![],
-            }),
+        if let Some(app) = live::app() {
+            return live::watch(app.profiles.view(), |value| ProfilesView::from(value));
         }
+        signal(ProfilesView {
+            active: None,
+            rows: vec![],
+        })
     }
 
     /// Import a subscription URL or a pending install handle.
@@ -1073,25 +1141,18 @@ impl Profiles {
 
     /// Preview removal before confirmation.
     pub async fn removal(id: String) -> Result<Removal, String> {
-        run(|host| async move {
-            let removal = host
-                .library
-                .profiles
-                .removal(&store::ProfileId::new(id)?)
-                .await?;
-            let state = host.library.state();
-            let list = &state.borrow().list;
-            Ok(Removal {
-                profile: ProfileRow::read(&removal.profile, list),
-                active: removal.active,
-                successor: removal
-                    .successor
-                    .as_ref()
-                    .map(|profile| ProfileRow::read(profile, list)),
-                pool_nodes: removal.pool_nodes.map(|count| count as f64),
-            })
+        let removal = live::app()
+            .ok_or("unavailable")?
+            .profiles
+            .removal(id)
+            .await
+            .map_err(live::code)?;
+        Ok(Removal {
+            profile: (&removal.profile).into(),
+            active: removal.active,
+            successor: removal.successor.as_ref().map(Into::into),
+            pool_nodes: removal.pool_nodes.map(f64::from),
         })
-        .await
     }
 
     /// Delete a confirmed profile.
@@ -1114,12 +1175,10 @@ pub struct Accounts;
 impl Accounts {
     /// Watch provider summaries.
     pub async fn view() -> Signal<AccountsView> {
-        match services() {
-            Ok(host) => bridge(host.library.state(), |state| {
-                AccountsView::read(&state.accounts)
-            }),
-            Err(_) => signal(AccountsView { rows: vec![] }),
+        if let Some(app) = live::app() {
+            return live::watch(app.accounts.view(), |value| AccountsView::from(value));
         }
+        signal(AccountsView { rows: vec![] })
     }
 
     /// Load public providers.
@@ -1270,30 +1329,20 @@ pub struct Settings;
 impl Settings {
     /// Watch effective preferences.
     pub async fn settings() -> Signal<SettingsView> {
-        match services() {
-            Ok(host) => bridge(host.settings.subscribe(), SettingsView::read),
-            Err(_) => signal(SettingsView::read(&store::Settings::default())),
+        if let Some(app) = live::app() {
+            return live::watch(app.settings.settings(), |value| SettingsView::from(value));
         }
+        signal(SettingsView::from(&app::SettingsView::default()))
     }
 
     /// Persist changed fields only.
     pub async fn update(patch: SettingsPatch) -> Result<(), String> {
-        // On a desktop with the application open, a change applies to the running tunnel, the
-        // login item and the system proxy before it is kept (D160); otherwise it is only kept.
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        if let Some(app) = live::app() {
-            return app
-                .settings
-                .update(live::settings_patch(patch)?)
-                .await
-                .map_err(live::code);
-        }
-        let patch = store::SettingsPatch::try_from(patch)?;
-        run(|host| async move {
-            host.settings.update(patch)?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .settings
+            .update(live::settings_patch(patch)?)
+            .await
+            .map_err(live::code)
     }
 
     /// Read one of the app's own secrets (a password or key a settings document leaves out, D155)
@@ -1351,12 +1400,11 @@ impl Settings {
 
     /// Watch capture availability.
     pub async fn system_proxy_available() -> Signal<bool> {
-        match services() {
-            Ok(host) => bridge(
-                host.library.tunnel.system_proxy_unavailable(),
-                |unavailable| !unavailable,
-            ),
-            Err(_) => signal(false),
+        match live::app() {
+            Some(app) => live::watch(app.settings.system_proxy_available(), |available| {
+                *available
+            }),
+            None => signal(false),
         }
     }
 }
@@ -1378,26 +1426,22 @@ impl Activity {
 
     /// Close the named connection.
     pub async fn close_connection(id: String) -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app.activity.close_connection(id).await.map_err(live::code);
-        }
-        run(|host| async move {
-            host.backend.close_connection(&id).await?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .activity
+            .close_connection(id)
+            .await
+            .map_err(live::code)
     }
 
     /// Close every connection.
     pub async fn close_all() -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app.activity.close_all().await.map_err(live::code);
-        }
-        run(|host| async move {
-            host.backend.close_all_connections().await?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .activity
+            .close_all()
+            .await
+            .map_err(live::code)
     }
 
     /// Read matching lines after the cursor.
@@ -1481,69 +1525,33 @@ impl Backup {
 
     /// Write a portable snapshot.
     pub async fn export_file(path: String) -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app.backup.export_file(path).await.map_err(live::code);
-        }
-        run(|host| async move {
-            use tokio::io::AsyncWriteExt;
-            let snapshot =
-                backup::export(&host.db, std::env::consts::OS, env!("CARGO_PKG_VERSION"))?;
-            let mut options = tokio::fs::OpenOptions::new();
-            options.create_new(true).write(true);
-            #[cfg(unix)]
-            options.mode(0o600);
-            let storage = |_: std::io::Error| backup::BackupError::Storage(String::new());
-            let mut file = options.open(path).await.map_err(storage)?;
-            file.write_all(&snapshot.encode()).await.map_err(storage)?;
-            file.sync_all().await.map_err(storage)?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .backup
+            .export_file(path)
+            .await
+            .map_err(live::code)
     }
 
     /// Preview a current or legacy backup.
     pub async fn inspect_file(path: String) -> Result<FileInfo, String> {
-        run(|host| async move {
-            let info = views::snapshot(path).await?.info();
-            Ok(FileInfo {
-                legacy: false,
-                created_at: info.created_at,
-                device: info.device,
-                app_version: info.app_version,
-                profiles: info.counts.profiles as f64,
-                plans: info.counts.plans as f64,
-            })
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .backup
+            .inspect_file(path)
+            .await
+            .map(Into::into)
+            .map_err(live::code)
     }
 
     /// Restore a confirmed file using the selected policy.
     pub async fn restore_file(path: String, mode: RestoreMode) -> Result<(), String> {
-        if let Some(app) = live::app() {
-            return app
-                .backup
-                .restore_file(path, live::restore_mode(mode))
-                .await
-                .map_err(live::code);
-        }
-        run(|host| async move {
-            let snapshot = views::snapshot(path).await?;
-            let mode = match mode {
-                RestoreMode::Replace => backup::RestoreMode::Replace,
-                RestoreMode::Merge => backup::RestoreMode::Merge,
-            };
-            host.library
-                .profiles
-                .restore(Box::new(move || {
-                    backup::restore(&host.db, &snapshot, mode)
-                        .map_err(|err| store::StoreError::Unusable(err.code().into()))?;
-                    host.settings.reload()?;
-                    Ok(())
-                }))
-                .await?;
-            Ok(())
-        })
-        .await
+        live::app()
+            .ok_or("unavailable")?
+            .backup
+            .restore_file(path, live::restore_mode(mode))
+            .await
+            .map_err(live::code)
     }
 
     /// Enable Apple cloud backup.
@@ -1627,8 +1635,6 @@ impl About {
         if let Some(versions) = BUNDLED.get() {
             return versions.clone();
         }
-        // Never waits on the service here (a synchronous call holds the engine): the versions
-        // `Desktop.versions` read last, else the app's own with the others unknown.
         if let Some(versions) = live::cached_versions() {
             return versions;
         }

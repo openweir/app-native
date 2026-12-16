@@ -20,13 +20,8 @@ import (
 	"github.com/openweir/app-native/core/internal/porttest"
 )
 
-// quicPort is where the QUIC client believes its server is: a port the plan's sniffer reads
-// QUIC on (compose/base.yaml). The node relays it to the server's real port.
 const quicPort = 443
 
-// socksPacketConn is a UDP association as a net.PacketConn, for a QUIC client to dial
-// through: every datagram goes to the one target, and answers seem to come from it. It
-// keeps the socket out of sight, or quic-go would use the socket's own methods.
 type socksPacketConn struct {
 	net.PacketConn
 	relay  *net.UDPAddr
@@ -57,7 +52,6 @@ func (c *socksPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	}
 }
 
-// quicEcho serves QUIC on loopback and echoes every stream.
 func quicEcho(t *testing.T, certificate, key string) netip.AddrPort {
 	t.Helper()
 	pair, err := tls.X509KeyPair([]byte(certificate), []byte(key))
@@ -83,8 +77,6 @@ func quicEcho(t *testing.T, certificate, key string) netip.AddrPort {
 				return
 			}
 			wg.Go(func() {
-				// The client closes the connection once it has the echo; closing it here
-				// would drop what it has not acknowledged yet.
 				defer conn.CloseWithError(0, "")
 				stream, err := conn.AcceptStream(context.Background())
 				if err != nil {
@@ -99,11 +91,6 @@ func quicEcho(t *testing.T, certificate, key string) netip.AddrPort {
 	return server.Addr().(*net.UDPAddr).AddrPort()
 }
 
-// TestQUICThroughNode makes a QUIC connection through the mixed port's UDP association and a
-// node, with the subscription's configuration and with "my plan", whose sniffer reads QUIC
-// on the port. The client offers X25519MLKEM768, as browsers do, so its ClientHello spans
-// two Initial packets, which the sniffer has to put together. The server name resolves
-// nowhere: the sniffer keeps the address, so the connection does not depend on it.
 func TestQUICThroughNode(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	var mu sync.Mutex
@@ -119,8 +106,6 @@ func TestQUICThroughNode(t *testing.T) {
 	credentials := newNodeCredentials(t)
 	quicServer := quicEcho(t, credentials.certificate, credentials.key)
 	seen := netip.AddrPortFrom(quicServer.Addr(), quicPort)
-	// Not shadowsocks: under a burst of datagrams the race detector finds a race in its
-	// server's NAT (sing's udpnat), which is not under test.
 	node := vlessNode()
 	for _, routing := range []string{"subscription", "plan"} {
 		t.Run(routing, func(t *testing.T) {
@@ -179,7 +164,6 @@ func TestQUICThroughNode(t *testing.T) {
 	}
 }
 
-// sniffed says whether a UDP connection carries host as the name the sniffer read.
 func sniffed(engine *Engine, host string) bool {
 	for _, connection := range engine.Connections().GetConnections() {
 		if connection.GetNetwork() == "udp" && connection.GetHost() == host {

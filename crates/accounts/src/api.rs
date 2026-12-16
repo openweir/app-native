@@ -16,7 +16,6 @@ const MAX_JSON: usize = 1 << 20;
 const MAX_CONFIG: usize = protocol::frame::MAX_REQUEST - MAX_JSON;
 const SUBSCRIPTIONS: &str = "/api/v1/app/billing/subscriptions";
 
-/// HTTP implementation with per-request language and platform headers.
 pub struct HttpProviderApi {
     client: net::HttpClient,
     platform: product::ClientPlatform,
@@ -176,7 +175,6 @@ fn cookies(headers: &HeaderMap, now: f64) -> Vec<(String, Secret)> {
 }
 
 impl HttpProviderApi {
-    /// Inject the transport and locale source.
     pub fn new(
         client: net::HttpClient,
         platform: product::ClientPlatform,

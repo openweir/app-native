@@ -9,9 +9,6 @@ import { Sidebar } from "../shared/Sidebar";
 import { glass } from "../ui/Desktop";
 import { macos } from "../ui/skins/macos";
 
-// macOS (D120, D170): the window's own title bar hidden; the icon rail is a floating Liquid Glass panel inset from
-// the window's edges, the traffic lights inside it. The home's map fills the window under it; the pages' background
-// runs under it too. The menu bar's menus and the menu bar extra come from the shell.
 const inset = 8;
 const lead = 80 + inset;
 function App() {

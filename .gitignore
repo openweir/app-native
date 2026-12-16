@@ -1,4 +1,3 @@
-# NSH agent skills: restored from skills-lock.json with `npx skills install`.
 .claude/skills/nsh/
 .claude/skills/nsh-design-guides/
 .agents/skills/nsh/
@@ -8,5 +7,4 @@ app/*/.nsh/
 app/*/target/
 /target/
 
-# Local settings; .env.example lists them
 .env

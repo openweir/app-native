@@ -27,9 +27,6 @@ import (
 	"github.com/openweir/app-native/core/internal/server"
 )
 
-// The development server runs on the developer's own machine, so it must never change
-// that machine's network (docs/architecture.md §11). Refusing root means it cannot create
-// a TUN, routes or system DNS even if a later code path tried to.
 var errRoot = errors.New("the development server must not run as root: it never creates a TUN or changes the network")
 
 func run() error {
@@ -86,7 +83,6 @@ func run() error {
 	return server.Serve(ctx, listener, peer.UnixSocketVerifier(uid), dispatcher, slog.Default())
 }
 
-// developmentHome keeps the development core's files apart from anything a release writes.
 func developmentHome() (string, error) {
 	config, err := os.UserConfigDir()
 	if err != nil {
@@ -95,9 +91,6 @@ func developmentHome() (string, error) {
 	return filepath.Join(config, product.DisplayName, "dev-core"), nil
 }
 
-// newDevelopmentEngine runs mihomo without a TUN: whatever the profile says, nothing
-// takes over the machine's traffic and every inbound stays on 127.0.0.1. With template it
-// fetches the routing template as the released hosts do.
 func newDevelopmentEngine(home string, template bool) (*engine.Engine, error) {
 	options := engine.Options{HomeDir: home, Tun: admission.TunNone}
 	if template {
@@ -106,8 +99,6 @@ func newDevelopmentEngine(home string, template bool) (*engine.Engine, error) {
 	return engine.New(options)
 }
 
-// newDevelopmentDispatcher serves the host methods so ServiceHost works against it, and
-// rejects the TUN and the system proxy with unsupported_method.
 func newDevelopmentDispatcher(core *engine.Engine) *control.Dispatcher {
 	return control.New(control.Options{
 		Engine: core, HostMethods: true, Development: true, OnUnresponsive: operation.Terminate,

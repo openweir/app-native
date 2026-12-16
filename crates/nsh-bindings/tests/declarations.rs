@@ -25,7 +25,7 @@ async fn profile_changes_require_an_open_library() {
     use nsh_bindings::Profiles;
     assert!(Profiles::set_enabled("test".into(), true).await.is_err());
     assert!(Profiles::set_in_pool("test".into(), false).await.is_err());
-    assert!(Profiles::manual_nodes().await.is_err());
+    assert!(Profiles::nodes("manual".into()).await.is_err());
     assert!(Profiles::add_manual_node("{}".into()).await.is_err());
     assert!(
         Profiles::edit_manual_node("old".into(), "{}".into())
@@ -46,4 +46,20 @@ async fn plans_require_an_open_library() {
     assert!(Plans::use_plan("default".into(), vec![]).await.is_err());
     assert!(Plans::delete("test".into()).await.is_err());
     assert!(Plans::restore().await.is_err());
+}
+
+#[tokio::test]
+async fn app_calls_before_open_are_safe() {
+    use nsh_bindings::{App, LinkKind, Page, QuitReason};
+    assert!(!App::installed());
+    App::set_foreground(true);
+    App::set_page(Page::Profiles);
+    assert_eq!(
+        App::handle_link("openweir://install".into()).kind,
+        LinkKind::Ignored
+    );
+    assert_eq!(
+        App::quit(QuitReason::User).await.unwrap_err(),
+        "unavailable"
+    );
 }

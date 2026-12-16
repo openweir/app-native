@@ -72,7 +72,7 @@ func TestAttachRefusesADescriptorThatIsNotATUN(t *testing.T) {
 	if code := getInfo(t).GetError().GetCode(); code != control.CodeNotRunning {
 		t.Fatalf("code = %q after a refused attach", code)
 	}
-	detach() // nothing attached: does nothing
+	detach()
 }
 
 func TestInitialConfigurationGuard(t *testing.T) {
@@ -117,7 +117,7 @@ func TestPreparationActivityRefreshesTheIdleBudget(t *testing.T) {
 	case <-time.After(600 * time.Millisecond):
 	}
 	select {
-	case <-failed: // the UI disappeared after its last message
+	case <-failed:
 	case <-time.After(2 * time.Second):
 		t.Fatal("abandoned preparation did not expire")
 	}

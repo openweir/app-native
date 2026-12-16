@@ -1,18 +1,14 @@
 import { signal } from "nsh";
 
-// 自动更新 (D71): subscriptions and rules update apart, each on its own interval. Subscriptions are the
-// link subscriptions and the provider accounts; rules are the routing template, the rule sets and the
-// GeoIP / GeoSite data. The business layer schedules them; until then they are kept here.
-
 export interface UpdateSchedule {
   auto: boolean;
-  /** Hours between updates. */ every: number;
+  every: number;
 }
 
 export interface UpdateSettings {
   subscriptions: UpdateSchedule;
   rules: UpdateSchedule;
-  /** Only on Wi-Fi, never over cellular. */ wifiOnly: boolean;
+  wifiOnly: boolean;
 }
 
 export const subscriptionIntervals = [3, 6, 12, 24, 168];

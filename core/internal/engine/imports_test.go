@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// mihomoRuntime are mihomo's packages that hold its runtime in package-level state or act
-// on it. Only this package imports them (docs/architecture.md §3.2). listener/config and
-// listener/inbound are types, so only the listener package itself is here.
 var mihomoRuntime = []string{
 	"hub",
 	"hub/executor",
@@ -27,9 +24,6 @@ var mihomoRuntime = []string{
 	"log",
 }
 
-// Every other package of the module leaves mihomo's runtime to the engine: none of their
-// files but tests, whatever the build tags, imports a package of mihomoRuntime. Test
-// helper packages such as geodatatest are packages like any other and are held to it too.
 func TestOnlyTheEngineTouchesMihomosRuntime(t *testing.T) {
 	denied := map[string]bool{}
 	for _, path := range mihomoRuntime {
@@ -72,7 +66,6 @@ func TestOnlyTheEngineTouchesMihomosRuntime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The packages that use mihomo's parsers and types, so the walk cannot miss them quietly.
 	for _, dir := range []string{"admission", "compose", "vpngate", filepath.Join("geodata", "geodatatest")} {
 		if !scanned[filepath.Join("..", dir)] {
 			t.Errorf("internal/%s was not checked", dir)

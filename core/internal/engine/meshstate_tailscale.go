@@ -16,9 +16,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// tailscaleClient is the outbound's tsnet LocalAPI once its backend has come up. Before
-// that the outbound may not have started its server, and asking it then would start a
-// second one that the outbound never closes; ready reports whether it has.
 func tailscaleClient(t *outbound.Tailscale) (client *local.Client, ready bool, err error) {
 	initialized, err := fieldOf[chan struct{}](t, "backendInitCh")
 	if err != nil {
@@ -29,7 +26,6 @@ func tailscaleClient(t *outbound.Tailscale) (client *local.Client, ready bool, e
 	default:
 		return nil, false, nil
 	}
-	// Both are set before backendInitCh closes and never after.
 	initErr, err := fieldOf[error](t, "backendInitErr")
 	if err != nil {
 		return nil, false, err
@@ -58,7 +54,6 @@ func tailscaleStatus(ctx context.Context, t *outbound.Tailscale, status *control
 	return nil
 }
 
-// describeTailscale fills in the status from tsnet's.
 func describeTailscale(st *ipnstate.Status, status *controlpb.MeshStatus) {
 	switch st.BackendState {
 	case ipn.NeedsLogin.String():
@@ -83,8 +78,6 @@ func describeTailscale(st *ipnstate.Status, status *controlpb.MeshStatus) {
 	}
 }
 
-// tailscaleLogin starts an interactive login, which also switches a logged-in device to
-// another account, and waits for its URL.
 func tailscaleLogin(ctx context.Context, t *outbound.Tailscale) (string, error) {
 	var client *local.Client
 	for client == nil {

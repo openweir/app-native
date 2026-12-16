@@ -1,16 +1,12 @@
 import { bilingual } from "../../strings/feedback";
 
-// The desktop 订阅 entry's own words (D23: provider accounts and imported subscriptions together). Words the
-// phone pages already say come from strings/subscriptions.ts and strings/account.ts; English follows each
-// desktop's menus: Title Case on menu items and buttons, sentence case on notes and lines.
-
 export type Interval = "off" | "1h" | "6h" | "12h" | "24h";
 
 const zh = {
   title: "订阅", count: (count: number) => `${count} 份订阅`, add: "添加", updateAll: "全部更新", updatingAll: (done: number, total: number) => `正在更新 ${done} / ${total}`,
   addProvider: "登录服务商…", link: "从链接导入…", file: "导入文件…", text: "导入节点…", node: "添加节点",
   combine: "同时使用多个订阅", combineNote: "同时启用多个订阅，节点按地区合并", combineOnNote: "点订阅启用或停用，至少保留一个",
-  imported: "订阅", account: "用量、设备与账号", accountFor: (name: string) => `${name} 账户`, refreshing: "正在刷新…",
+  imported: "订阅", account: "用量、设备与账号", refreshing: "正在刷新…",
   enabled: "已启用", fileTag: "文件", broken: "不可用", updating: "正在更新…", expired: "已到期",
   expand: (name: string) => `展开「${name}」的节点`, collapse: (name: string) => `收起「${name}」的节点`, more: (name: string) => `「${name}」的更多操作`,
   refresh: (name: string) => `刷新 ${name}`,
@@ -19,9 +15,8 @@ const zh = {
   overrides: "覆写", global: "全局覆写", overrideNote: (set: boolean) => `两种分流方式都生效 · ${set ? "已设置" : "未设置"}`, editShort: "编辑",
   emptyTitle: "还没有订阅", emptyBody: "登录服务商，或者用链接、文件导入订阅。", signIn: "登录服务商", importLink: "从链接导入",
   loading: "正在加载订阅…", copied: "已复制订阅链接", clipboard: "无法访问剪贴板", saved: "已导入订阅", nodesSaved: (count: number) => `已导入 ${count} 个节点`,
-  updated: "已更新", partial: (done: number, failed: number) => `已更新 ${done} 份订阅，${failed} 份失败`, updateFailed: "更新失败：HTTP 503，沿用上次的节点", unusable: "链接已失效，请修改订阅地址", retry: "立即重试",
+  updated: "已更新", partial: (done: number, failed: number) => `已更新 ${done} 份订阅，${failed} 份失败`, updateFailed: "上次更新失败，沿用之前的节点", unusable: "链接已失效，请修改订阅地址", retry: "立即重试",
   intervals: { off: "不自动更新", "1h": "每 1 小时", "6h": "每 6 小时", "12h": "每 12 小时", "24h": "每天" } as Record<Interval, string>,
-  // Dialogs.
   linkTitle: "从链接导入", url: "订阅链接", formats: "支持 OpenWeir、Clash / mihomo、sing-box、Surge、V2Ray 和 Base64 等格式", name: "名称（可选）", nameLabel: "名称",
   namePlaceholder: "名称", autoUpdate: "自动更新", importAction: "导入", importing: "正在导入…", cancel: "取消", save: "保存",
   recognized: (name: string, nodes: number, remaining: number, expires: string) => `已识别：${name} · ${nodes} 个节点 · 剩余 ${remaining} GB · 到期 ${expires}`,
@@ -33,22 +28,19 @@ const zh = {
   overrideHelp: "YAML，订阅运行前合并进去；两种分流方式都生效。保存时检查，出错的行标红。",
   overrideError: (line: number, reason: "tab" | "mapping") => reason === "tab" ? `第 ${line} 行：用了 Tab 缩进，请改用空格` : `第 ${line} 行：缺少「:」，应写成「键: 值」`,
   deleteTitle: (name: string) => `删除「${name}」？`, deleteBody: (count: number) => `它的 ${count} 个节点会从本机移除；正在使用时会先断开。删除后无法恢复。`, deleteAction: "删除",
-  // A subscription's page.
   usage: "本期流量", usedOf: (used: string, total: string) => `${used} / ${total}`, expires: "到期", nodes: "节点", source: "来源", updatedAt: "更新时间",
   interval: "更新间隔", overrideRow: "覆写", set: "已设置", notSet: "未设置", nodeCount: (count: number) => `${count} 个节点`, local: "本地文件",
   manual: "手动添加的节点", pasted: "粘贴的节点", poolNote: "方案里的策略组也能用它的节点",
-  // The node form.
   newNode: (protocol: string) => `添加 ${protocol} 节点`, protocol: "协议", region: "地区", server: "服务器", port: "端口", nodeName: "名称",
-  needName: "请输入名称", needServer: "请输入服务器地址", badPort: "端口应在 1 到 65535 之间", restore: "还原为订阅中的设置", copyInfo: "复制节点信息",
-  copiedInfo: "已复制节点信息", copyShort: "复制", restoreShort: "还原", showValue: (label: string) => `显示${label}`, hideValue: (label: string) => `隐藏${label}`, nodeSaved: "已保存节点", addNode: "添加", edited: "已修改", latency: (ms: number) => `${ms} ms`,
-  // The provider page and sign-in.
+  badPort: "端口应在 1 到 65535 之间", copyInfo: "复制节点信息",
+  copiedInfo: "已复制节点信息", copyShort: "复制", restoreShort: "还原…", deleteShort: "删除…", nodeDeleted: "已删除节点", showValue: (label: string) => `显示${label}`, hideValue: (label: string) => `隐藏${label}`, nodeSaved: "已保存节点", addNode: "添加", latency: (ms: number) => `${ms} ms`,
   providers: "服务商", logo: (name: string) => `${name} 的标志`, signOutAction: "退出登录", signOut: "退出登录…", signOutNote: "这个账户的订阅会从本机移除",
   profileNote: "账户资料与安全设置，在服务商网站上打开", plans: (count: number) => `此账户的订阅（${count}）`, current: "当前订阅", inUse: "使用中",
   usageLine: (used: number, total: number, expires: string) => `${used} / ${total} GB · 到期 ${expires}`, trial: (expires: string) => `试用 · 到期 ${expires}`,
   step: (step: number) => `第 ${step} 步`, lastStep: "最后一步", back: "上一步", change: "更换", fromList: "从服务商列表选择", noAccount: "没有账号也能用：",
   method: "登录方式", resendIn: (seconds: number) => `重新发送（${seconds}）`, emptyAccount: "这个账户还没有订阅",
   emptyAccountBody: (email: string, name: string) => `${email} 在「${name}」还没有订阅。有了订阅后会自动出现在这里。`,
-  twoBody: (name: string) => `打开验证器应用，输入「${name}」显示的 6 位验证码`, webOnly: "这个服务商只支持在网页上登录；可以从链接导入它的订阅。",
+  twoBody: (name: string) => `打开验证器应用，输入「${name}」显示的 6 位验证码`,
   usePlan: (name: string) => `使用「${name}」`, join: (parts: string[]) => parts.filter(Boolean).join("，"), clearSearch: "清除搜索", tooMany: "尝试次数过多，请稍后再试，或改用邮箱验证码登录", attemptsLeft: (error: string, left: string) => `${error}，${left}`, signInTitle: (name: string) => `登录「${name}」`, fileTitle: "导入订阅文件", unreadable: (name: string) => `无法读取「${name}」`,
   chooseNote: (name: string, email: string) => `${name} · ${email}`, signedIn: (name: string) => `已登录 ${name}`, addressHelp: "服务商的网站或面板地址",
 };
@@ -57,7 +49,7 @@ const en: typeof zh = {
   title: "Subscriptions", count: count => count === 1 ? "1 subscription" : `${count} subscriptions`, add: "Add", updateAll: "Update All", updatingAll: (done, total) => `Updating ${done} of ${total}`,
   addProvider: "Sign In to a Provider…", link: "Import from Link…", file: "Import File…", text: "Import Nodes…", node: "Add Node",
   combine: "Use Several Subscriptions", combineNote: "Use several at once, nodes merged by region", combineOnNote: "Click a subscription to switch it on or off; one stays on",
-  imported: "Subscriptions", account: "Usage, devices and account", accountFor: name => `${name} account`, refreshing: "Refreshing…",
+  imported: "Subscriptions", account: "Usage, devices and account", refreshing: "Refreshing…",
   enabled: "Enabled", fileTag: "File", broken: "Unavailable", updating: "Updating…", expired: "Expired",
   expand: name => `Show the nodes of “${name}”`, collapse: name => `Hide the nodes of “${name}”`, more: name => `More actions for “${name}”`,
   refresh: name => `Refresh ${name}`,
@@ -66,7 +58,7 @@ const en: typeof zh = {
   overrides: "Overrides", global: "Global Override", overrideNote: set => `Applies in both routing modes · ${set ? "Set" : "Not set"}`, editShort: "Edit",
   emptyTitle: "No subscriptions yet", emptyBody: "Sign in to a provider, or import a subscription from a link or a file.", signIn: "Sign In to a Provider", importLink: "Import from Link",
   loading: "Loading subscriptions…", copied: "Subscription link copied", clipboard: "Clipboard unavailable", saved: "Subscription imported", nodesSaved: count => count === 1 ? "1 node imported" : `${count} nodes imported`,
-  updated: "Updated", partial: (done, failed) => `${done} updated, ${failed} failed`, updateFailed: "Update failed: HTTP 503. Using the previous nodes.", unusable: "Link expired. Edit the subscription address.", retry: "Retry Now",
+  updated: "Updated", partial: (done, failed) => `${done} updated, ${failed} failed`, updateFailed: "The last update failed. Using the previous nodes.", unusable: "Link expired. Edit the subscription address.", retry: "Retry Now",
   intervals: { off: "Never", "1h": "Every hour", "6h": "Every 6 hours", "12h": "Every 12 hours", "24h": "Daily" },
   linkTitle: "Import from Link", url: "Subscription link", formats: "OpenWeir, Clash / mihomo, sing-box, Surge, V2Ray, Base64 and other formats", name: "Name (optional)", nameLabel: "Name",
   namePlaceholder: "Name", autoUpdate: "Automatic updates", importAction: "Import", importing: "Importing…", cancel: "Cancel", save: "Save",
@@ -83,15 +75,15 @@ const en: typeof zh = {
   interval: "Update interval", overrideRow: "Override", set: "Set", notSet: "Not set", nodeCount: count => count === 1 ? "1 node" : `${count} nodes`, local: "Local file",
   manual: "Nodes added by hand", pasted: "Pasted nodes", poolNote: "Your plans’ groups can use its nodes too",
   newNode: protocol => `Add ${protocol} Node`, protocol: "Protocol", region: "Region", server: "Server", port: "Port", nodeName: "Name",
-  needName: "Enter a name", needServer: "Enter the server’s address", badPort: "The port is a number from 1 to 65535", restore: "Restore the Subscription’s Settings", copyInfo: "Copy Node Info",
-  copiedInfo: "Node info copied", copyShort: "Copy", restoreShort: "Restore", showValue: label => `Show ${label}`, hideValue: label => `Hide ${label}`, nodeSaved: "Node saved", addNode: "Add", edited: "Edited", latency: ms => `${ms} ms`,
+  badPort: "The port is a number from 1 to 65535", copyInfo: "Copy Node Info",
+  copiedInfo: "Node info copied", copyShort: "Copy", restoreShort: "Restore…", deleteShort: "Delete…", nodeDeleted: "Node deleted", showValue: label => `Show ${label}`, hideValue: label => `Hide ${label}`, nodeSaved: "Node saved", addNode: "Add", latency: ms => `${ms} ms`,
   providers: "Providers", logo: name => `${name} logo`, signOutAction: "Sign Out", signOut: "Sign Out…", signOutNote: "This account’s subscriptions will be removed from this device",
   profileNote: "Profile and security settings, on the provider’s website", plans: count => `Subscriptions (${count})`, current: "Current subscription", inUse: "In use",
   usageLine: (used, total, expires) => `${used} / ${total} GB · Expires ${expires}`, trial: expires => `Trial · Expires ${expires}`,
   step: step => `Step ${step}`, lastStep: "Last step", back: "Back", change: "Change", fromList: "Choose from the provider list", noAccount: "No account? ",
   method: "Sign in with", resendIn: seconds => `Resend (${seconds})`, emptyAccount: "This account has no subscriptions",
   emptyAccountBody: (email, name) => `${email} has no subscriptions with ${name} yet. They’ll appear here once it does.`,
-  twoBody: name => `Enter the six-digit code ${name} shows in your authenticator app`, webOnly: "This provider only supports signing in on its website. You can import its subscription from a link.",
+  twoBody: name => `Enter the six-digit code ${name} shows in your authenticator app`,
   usePlan: name => `Use “${name}”`, join: parts => parts.filter(Boolean).join(", "), clearSearch: "Clear Search", tooMany: "Too many attempts. Try again later, or sign in with an email code.", attemptsLeft: (error, left) => `${error}. ${left}.`, signInTitle: name => `Sign In to ${name}`, fileTitle: "Import Subscription File", unreadable: name => `Couldn’t read “${name}”`,
   chooseNote: (name, email) => `${name} · ${email}`, signedIn: name => `Signed in to ${name}`, addressHelp: "The provider’s website or panel address",
 };

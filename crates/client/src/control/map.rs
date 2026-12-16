@@ -64,15 +64,6 @@ impl From<DelayTest> for pb::DelayTest {
     }
 }
 
-impl From<ExportFormat> for pb::ExportFormat {
-    fn from(value: ExportFormat) -> Self {
-        match value {
-            ExportFormat::Share => Self::Share,
-            ExportFormat::Generated => Self::Generated,
-        }
-    }
-}
-
 impl From<TunStack> for pb::TunStack {
     fn from(value: TunStack) -> Self {
         match value {
@@ -338,7 +329,9 @@ macro_rules! config_source {
             fn from(source: &ConfigSource) -> Self {
                 match source {
                     ConfigSource::Yaml(yaml) => Self::ConfigYaml(yaml.clone()),
-                    ConfigSource::Composition(composition) => Self::Composition(composition.into()),
+                    ConfigSource::Composition(composition) => {
+                        Self::Composition(composition.as_ref().into())
+                    }
                 }
             }
         }
@@ -503,15 +496,6 @@ impl From<pb::SourceWarning> for SourceWarning {
     }
 }
 
-impl From<pb::SkippedRule> for SkippedRule {
-    fn from(value: pb::SkippedRule) -> Self {
-        Self {
-            rule: value.rule,
-            reason: value.reason,
-        }
-    }
-}
-
 impl From<pb::ComposedGroup> for ComposedGroup {
     fn from(value: pb::ComposedGroup) -> Self {
         Self {
@@ -603,29 +587,6 @@ impl From<pb::InspectSourceResponse> for SourceInspection {
     }
 }
 
-impl From<pb::PreviewGroupResponse> for GroupPreview {
-    fn from(value: pb::PreviewGroupResponse) -> Self {
-        Self {
-            nodes: value.nodes.into_iter().map(Into::into).collect(),
-            others: value.others,
-        }
-    }
-}
-
-impl From<pb::ConvertToPlanResponse> for PlanConversion {
-    fn from(value: pb::ConvertToPlanResponse) -> Self {
-        Self {
-            plan_json: value.plan_json,
-            group_count: value.group_count,
-            merged_group_count: value.merged_group_count,
-            rule_count: value.rule_count,
-            raw_rule_count: value.raw_rule_count,
-            entry_count: value.entry_count,
-            skipped: value.skipped.into_iter().map(Into::into).collect(),
-        }
-    }
-}
-
 impl From<pb::MatchRuleResponse> for RuleMatch {
     fn from(value: pb::MatchRuleResponse) -> Self {
         Self {
@@ -642,19 +603,6 @@ pub(super) fn report(response: pb::Response) -> Option<CompositionReport> {
     match response.result {
         Some(pb::response::Result::Composition(report)) => Some(report.into()),
         _ => None,
-    }
-}
-
-#[allow(dead_code, reason = "Used by the routing backend once implemented")]
-pub(super) fn dataset(categories: pb::GeoCategories, bundled: GeoDataset) -> GeoDataset {
-    if categories.names.is_empty() {
-        return bundled;
-    }
-    GeoDataset {
-        names: categories.names,
-        sha256: categories.sha256,
-        updated_at_unix_ms: categories.updated_at_unix_ms,
-        bundled: false,
     }
 }
 

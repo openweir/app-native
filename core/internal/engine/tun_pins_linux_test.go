@@ -2,14 +2,6 @@
 
 package engine
 
-// The pinned-TUN test runs owned mode as the Linux service does, with the product's device,
-// route table and rule priorities (Options.Pins, D67), on a profile and an override that try
-// to move them and to pick whose traffic the TUN takes (§3.3 #7). The TUN must come up as the
-// pinned device, route through the pinned table, write rules only in the pinned range and
-// leave nothing behind once it stops, so that the service's clean-up finds nothing either.
-// Like the owned-TUN test it compiles only with -tags tuntest and runs only with
-// OPENWEIR_TUN_TEST=1, as root and outside the host's namespace (tun_linux_test.go).
-
 import (
 	"fmt"
 	"net"
@@ -43,10 +35,6 @@ func TestPinnedTUN(t *testing.T) {
 
 	baseline := networkState(t)
 	before := policyRules(t)
-	// exclude-uid would leave this process, root, out of the TUN, and include-interface
-	// would take only what arrives on lo: were they kept, the request below would go around
-	// the TUN. dns-mode disabled keeps sing-tun away from the runner's resolved, as in the
-	// owned-TUN test.
 	profile := admission.Profile{
 		Config: []byte(fmt.Sprintf(`mode: rule
 log-level: debug
@@ -77,8 +65,6 @@ tun:
 		}
 	}
 
-	// Every rule the TUN wrote is in the pinned range and picks nobody; every other rule is
-	// as it was.
 	during := policyRules(t)
 	for family, rules := range during {
 		var outside, wrote []string
@@ -124,7 +110,6 @@ tun:
 			t.Errorf("port %d is open; redir-port and tproxy-port are 0 under pins", port)
 		}
 	}
-	// This process is root, which the override's exclude-uid would have left out of the TUN.
 	throughTUN(t, engine, target)
 
 	if err := engine.Stop(); err != nil {
@@ -134,7 +119,6 @@ tun:
 	if state := networkState(t); state != baseline {
 		t.Fatalf("routes after Stop:\n%s\nwant:\n%s", state, baseline)
 	}
-	// A TUN that closed leaves nothing, so the clean-up finds nothing and changes nothing.
 	if err := tunclean.Clean(pins); err != nil {
 		t.Fatalf("Clean after Stop: %v", err)
 	}
@@ -143,8 +127,6 @@ tun:
 	}
 }
 
-// requireTUNTestAsRoot skips the test unless the TUN tests were asked for and can run: they
-// need root, and refuse the host's namespace.
 func requireTUNTestAsRoot(t *testing.T) {
 	t.Helper()
 	if os.Getenv("OPENWEIR_TUN_TEST") != "1" {
@@ -156,7 +138,6 @@ func requireTUNTestAsRoot(t *testing.T) {
 	requireIsolatedNamespace(t)
 }
 
-// productPins are the Linux service's own, which a namespace keeps from the host's.
 func productPins() tunclean.Pins {
 	return tunclean.Pins{Device: product.LinuxTunDevice, Table: product.LinuxRouteTable, RuleIndex: product.LinuxRuleIndex}
 }
@@ -178,8 +159,6 @@ func ip(t *testing.T, args ...string) string {
 	return string(output)
 }
 
-// tableRoutes are a table's routes as ip prints them, none for a table the kernel does not
-// have: ip fails on one of those.
 func tableRoutes(t *testing.T, family string, table int) string {
 	t.Helper()
 	args := []string{family, "route", "show", "table", strconv.Itoa(table)}
@@ -193,7 +172,6 @@ func tableRoutes(t *testing.T, family string, table int) string {
 	return strings.TrimSpace(string(output))
 }
 
-// policyRules are the namespace's rules by family, as ip prints them.
 func policyRules(t *testing.T) map[string][]string {
 	t.Helper()
 	rules := map[string][]string{}
@@ -217,7 +195,6 @@ func rulePriority(t *testing.T, rule string) int {
 	return priority
 }
 
-// reachable says whether a TCP connection to the target's host opens within two seconds.
 func reachable(t *testing.T, target string) bool {
 	t.Helper()
 	address, err := url.Parse(target)

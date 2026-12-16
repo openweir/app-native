@@ -1,5 +1,5 @@
 use super::*;
-use chrono_tz::{Asia::Shanghai, UTC};
+use jiff::tz::TimeZone;
 
 fn profile(key: &str, remote_id: i64) -> Profile {
     Profile {
@@ -481,7 +481,10 @@ fn the_next_reset_on_the_purchase_day() {
             period_start: at(period),
             ..subscription(7)
         };
-        assert_eq!(sync::next_reset(&sub, Shanghai), Some(at(next)));
+        assert_eq!(
+            sync::next_reset(&sub, TimeZone::get("Asia/Shanghai").unwrap()),
+            Some(at(next))
+        );
     }
 }
 
@@ -493,17 +496,17 @@ fn the_next_reset_at_the_start_of_a_month() {
         ..subscription(7)
     };
     assert_eq!(
-        sync::next_reset(&sub, Shanghai),
+        sync::next_reset(&sub, TimeZone::get("Asia/Shanghai").unwrap()),
         Some(at("2026-12-01T00:00:00+08:00"))
     );
     sub.period_start = at("2026-12-01T00:05:00+08:00");
     assert_eq!(
-        sync::next_reset(&sub, Shanghai),
+        sync::next_reset(&sub, TimeZone::get("Asia/Shanghai").unwrap()),
         Some(at("2027-01-01T00:00:00+08:00"))
     );
     sub.period_start = at("2026-03-02T00:00:00-08:00");
     assert_eq!(
-        sync::next_reset(&sub, chrono_tz::America::Los_Angeles),
+        sync::next_reset(&sub, TimeZone::get("America/Los_Angeles").unwrap()),
         Some(at("2026-04-01T00:00:00-07:00"))
     );
 }
@@ -512,14 +515,14 @@ fn the_next_reset_at_the_start_of_a_month() {
 fn no_reset_without_one_or_without_dates() {
     let mut sub = subscription(7);
     sub.reset_mode = "none".into();
-    assert_eq!(sync::next_reset(&sub, UTC), None);
+    assert_eq!(sync::next_reset(&sub, TimeZone::UTC), None);
     sub.reset_mode = "purchase_day".into();
     sub.start_at = 0.0;
-    assert_eq!(sync::next_reset(&sub, UTC), None);
+    assert_eq!(sync::next_reset(&sub, TimeZone::UTC), None);
     sub.reset_mode = "month_start".into();
     for invalid in [0.0, f64::NAN, f64::MAX] {
         sub.period_start = invalid;
-        assert_eq!(sync::next_reset(&sub, UTC), None);
+        assert_eq!(sync::next_reset(&sub, TimeZone::UTC), None);
     }
 }
 

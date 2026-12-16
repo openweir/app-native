@@ -12,12 +12,6 @@ import { DnsPage, FrontProxyPage, LatencyPage, TcpPage, UdpPage } from "./networ
 import { routes, sectionOf, type SettingsRoute } from "./shared";
 import { t } from "./strings";
 
-// 设置 (D23: an entry of the main window's sidebar; the boards' separate macOS Settings window keeps its
-// 通用 / 连接 / 高级 structure and look inside the page). The root page switches among the three; the
-// phone's protocol and network pages (D64, D68, D71, D73, D74) and 关于 (D72, D75) push onto the entry's
-// stack, each with crumbs back.
-
-/** The root: the switcher (macOS's toolbar tabs, Windows' SelectorBar, GNOME's view switcher) and its section. */
 function SettingsRoot(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const section = sectionOf(props.app);
@@ -43,12 +37,9 @@ function SettingsRoot(props: { app: DesktopApp }) {
 
 const launched = new WeakSet<DesktopApp>();
 
-/** The desktop's 设置 entry: the page on top of its stack, the one notice, and the restore dialog. */
 export function SettingsTab(props: { app: DesktopApp }) {
   const app = props.app;
   const nav = app.navs[5];
-  // A review or test run opens a backup as the file manager does, with the launch parameter `restore` (its
-  // path): the shell sets `app.pending` for a real one, which no test can send (nsh/test has no openFiles).
   if (typeof host.params.restore === "string" && !launched.has(app)) {
     launched.add(app);
     app.pending.set({ kind: "restore", path: host.params.restore });
@@ -57,7 +48,6 @@ export function SettingsTab(props: { app: DesktopApp }) {
     const id = nav.top().id;
     return (routes as readonly string[]).includes(id) ? id as SettingsRoute : "root";
   });
-  // A backup the user opened with the app (the file manager, D121): the restore-from-file flow for it, on 高级.
   effect(() => {
     const request = app.pending();
     if (request?.kind !== "restore") return;

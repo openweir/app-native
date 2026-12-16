@@ -19,9 +19,6 @@ import (
 	"github.com/openweir/app-native/core/internal/porttest"
 )
 
-// Keep existing streams active and keep accepting new ones while applying profiles.
-// This exercises the finalizer/log, inbound policy and credential-store boundaries
-// together, without changing the host network or relying on race-only waits.
 func TestReloadWhileAcceptingAndTransferring(t *testing.T) {
 	e := openEngine(t, admission.TunNone)
 	echo, err := net.Listen("tcp", "127.0.0.1:0")

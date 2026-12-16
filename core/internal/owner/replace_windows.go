@@ -10,16 +10,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// replaceAttempts and replaceRetry bound how long a write waits for a reader to let go.
 const (
 	replaceAttempts = 50
 	replaceRetry    = 10 * time.Millisecond
 )
 
-// replaceFile renames from over to. Windows refuses to replace a file while a handle without
-// FILE_SHARE_DELETE has it open, as Go's own readers do, so a read of state.json at the wrong
-// moment would lose a Stop's was_running and bring the tunnel back after a restart. The
-// reader lets go in a moment; try again until it has.
 func replaceFile(from, to string) error {
 	var err error
 	for range replaceAttempts {

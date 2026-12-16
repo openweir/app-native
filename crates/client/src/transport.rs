@@ -9,17 +9,13 @@ fn unavailable(error: std::io::Error) -> KernelError {
     }
 }
 
-/// A sendable, bidirectional async stream.
 pub trait DuplexStream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
 impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> DuplexStream for T {}
-/// Connection factory for local services.
 #[async_trait::async_trait]
 pub trait StreamTransport: Send + Sync {
-    /// Open an authenticated local byte stream.
     async fn open(&self) -> Result<Box<dyn DuplexStream>, KernelError>;
 }
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-/// Local unix socket endpoint.
 pub struct UnixSocket(pub std::path::PathBuf);
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[async_trait::async_trait]
@@ -32,7 +28,6 @@ impl StreamTransport for UnixSocket {
     }
 }
 #[cfg(windows)]
-/// Local named pipe endpoint.
 pub struct NamedPipe(pub String);
 #[cfg(windows)]
 #[async_trait::async_trait]

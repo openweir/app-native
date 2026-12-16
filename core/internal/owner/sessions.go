@@ -7,9 +7,6 @@ type sessionJob struct {
 	cancel   context.CancelFunc
 }
 
-// SessionChanged records the event before scheduling slow work. In particular, sign-out
-// cancels a queued sign-in/resume without waiting for it to finish. Jobs for other users
-// do not supersede the owner's event, and repeated logons/logoffs of one session are ordered.
 func (s *Service) SessionChanged(session uint32, signIn bool) {
 	ctx, sequence, ours := s.beginSession(session, signIn)
 	go func() {

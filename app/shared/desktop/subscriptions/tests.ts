@@ -1,16 +1,13 @@
 import { expect, open, test, type App, type Platform } from "nsh/test";
 
-/** Opens the desktop app on 订阅 (with the sample data unless `samples` is false), as the platform's entry. */
 export const launch = (platform: Platform, params: Record<string, unknown> = {}, options: { urlScheme?: string; clipboard?: string } = {}) => open("./App.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true, ...params } }, ...options,
 });
-/** Shows 订阅 and lets its subscriptions load. */
 async function show(app: App) {
   await app.press("label:订阅 >> nth=0");
   await app.clock!.runFor(600);
   await app.waitFor("id:subscriptions-page");
 }
-/** The accessible name of what `selector` names. */
 const name = (app: App, selector: string) => app.accessibility(selector)?.name ?? "";
 
 export function subscriptionsTests(platform: Platform) {
@@ -38,11 +35,9 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:nodes-dialog");
     await app.press("role:button[取消]");
     await app.waitFor("id:nodes-dialog", { state: "gone" });
-    // The same dialogs from the keyboard; Escape closes them.
     await app.keyboard.press(keys.link);
     await app.waitFor("id:link-dialog");
     await app.type("id:link-name", "x");
-    // The first Escape leaves the field, the second closes the dialog.
     await app.keyboard.press("escape");
     await app.keyboard.press("escape");
     await app.waitFor("id:link-dialog", { state: "gone" });
@@ -143,7 +138,6 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:plan-cloud.example-0");
     expect(name(app, "id:source-main")).toContain("已启用");
     expect(name(app, "id:plan-cloud.example-0")).toContain("已启用");
-    // One always stays on.
     await app.press("id:plan-cloud.example-0");
     await app.press("id:source-main");
     expect(name(app, "id:source-main")).toContain("已启用");
@@ -160,18 +154,56 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:node-page");
   });
 
-  test("subscriptions: the node form keeps shared fields when the protocol changes, and checks the port", async () => {
+  test("subscriptions: a subscription's node keeps its edits on this device, is marked, and restores the subscription's settings", async () => {
     const app = await launch(platform);
     await show(app);
     await app.press("id:plan-cloud.example-0-nodes");
-    await app.press("id:node-provider:Example Cloud:0-0");
+    const row = "id:node-provider:Example Cloud:0-0";
+    await app.press(row);
     await app.waitFor("id:node-page");
-    expect(app.value("id:node-field-password")).toBe("example-password");
+    await app.waitUntil(() => app.value("id:node-server") === "hk-01.example.net");
+    expect(app.texts().some(text => /^这个节点来自订阅「.+」。修改保存在本机，订阅更新后仍然有效。$/.test(text))).toBe(true);
+    expect(app.count("id:node-name >> role:textbox")).toBe(0);
+    expect(app.count("id:delete-node")).toBe(0);
+    expect(app.count("id:restore-node")).toBe(0);
     expect(app.enabled("id:save-node")).toBe(false);
+    await app.press("label:显示密码");
+    await app.waitFor("label:隐藏密码");
+    await app.clear("id:node-server");
+    await app.type("id:node-server", "hk-edit.example.net");
+    await app.press("id:save-node");
+    await app.waitFor(row);
+    expect(name(app, row)).toContain("已修改");
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "hk-edit.example.net");
+    const asked: string[] = [];
+    let answer = "取消";
+    app.onDialog(dialog => { asked.push(`${dialog.title} ${dialog.message}`); return answer; });
+    await app.press("id:restore-node");
+    expect(asked[0]).toContain("还原为订阅中的设置？");
+    expect(asked[0]).toContain("你在本机做的修改会丢失。");
+    expect(app.value("id:node-server")).toBe("hk-edit.example.net");
+    answer = "还原";
+    await app.press("id:restore-node");
+    await app.waitFor("text:已还原为订阅中的设置");
+    expect(name(app, row)).not.toContain("已修改");
+    await app.press(row);
+    await app.waitUntil(() => app.value("id:node-server") === "hk-01.example.net");
+    expect(app.count("id:restore-node")).toBe(0);
+  });
+
+  test("subscriptions: the node form keeps shared fields when the protocol changes, and checks the port", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:add-menu");
+    await app.chooseMenuItem("添加节点 > Shadowsocks");
+    await app.waitFor("id:node-page");
+    await app.type("id:node-field-password", "example-password");
     await app.press("id:node-protocol");
     await app.press("role:option[Trojan]");
     expect(app.value("id:node-field-password")).toBe("example-password");
-    expect(app.value("id:node-server")).toBe("hk-01.example.net");
+    await app.type("id:node-name", "香港 家里");
+    await app.type("id:node-server", "hk.example.net");
     await app.clear("id:node-port");
     await app.type("id:node-port", "70000");
     await app.waitFor("text:端口应在 1 到 65535 之间");
@@ -179,7 +211,69 @@ export function subscriptionsTests(platform: Platform) {
     await app.clear("id:node-port");
     await app.type("id:node-port", "443");
     await app.press("id:save-node");
-    await app.waitFor("id:subscriptions-page");
+    await app.waitFor("id:source-manual");
+  });
+
+  test("subscriptions: a node's IP version is automatic until chosen, and the choice is kept", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:add-menu");
+    await app.chooseMenuItem("添加节点 > Trojan");
+    await app.waitFor("id:node-field-ip-version >> text:自动");
+    await app.type("id:node-name", "家里");
+    await app.type("id:node-server", "home.example.net");
+    await app.type("id:node-field-password", "example-password");
+    await app.press("id:node-field-ip-version");
+    await app.press("role:option[IPv4]");
+    await app.press("id:save-node");
+    await app.press("id:source-manual-nodes");
+    await app.press("id:node-source:manual-0");
+    await app.waitFor("id:node-field-ip-version >> text:IPv4");
+  });
+
+  test("subscriptions: a hand-added node opens for editing, saves its changes and deletes after asking", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:add-menu");
+    await app.chooseMenuItem("添加节点 > Trojan");
+    await app.type("id:node-name", "家里");
+    await app.type("id:node-server", "home.example.net");
+    await app.type("id:node-field-password", "example-password");
+    await app.press("id:save-node");
+    await app.press("id:source-manual-nodes");
+    await app.press("id:node-source:manual-0");
+    await app.waitFor("id:node-page");
+    await app.waitUntil(() => app.value("id:node-server") === "home.example.net");
+    expect(app.enabled("id:save-node")).toBe(false);
+    await app.clear("id:node-name");
+    await app.type("id:node-name", "家里 2");
+    await app.press("id:save-node");
+    await app.waitFor("id:node-source:manual-0");
+    expect(name(app, "id:node-source:manual-0")).toContain("家里 2");
+    let answer = "取消";
+    app.onDialog(() => answer);
+    await app.press("id:node-source:manual-0");
+    await app.press("id:delete-node");
+    expect(app.dialogs().at(-1)?.title).toBe("删除节点「家里 2」？");
+    expect(app.count("id:node-page")).toBe(1);
+    answer = "删除";
+    await app.press("id:delete-node");
+    await app.waitFor("id:source-manual", { state: "gone" });
+  });
+
+  test("subscriptions: a second hand-added node with the same name is refused and the form stays", async () => {
+    const app = await launch(platform);
+    await show(app);
+    for (let round = 0; round < 2; round++) {
+      await app.press("id:add-menu");
+      await app.chooseMenuItem("添加节点 > Trojan");
+      await app.type("id:node-name", "家里");
+      await app.type("id:node-server", "home.example.net");
+      await app.type("id:node-field-password", "example-password");
+      await app.press("id:save-node");
+    }
+    await app.waitFor("text:已有同名节点");
+    expect(app.count("id:node-page")).toBe(1);
   });
 
   test("subscriptions: 添加节点 opens a blank form of that protocol and saves into 手动添加的节点", async () => {
@@ -203,7 +297,6 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:edit-global");
     await app.waitFor("id:override-dialog");
     await app.type("id:override-text", "dns: {}\nproxies [香港 01]");
-    // The editor reports its text late, off the main thread: wait for it before saving, longer on a loaded machine.
     await app.waitFor("text:proxies [香港 01]", { timeout: 15000 });
     await app.press("id:dialog-submit");
     await app.waitFor("text:第 2 行：缺少「:」，应写成「键: 值」");
@@ -226,6 +319,21 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:sign-out");
     await app.waitFor("id:subscriptions-page");
     expect(app.count("id:provider-cloud.example")).toBe(0);
+  });
+
+  test("subscriptions: a provider's current plan updates now, and switches its automatic updates and their interval", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:account-cloud.example");
+    await app.waitFor("id:provider-updates >> text:2小时前");
+    await app.press("id:provider-update");
+    await app.waitFor("id:provider-updates >> text:刚刚");
+    await app.waitFor("id:provider-interval >> text:每 12 小时");
+    await app.press("id:provider-interval");
+    await app.press("role:option[每天]");
+    await app.waitFor("id:provider-interval >> text:每天");
+    await app.press("id:provider-auto");
+    await app.waitFor("id:provider-interval", { state: "gone" });
   });
 
   test("subscriptions: with nothing yet, the empty page signs in to a provider and picks a plan", async () => {
@@ -268,7 +376,6 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:sign-in-submit");
     await app.waitFor("text:尝试次数过多，请稍后再试，或改用邮箱验证码登录");
     expect(app.enabled("id:sign-in-submit")).toBe(false);
-    // An email code still signs in; a wrong one says so.
     await app.press("label:邮箱验证码");
     await app.press("id:send-code");
     await app.waitFor("text:验证码已发到这个邮箱，10 分钟内有效");

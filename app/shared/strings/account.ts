@@ -9,7 +9,7 @@ const zh = {
   invalid: "无法验证服务商，请检查地址", none: "没有匹配的服务商", link: "从链接导入订阅", web: "此服务商只支持网页登录，请从链接导入", openFailed: "无法打开服务商网站",
   password: "密码", emailCode: "邮箱验证码", email: "邮箱", code: "验证码", show: "显示密码", hide: "隐藏密码", forgot: "忘记密码", submit: "登录", busy: "正在登录…",
   send: "发送验证码", sent: "验证码已发到这个邮箱，10 分钟内有效", resend: "重新发送", sendFailed: "验证码发送失败，请重试", badEmail: "邮箱格式不对，请检查邮箱地址", badPassword: "邮箱或密码不正确", badCode: "验证码不正确或已过期", two: "两步验证", hint: "输入验证器 App 中的 6 位数字", recovery: "改用恢复码", recover: "恢复码", authenticator: "改用验证器", verify: "验证", badRecovery: "恢复码不正确",
-  choose: "选择要使用的订阅", chooseHint: "这个账户的订阅都会加到本机；先选一份用来连接", empty: "这个账户还没有订阅", emptyHint: "有了订阅后会自动出现在这里", refresh: "刷新", names: ["专业版", "基础版", "基础版 · 试用"],
+  choose: "选择要使用的订阅", empty: "这个账户还没有订阅", emptyHint: "有了订阅后会自动出现在这里", refresh: "刷新", names: ["专业版", "基础版", "基础版 · 试用"],
 };
 
 const en: typeof zh = {
@@ -24,19 +24,15 @@ const en: typeof zh = {
   invalid: "Could not verify provider. Check the address.", none: "No matching providers", link: "Import subscription from link", web: "This provider only supports web sign-in. Import a link instead.", openFailed: "Could not open provider website",
   password: "Password", emailCode: "Email code", email: "Email", code: "Code", show: "Show password", hide: "Hide password", forgot: "Forgot password", submit: "Sign in", busy: "Signing in…",
   send: "Send code", sent: "Code sent. Valid for 10 minutes.", resend: "Resend", sendFailed: "Could not send code. Try again.", badEmail: "Check your email address", badPassword: "Incorrect email or password", badCode: "Invalid or expired code", two: "Two-factor authentication", hint: "Enter the six digits from your authenticator app", recovery: "Use a recovery code", recover: "Recovery code", authenticator: "Use authenticator", verify: "Verify", badRecovery: "Invalid recovery code",
-  choose: "Choose a subscription", chooseHint: "All subscriptions will be added. Choose one to connect with.", empty: "This account has no subscriptions", emptyHint: "New subscriptions will appear here automatically", refresh: "Refresh", names: ["Pro", "Basic", "Basic · Trial"],
+  choose: "Choose a subscription", empty: "This account has no subscriptions", emptyHint: "New subscriptions will appear here automatically", refresh: "Refresh", names: ["Pro", "Basic", "Basic · Trial"],
 };
 
 export const accountStrings = { zh, en };
 
-// The phone 账号 pages' own lines, and the shared labels they show as titles, buttons and segments.
-// Their English follows iOS: Title Case on titles, section headers and buttons; sentence case on
-// notes and status lines.
 const phoneZh = {
   settings: "设置", providers: "服务商", add: "添加服务商", login: "登录服务商", profile: "用户中心", logout: "退出登录",
-  /** Two parts of one accessibility label, e.g. the provider and the address. */
   pair: (first: string, second: string) => `${first}，${second}`,
-  high: (percent: number) => `流量已用 ${percent}%`, days: (days: number) => `还有 ${days} 天`,
+  high: (percent: number) => `流量已用 ${percent}%`,
   allCount: (count: number) => `此账户的订阅（${count}）`,
   used: (used: number, total: number, expires: string) => `${used} / ${total} GB · ${expires} 到期`,
   trial: (expires: string) => `试用 · ${expires} 到期`, expires: (date: string) => `${date} 到期`,
@@ -57,7 +53,7 @@ const phoneZh = {
 const phoneEn: typeof phoneZh = {
   settings: "Settings", providers: "Providers", add: "Add Provider", login: "Sign In to a Provider", profile: "User Center", logout: "Sign Out",
   pair: (first, second) => `${first}, ${second}`,
-  high: percent => `${percent}% used`, days: days => days === 1 ? "1 day left" : `${days} days left`,
+  high: percent => `${percent}% used`,
   allCount: count => `Subscriptions (${count})`,
   used: (used, total, expires) => `${used} / ${total} GB · Expires ${expires}`,
   trial: expires => `Trial · Expires ${expires}`, expires: date => `Expires ${date}`,

@@ -9,7 +9,6 @@ import { checkUpdate } from "./general";
 import { crumbs, kernel } from "./shared";
 import { t } from "./strings";
 
-/** The links that open the app (D75), each with what it does. */
 const schemes = [
   { link: "openweir://install-config?url=<订阅链接>&name=<名称>", note: "install" },
   { link: "openweir://provider?url=https://<服务商地址>", note: "provider" },
@@ -18,9 +17,6 @@ const schemes = [
   { link: "openweir://toggle", note: "toggle" },
 ];
 
-/** 关于 OpenWeir (D72), opened from 设置 › 通用 › 关于 and the menus (the app menu on macOS, GNOME's primary
- * menu): the icon, name and version; checking for an update and what changed; the licences; the links that
- * open the app (D75, a press copies one); what the local-IP lookup sends (D82); the copyright. */
 export function AboutPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const nav = props.app.navs[5];
@@ -67,7 +63,6 @@ export function AboutPage(props: { app: DesktopApp }) {
   </Page>;
 }
 
-/** 关于 › 发布说明: what this version changed. */
 export function NotesPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const fromAbout = () => props.app.navs[5].stack().some(route => route.id === "about");
@@ -78,7 +73,6 @@ export function NotesPage(props: { app: DesktopApp }) {
   </Page>;
 }
 
-/** 关于 › 开源许可: the app's licence, then each component it is built from with its licence. */
 export function LicencesPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const fromAbout = () => props.app.navs[5].stack().some(route => route.id === "about");

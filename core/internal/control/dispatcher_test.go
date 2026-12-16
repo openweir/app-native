@@ -19,13 +19,11 @@ import (
 	"github.com/openweir/app-native/core/internal/product"
 )
 
-// core is the one mihomo engine this test process may open, in development mode.
 var core *engine.Engine
 
 func TestMain(m *testing.M) {
 	home, err := os.MkdirTemp("", "md-control-")
 	if err == nil {
-		// Composed configurations read GEO data; without it mihomo would download it.
 		err = geodatatest.Write(home)
 	}
 	if err == nil {
@@ -41,8 +39,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// unlinked answers GetInfo like a service whose core has never started; every other
-// method panics, which keeps the shared protocol vectors independent of mihomo.
 type unlinked struct{ Engine }
 
 func (unlinked) CoreVersion() string { return "unlinked" }
@@ -204,8 +200,6 @@ func TestHostMethodsDependOnHost(t *testing.T) {
 	} {
 		expectError(t, call(t, extension, request(uint64(id+1), method)), uint64(id+1), CodeUnsupportedMethod)
 	}
-	// The extension takes its configuration through Validate, Start and Reload (D7), but
-	// has no system proxy to turn on.
 	expectError(t, call(t, extension, request(3, reloadRequest(profileYAML(1), nil))), 3, CodeNotRunning)
 	validate := func(r *controlpb.Request) {
 		r.Method = &controlpb.Request_Validate{Validate: &controlpb.ValidateRequest{Source: &controlpb.ValidateRequest_ConfigYaml{ConfigYaml: profileYAML(1)}}}
@@ -226,8 +220,6 @@ func TestHostMethodsDependOnHost(t *testing.T) {
 	expectOK(t, call(t, development(t), request(12, claim)))
 }
 
-// The development server never changes the machine's network (§11): turning on the TUN
-// or the system proxy fails with unsupported_method, whatever the request carries.
 func TestDevelopmentRejectsTUN(t *testing.T) {
 	dispatcher := development(t)
 	port := porttest.Free(t)
@@ -269,7 +261,6 @@ func TestLifecycleAndCoreMethods(t *testing.T) {
 			}}
 		}
 	}
-	// subconv drops a rule mihomo would refuse from a profile (D54); an override's reaches it.
 	broken := call(t, dispatcher, request(1, validate(profile, "rules: ['MATCH,NOWHERE']\n")))
 	expectError(t, broken, 1, CodeInvalidConfig)
 	if message := broken.GetError().GetMessage(); strings.HasPrefix(message, "invalid configuration") || !strings.Contains(message, "NOWHERE") {
@@ -330,7 +321,6 @@ func TestLifecycleAndCoreMethods(t *testing.T) {
 			r.Method = &controlpb.Request_TestDelay{TestDelay: &controlpb.TestDelayRequest{Proxy: "direct-a", Test: test}}
 		}
 	}
-	// DIRECT has no server to dial (D32); 7 is no delay test.
 	expectError(t, call(t, dispatcher, request(21, testDelay(controlpb.DelayTest_DELAY_TEST_TCP))), 21, CodeInvalidRequest)
 	expectError(t, call(t, dispatcher, request(22, testDelay(7))), 22, CodeInvalidRequest)
 	expectOK(t, call(t, dispatcher, request(23, func(r *controlpb.Request) {
@@ -370,7 +360,6 @@ func TestLogSubscriptionCarriesMihomoLines(t *testing.T) {
 	t.Fatalf("no parse line from mihomo; got %q", seen)
 }
 
-// Validate, Start and Reload all run the overrides, global first, in the order sent.
 func TestOverridesReachEveryAdmission(t *testing.T) {
 	dispatcher := development(t)
 	profile := profileYAML(porttest.Free(t))
@@ -409,7 +398,6 @@ func TestOverridesReachEveryAdmission(t *testing.T) {
 	if got := mode(5); got != controlpb.Mode_MODE_DIRECT {
 		t.Fatalf("mode after Reload = %v, want direct", got)
 	}
-	// An override cannot turn on what the development server refuses.
 	expectOK(t, call(t, dispatcher, request(6, func(r *controlpb.Request) {
 		r.Method = &controlpb.Request_Reload{Reload: &controlpb.ReloadRequest{
 			Source:    &controlpb.ReloadRequest_ConfigYaml{ConfigYaml: profile},

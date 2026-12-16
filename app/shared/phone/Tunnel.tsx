@@ -5,9 +5,6 @@ import { type OnDemandAction, type OnDemandMode, type OnDemandNetwork, type OnDe
 import { bilingual } from "../strings/feedback";
 import { business } from "../live";
 
-// 隧道 (D68), from 设置: a menu of what the VPN does: 按需连接, the tunnel itself, the proxy it shares,
-// TCP and UDP, each on a page of its own. Tailscale is a network in 组网 now (Networks.tsx, D105).
-
 const t = bilingual({
   zh: {
     title: "隧道", profile: "VPN 配置", allowed: "已允许", profileNote: "系统设置 › VPN 里也能看到这个配置。",
@@ -115,11 +112,9 @@ const t = bilingual({
 });
 
 type Tint = "tile-gray" | "tile-cyan" | "tile-red" | "tile-green" | "tile-indigo" | "tile-orange" | "tile-blue";
-/** A switch row with its icon tile. */
 const Switch = (row: { title: string; on: boolean; set: (on: boolean) => void; path?: string; tint?: Tint; divider?: boolean }) =>
   <Cell title={row.title} divider={row.divider} tile={row.path ? <IconTile path={row.path} tint={token(row.tint ?? "tile-gray")} /> : undefined}
     trailing={<Toggle checked={row.on} label={row.title} onChange={row.set} />} />;
-/** A row choosing among a few numbers of seconds. */
 function Seconds(props: { title: string; value: number; options: number[]; set: (value: number) => void; choose: (request: Choice) => void; divider?: boolean }) {
   return <Cell title={props.title} value={t.seconds(props.value)} chevron field divider={props.divider} onPress={() => props.choose({
     title: props.title, value: () => String(props.value), options: props.options.map(value => ({ id: String(value), label: t.seconds(value) })),
@@ -127,33 +122,22 @@ function Seconds(props: { title: string; value: number; options: number[]; set: 
   })} />;
 }
 
-/** A rule as its row says it: the network (and its Wi-Fi names). */
 export function onDemandTitle(rule: Pick<OnDemandRule, "network" | "ssids">) {
   if (rule.network !== "wifi") return t.networks[rule.network];
   return rule.ssids.length ? t.wifiNamed(rule.ssids) : t.anyWifi;
 }
-/** The on-demand mode, for a row's value. */
-export const onDemandLabel = (mode: OnDemandMode) => t.modes[mode];
 
 export type TunnelRoute = "on-demand" | "tunnel-options" | "tunnel-proxy" | "tunnel-tcp" | "tunnel-udp";
-/** What 设置's entries say: the on-demand mode, the proxy's mode, UDP on or off. */
 export const tunnelSummary = {
   onDemand: () => t.modes[tunnelStore.value().onDemand],
   proxy: () => tunnelStore.value().proxy.compat ? t.compat : tunnelStore.value().proxy.share ? t.share : "",
   udp: () => tunnelStore.value().udp.forward ? t.on : t.off,
 };
 
-/** 隧道 › 隧道 (D68): the system's routing options, each on its own with what it does: 强制路由, 包括所有
- * 网络, 包括本地网络, 包括 APNs, 包括蜂窝服务; then the Fake IP range. IPv6 is on 设置's first level and
- * 睡眠时断开 on 按需连接's page (D188). */
 export function TunnelOptionsPage(props: { back: () => void; bottom: number; editFakeIp: () => void }) {
   const store = tunnelStore;
   const value = () => store.value();
-  // 包括本地网络 means something only while the tunnel takes the routes over.
   const routed = () => value().includeAll || value().enforceRoutes;
-  // Android's VpnService has none of the Network Extension's routing options (强制路由, 包括所有网络,
-  // 包括本地网络, APNs, 蜂窝服务, 睡眠时断开): its tunnel leaves the local network out or not, and keeps
-  // the Fake IP range (D103).
   if (platform.os === "android") return <View class="flex-1 bg-background">
     <CollapsingPage title={t.tunnel} back={props.back} bottom={props.bottom}>
       <Group note={t.excludeLocalNote}>
@@ -189,7 +173,6 @@ export function TunnelOptionsPage(props: { back: () => void; bottom: number; edi
   </View>;
 }
 
-/** 隧道 › 隧道 › Fake IP 范围: a CIDR range; 完成 keeps it once it is one. */
 export function FakeIpPage(props: { back: () => void; bottom: number }) {
   const store = tunnelStore;
   const draft = signal(untracked(() => store.value().fakeIpRange));
@@ -209,8 +192,6 @@ export function FakeIpPage(props: { back: () => void; bottom: number }) {
   </View>;
 }
 
-/** 隧道 › 代理 (D68): 兼容模式; 代理共享 and 前置代理 on pages of their own; the local proxy (type,
- * port, address) the system proxy points to. */
 export function ProxyPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void; open: (route: "proxy-share" | "proxy-front") => void }) {
   const store = tunnelStore;
   const proxy = () => store.value().proxy;
@@ -240,7 +221,6 @@ export function ProxyPage(props: { back: () => void; bottom: number; choose: (re
   </View>;
 }
 
-/** 隧道 › 代理 › 代理共享: other devices on the local network use this phone's proxy. */
 export function ProxySharePage(props: { back: () => void; bottom: number }) {
   const store = tunnelStore;
   const proxy = () => store.value().proxy;
@@ -249,8 +229,6 @@ export function ProxySharePage(props: { back: () => void; bottom: number }) {
     <CollapsingPage title={t.share} back={props.back} bottom={props.bottom}>
       <Group note={t.shareNote}>
         <Switch title={t.share} on={proxy().share} set={on => store.setProxy({ share: on })} />
-        {/* The address other devices use: the samples' own. The business layer doesn't report this
-            device's local address yet, so there the row stays out rather than show a made-up one. */}
         <If when={proxy().share && !business()}>
           <Cell title={t.address} value={`192.168.1.23:${proxy().httpPort}`} divider />
         </If>
@@ -267,7 +245,6 @@ export function ProxySharePage(props: { back: () => void; bottom: number }) {
   </View>;
 }
 
-/** 隧道 › 代理 › 前置代理: every node is reached through this proxy first. */
 export function FrontProxyPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = tunnelStore;
   const front = () => store.value().proxy.front;
@@ -296,20 +273,15 @@ export function FrontProxyPage(props: { back: () => void; bottom: number; choose
   </View>;
 }
 
-/** 隧道 › TCP (D68): TLS (the kernel's library, and the ClientHello it imitates), the read size, then the
- * connection's own options. */
 export function TcpPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = tunnelStore;
   const tcp = () => store.value().tcp;
-  // Versioned, as the ClientHellos they imitate are (D80); the newest carry the post-quantum key share.
   const fingerprints = ["", "safari16", "safari26", "chrome120", "chrome131", "firefox120", "ios14", "edge106", "random"];
   const libraries = ["rustls", "network"] as const;
-  // Rustls shapes the ClientHello it is told to; the Network framework's is the system's own (Safari's).
   const shapes = () => tcp().tls === "rustls";
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.tcp} back={props.back} bottom={props.bottom}>
       <Group title="TLS">
-        {/* iOS chooses its TLS library; Android has Go's alone. */}
         <If when={platform.os === "ios"} else={<Cell title="TLS" value="Go TLS" />}>
           <Cell title="TLS" value={t.libraries[tcp().tls]} chevron field onPress={() => props.choose({
             title: "TLS", value: () => tcp().tls,
@@ -340,8 +312,6 @@ export function TcpPage(props: { back: () => void; bottom: number; choose: (requ
   </View>;
 }
 
-/** 隧道 › UDP (D68): forwarding, STUN, the ports UDP may use and its timeout; then QUIC and what
- * happens on a node that doesn't carry UDP. */
 export function UdpPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = tunnelStore;
   const udp = () => store.value().udp;
@@ -373,8 +343,6 @@ export function UdpPage(props: { back: () => void; bottom: number; choose: (requ
   </View>;
 }
 
-/** 按需连接: the mode, each with what it does under it; with 按规则连接, its rules; then 睡眠时断开, which
- * 按需连接 undoes on waking (D188). iOS alone: Android connects by itself through always-on VPN (D103). */
 export function OnDemandPage(props: { back: () => void; bottom: number; editRule: (index: number | null) => void }) {
   const store = tunnelStore;
   const value = () => store.value();
@@ -404,7 +372,6 @@ export function OnDemandPage(props: { back: () => void; bottom: number; editRule
   </View>;
 }
 
-/** One on-demand rule: `index` in the list, or null for a new one. 完成 keeps it. */
 export function OnDemandRulePage(props: { index: number | null; back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = tunnelStore;
   const existing = props.index !== null;
@@ -423,7 +390,6 @@ export function OnDemandRulePage(props: { index: number | null; back: () => void
       <Group note={network() === "wifi" ? t.ssidsNote : undefined}>
         <Cell title={t.network} value={t.networks[network()]} chevron field onPress={() => props.choose({
           title: t.network, value: () => network(),
-          // iOS's on-demand rules have no wired type (NEOnDemandRuleInterfaceType.ethernet is unavailable there).
           options: (platform.os === "ios" ? ["any", "wifi", "cellular"] as const : ["any", "wifi", "cellular", "ethernet"] as const)
             .map(id => ({ id, label: t.networks[id] })),
           choose: id => network.set(id as OnDemandNetwork),

@@ -3,17 +3,9 @@ import { Button as Pressable, Input } from "nsh/base";
 import { bar, glass, Icon, os, placeOf } from "./Desktop";
 import type { IconName } from "./icons";
 
-// A search field (D120's `ui` layer): macOS's rounded NSSearchField with the glass at its start, Windows'
-// AutoSuggestBox with the glass at its end and the accent line under it while focused, GNOME's
-// GtkSearchEntry. A clear button shows once there is text.
-
-/** Searches as the user types. `label` is what screen readers call it; `clearLabel` its clear button. Another
- * glyph (`icon`) and monospaced text (`mono`) make it a probe, such as the rules' tester; without a `width`
- * it fills its row. */
 export function SearchField(props: { label: string; clearLabel: string; value: string; onChange: (value: string) => void; placeholder?: string;
   width?: number; id?: string; ref?: (input: InputRef) => void; icon?: IconName; mono?: boolean; onSubmit?: () => void }) {
   const focused = signal(false);
-  // In macOS 26's toolbar the field is a glass capsule of its own (D170).
   const toolbar = os === "macos" && placeOf() !== "body";
   const height = os === "windows" ? 32 : os === "linux" ? 34 : toolbar ? bar.capsule : 26;
   return <View class={`flex-row items-center ${os === "windows" ? "bg-foreground/5 border border-foreground/10" : toolbar ? "" : "bg-foreground/10"}`}

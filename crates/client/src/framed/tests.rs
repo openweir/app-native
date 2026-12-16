@@ -92,12 +92,19 @@ async fn timeout_includes_the_send_lock_and_drain() {
         };
         let error = client.call(request(1), SHORT).await.unwrap_err();
         assert_eq!(error.code, ErrorCode::Timeout);
-        assert!(*session.closed.borrow());
+        assert_eq!(*session.closed.borrow(), !waiting_for_lock);
         assert!(session.pending.lock().unwrap().is_empty());
         drop(lock);
-        let mut bytes = Vec::new();
-        server.read_to_end(&mut bytes).await.unwrap();
-        assert_eq!(bytes.is_empty(), waiting_for_lock);
+        if waiting_for_lock {
+            let next = call(&client, 2, LONG);
+            let request = receive(&mut server).await;
+            reply(&mut server, request.id, delay_reply(2)).await;
+            assert_eq!(next.await.unwrap().unwrap().result, Some(delay_reply(2)));
+        } else {
+            let mut bytes = Vec::new();
+            server.read_to_end(&mut bytes).await.unwrap();
+            assert!(!bytes.is_empty());
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-import { batch, Scroll, signal, View } from "nsh";
+import { batch, computed, Scroll, signal, View } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Button, Empty, Icon, Label, MenuButton, Section, Select, os } from "../../../ui/Desktop";
 import type { IconName } from "../../../ui/icons";
@@ -12,18 +12,10 @@ import { readProbe, testRules } from "./match";
 import type { RulesPage } from "./state";
 import { t } from "./strings";
 
-// 规则 of the plan shown: a test box (a website or an address, and the rule it meets first), a search
-// and a target filter, then the rules top to bottom in one table. A row's grip drags it (D39; not while
-// filtered), its menu edits, moves or deletes it, and 其他流量 stays last with its policy at its end. A
-// subscription's plan (read only, D189) is the table as its configuration writes the rules.
-
 const kindIcons: Record<string, IconName> = { "RULE-SET": "layers", DOMAIN: "globe", "DOMAIN-SUFFIX": "globe", "DOMAIN-KEYWORD": "search",
   "IP-CIDR": "network", "IP-CIDR6": "network", GEOIP: "globe", "DST-PORT": "server", "PROCESS-NAME": "monitor", MATCH: "lock" };
-/** A rule's kind in words, beside its name (目标端口 22 says it already). */
 const kindName = (rule: Rule) => rule.kind === "MATCH" ? t.fixed : t.kinds[rule.kind] ?? rule.kind;
-/** A rule as the kernel writes it, for the mono line under its name. */
 export const ruleLine = (rule: Rule) => rule.kind === "MATCH" ? "MATCH" : `${rule.kind} ${rule.value}${rule.noResolve ? " · no-resolve" : ""}`;
-/** A rule of a subscription's plan as its configuration writes it (D189). */
 const written = (rule: Rule) => rule.kind === "MATCH" ? "MATCH" : [rule.kind, rule.value, rule.noResolve ? "no-resolve" : ""].filter(Boolean).join(",");
 
 export function RulesView(props: { page: RulesPage }) {
@@ -34,24 +26,21 @@ export function RulesView(props: { page: RulesPage }) {
   const target = signal("*");
   const scroller = createScroller();
   const rules = () => store.plan().rules;
-  const probe = () => readProbe(probeText());
-  // The tester tries the plan's own rules, a subscription's plan's as well (D189): it is an ordinary plan.
-  const hit = () => probe() ? testRules(probe()!, rules()) : null;
-  // A subscription's plan names its rules and groups as its configuration does.
+  const probe = computed(() => readProbe(probeText()));
+  const hit = computed(() => probe() ? testRules(probe()!, rules()) : null);
   const nameOfRule = (rule: Rule) => page.readOnly() ? written(rule) : ruleName(rule);
   const nameOfTarget = (name: string) => page.readOnly() ? name : targetName(name);
   const filtered = () => !!query().trim() || target() !== "*";
-  const shown = () => {
+  const shown = computed(() => {
     const words = query().trim().toLowerCase();
     return rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => (target() === "*" || rule.target === target())
       && (!words || `${ruleName(rule)} ${rule.kind} ${rule.value} ${targetName(rule.target)} ${rule.target}`.toLowerCase().includes(words)));
-  };
+  });
   const targets = () => [{ value: "*", label: t.allTargets }, ...[...new Set(rules().map(rule => rule.target))].map(id => ({ value: id, label: nameOfTarget(id) }))];
   const last = () => store.plan().rules.length - 1;
   const order = createReorder({ height: () => tableRow, count: () => last(), scroller, enabled: () => !filtered() && !page.readOnly(),
     move: (from, to) => store.moveRule(from, to) });
   const clearFilters = () => batch(() => { query.set(""); target.set("*"); });
-  /** Scrolls the table to the rule the test met (clearing filters that hide it). */
   function reveal() {
     const index = hit();
     if (index === null) return;

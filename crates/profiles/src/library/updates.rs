@@ -3,7 +3,6 @@ use store::EntityTag;
 use subscription::{Download, Fetched, check_url, decode_config, read_config_file};
 
 impl Profiles {
-    /// Preview removal impact.
     pub async fn removal(&self, id: &ProfileId) -> Result<Removal, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -37,7 +36,6 @@ impl Profiles {
         })
     }
 
-    /// Remove only after a replacement configuration has been accepted.
     pub async fn remove(&self, id: &ProfileId) -> Result<ProfileList, ProfileError> {
         let core = &self.core;
         let mut refresh = core.lock.lock().await;
@@ -77,6 +75,7 @@ impl Core {
         let pooled = removed.iter().any(|profile| profile.in_pool);
         for profile in removed {
             state.inspections.remove(&profile.id);
+            state.dropped_edits.remove(&profile.id);
             state.list.update_failed.remove(&profile.id);
         }
         if pooled {
@@ -117,7 +116,6 @@ impl Core {
 }
 
 impl Profiles {
-    /// Serialize restore writes, then refresh the restored sources outside the lock.
     pub async fn restore(
         &self,
         write: Box<dyn FnOnce() -> Result<(), StoreError> + Send>,
@@ -144,6 +142,7 @@ impl Profiles {
                 .map(|profile| refresh.request(profile, true))
                 .collect::<Vec<_>>();
             core.state.send_replace(LibraryState {
+                dropped_edits: nodes::dropped(&core.store(), &list)?,
                 list,
                 routing,
                 inspections: BTreeMap::new(),
@@ -191,7 +190,6 @@ struct Request {
 struct Content {
     text: String,
     download: Option<Download>,
-    inspection: Option<SourceInspection>,
 }
 
 impl RefreshState {
@@ -225,7 +223,7 @@ impl RefreshState {
     }
 }
 
-fn position(list: &ProfileList, id: &ProfileId) -> Result<usize, StoreError> {
+pub(super) fn position(list: &ProfileList, id: &ProfileId) -> Result<usize, StoreError> {
     list.profiles
         .iter()
         .position(|profile| &profile.id == id)
@@ -245,7 +243,6 @@ pub(super) fn successor<'a>(
 }
 
 impl Profiles {
-    /// Apply an edit after validation.
     pub async fn edit(
         &self,
         id: &ProfileId,
@@ -326,7 +323,6 @@ impl Profiles {
         Ok(list)
     }
 
-    /// Change scheduled refresh without losing the chosen interval.
     pub async fn set_auto_update(
         &self,
         id: &ProfileId,
@@ -342,7 +338,6 @@ impl Profiles {
         .await
     }
 
-    /// Refresh one profile.
     pub async fn update(&self, id: &ProfileId) -> Result<Updated, ProfileError> {
         let request = {
             let mut refresh = self.core.lock.lock().await;
@@ -367,7 +362,6 @@ impl Profiles {
         }
     }
 
-    /// Refresh due profiles, rechecking eligibility after each download.
     pub async fn update_due(&self) -> Updated {
         let core = &self.core;
         let synced = Accounts { core: core.clone() }
@@ -416,7 +410,6 @@ impl Profiles {
         let id = &request.profile.id;
         let result = self.fetch_content(&request).await;
         let mut refresh = core.lock.lock().await;
-        // Restored subscriptions may not have cached content until this batch completes.
         if !request.restoring {
             core.migrate().await?;
         }
@@ -482,6 +475,11 @@ impl Profiles {
                             cached.value == tag.value && cached.resource == tag.resource
                         })
                     {
+                        if state.dropped_edits.remove(&current.id).is_some() {
+                            let mut edits = core.store().node_edits(&current.id)?;
+                            edits.dropped = None;
+                            core.store().write_node_edits(&current.id, &edits)?;
+                        }
                         current.updated_at = core.deps.clock.now();
                         if metadata.usage.is_some() {
                             current.usage = metadata.usage;
@@ -539,13 +537,7 @@ impl Profiles {
                 return Err(ProfileError::new(ProfileCode::NoProfileSource, "no source"));
             }
         };
-        let routing = core.state.borrow().routing.clone();
-        let inspection = core.read(&routing, profile, &text).await?;
-        Ok(Some(Content {
-            text,
-            download,
-            inspection,
-        }))
+        Ok(Some(Content { text, download }))
     }
 
     async fn commit_update(
@@ -558,11 +550,16 @@ impl Profiles {
         let core = &self.core;
         let profile = &mut state.list.profiles[index];
         let id = profile.id.clone();
-        let Content {
-            text,
-            download,
-            inspection,
-        } = content;
+        let Content { text, download } = content;
+        let mut edits = core.store().node_edits(&id)?;
+        let had_edits = !edits.proxies.is_empty() || edits.dropped.is_some();
+        nodes::prune(&mut edits, &text);
+        state.dropped_edits.remove(&id);
+        if let Some(count) = edits.dropped {
+            state.dropped_edits.insert(id.clone(), count);
+        }
+        let effective = nodes::apply(&text, &edits);
+        let inspection = core.read(&state.routing, profile, &effective).await?;
         let failed = state.list.update_failed.remove(&id);
         let changed = inspection.is_none()
             || profile.unread
@@ -625,15 +622,21 @@ impl Profiles {
                     None => core.current_plan(&state.routing)?,
                 };
                 state.report = core
-                    .check(&core.plan_config(&state, &plan, Some((&id, &text)))?)
+                    .check(&core.plan_config(&state, &plan, Some((&id, &effective)))?)
                     .await?;
             }
         } else {
             state.inspections.remove(&id);
         }
         if changed {
-            core.store()
-                .write_config(&id, &text, state.list.profiles[index].unread)?;
+            core.store().write_config_and_edits(
+                &id,
+                &text,
+                state.list.profiles[index].unread,
+                had_edits.then_some(&edits),
+            )?;
+        } else if had_edits {
+            core.store().write_node_edits(&id, &edits)?;
         }
         if state.routing.mode.is_none() && !state.list.profiles[index].unread {
             let plan = core.current_plan(&state.routing)?;

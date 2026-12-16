@@ -9,7 +9,6 @@ import { shell } from "./desktop/strings";
 import type { HomeState } from "./state";
 import { zh } from "./zh";
 
-/** GNOME's primary menu: the style (follow the system, light, dark), keyboard shortcuts, about. */
 function mainMenu(app: DesktopApp) {
   const look = app.settings.prefs().appearance;
   const choose = (appearance: "system" | "light" | "dark") => app.settings.save({ appearance });
@@ -22,12 +21,8 @@ function mainMenu(app: DesktopApp) {
   ]);
 }
 
-// The sidebar (D23, D120): 首页 / 规则 / 活动 / 订阅, then 设置 at the bottom. macOS draws an icon rail with
-// labels under the icons — on macOS 26 inside the floating glass panel the window gives it (D170), so it draws
-// no surface of its own — Windows the NavigationView's pane (compact in a narrow window), GNOME a sidebar
-// with its header bar (the brand and the primary menu).
 export function Sidebar(props: { home: HomeState; skin: Skin; compact?: boolean; app?: DesktopApp;
-  /** Over the home's map (Windows, GNOME, D170): the window gives it a translucent surface. */ overlay?: boolean }) {
+  overlay?: boolean }) {
   const skin = props.skin;
   const rail = skin.rail;
   return <View class="flex-1" classList={{ "bg-muted": !skin.glass && !props.overlay }} style={{ paddingHorizontal: rail ? 8 : skin.fluent ? 4 : 6,
@@ -48,7 +43,6 @@ export function Sidebar(props: { home: HomeState; skin: Skin; compact?: boolean;
         classList={{ "mt-auto": entry() === 5, "bg-foreground/10": active(), "justify-center": !!props.compact }}>
         <If when={skin.fluent && active()}><View class="absolute left-0 h-4 w-[3px] rounded-full bg-accent-foreground" /></If>
         <Glyph path={icons[entry()]} active={rail || active()} size={rail ? 19 : skin.fluent ? 18 : 16} />
-        {/* The rail's labels stay on one line: a longer translation (Subscriptions) shrinks a little to fit. */}
         <If when={!props.compact}><Text class={active() ? "text-foreground font-semibold" : rail ? "text-muted-foreground" : "text-foreground"}
           adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontSize: rail ? 11 : 14, numberOfLines: 1 }}>{title()}</Text></If>
       </Button>;

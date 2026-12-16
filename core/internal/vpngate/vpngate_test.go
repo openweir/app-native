@@ -17,7 +17,6 @@ import (
 	"github.com/openweir/app-native/core/internal/vpngate/vpngatetest"
 )
 
-// sample is a list with one server of each kind the exit leaves out, and three it keeps.
 func sample() []byte {
 	config := vpngatetest.Config
 	return vpngatetest.List(
@@ -25,9 +24,6 @@ func sample() []byte {
 		vpngatetest.Server{Host: "vpn300", IP: "150.95.10.30", Score: 300, Country: "kr", Operator: "PC's owner"},
 		vpngatetest.Server{Host: "vpn200", IP: "150.95.20.20", Score: 200, Country: "JP",
 			Config: config("150.95.20.20", 995, "comp-lzo")},
-		// Left out: UDP, the project's own servers, a private or named remote, a server that
-		// wants a password or tls-crypt, TAP, a configuration that is not base64, a second row
-		// for the same host, a country that is not a code, a host that cannot be a name.
 		vpngatetest.Server{Host: "udp", IP: "150.95.10.40", Score: 900, Country: "JP",
 			Config: strings.Replace(config("150.95.10.40", 1195), "proto tcp", "proto udp", 1)},
 		vpngatetest.Server{Host: "public-vpn-84", IP: "150.95.10.84", Score: 9000, Country: "JP",
@@ -48,7 +44,6 @@ func sample() []byte {
 
 func TestParseKeepsTheUsableTCPServers(t *testing.T) {
 	data := sample()
-	// A row whose configuration is not base64.
 	data = []byte(strings.Replace(string(data), "*\r\n", "broken,150.95.10.47,900,1,1,Japan,JP,1,1,1,1,2weeks,,,%%%\r\n*\r\n", 1))
 	servers, err := Parse(data)
 	if err != nil {
@@ -89,7 +84,6 @@ func TestParseRefusesWhatIsNotAList(t *testing.T) {
 			t.Errorf("%q: %v", answer, err)
 		}
 	}
-	// A list whose servers are all left out is no error: the exit has none to use.
 	servers, err := Parse(vpngatetest.List(vpngatetest.Server{Host: "p", IP: "10.0.0.1", Country: "JP"}))
 	if err != nil || len(servers) != 0 {
 		t.Fatalf("servers = %v, %v", servers, err)
@@ -104,7 +98,6 @@ func TestConvertTakesOnlyKnownOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The first remote; the scripts are not read, and the outbound has no field for them.
 	if options.GetServer() != "2a00:1450:4001::5" || options.GetKeyDirection() != "1" ||
 		!strings.Contains(options.GetTlsAuth(), "Static key") {
 		t.Fatalf("options = %v", options)
@@ -124,7 +117,6 @@ func TestConvertTakesOnlyKnownOptions(t *testing.T) {
 	}
 }
 
-// fakeList serves the list on loopback, as long as nothing goes elsewhere.
 func fakeList(t *testing.T, status int, body []byte) string {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -160,15 +152,11 @@ func TestListDownloadsThroughTheDialer(t *testing.T) {
 	}
 }
 
-// padded is a configuration whose key block has padding after its PEM block: mihomo only
-// decodes the first block, so the padding would pass its check.
 func padded(remote string, size int) string {
 	line := strings.Repeat("A", 64) + "\r\n"
 	return strings.Replace(vpngatetest.Config(remote, 443), "</key>", strings.Repeat(line, size/len(line))+"</key>", 1)
 }
 
-// The servers stay well inside a response frame, whatever the list holds: a configuration
-// is at most 64 KiB, and the best servers are kept up to MaxAnswer.
 func TestTheAnswerFitsAResponseFrame(t *testing.T) {
 	if _, err := Convert(padded("150.95.10.1", 70<<10)); err == nil {
 		t.Fatal("a configuration over 64 KiB was taken")
@@ -197,7 +185,6 @@ func TestTheAnswerFitsAResponseFrame(t *testing.T) {
 	}
 }
 
-// The IP column is an address, written the usual way.
 func TestTheIPColumnIsAnAddress(t *testing.T) {
 	servers, err := Parse(vpngatetest.List(
 		vpngatetest.Server{Host: "mapped", IP: "::ffff:150.95.10.3", Score: 3, Country: "JP", Config: vpngatetest.Config("150.95.10.3", 443)},
@@ -212,7 +199,6 @@ func TestTheIPColumnIsAnAddress(t *testing.T) {
 	}
 }
 
-// Only an address on the Internet is a remote: none of the special-purpose ranges.
 func TestPublicLeavesOutTheSpecialRanges(t *testing.T) {
 	for text, want := range map[string]bool{
 		"150.95.10.1": true, "219.100.37.218": true, "2a00:1450:4001::5": true, "::ffff:150.95.10.1": true,
@@ -233,8 +219,6 @@ func TestPublicLeavesOutTheSpecialRanges(t *testing.T) {
 	}
 }
 
-// The academic-use-only note is found however the operator spells or pads it, in the name
-// and in the message.
 func TestAcademicUseOnlyIsFoundAsWritten(t *testing.T) {
 	long := strings.Repeat("Volunteer server for everyone ", 10)
 	var rows []vpngatetest.Server

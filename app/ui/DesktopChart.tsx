@@ -1,19 +1,14 @@
 import { Text, View } from "nsh";
 import { Area, Line, Plot } from "nsh/base/plot";
 import { Icon, Label, os } from "./Desktop";
-
-// The live rate card (D120's `ui` layer): the download and upload rates now and the last seconds of both,
-// drawn as each board draws it — macOS's card with the figures at its start and Swift Charts' curves
-// beside them (download in the accent, upload in green), Windows' and GNOME's card with the figures in a
-// line over a Win2D / snapshot chart (download an accent area, upload a neutral line).
+import { spoken } from "../shared/strings/feedback";
 
 export interface RateSample { down: number; up: number }
 
-/** `down` and `up` are the rates as text; `samples` the history in one unit, oldest first. */
 export function RateCard(props: { title: string; caption: string; down: string; up: string; downLabel: string; upLabel: string; samples: RateSample[]; id?: string }) {
   const rows = () => props.samples.map((sample, index) => ({ index, ...sample }));
   const top = () => Math.max(1, ...props.samples.map(sample => Math.max(sample.down, sample.up))) * 1.15;
-  const chart = (height: number) => <Plot data={rows()} x="index" interactive={false} accessibilityLabel={`${props.title}，${props.caption}`}
+  const chart = (height: number) => <Plot data={rows()} x="index" interactive={false} accessibilityLabel={spoken(props.title, props.caption)}
     yScale={{ type: "linear", domain: [0, top()] }} class="flex-1" style={{ height }}>
     <Area x="index" y1="down" y0={0} class="fill-primary/20 stroke-primary stroke-[1.5]" />
     <Line x="index" y="up" class={os === "macos" ? "stroke-success stroke-[1.5]" : "stroke-muted-foreground stroke-[1.5]"} />

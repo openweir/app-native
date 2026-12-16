@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// seats stands in for logind.
 type seats struct {
 	mu    sync.Mutex
 	users map[uint32]User
@@ -53,18 +52,15 @@ func (s *seats) set(uid uint32, sessions ...Session) {
 	s.users[uid] = User{UID: uid, Sessions: sessions}
 }
 
-// lock is a delay lock: held until closed.
 type lock struct{ held *int }
 
 func (l lock) Close() error { *l.held--; return nil }
 
-// recorder is what the watcher reported, and how many delay locks it held when.
 type recorder struct {
-	mu     sync.Mutex
-	users  []string
-	sleeps []bool
-	held   int
-	// heldAsleep is how many locks were held as each onSleep ran.
+	mu         sync.Mutex
+	users      []string
+	sleeps     []bool
+	held       int
 	heldAsleep []int
 }
 
@@ -151,8 +147,6 @@ func TestSignedIn(t *testing.T) {
 	}
 }
 
-// The watcher reports changes from what it found as it started, and keeps users it lost
-// track of until logind says they are gone.
 func TestWatcherReportsSignInChanges(t *testing.T) {
 	logind := &seats{users: map[uint32]User{}}
 	logind.set(1000, user("1", 1000))
@@ -173,7 +167,6 @@ func TestWatcherReportsSignInChanges(t *testing.T) {
 	if got := r.reported(); !slices.Equal(got, []string{"0 out", "1 in"}) {
 		t.Fatalf("reported %v", got)
 	}
-	// While logind cannot answer, nobody changes.
 	logind.err = errors.New("no bus")
 	logind.set(1001)
 	w.refresh(true)
@@ -184,8 +177,6 @@ func TestWatcherReportsSignInChanges(t *testing.T) {
 	}
 }
 
-// Going to sleep, the lock stays until onSleep(true) returns; waking, it is back before
-// onSleep(false). A repeated signal changes nothing.
 func TestWatcherHoldsSleepForTheTunnel(t *testing.T) {
 	r := &recorder{}
 	w := r.watcher(&seats{users: map[uint32]User{}})
@@ -200,7 +191,6 @@ func TestWatcherHoldsSleepForTheTunnel(t *testing.T) {
 	if !slices.Equal(r.sleeps, []bool{true, false}) || !slices.Equal(r.heldAsleep, []int{1, 1}) || r.held != 1 {
 		t.Fatalf("sleeps %v with %v locks, %d held", r.sleeps, r.heldAsleep, r.held)
 	}
-	// Without a lock, the tunnel still goes down for sleep.
 	w.release()
 	w.inhibit = func() (io.Closer, error) { return nil, errors.New("denied") }
 	w.sleep(true)
@@ -210,8 +200,6 @@ func TestWatcherHoldsSleepForTheTunnel(t *testing.T) {
 	}
 }
 
-// follow handles events on its own goroutine until closed: a burst of sign-in signals is one
-// look at the users, and closing lets go of the lock.
 func TestFollow(t *testing.T) {
 	logind := &seats{users: map[uint32]User{}}
 	r := &recorder{}

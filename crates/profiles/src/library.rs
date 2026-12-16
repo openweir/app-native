@@ -11,6 +11,7 @@ mod configured_rules;
 mod imports;
 mod manual;
 mod networks;
+mod nodes;
 mod routing;
 #[cfg(test)]
 mod tests;
@@ -40,32 +41,39 @@ impl From<KernelError> for ProfileError {
     }
 }
 
-/// Only desktop builds own the kernel IPv6 override.
-pub fn desktop_ipv6(document: &str) -> Option<bool> {
-    if !cfg!(any(
-        target_os = "macos",
-        target_os = "windows",
-        target_os = "linux"
-    )) {
-        return None;
-    }
-    Some(
-        serde_json::from_str::<serde_json::Value>(document)
-            .ok()
-            .and_then(|value| value.get("ipv6")?.as_bool())
-            .unwrap_or(false),
-    )
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum IpStack {
+    Auto,
+    Ipv4,
+    PreferIpv6,
 }
 
-fn apply_ipv6(config: &mut TunnelConfig, settings: &Settings) {
-    if let Some(on) = desktop_ipv6(&settings.tunnel_settings) {
-        config
-            .overrides
-            .push(format!("ipv6: {on}\ndns:\n  ipv6: {on}"));
+pub fn ip_stack(document: &str) -> IpStack {
+    let value = serde_json::from_str::<serde_json::Value>(document).unwrap_or_default();
+    match value["ipStack"].as_str() {
+        Some("auto") => IpStack::Auto,
+        Some("ipv4") => IpStack::Ipv4,
+        Some("prefer-ipv6") => IpStack::PreferIpv6,
+        _ if value["ipv6"] == false => IpStack::Ipv4,
+        _ => IpStack::Auto,
     }
 }
 
-/// Project settings into platform-neutral kernel options.
+fn apply_ip_stack(config: &mut TunnelConfig, settings: &Settings) {
+    let stack = ip_stack(&settings.tunnel_settings);
+    let version = match stack {
+        IpStack::Auto => "ipv4-prefer",
+        IpStack::Ipv4 => "ipv4",
+        IpStack::PreferIpv6 => "ipv6-prefer",
+    };
+    let dual = stack != IpStack::Ipv4;
+    let mut patch = format!("ipv6: true\ndns:\n  ipv6: {dual}\nopenweir-ip-version: {version}");
+    if !dual {
+        patch.push_str("\nprepend-rules: ['IP-CIDR6,::/0,REJECT,no-resolve']");
+    }
+    config.overrides.push(patch);
+}
+
 pub fn run_options(settings: &Settings) -> RunOptions {
     RunOptions {
         tun_enabled: settings.tun,
@@ -102,7 +110,6 @@ impl Library {
         &self.profiles.core.deps
     }
 
-    /// Open and reconcile stored state.
     pub fn new(deps: LibraryDeps) -> Result<Self, ProfileError> {
         let list = store::Profiles(&deps.db).load()?;
         let mut routing = Routing(&deps.db).state()?;
@@ -122,6 +129,7 @@ impl Library {
         }
         let mut refresh = updates::RefreshState::default();
         let accounts = account_ops::load(&deps, &list, &[], &mut refresh)?;
+        let dropped_edits = nodes::dropped(&store::Profiles(&deps.db), &list)?;
         let core = Arc::new(Core {
             exits: Default::default(),
             deps,
@@ -129,6 +137,7 @@ impl Library {
             state: watch::Sender::new(LibraryState {
                 list,
                 routing,
+                dropped_edits,
                 inspections: BTreeMap::new(),
                 report: None,
                 accounts,
@@ -144,7 +153,6 @@ impl Library {
         })
     }
 
-    /// Subscribe to coherent library snapshots.
     pub fn state(&self) -> watch::Receiver<LibraryState> {
         self.profiles.core.state.subscribe()
     }
@@ -167,7 +175,7 @@ impl Core {
             if profile.unread || state.inspections.contains_key(&profile.id) {
                 continue;
             }
-            if let Ok(text) = self.store().read_config(&profile.id)
+            if let Ok(text) = self.effective_text(&profile.id)
                 && let Ok(inspection) = self
                     .deps
                     .backend
@@ -279,10 +287,10 @@ impl Core {
             let yaml = match pending {
                 Some((id, text)) if id == &profile.id => text.into(),
                 _ if profile.unread => continue,
-                _ => match self.store().read_config(&profile.id) {
+                _ => match self.effective_text(&profile.id) {
                     Ok(text) => text,
-                    Err(StoreError::ConfigMissing) => continue,
-                    Err(error) => return Err(error.into()),
+                    Err(error) if error.code == ProfileCode::ConfigMissing => continue,
+                    Err(error) => return Err(error),
                 },
             };
             sources.push(CompositionSource {
@@ -293,13 +301,13 @@ impl Core {
         }
         let (plan, mesh, egress) = self.networks(plan)?;
         self.config(
-            ConfigSource::Composition(Composition {
+            ConfigSource::Composition(Box::new(Composition {
                 sources,
                 plan_json: plans::plan_json(&plan, (self.deps.plan_locale)()),
                 info_filter: Self::info_filter(&state.routing).into(),
                 egress,
                 mesh,
-            }),
+            })),
             None,
         )
     }
@@ -330,7 +338,7 @@ impl Core {
             return Ok(false);
         }
         let settings = self.deps.settings.current();
-        apply_ipv6(config, &settings);
+        apply_ip_stack(config, &settings);
         config.options = run_options(&settings);
         config.options.tun_enabled = status.tun_enabled;
         config.options.system_proxy_enabled = status.system_proxy_enabled;

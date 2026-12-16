@@ -12,9 +12,6 @@ import { Mark } from "../ui/Controls";
 import { IconButton } from "../ui/Desktop";
 import { windows } from "../ui/skins/windows";
 
-// Windows 11 (D120): Mica under a TitleBar (back, the pane's toggle, the icon and name), the
-// NavigationView's pane, expanded from 1008 points and compact below, and the content layer. On the home the map
-// fills the window instead (D170): the title bar and the pane lie over it in Acrylic.
 function NavigationView() {
   currentWindow().set({ minSize: { width: 640, height: 540 }, backdrop: "window", titleBar: { style: "hidden", height: 48 } });
   const app = createDesktop();
@@ -36,7 +33,6 @@ function NavigationView() {
       <View classList={{ "bg-muted/80": home() }} style={{ width: pane(), ...(home() ? blur : {}) }}>
         <Sidebar home={app.home} skin={windows} compact={compact()} app={app} overlay={home()} />
       </View>
-      {/* On the home the content layer steps aside: the map is the window's, under everything. */}
       <View class="flex-1 min-w-0" classList={{ "rounded-tl-lg overflow-hidden border-t border-l border-foreground/10 bg-background": !home() }}
         style={home() ? { pointerEvents: "box-none" } : undefined}><Content app={app} skin={windows} /></View>
     </View>

@@ -80,7 +80,6 @@ func start(configYAML string, options *controlpb.RunOptions) *controlpb.Request 
 	}}}
 }
 
-// A profile that asks for everything the development server must refuse.
 func hostileProfile(mixedPort int) string {
 	return fmt.Sprintf(`mixed-port: %d
 allow-lan: true
@@ -112,8 +111,6 @@ func TestDevelopmentServerRejectsTUNAndSystemProxy(t *testing.T) {
 	}
 }
 
-// The profile turns on the TUN and LAN access; the development server starts it with
-// neither, on 127.0.0.1 only.
 func TestDevelopmentServerKeepsTheProfileOnLoopback(t *testing.T) {
 	_, dispatcher := developmentServer(t)
 	port := porttest.Free(t)

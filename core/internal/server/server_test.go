@@ -154,7 +154,6 @@ func TestClientEOFImmediatelyCancelsQueuedWork(t *testing.T) {
 	}
 }
 
-// served reports whether the server answers on conn, or has closed it.
 func served(t *testing.T, conn net.Conn) bool {
 	t.Helper()
 	if err := frame.Write(conn, frame.KindRequest, []byte("ping")); err != nil {
@@ -164,12 +163,9 @@ func served(t *testing.T, conn net.Conn) bool {
 	return err == nil
 }
 
-// Any interactive user may run the UI and connect to the SYSTEM service. One user gets a
-// few connections at a time, and everyone together a bounded number.
 func TestConnectionLimits(t *testing.T) {
 	var next atomic.Int32
 	address, cancel, done := start(t, func(conn net.Conn) (net.Conn, peer.Identity, error) {
-		// The first maxUserConnections+1 are one user's, then everyone has their own.
 		n := next.Add(1)
 		if n <= maxUserConnections+1 {
 			return conn, peer.Identity{UserID: "S-1-5-21-1"}, nil
@@ -197,7 +193,6 @@ func TestConnectionLimits(t *testing.T) {
 	if served(t, dial(t, address)) {
 		t.Fatal("more than maxConnections were open")
 	}
-	// A closed connection makes room again.
 	mine[0].Close()
 	deadline := time.Now().Add(5 * time.Second)
 	for !served(t, dial(t, address)) {
@@ -208,7 +203,6 @@ func TestConnectionLimits(t *testing.T) {
 	}
 }
 
-// gated serves owner in full and refuses anyone else, as the Windows service's dispatcher.
 type gated struct {
 	mu      sync.Mutex
 	handled []string
@@ -234,9 +228,6 @@ func (g *gated) calls() []string {
 	return append([]string(nil), g.handled...)
 }
 
-// Someone other than the owner may only call GetInfo and Claim, which take a few bytes. A
-// larger request of theirs is refused unread: before, each connection could have sixteen
-// 16 MiB requests read and decoded before the dispatcher turned them away.
 func TestNonOwnersCannotSendLargeRequests(t *testing.T) {
 	handler := &gated{}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -254,8 +245,6 @@ func TestNonOwnersCannotSendLargeRequests(t *testing.T) {
 	}
 	go func() { done <- Serve(ctx, listener, verify, handler, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
 	defer func() { cancel(); <-done }()
-	// Connections are verified concurrently, so the second dial must wait until the first has been
-	// verified as "other": a round trip on it proves that.
 	other := dial(t, listener.Addr().String())
 	if err := frame.Write(other, frame.KindRequest, []byte("hello")); err != nil {
 		t.Fatal(err)
@@ -277,7 +266,6 @@ func TestNonOwnersCannotSendLargeRequests(t *testing.T) {
 	if want := "refused:the request's first bytes"; !strings.HasPrefix(string(answer), want) || len(answer) != len("refused:")+headBytes {
 		t.Fatalf("answer = %.40q (%d bytes)", answer, len(answer))
 	}
-	// The connection stays usable, and a small request goes through.
 	small := bytes.Repeat([]byte{'y'}, smallRequestBytes)
 	for _, request := range [][]byte{small, large} {
 		if err := frame.Write(owner, frame.KindRequest, request); err != nil {
@@ -301,8 +289,6 @@ func TestNonOwnersCannotSendLargeRequests(t *testing.T) {
 	}
 }
 
-// Every client the service turns away used to add a line to service.log, which only moves
-// aside when the service starts: anyone could fill the disk by connecting in a loop.
 func TestTurnedAwayClientsAreLoggedSparingly(t *testing.T) {
 	var log bytes.Buffer
 	var mu sync.Mutex
@@ -340,3 +326,37 @@ func TestTurnedAwayClientsAreLoggedSparingly(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+type payloadConn struct {
+	net.Conn
+	deadlines []time.Time
+}
+
+func (c *payloadConn) SetReadDeadline(d time.Time) error {
+	c.deadlines = append(c.deadlines, d)
+	if !d.IsZero() {
+		d = time.Now().Add(100 * time.Millisecond)
+	}
+	return c.Conn.SetReadDeadline(d)
+}
+
+func TestStalledPayloadExpires(t *testing.T) {
+	client, remote := net.Pipe()
+	defer client.Close()
+	defer remote.Close()
+	var buf bytes.Buffer
+	if err := frame.Write(&buf, frame.KindRequest, []byte("request")); err != nil {
+		t.Fatal(err)
+	}
+	go client.Write(buf.Bytes()[:frame.HeaderSize])
+	conn := &payloadConn{Conn: remote}
+	start := time.Now()
+	_, _, err := new(server).read(conn, peer.Identity{})
+	var timeout net.Error
+	if !errors.As(err, &timeout) || !timeout.Timeout() {
+		t.Fatalf("read: %v", err)
+	}
+	if len(conn.deadlines) != 2 || conn.deadlines[0].Sub(start) < 29*time.Second || conn.deadlines[0].Sub(start) > 31*time.Second || !conn.deadlines[1].IsZero() {
+		t.Fatalf("deadlines: %v", conn.deadlines)
+	}
+}

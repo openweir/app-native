@@ -2,10 +2,6 @@ import Foundation
 import os
 import SystemExtensions
 
-/// Owns the pending system request across UI retries. Activation and deactivation may
-/// not overlap; a timed-out or approval-pending request remains owned until its callback.
-/// Except that a deactivation replaces an activation still waiting for the user's approval,
-/// which macOS then fails as superseded: removing the extension must not need approving it.
 final class SystemExtensionRequests: NSObject, OSSystemExtensionRequestDelegate {
   static let shared = SystemExtensionRequests()
 
@@ -15,7 +11,6 @@ final class SystemExtensionRequests: NSObject, OSSystemExtensionRequestDelegate 
   private let submit: (OSSystemExtensionRequest) -> Void
   private var pending: Attempt?
 
-  /// Tests inject a submitter which only calls the delegate; they never submit to macOS.
   init(submit: @escaping (OSSystemExtensionRequest) -> Void = {
     OSSystemExtensionManager.shared.submitRequest($0)
   }) {
@@ -73,7 +68,7 @@ final class SystemExtensionRequests: NSObject, OSSystemExtensionRequestDelegate 
     if failure.domain == OSSystemExtensionErrorDomain {
       switch failure.code {
       case OSSystemExtensionError.Code.extensionNotFound.rawValue where action == .deactivate:
-        finish(request, .success(.completed)) // already absent; its VPN preferences may still need cleanup
+        finish(request, .success(.completed))
         return
       case OSSystemExtensionError.Code.requestCanceled.rawValue:
         finish(request, .failure(ManagerError.cancelled))
@@ -103,7 +98,6 @@ final class SystemExtensionRequests: NSObject, OSSystemExtensionRequestDelegate 
     _ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
     withExtension replacement: OSSystemExtensionProperties
   ) -> OSSystemExtensionRequest.ReplacementAction {
-    // UI, manager and extension are distributed as one protocol-compatible bundle.
     .replace
   }
 

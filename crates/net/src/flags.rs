@@ -1,4 +1,3 @@
-//! Validated, on-demand region artwork.
 use super::{HttpClient, Policy, Redirects, Url, mirror::Sources, svg::drawable};
 use product::ClientPlatform;
 use std::{
@@ -44,7 +43,6 @@ fn valid(path: &Path) -> bool {
         && drawable(&data, LIMIT)
 }
 
-/// Region images stored under the given cache directory.
 pub struct FlagCache {
     dir: PathBuf,
     sources: Sources,
@@ -52,7 +50,6 @@ pub struct FlagCache {
 }
 
 impl FlagCache {
-    /// Bind network and storage for this cache.
     pub fn new(dir: PathBuf, client: HttpClient) -> Self {
         let platform = if cfg!(target_os = "windows") {
             ClientPlatform::Windows
@@ -87,7 +84,6 @@ impl FlagCache {
         self.dir.join(format!("{}.svg", code.to_ascii_lowercase()))
     }
 
-    /// List available images without network access.
     pub fn cached(&self) -> HashMap<String, PathBuf> {
         CODES
             .into_iter()
@@ -98,7 +94,6 @@ impl FlagCache {
             .collect()
     }
 
-    /// Return a local flag path or None when unavailable.
     pub async fn get(&self, code: &str) -> Option<PathBuf> {
         let index = CODES.iter().position(|item| *item == code)?;
         let _guard = self.locks[index].lock().await;

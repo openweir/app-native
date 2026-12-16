@@ -17,7 +17,6 @@ import type { DesktopApp } from "../app";
 import { crumbs, language, rowButton } from "./shared";
 import { t } from "./strings";
 
-/** 设置 › 自动更新 (D71): subscriptions and rules apart, each on its own interval; none on a metered network. */
 export function UpdatesPage(props: { app: DesktopApp }) {
   const value = () => updateStore.value();
   const Schedule = (row: { id: string; title: string; note: string; schedule: () => UpdateSchedule; intervals: number[]; set: (patch: Partial<UpdateSchedule>) => void }) =>
@@ -39,14 +38,11 @@ export function UpdatesPage(props: { app: DesktopApp }) {
   </Page>;
 }
 
-/** 设置 › 诊断 (D69): recording connections and logs (and reading them in 活动), the log level, and the
- * exports with what they contain. The phone's memory guard is the iOS extension's own. */
 export function DiagnosticsPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const reports = () => s.snapshot().reports;
   const levels: LogLevel[] = ["debug", "info", "warning", "error"];
   return <Page title={t.diagnosticsPage} parents={crumbs(props.app)} id="settings-diagnostics-page">
-    {/* Connections and logs are recorded only once this is on (D47), and read in 活动. */}
     <Section title={t.logs} note={`${t.loggingNote}\n${t.level}：${t.levelDetails[diagnosticsStore.level()]}`}>
       <SwitchRow id="settings-logging" title={t.logging} checked={activityLogging()} onChange={on => activityLogging.set(on)} />
       <If when={activityLogging()}>
@@ -65,7 +61,6 @@ export function DiagnosticsPage(props: { app: DesktopApp }) {
   </Page>;
 }
 
-/** 设置 › 还原 (D74): the settings back to their defaults, or everything erased as on a new install; each asks first. */
 export function ResetPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   function resetSettings() {
@@ -76,7 +71,6 @@ export function ResetPage(props: { app: DesktopApp }) {
       updateStore.reset();
       diagnosticsStore.reset();
       activityLogging.set(false);
-      // The desktop's own preferences, as a new install has them (GNOME has no tray without its extension).
       const { apps: _apps, routing: _routing, ...desktop } = defaults;
       s.save({ ...desktop, tray: os !== "linux" });
       s.port.set(String(defaults.port));

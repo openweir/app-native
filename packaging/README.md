@@ -67,7 +67,7 @@ or PR. CI can also run manually.
 A push to `main` or a manual release starts the release workflow. With Actions read access,
 `GITHUB_TOKEN` looks up the latest push run of `ci.yml` for the exact SHA on any branch.
 A successful run clears the gate immediately. Pending runs are polled every 30 seconds for up
-to three hours. Failure, cancellation or timeout blocks tagging. If no run exists (for example,
+to three hours. Failure or timeout blocks tagging. If the run was cancelled or no run exists (for example,
 a docs-only tip or a new merge commit), the release calls CI and requires it to pass.
 
 This repository versions independently
@@ -132,8 +132,8 @@ Add these **variables**:
 ## Release inputs
 
 Use `--sign release` instead of `--dry-run`. Set `NSH_UPDATE_PUBLIC_KEY` to the
-contents of the `.pub` from `nsh keygen` and `NSH_UPDATE_SECRET` to the absolute
-path of its `.secret`. Keep keys, credentials and profiles outside the checkout.
+contents of the `.pub` from `nsh keygen`. Only for `update-manifest --sign release`,
+set `NSH_UPDATE_SECRET` to the absolute path of its `.secret`. Keep keys, credentials and profiles outside the checkout.
 Missing release inputs fail the build; other modes never submit or sign with
 production identities. Use `cargo xtask set-version` in a disposable checkout
 before packaging manually.
@@ -242,8 +242,8 @@ not individual entries. The JSON has `id`, `version` and a `platforms` map
 keyed by OS and CPU (e.g. `linux-x86_64`), each with `url`, byte `size` and
 hex `sha256`. Unsigned builds omit the runtime feed.
 
-Each complete build runs `nsh update-manifest` over the final archive. For one
-GitHub release, collect only the new release archives into a clean directory:
+Each complete package includes an unsigned manifest for its final archive.
+To sign the combined feed, collect only the new release archives into a clean directory:
 
 ```sh
 cargo xtask update-manifest --sign release --archives dist/*.tar.gz dist/*.zip

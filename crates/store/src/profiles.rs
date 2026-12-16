@@ -1,6 +1,6 @@
 use crate::{
-    EntityTag, Profile, ProfileId, ProfileKind, ProfileList, Profiles, StoreError, Usage,
-    db::sync_rows,
+    EntityTag, NodeEdits, Profile, ProfileId, ProfileKind, ProfileList, Profiles, StoreError,
+    Usage, db::sync_rows,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Value};
 
@@ -113,7 +113,6 @@ fn record(position: usize, profile: &Profile) -> Result<Vec<Value>, StoreError> 
 }
 
 impl Profiles<'_> {
-    /// Load the library, its override flags and the live selection in one snapshot.
     pub fn load(&self) -> Result<ProfileList, StoreError> {
         self.0.read(|connection| {
             let snapshot = connection.unchecked_transaction()?;
@@ -148,7 +147,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Persist order and selection together; fetched metadata belongs only to cached YAML.
     pub fn save(&self, list: &ProfileList) -> Result<(), StoreError> {
         let rows = list
             .profiles
@@ -219,7 +217,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Read current YAML or report ConfigMissing.
     pub fn read_config(&self, id: &ProfileId) -> Result<String, StoreError> {
         self.0.read(|connection| {
             connection
@@ -233,12 +230,21 @@ impl Profiles<'_> {
         })
     }
 
-    /// Retain the last inspected version across consecutive unread updates when requested.
     pub fn write_config(
         &self,
         id: &ProfileId,
         text: &str,
         keep_read: bool,
+    ) -> Result<(), StoreError> {
+        self.write_config_and_edits(id, text, keep_read, None)
+    }
+
+    pub fn write_config_and_edits(
+        &self,
+        id: &ProfileId,
+        text: &str,
+        keep_read: bool,
+        edits: Option<&NodeEdits>,
     ) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             transaction.execute(
@@ -248,11 +254,13 @@ impl Profiles<'_> {
                     yaml=excluded.yaml, updated_at=excluded.updated_at",
                 params![id.as_str(), text, self.0.clock.now(), keep_read],
             )?;
+            if let Some(edits) = edits {
+                save_edits(transaction, id, edits, self.0.clock.now())?;
+            }
             Ok(())
         })
     }
 
-    /// Restore the previous version if one exists.
     pub fn fall_back(&self, id: &ProfileId) -> Result<bool, StoreError> {
         self.0.transaction(|transaction| {
             Ok(transaction.execute(
@@ -263,7 +271,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Remove cached content, provider data and the profile's own override.
     pub fn delete_config(&self, id: &ProfileId) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             transaction.execute(
@@ -278,7 +285,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Only inspected, nonempty content from this subscription can be revalidated.
     pub fn cached_etag(&self, id: &ProfileId, url: &str) -> Result<Option<EntityTag>, StoreError> {
         self.0.read(|connection| {
             Ok(connection
@@ -299,7 +305,6 @@ impl Profiles<'_> {
         })
     }
 
-    /// Ignore late validators if the source or accepted body has changed.
     pub fn accept_etag(
         &self,
         id: &ProfileId,
@@ -318,27 +323,25 @@ impl Profiles<'_> {
         })
     }
 
-    /// Read a per-profile or global override.
     pub fn read_override(&self, id: Option<&ProfileId>) -> Result<String, StoreError> {
-        self.0.read(|connection| {
-            Ok(connection
-                .query_row(
-                    "SELECT yaml FROM overrides WHERE scope=? AND deleted_at IS NULL",
-                    [id.map_or(GLOBAL, ProfileId::as_str)],
-                    |row| row.get(0),
-                )
-                .optional()?
-                .unwrap_or_default())
-        })
+        self.0.read(|db| Ok(override_parts(db, id)?.1))
     }
 
-    /// Blank text marks an override deleted.
+    pub fn node_edits(&self, id: &ProfileId) -> Result<NodeEdits, StoreError> {
+        self.0.read(|db| Ok(override_parts(db, Some(id))?.0))
+    }
+
+    pub fn write_node_edits(&self, id: &ProfileId, edits: &NodeEdits) -> Result<(), StoreError> {
+        self.0
+            .transaction(|db| save_edits(db, id, edits, self.0.clock.now()))
+    }
+
     pub fn write_override(&self, id: Option<&ProfileId>, text: &str) -> Result<(), StoreError> {
         self.0.transaction(|transaction| {
             write_override(
                 transaction,
                 id.map_or(GLOBAL, ProfileId::as_str),
-                text,
+                &combine(&override_parts(transaction, id)?.0, text)?,
                 self.0.clock.now(),
             )
         })?;
@@ -355,7 +358,7 @@ fn write_override(
 ) -> Result<(), StoreError> {
     if text.trim().is_empty() {
         connection.execute(
-            "UPDATE overrides SET deleted_at=?1, updated_at=?1 WHERE scope=?2 AND deleted_at IS NULL",
+            "UPDATE overrides SET yaml='', deleted_at=?1, updated_at=?1 WHERE scope=?2 AND deleted_at IS NULL",
             params![now, scope],
         )?;
     } else {
@@ -368,4 +371,45 @@ fn write_override(
         )?;
     }
     Ok(())
+}
+
+const EDITS_PREFIX: &str = "# openweir-node-edits-v1 ";
+
+fn override_parts(
+    db: &Connection,
+    id: Option<&ProfileId>,
+) -> Result<(NodeEdits, String), StoreError> {
+    let text: String = db
+        .query_row(
+            "SELECT yaml FROM overrides WHERE scope=? AND deleted_at IS NULL",
+            [id.map_or(GLOBAL, ProfileId::as_str)],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or_default();
+    if id.is_some()
+        && let Some((json, yaml)) = text
+            .strip_prefix(EDITS_PREFIX)
+            .and_then(|s| s.split_once('\n'))
+        && let Ok(edits) = serde_json::from_str(json)
+    {
+        return Ok((edits, yaml.into()));
+    }
+    Ok((NodeEdits::default(), text))
+}
+fn combine(edits: &NodeEdits, yaml: &str) -> Result<String, StoreError> {
+    if edits.proxies.is_empty() && edits.dropped.is_none() {
+        return Ok(yaml.into());
+    }
+    let json = serde_json::to_string(edits).map_err(|e| StoreError::Unusable(e.to_string()))?;
+    Ok(format!("{EDITS_PREFIX}{json}\n{yaml}"))
+}
+fn save_edits(
+    db: &Connection,
+    id: &ProfileId,
+    edits: &NodeEdits,
+    now: f64,
+) -> Result<(), StoreError> {
+    let (_, yaml) = override_parts(db, Some(id))?;
+    write_override(db, id.as_str(), &combine(edits, &yaml)?, now)
 }

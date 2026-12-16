@@ -14,17 +14,6 @@ import type { HomeState } from "../state";
 import { zh } from "../zh";
 import type { DesktopApp } from "./app";
 
-// The desktop home's node panel on the business layer (D165): the running kernel's own policy groups,
-// drawn as the sample panel (Servers.tsx) draws its four — a row per group saying what it uses, opening
-// its automatic member, its nodes by region and its other choices (groups, DIRECT, REJECT). Choosing
-// goes to the kernel (groups it lets the user choose in only). Global mode lists GLOBAL's nodes flat, a
-// click choosing one, with search but no region chips: no GLOBAL row, no groups or DIRECT (D188).
-// Disconnected, the groups preview the next connection's configuration and 全部测速 dials the servers
-// over TCP, which the panel says (D156); a configuration without groups says that instead. A region is a
-// choice of its own, as on the phone (D40): its region group, or its fastest node kept fastest; its chevron
-// opens its nodes.
-
-/** What a group uses, as its row says it: the node, or the group or route it goes through. */
 function uses(group: LiveGroup) {
   if (!group.node) return group.now;
   return group.node.name === group.now ? group.now : `${group.now} · ${group.node.name}`;
@@ -37,20 +26,16 @@ const best = (members: Node[]) => {
 export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopApp; close?: () => void; header?: JSX.Element }) {
   const home = props.home;
   const skin = props.skin;
-  // A tablet's panel marks the one in use as the phone's lists do (D36, D182): the 已选 tag, no highlight.
   const tag = skin.mobile ? zh.inUse : undefined;
   const groups = () => home.groups();
   const open = signal<string | null>(null);
   const openRegion = signal<string | null>(null);
-  // The group in use opens first.
   effect(() => { if (open() === null && groups().length) open.set(groups().find(group => group.node)?.name ?? groups()[0].name); });
   const filtered = () => home.region() !== -1 || !!home.query().trim();
   const matches = (server: Node) => (home.region() === -1 || home.region() === server.region.index)
     && `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(home.query().trim().toLowerCase());
-  // A test the business layer ran over TCP instead of the method chosen in 测速 says so (D156).
   const methodNames: Record<string, string> = { url: "URL", connect: "Connect", icmp: "ICMP", tcp: "TCP" };
   const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(methodNames[latencyStore.value().method] ?? latencyStore.value().method) : "";
-  // Global mode (D188): GLOBAL's own nodes, flat; the region groups it names only show what they pick from.
   const global = () => home.mode() === "global";
   const globalGroup = () => groups().find(group => group.name === "GLOBAL");
   const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
@@ -66,9 +51,6 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
     home.chooseRegionIn(group, row).catch(error => console.error(`region choice: ${codeOf(error)}`));
     props.close?.();
   }
-  // On the desktops the panel floats over the map in the home's card (D170): macOS's Liquid Glass, as the sidebar
-  // beside it, Windows' Acrylic card, GNOME's card. It has no surface or edge of its own.
-  // In a tablet's floating panel the panel's Liquid Glass is the background (D182).
   const glassPanel = !!skin.mobile && !!skin.glass;
   return <View class="flex-1" classList={{ "bg-background": !!skin.mobile && !glassPanel }}>
     {props.header}
@@ -123,7 +105,6 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                     const regionOpen = () => filtered() || openRegion() === key();
                     const toggle = () => openRegion.set(regionOpen() ? null : key());
                     const chosen = () => home.regionChosenIn(group(), row().whole);
-                    // A region group's nodes aren't this group's members: they only show what it picks from.
                     const using = (name: string) => row().whole.own && !chosen() && group().now === name;
                     return <>
                       <NodeRow skin={skin} chosenLabel={tag} name={row().region.name} inset={18} flag={row().region.code} latency={best(row().nodes)}
@@ -133,7 +114,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                         onToggle={group().selectable ? toggle : undefined} toggleLabel={regionOpen() ? zh.hideNodes(row().region.name) : zh.showNodes(row().region.name)} />
                       <If when={regionOpen()}>
                         <Each of={row().nodes} key={server => server.name}>{server =>
-                          <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={38} stacked timeout={zh.timeout} latency={server().latency}
+                          <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={18} stacked timeout={zh.timeout} latency={server().latency}
                             selected={using(server().name)} disabled={!group().selectable || !row().whole.own} onPress={() => choose(group(), server().name)} />
                         }</Each>
                       </If>
@@ -151,7 +132,6 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
             <If when={filtered() && !groups().some(group => group.regions.some(row => row.nodes.some(matches)))}><Label tone="muted" class="p-3">{zh.empty}</Label></If>
             </If>
           </Scroll>
-          {/* The legend reads from the panel's leading edge, in line with the header and the rows. */}
           <View class="flex-row items-center justify-start gap-3 px-3.5 py-2.5 border-t border-foreground/10">
             <If when={home.testing()}><Glyph size={12} path={paths.gauge} /></If>
             <Label size="small" tone="muted">{zh.latency}</Label><Label size="small" tone="success">{"<100"}</Label>

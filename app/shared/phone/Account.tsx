@@ -1,43 +1,31 @@
 import { effect, Image, platform, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { BackButton, BarIcon, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, GlassGroup, glyphs, Group, IconTile, ModeSwitch, PageInsets, UsageBar, RadioMark } from "../../ui/Mobile";
+import { BackButton, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, type Choice, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageInsets, RadioMark, Toggle } from "../../ui/Mobile";
 import type { AccountData, Entitlement, Provider } from "../fixtures/account";
 import { accountStore, usable } from "../state/account";
 import { accountStrings, phoneAccountStrings } from "../strings/account";
-import { business, BusinessError } from "../live";
+import { ago, BusinessError } from "../live";
+import { hourChoices, phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
 import { bilingual } from "../strings/feedback";
-
-// The phone 账号 tab (iOS 账号与登录 board): one section per provider account — its current plan
-// (usage, reset, expiry, devices), its subscriptions, account and security links on the provider's
-// site, signing out — and, with no account, the provider directory and the sign-in flow. Nothing
-// is bought in the app (D10). Every text is read through the bilingual tables in a binding, so it
-// follows the app's language.
 
 const w = bilingual(accountStrings);
 const t = bilingual(phoneAccountStrings);
+const ps = bilingual(phoneSubscriptionStrings);
+const words = bilingual(subscriptionStrings);
 const tones: Record<Entitlement["status"], ChipTone> = { valid: "ok", high: "warn", expiring: "warn", expired: "bad", disabled: "bad", reauth: "warn" };
 const status = (sub: Entitlement) => sub.status === "high" ? t.high(Math.round(sub.used / sub.total * 100)) : (w as Record<string, unknown>)[sub.status] as string ?? w.valid;
 const used = (sub: Entitlement) => t.used(sub.used, sub.total, sub.expires);
 const planName = (sub: Entitlement) => sub.localName ?? sub.name ?? w.names[sub.id] ?? w.names[0];
-/** Expired subscriptions are not listed: nothing can be done with them in the app (D10). */
 const listed = (account: AccountData) => account.subscriptions.filter(sub => sub.status !== "expired");
-// The samples are dated against a fixed day; the business layer's against today.
-const daysLeft = (date: string) => Math.max(0, Math.round((Date.parse(date) - (business() ? Date.now() : Date.parse("2026-12-11"))) / 86400000));
-/** A refusal's text: the business layer's own words (D142), or the form's for a sample check. */
 const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
-/** Where the sign-in flow is: the provider being signed in to and the address used. */
 export const signInFlow = { provider: signal<Provider | null>(null), email: signal(""), account: signal<AccountData | null>(null) };
 
 export type AccountRoute = "providers" | "signin" | "twofactor" | "choose" | "settings";
 
-/** A provider's logo. `round` sets it beside a list of flags (D59): no ring or background, the logo
- * spanning the flags' width (the cloud's 76 of its 100 units), or its initial as tall. */
 export function ProviderLogo(props: { provider: Provider; size?: number; round?: boolean }) {
   const size = () => props.size ?? 44;
-  // Its own image when the business layer has it (state/logos.ts): the initial or mark stays until it has
-  // loaded, and comes back if it fails.
   const failed = signal<string | null>(null);
   const loaded = signal<string | null>(null);
   const image = () => props.provider.logo && failed() !== props.provider.logo ? props.provider.logo : undefined;
@@ -74,14 +62,11 @@ export function ProviderLogo(props: { provider: Provider; size?: number; round?:
 const android = platform.os === "android";
 
 function Header(props: { title?: string; subtitle?: string; back?: () => void; settings?: () => void }) {
-  // Inside the page's insets (D185), the row on the first row as the other pages' (D182; iOS's at the insets' top + 4).
   const insets = PageInsets();
   const edges = () => ({ marginTop: insets.top() + (android ? 0 : 4), marginLeft: insets.left(), marginRight: insets.right() });
   const besideList = DetailRoot();
-  // Android: a small top app bar, the arrow and the title (title large) at its start (D100).
   if (android) return <View class="h-16 flex-row items-center px-1" style={edges()}>
     <InBar.Provider value={true}>
-      {/* Beside the list it was opened from (a tablet's detail pane, D186), the list is its way back: no arrow. */}
       <If when={props.back && !besideList()} else={<View class={besideList() ? "w-2" : "size-12"} />}><BackButton onPress={() => props.back?.()} /></If>
       <View class="flex-1 ml-1">
         <If when={props.title}><Text class="text-foreground text-[22px] leading-7 line-clamp-1" role="header">{props.title!}</Text></If>
@@ -108,153 +93,17 @@ function Header(props: { title?: string; subtitle?: string; back?: () => void; s
   </View>;
 }
 
-export function PhoneAccount(props: { bottom: number; push: (route: AccountRoute) => void; subscriptions: () => void }) {
-  const accounts = () => accountStore.listAccounts();
-  const open = signal<string | null>(accounts().length === 1 ? accounts()[0].provider.host : null);
-  const actions = <GlassGroup>
-    <BarIcon label={t.add} path={glyphs.plus} weight={2.2} onPress={() => props.push("providers")} />
-    <BarIcon label={t.settings} path={glyphs.gear} weight={2} onPress={() => props.push("settings")} />
-  </GlassGroup>;
-  return <If when={accounts().length > 0} else={<Directory root bottom={props.bottom} push={props.push} subscriptions={props.subscriptions} />}>
-    <CollapsingPage title={w.title} bottom={props.bottom} actions={actions}>
-      <Each of={accounts()}>{account =>
-        <ProviderCard account={account()} open={open() === account().provider.host}
-          toggle={() => open.set(open() === account().provider.host ? null : account().provider.host)}
-          signInAgain={() => { signInFlow.provider.set(account().provider); signInFlow.email.set(account().email); props.push("signin"); }} />
-      }</Each>
-    </CollapsingPage>
-  </If>;
-}
-
-/** The provider accounts at the top of 订阅: one card each, or a prompt to sign in to one. */
 export function ProviderAccounts(props: { add: () => void }) {
-  const accounts = () => accountStore.listAccounts();
-  const open = signal<string | null>(accounts().length === 1 ? accounts()[0].provider.host : null);
-  return <If when={accounts().length > 0} else={
-    <Button accessibilityLabel={t.login} onPress={props.add} class="mx-4 mb-5 rounded-2xl bg-list px-4 py-3.5 flex-row items-center gap-3 active:bg-foreground/5">
-      <IconTile path={glyphs.person} tint={token("primary")} size={40} />
-      <View class="flex-1">
-        <Text class="text-foreground text-[17px] font-semibold">{t.login}</Text>
-        <Text class="text-muted-foreground text-[13px]">{w.intro}</Text>
-      </View>
-      <Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} />
-    </Button>
-  }>
-    <Text class="text-muted-foreground text-[13px] mx-8 mb-1.5">{t.providers}</Text>
-    <Each of={accounts()}>{account =>
-      <ProviderCard account={account()} open={open() === account().provider.host}
-        toggle={() => open.set(open() === account().provider.host ? null : account().provider.host)} />
-    }</Each>
-    <View class="h-2" />
-  </If>;
-}
-
-/** One card per provider account. Closed: who it is and the plan in use with its usage. Open: the
- * plan's reset, expiry and devices as three tiles, the other subscriptions to switch to, then the
- * provider's user centre (password, two-step and devices live there), refresh and sign out. */
-export function ProviderCard(props: { account: AccountData; open: boolean; toggle: () => void; /** An expired sign-in's way back in (D178). */ signInAgain?: () => void }) {
-  const account = () => props.account;
-  const current = () => account().subscriptions.find(sub => sub.id === account().current) ?? null;
-  const busy = signal(false);
-  // Signing out is asked in a bottom sheet.
-  const leaving = signal(false);
-  function signOut() {
-    leaving.set(true);
-  }
-  async function refresh() {
-    busy.set(true);
-    try { await accountStore.refresh(account().provider.host); } finally { busy.set(false); }
-  }
-  const site = (section: "profile") => void accountStore.openProvider(account().provider, section).catch(() => {});
-  const short = (date: string) => date.length === 10 ? date.slice(5) : date;
-  return <View class="mx-4 mb-3 rounded-2xl overflow-hidden bg-list">
-    <ConfirmSheet open={leaving()} icon={glyphs.logout} destructive confirm={t.logout} cancel={w.cancel}
-      title={w.confirm(account().provider.name)} message={w.remove(account().email, account().subscriptions.length)}
-      onClose={() => leaving.set(false)} onConfirm={() => { leaving.set(false); accountStore.signOut(account().provider.host); }} />
-    <Button accessibilityLabel={t.pair(account().provider.name, account().email)} expanded={props.open} onPress={props.toggle}
-      class="px-4 pt-3.5 pb-3.5 gap-3 active:bg-foreground/5">
-      <View class="flex-row items-center gap-3">
-        <ProviderLogo provider={account().provider} size={40} />
-        <View class="flex-1">
-          <Text class="text-foreground text-[17px] font-semibold">{account().provider.name}</Text>
-          <Text class="text-muted-foreground text-[13px] line-clamp-1">{busy() ? w.refreshing : account().email}</Text>
-        </View>
-        <Glyph path={props.open ? glyphs.up : glyphs.down} size={14} weight={2.6} color={token("faint")} />
-      </View>
-      <If when={current()} else={<Text class="text-muted-foreground text-[13px]">{account().subscriptions.length ? w.choose : w.empty}</Text>}>
-        <View class="gap-2">
-          <View class="flex-row items-center gap-2">
-            <Text class="text-foreground text-[15px] font-semibold">{planName(current()!)}</Text>
-            <Chip label={status(current()!)} tone={tones[current()!.status]} />
-            <Text class="text-[13px] ml-auto">
-              <Text class="text-foreground font-semibold">{`${current()!.used}`}</Text>
-              <Text class="text-muted-foreground">{` / ${current()!.total} GB`}</Text>
-            </Text>
-          </View>
-          <UsageBar value={current()!.total ? current()!.used / current()!.total * 100 : 0} label={w.usage} />
-        </View>
-      </If>
-    </Button>
-    <If when={account().reauth && props.signInAgain}>
-      <View class="px-4 pb-3.5"><CardAction variant="tinted" label={t.signInAgain} onPress={() => props.signInAgain?.()} /></View>
-    </If>
-
-    <If when={props.open}>
-      <View class="px-4 pb-4 gap-4">
-        <If when={current()}>
-          <View class="flex-row gap-2">
-            {/* What the provider doesn't say (a reset day, the devices online) has no tile (D145). */}
-            <If when={current()!.reset}><Stat label={w.reset} value={short(current()!.reset)} note={t.days(daysLeft(current()!.reset))} /></If>
-            <Stat label={w.expiry} value={current()!.expires ? short(current()!.expires) : "∞"} note={current()!.expires ? t.days(daysLeft(current()!.expires)) : undefined} />
-            <If when={account().limit}><Stat label={w.devices} value={`${account().online} / ${account().limit}`} note={w.online} /></If>
-          </View>
-        </If>
-        <If when={listed(account()).length > 1}>
-          <View class="gap-1">
-            <Text class="text-muted-foreground text-[13px] font-medium mb-1">{t.allCount(listed(account()).length)}</Text>
-            <Each of={listed(account())}>{sub => {
-              const chosen = () => account().current === sub().id;
-              return <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen()} disabled={!usable(sub())}
-                onPress={() => accountStore.choose(account().provider.host, sub().id)}
-                class="flex-row items-center gap-3 py-2 rounded-xl active:bg-foreground/5 disabled:opacity-50">
-                <View class="flex-1">
-                  <Text class="text-foreground text-[15px]" style={{ fontWeight: chosen() ? "600" : "400" }}>{planName(sub())}</Text>
-                  <Text class="text-muted-foreground text-[12px]">{sub().total ? used(sub()) : t.trial(sub().expires)}</Text>
-                </View>
-                <Chip label={chosen() ? w.active : status(sub())} tone={chosen() ? "ok" : tones[sub().status]} />
-                <RadioMark checked={chosen()} />
-              </Button>;
-            }}</Each>
-          </View>
-        </If>
-        <View class="flex-row gap-2">
-          <SmallAction label={t.profile} icon={glyphs.external} onPress={() => site("profile")} />
-          <SmallAction label={busy() ? w.refreshing : w.refresh} icon={glyphs.refresh} onPress={() => void refresh()} />
-          <SmallAction label={t.logout} icon={glyphs.logout} destructive onPress={() => void signOut()} />
-        </View>
-      </View>
-    </If>
-  </View>;
-}
-
-/** A small figure with its label, for the three facts of a plan. */
-function Stat(props: { label: string; value: string; note?: string }) {
-  return <View class="flex-1 rounded-xl bg-field px-3 py-2 gap-0.5">
-    <Text class="text-muted-foreground text-[12px]">{props.label}</Text>
-    <Text class="text-foreground text-[16px] font-semibold">{props.value}</Text>
-    <If when={props.note}><Text class="text-muted-foreground text-[11px]">{props.note!}</Text></If>
-  </View>;
-}
-
-function SmallAction(props: { label: string; icon: string; onPress: () => void; destructive?: boolean }) {
-  return <Button accessibilityLabel={props.label} onPress={props.onPress}
-    class="flex-1 h-10 rounded-xl bg-field flex-row items-center justify-center gap-1.5 active:opacity-70">
-    <Glyph path={props.icon} size={16} weight={2.2} color={token(props.destructive ? "destructive" : "foreground")} />
-    <Text class={props.destructive ? "text-destructive text-[15px] font-medium" : "text-foreground text-[15px] font-medium"}>{props.label}</Text>
+  return <Button accessibilityLabel={t.login} onPress={props.add} class="mx-4 mb-5 rounded-2xl bg-list px-4 py-3.5 flex-row items-center gap-3 active:bg-foreground/5">
+    <IconTile path={glyphs.person} tint={token("primary")} size={40} />
+    <View class="flex-1">
+      <Text class="text-foreground text-[17px] font-semibold">{t.login}</Text>
+      <Text class="text-muted-foreground text-[13px]">{w.intro}</Text>
+    </View>
+    <Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} />
   </Button>;
 }
 
-/** The provider directory: the root of the tab without an account, or 添加服务商 with one. */
 export function Directory(props: { root?: boolean; bottom: number; push: (route: AccountRoute) => void; back?: () => void; subscriptions?: () => void }) {
   const insets = PageInsets();
   const list = signal<Provider[] | null>(null);
@@ -319,7 +168,6 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
                   <Text class="text-foreground text-[17px]">{provider().name}</Text>
                   <Text class="text-muted-foreground text-[13px]">{provider().host}</Text>
                 </View>
-                {/* Android's lists draw no chevrons (D101). */}
                 <If when={added(provider())} else={<If when={!android}><Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} /></If>}>
                   <Text class="text-muted-foreground text-[13px]">{w.added}</Text>
                 </If>
@@ -358,8 +206,6 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
   </If>;
 }
 
-/** Asks before a sign-in replaces the account already signed in to the provider (D178): the store's
- * sign-in asks through `ask`, and `sheet` is the question on the page. */
 function createReplaceQuestion() {
   const asking = signal<{ old: string; answer: (yes: boolean) => void } | null>(null);
   const ask = (old: string) => new Promise<boolean>(resolve => asking.set({ old, answer: resolve }));
@@ -398,16 +244,12 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
         props.push("choose");
       } else props.done();
     } catch (failure) {
-      // Declining to replace the signed-in account leaves the form as it was, to sign in as that one.
       error.set((failure as Error).message === "replaceDeclined" ? "" : refusal(failure, (failure as Error).message));
     } finally {
       busy.set(false);
     }
   }
-  // A sample check's code, or the business layer's words as they are.
   const message = () => ({ badPassword: w.badPassword, badCode: w.badCode, sendFailed: w.sendFailed, badEmail: "" } as Record<string, string>)[error()] ?? error();
-  // The two labels share one column, as wide as the longest of them in the app's language ("Password" is wider than
-  // 邮箱), so the fields start in line and no label wraps.
   const labelWidth = signal(0);
   const measureLabel = ({ bounds }: { bounds: { size: { width: number } } }) => {
     const width = Math.ceil(bounds.size.width);
@@ -483,7 +325,6 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
         props.push("choose");
       } else props.done();
     } catch (failure) {
-      // Declined to replace the signed-in account: the flow ended, back to the form.
       if ((failure as Error).message === "replaceDeclined") { props.back(); return; }
       error.set(refusal(failure, recovery() ? w.badRecovery : w.badCode));
     } finally {
@@ -567,12 +408,28 @@ export function Choose(props: { back: () => void; done: () => void; bottom: numb
   </View>;
 }
 
-/** A provider's page, from its account card in 订阅 (D45), laid out as iOS's account page: who, large
- * and centred; the plans and their usage; the devices; the provider's site and a refresh; signing
- * out last, alone and red (asked first in a bottom sheet). */
-export function ProviderPage(props: { host: string; back: () => void; bottom: number; push?: (route: AccountRoute) => void }) {
+function PlanUpdates(props: { host: string; plan: Entitlement; choose?: (request: Choice) => void }) {
+  const plan = () => props.plan;
+  const auto = () => plan().autoUpdate !== false;
+  const updated = () => plan().updating ? words.updating : plan().updatedAt ? ago(plan().updatedAt!) : "—";
+  const configure = (changes: { autoUpdate?: boolean; hours?: number }) => accountStore.configurePlan(props.host, plan().id, changes);
+  function chooseInterval() {
+    props.choose?.({ title: ps.interval, value: () => String(plan().hours ?? 12),
+      options: hourChoices(plan().hours).map(hours => ({ id: String(hours), label: words.every(hours) })),
+      choose: id => configure({ hours: Number(id) }) });
+  }
+  return <Group title={planName(plan())} note={plan().updateFailed && !plan().updating ? words.warning : auto() ? ps.autoEvery(plan().hours ?? 12) : undefined}>
+    <Cell title={ps.updatedRow} value={updated()} />
+    <Cell testID="plan-update" title={ps.update} accent divider disabled={!!plan().updating} onPress={() => void accountStore.updatePlan(props.host, plan().id)} />
+    <Cell title={ps.autoRow} divider trailing={<Toggle checked={auto()} label={ps.autoRow} onChange={value => configure({ autoUpdate: value })} />} />
+    <If when={auto() && props.choose}>
+      <Cell title={ps.interval} value={words.every(plan().hours ?? 12)} divider chevron onPress={chooseInterval} />
+    </If>
+  </Group>;
+}
+
+export function ProviderPage(props: { host: string; back: () => void; bottom: number; push?: (route: AccountRoute) => void; choose?: (request: Choice) => void }) {
   const account = () => accountStore.listAccounts().find(item => item.provider.host === props.host) ?? null;
-  // An expired sign-in is signed in again here, the provider and address filled in (D178).
   function signInAgain() {
     const current = account();
     if (!current || !props.push) return;
@@ -588,7 +445,7 @@ export function ProviderPage(props: { host: string; back: () => void; bottom: nu
   }
   const short = (date: string) => date.length === 10 ? date.slice(5) : date;
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={account()?.provider.name ?? ""} back={props.back} bottom={props.bottom}>
+    <CollapsingPage title={account()?.provider.name ?? ""} back={props.back} bottom={props.bottom} refresh={refresh}>
       <If when={account()}>
         <View class="items-center gap-1 pt-1 pb-6">
           <ProviderLogo provider={account()!.provider} size={84} />
@@ -605,6 +462,9 @@ export function ProviderPage(props: { host: string; back: () => void; bottom: nu
               trailing={<Chip label={status(sub())} tone={tones[sub().status]} />} />
           }</Each>
         </Group>
+        <If when={account()!.subscriptions.find(sub => sub.id === account()!.current)}>
+          <PlanUpdates host={props.host} plan={account()!.subscriptions.find(sub => sub.id === account()!.current)!} choose={props.choose} />
+        </If>
         <Group>
           <If when={account()!.limit}><Cell title={w.devices} value={`${account()!.online} / ${account()!.limit} ${w.online}`} /></If>
         </Group>

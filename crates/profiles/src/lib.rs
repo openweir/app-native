@@ -1,8 +1,3 @@
-//! Profile library, account orchestration and tunnel changes.
-#![allow(
-    unused_variables,
-    reason = "Contract parameters are consumed by the implementing tasks"
-)]
 use accounts::{
     AccountSummary, Origin, Probe, ProviderApi, ProviderError, ProviderRemoval, Session,
     SignInOutcome, SignedIn, TwoFactorChallenge,
@@ -20,7 +15,6 @@ mod library;
 
 macro_rules! profile_codes {
     ($($variant:ident => $code:literal),+ $(,)?) => {
-        /// Feedback identifiers, preserving unfamiliar kernel codes.
         #[derive(Debug, Clone, PartialEq, Eq)]
         pub enum ProfileCode {
             $($variant,)+
@@ -37,7 +31,6 @@ macro_rules! profile_codes {
         }
 
         impl ProfileError {
-            /// Stable, untranslated error identifier for feedback and diagnostics.
             pub fn code(&self) -> &str {
                 match &self.code {
                     $(ProfileCode::$variant => $code,)+
@@ -87,6 +80,7 @@ profile_codes! {
     EmptyConfig => "empty_config",
     FileUnreadable => "file_unreadable",
     ConfigMissing => "config_missing",
+    NodeNotEditable => "node_not_editable",
     UnknownProfile => "unknown_profile",
     NoProfile => "no_profile",
     ProfileInUse => "profile_in_use",
@@ -123,13 +117,11 @@ profile_codes! {
     ProviderUnknown => "provider_unknown",
 }
 
-/// Sanitized failure of a library operation.
 #[derive(Debug, Clone)]
 pub struct ProfileError {
     pub code: ProfileCode,
     pub message: String,
 }
-/// Subscription request with optional update preferences.
 #[derive(Clone)]
 pub struct UrlImport {
     pub url: String,
@@ -138,7 +130,6 @@ pub struct UrlImport {
     pub hours: Option<i32>,
 }
 
-/// Patch of editable profile fields.
 #[derive(Default, Clone)]
 pub struct ProfileEdit {
     pub name: Option<String>,
@@ -147,7 +138,6 @@ pub struct ProfileEdit {
     pub hours: Option<i32>,
 }
 
-/// Whether a refresh changed or applied content.
 #[derive(Clone)]
 pub struct Updated {
     pub profiles: ProfileList,
@@ -155,7 +145,6 @@ pub struct Updated {
     pub applied: bool,
 }
 
-/// Impact of removing a profile.
 #[derive(Clone)]
 pub struct Removal {
     pub profile: Profile,
@@ -164,7 +153,6 @@ pub struct Removal {
     pub pool_nodes: Option<u64>,
 }
 
-/// Injected persistence, transport, kernel, clock and locale.
 pub struct LibraryDeps {
     pub db: Arc<Database>,
     pub backend: Arc<dyn KernelBackend>,
@@ -175,50 +163,49 @@ pub struct LibraryDeps {
     pub clock: Arc<dyn Clock>,
     pub plan_locale: Arc<dyn Fn() -> &'static str + Send + Sync>,
 }
-/// Coordinated services sharing a mutation lock; network waits happen outside it.
 pub struct Library {
     pub profiles: Profiles,
     pub accounts: Accounts,
     pub tunnel: Tunnel,
 }
-/// Consistent library snapshot published after each change.
 #[derive(Clone)]
 pub struct LibraryState {
     pub list: ProfileList,
     pub routing: RoutingState,
+    pub dropped_edits: BTreeMap<ProfileId, u32>,
     pub inspections: BTreeMap<ProfileId, SourceInspection>,
     pub report: Option<CompositionReport>,
     pub accounts: Vec<AccountSummary>,
 }
-/// Library operations for profiles.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ProfileNode {
+    pub name: String,
+    pub protocol: String,
+    pub region: String,
+    pub editable: bool,
+    pub edited: bool,
+}
 pub struct Profiles {
     core: Arc<library::Core>,
 }
 
-/// Library operations for accounts.
 pub struct Accounts {
     core: Arc<library::Core>,
 }
 
-/// Library operations for tunnel.
 pub struct Tunnel {
     core: Arc<library::Core>,
     proxy_unavailable: watch::Sender<bool>,
 }
 
-pub use library::{desktop_ipv6, run_options};
+pub use library::{IpStack, ip_stack, run_options};
 
-/// Subscription downloads and decoding.
 pub mod subscription;
 
-/// Default plan and restored plan projection.
 pub mod plans;
 
-/// Built-in service matching.
 pub mod services;
 
-/// Region matching and map coordinates.
 pub mod regions;
 
-/// Deep-link validation.
 pub mod links;

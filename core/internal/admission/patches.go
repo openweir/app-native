@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 
 	C "github.com/metacubex/mihomo/constant"
@@ -15,13 +16,8 @@ import (
 
 const loopback = "127.0.0.1"
 
-// systemListenerTypes take over the system's traffic: a TUN, or redirected and
-// transparent-proxy sockets that need routes or firewall rules. The TUN is only ever the
-// one the tun section describes, so the pipeline drops these from listeners in every mode.
 var systemListenerTypes = map[string]bool{"tun": true, "redir": true, "tproxy": true}
 
-// section returns doc[key] as a mapping, replacing anything else; the pipeline owns the
-// keys it writes there.
 func section(doc map[string]any, key string) map[string]any {
 	if existing, ok := doc[key].(map[string]any); ok {
 		return existing
@@ -31,8 +27,6 @@ func section(doc map[string]any, key string) map[string]any {
 	return created
 }
 
-// patchNoTUN applies the development guardrails (§11): no TUN and nothing that needs
-// routes or firewall rules, and every inbound on loopback.
 func patchNoTUN(doc map[string]any, options RunOptions) error {
 	doc["tun"] = map[string]any{
 		"enable":                false,
@@ -47,9 +41,6 @@ func patchNoTUN(doc map[string]any, options RunOptions) error {
 	return restrictToLoopback(doc)
 }
 
-// patchOwnedTUN writes the TUN section mihomo creates and routes itself. The user's MTU and
-// exclusions stay, the device unless the host pins one (pinTun), and the stack unless the
-// options name one.
 func patchOwnedTUN(doc map[string]any, options RunOptions, pins tunclean.Pins) error {
 	tun := section(doc, "tun")
 	tun["enable"] = options.TUN
@@ -65,8 +56,11 @@ func patchOwnedTUN(doc map[string]any, options RunOptions, pins tunclean.Pins) e
 		pinTun(doc, tun, pins)
 	}
 	if options.TUN {
-		// The TUN hijacks DNS into mihomo's resolver, which only exists when DNS is on.
 		section(doc, "dns")["enable"] = true
+		doc["ipv6"] = true
+		tun["inet6-address"] = []any{FDNetwork.Inet6.String()}
+		tun["inet6-route-address"] = []any{"::/0"}
+		delete(tun, "inet6-route-exclude-address")
 	}
 	setMixedPort(doc, options)
 	if options.AllowLAN {
@@ -76,12 +70,8 @@ func patchOwnedTUN(doc map[string]any, options RunOptions, pins tunclean.Pins) e
 	return restrictToLoopback(doc)
 }
 
-// patchFDTUN writes the TUN section for the descriptor the macOS extension owns. The
-// extension routes and sets the system's DNS, so mihomo neither routes nor watches
-// interfaces, and the TUN's addresses are the ones the extension gave the utun: mihomo
-// takes the IPv4 address from the fake-ip range, so the range is pinned too. The engine
-// fills in tun.file-descriptor when it applies the configuration.
 func patchFDTUN(doc map[string]any, options RunOptions, host Host) error {
+	doc["ipv6"] = true
 	tun := section(doc, "tun")
 	tun["enable"] = true
 	tun["auto-route"] = false
@@ -100,7 +90,6 @@ func patchFDTUN(doc map[string]any, options RunOptions, host Host) error {
 	case stack == "":
 		tun["stack"] = defaultFDStack()
 	case host.IncludeAllNetworks && breaksAllNetworks(stack):
-		// mihomo does not pass the setting on to sing-tun, whose own check would refuse these.
 		if host.Warn != nil {
 			host.Warn(fmt.Sprintf("the %s TUN stack does not work while the tunnel includes all networks; using %s",
 				stack, defaultFDStack()))
@@ -118,8 +107,6 @@ func patchFDTUN(doc map[string]any, options RunOptions, host Host) error {
 	return restrictToLoopback(doc)
 }
 
-// defaultFDStack is gVisor when the build has it, mips otherwise: the two stacks
-// NetworkExtension still allows once the tunnel includes all networks (§3.4).
 func defaultFDStack() string {
 	if features.WithGVisor {
 		return "gvisor"
@@ -127,8 +114,6 @@ func defaultFDStack() string {
 	return "mips"
 }
 
-// breaksAllNetworks reports the stacks that stop working once a NetworkExtension tunnel
-// includes all networks: system and mixed, which hand TCP to the system's own stack.
 func breaksAllNetworks(stack string) bool {
 	return strings.EqualFold(stack, C.TunSystem.String()) || strings.EqualFold(stack, C.TunMixed.String())
 }
@@ -177,8 +162,6 @@ func listenerMaps(doc map[string]any) ([]map[string]any, error) {
 	return out, nil
 }
 
-// restrictToLoopback keeps every inbound on 127.0.0.1: the ports governed by allow-lan,
-// and the listeners, tunnels, DNS server and legacy server inbounds that name their own address.
 func restrictToLoopback(doc map[string]any) error {
 	doc["allow-lan"] = false
 	doc["bind-address"] = loopback
@@ -222,7 +205,6 @@ func loopbackTunnels(doc map[string]any) error {
 		name := fmt.Sprintf("tunnels[%d]", i)
 		switch tunnel := item.(type) {
 		case string:
-			// network,address,target[,proxy]
 			parts := strings.Split(tunnel, ",")
 			if len(parts) < 3 {
 				return fmt.Errorf("%s is not network,address,target[,proxy]", name)
@@ -293,4 +275,37 @@ func withLoopbackHost(address string) (string, error) {
 		return "", err
 	}
 	return net.JoinHostPort(loopback, port), nil
+}
+
+func applyIPVersion(doc map[string]any, version string) {
+	doc["ipv6"] = true
+	dns := section(doc, "dns")
+	dns["ipv6"] = version != "ipv4"
+	if version == "ipv4" {
+		dns["fake-ip-range6"] = ""
+		const reject = "IP-CIDR6,::/0,REJECT,no-resolve"
+		if rules, ok := doc["rules"].([]any); ok || doc["rules"] == nil {
+			if i := slices.Index(rules, any(reject)); i >= 0 {
+				rules = slices.Delete(rules, i, i+1)
+			}
+			doc["rules"] = append([]any{reject}, rules...)
+		}
+	}
+	setVersion := func(proxy map[string]any) {
+		if _, ok := proxy["ip-version"]; !ok || version == "ipv4" {
+			proxy["ip-version"] = version
+		}
+	}
+	proxies, _ := doc["proxies"].([]any)
+	for _, item := range proxies {
+		if proxy, ok := item.(map[string]any); ok {
+			setVersion(proxy)
+		}
+	}
+	providers, _ := doc["proxy-providers"].(map[string]any)
+	for _, item := range providers {
+		if provider, ok := item.(map[string]any); ok {
+			setVersion(section(provider, "override"))
+		}
+	}
 }

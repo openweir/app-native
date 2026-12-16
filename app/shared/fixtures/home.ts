@@ -1,21 +1,17 @@
+import { initialValues, protocolOf, type NodeSettings, type Values } from "../protocols";
 import { zh } from "../zh";
 
-/** An exit region on the map: its name in the app's language, its place in the region list, its
- * ISO code (the flag), its point on the map, and the land shape that is its own (null: none). */
 export interface Region { readonly name: string; index: number; code: string; point: number[]; landIndex: number | null }
-/** A node: its region, name, protocol and last latency (null: no answer, or not measured). */
-export interface Node { region: Region; name: string; protocol: string; latency: number | null }
+export interface Node { region: Region; name: string; protocol: string; latency?: number | null; edited?: boolean; editable?: boolean }
 
 const codes = ["HK", "JP", "SG", "TW", "US"];
 
 export const regions: Region[] = codes.map((code, index) => ({
-  /** The region's name in the app's language: read it where it is shown so it follows a change. */
   get name() { return zh.regions[index]; },
   index, code, point: [[252.2, 388.8], [338.9, 336.7], [217, 462.1], [277.3, 378.8], [686, 343.5]][index],
   landIndex: [null, 59, null, 52, 3][index],
 }));
 
-/** The cities in the subscription's node names: subscription data, the same in every language. */
 export const cities = ["香港", "东京", "新加坡", "台北", "洛杉矶"];
 
 function server(region: number, number: string, protocol: string, latency: number | null): Node {
@@ -27,6 +23,24 @@ export const nodes = [
   server(1, "03", "Hysteria2", 48), server(1, "01", "VLESS Reality", 62),
   server(2, "01", "Trojan", 96), server(3, "01", "Hysteria2", null), server(4, "01", "VLESS Reality", 186),
 ];
+
+const sampleProtocols: Record<string, { id: string; values: Values }> = {
+  "Hysteria2": { id: "hysteria2", values: { password: "example-password" } },
+  "Trojan": { id: "trojan", values: { password: "example-password", network: "tcp" } },
+  "VLESS Reality": { id: "vless", values: { uuid: "6f1c2d3e-8a4b-4c5d-9e6f-1a2b3c4d5e6f", flow: "xtls-rprx-vision", tls: true, reality: true,
+    "reality-opts.public-key": "Z84J2IelR9ch3k8VtlVhhs5ycBUlXA7wHBWcBrjqnAw", "reality-opts.short-id": "6ba85179e30d4fc2", "client-fingerprint": "chrome" } },
+};
+
+export function sampleSettings(node: Node): NodeSettings {
+  const host = `${node.region.code.toLowerCase()}-${node.name.split(" ")[1] ?? "01"}.example.net`;
+  const known = sampleProtocols[node.protocol] ?? { id: "ss", values: {} };
+  const protocol = protocolOf(known.id);
+  const values = { ...initialValues(protocol), ...known.values };
+  for (const key of ["sni", "servername"]) if (key in values) values[key] = host;
+  return { name: node.name, protocol: protocol.id, server: host, port: protocol.id === "hysteria2" ? "8443" : "443", values };
+}
+
+export const regionNamed = (name: string) => regions.find(region => name.includes(region.name)) ?? regions[0];
 
 export const usage = { used: 128.85, total: 644.25 };
 export const traffic = {

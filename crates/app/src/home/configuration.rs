@@ -22,7 +22,6 @@ fn yaml(input: &str) -> Value {
     serde_yaml_ng::from_str(input).unwrap_or_default()
 }
 
-// Without a core preview, use the plan's conditions against the available pool.
 fn members(plan: &Value, entry: &Value, nodes: &[Value]) -> Vec<String> {
     let conditions = &entry["members"];
     let mut names: Vec<_> = list(&conditions["others"])
@@ -130,35 +129,25 @@ async fn composed(
                     _ if group.id == "proxy" => "select",
                     _ => "url-test",
                 });
-            let preview = match backend.routing() {
-                Some(routing) => routing.preview_group(source, &group.id).await.ok(),
-                None => None,
-            };
-            let mut members: Vec<String> = if let Some(preview) = preview {
-                nodes.extend(preview.nodes.iter().filter_map(&mut pool_node));
-                preview
-                    .others
-                    .into_iter()
-                    .chain(preview.nodes.into_iter().map(|node| node.name))
-                    .collect()
-            } else if let Some(entry) = list(&plan["groups"]).iter().find(|g| g["id"] == group.id) {
-                members(&plan, entry, &nodes)
-            } else if group.id == "proxy" {
-                report
-                    .groups
-                    .iter()
-                    .filter(|item| item.id != "proxy")
-                    .map(|item| item.name.clone())
-                    .chain(["DIRECT".into()])
-                    .collect()
-            } else {
-                report
-                    .nodes
-                    .iter()
-                    .filter(|node| group.region.is_empty() || node.region == group.region)
-                    .map(|node| node.name.clone())
-                    .collect()
-            };
+            let mut members: Vec<String> =
+                if let Some(entry) = list(&plan["groups"]).iter().find(|g| g["id"] == group.id) {
+                    members(&plan, entry, &nodes)
+                } else if group.id == "proxy" {
+                    report
+                        .groups
+                        .iter()
+                        .filter(|item| item.id != "proxy")
+                        .map(|item| item.name.clone())
+                        .chain(["DIRECT".into()])
+                        .collect()
+                } else {
+                    report
+                        .nodes
+                        .iter()
+                        .filter(|node| group.region.is_empty() || node.region == group.region)
+                        .map(|node| node.name.clone())
+                        .collect()
+                };
             if members.is_empty() {
                 members.push("DIRECT".into());
             }

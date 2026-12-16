@@ -9,7 +9,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// A WARP device as the UI keeps it; the keys only need to reach the configuration here.
 func warpAccount(protocol controlpb.WarpProtocol) *controlpb.WarpAccount {
 	return &controlpb.WarpAccount{
 		DeviceId:      "a1b2c3d4-0000-4000-8000-000000000001",
@@ -34,7 +33,6 @@ func composeWith(t *testing.T, plan string, account *controlpb.WarpAccount, extr
 	})
 }
 
-// outbound is the top-level proxy of that name.
 func outbound(result *Result, name string) map[string]any {
 	proxies, _ := result.Config["proxies"].([]any)
 	for _, raw := range proxies {
@@ -134,12 +132,10 @@ func TestWarpExitWithoutADeviceRejects(t *testing.T) {
 		t.Fatalf("proxies = %v", result.Config["proxies"])
 	}
 
-	// A device alone makes no outbound: only a rule that goes to the exit does.
 	unused, err := composeWith(t, `{"version": 1}`, warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2))
 	if err != nil || unused.Config["proxies"] != nil {
 		t.Fatalf("no rule for the exit: %v, %v", unused.Config["proxies"], err)
 	}
-	// Nor does a device with a broken endpoint fail anything until a rule uses it.
 	broken := warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2)
 	broken.Endpoint = "162.159.198.1"
 	if _, err := composeWith(t, `{"version": 1}`, broken); err != nil {
@@ -249,8 +245,6 @@ func TestMeshOutboundsStayOutOfThePool(t *testing.T) {
 	for _, m := range result.Report.Mesh {
 		got = append(got, m.Id+" → "+m.Name+" "+m.Type+" "+m.SourceId)
 	}
-	// The pool already has a 香港 01, so the mesh source's node is renamed; the mesh
-	// outbounds keep their names, and the info filter does not apply to them.
 	want := []string{
 		"mesh:m/家里 → 家里 Tailscale m",
 		"mesh:m/公司 → 公司 ZeroTier m",
@@ -274,7 +268,6 @@ func TestMeshOutboundsStayOutOfThePool(t *testing.T) {
 	if len(payload) != 1 || payload[0].(map[string]any)["name"] != "香港 01 · 组网" {
 		t.Fatalf("pool:m holds %v", payload)
 	}
-	// No group condition reaches them: only the node passes, by source and by name.
 	for _, name := range []string{"From m", "Named"} {
 		filter, _ := groupConfig(t, result, name)["filter"].(string)
 		if strings.Contains(filter, "家里") || strings.Contains(filter, "公司") || strings.Contains(filter, "实验室") {
@@ -294,7 +287,6 @@ func TestMeshOutboundsStayOutOfThePool(t *testing.T) {
 		t.Fatalf("warnings = %v", got)
 	}
 
-	// A mesh outbound's name is taken like a node's.
 	clash := Source{ID: "n", Name: "另一个", YAML: []byte("proxies:\n  - {name: 家里, type: tailscale}\n")}
 	renamed, err := composeWith(t, `{"version": 1}`, nil, mesh, clash)
 	if err != nil {
@@ -346,39 +338,4 @@ func boolText(b bool) string {
 		return "1"
 	}
 	return "0"
-}
-
-// An exported plan names the exit and the mesh outbounds, and converting it back finds
-// them again.
-func TestExportAndConvertKeepExitsAndMesh(t *testing.T) {
-	mesh := Source{ID: "m", Name: "组网", YAML: []byte(meshSource)}
-	plan := strings.Replace(warpPlan, "%s", `, "fallback": "mesh:m/家里"`, 1)
-	exported, err := Export(Composition{Sources: append(sources(), mesh), InfoFilter: testInfoFilter, Plan: []byte(plan)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(exported)
-	if !strings.Contains(text, "DOMAIN-SUFFIX,openai.com,WARP 出口") || !strings.Contains(text, "MATCH,家里") {
-		t.Fatalf("export:\n%s", text)
-	}
-	// The mesh source's own copy, with the rules: its outbounds convert to its mesh targets.
-	converted, err := Convert([]byte(meshSource+text), Conversion{SourceID: "m", Locale: "zh"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	reread, err := ParsePlan([]byte(converted.PlanJson))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reread.Rules[0].Target != EgressWarp || reread.Fallback != "mesh:m/家里" || len(converted.Skipped) != 0 {
-		t.Fatalf("converted %s, skipped %v", converted.PlanJson, converted.Skipped)
-	}
-	// Without a source there is no mesh target to name, so the rule is skipped.
-	imported, err := Convert([]byte(meshSource+text), Conversion{Locale: "zh"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(imported.Skipped) != 1 || imported.Skipped[0].Reason != SkipTarget {
-		t.Fatalf("imported %s, skipped %v", imported.PlanJson, imported.Skipped)
-	}
 }

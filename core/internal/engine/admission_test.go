@@ -1,18 +1,18 @@
 package engine
 
-// The admission pipeline end to end, through mihomo's parser: these tests check the
-// configuration mihomo read. internal/admission tests the steps that need no parser.
-
 import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
@@ -21,7 +21,6 @@ import (
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
-// admit runs profile through the pipeline as an engine of mode would.
 func admit(profile admission.Profile, mode admission.TunMode) (*config.Config, error) {
 	result, err := admitProfile(profile, admission.Host{Tun: mode})
 	if err != nil {
@@ -43,8 +42,6 @@ func profileOf(source string) admission.Profile {
 	return admission.Profile{Config: []byte(source)}
 }
 
-// requireLoopback accepts host:port, or the comma-separated list a multi-port listener
-// reports, when the host is a loopback address.
 func requireLoopback(addresses string) error {
 	for address := range strings.SplitSeq(addresses, ",") {
 		host, _, err := net.SplitHostPort(address)
@@ -59,8 +56,6 @@ func requireLoopback(addresses string) error {
 }
 
 const minimal = "mixed-port: 7890\nproxies: []\nrules: ['MATCH,DIRECT']\n"
-
-// The development guardrails (docs/architecture.md §11): each test pins one of them.
 
 func TestNoTUNClearsTun(t *testing.T) {
 	cfg := admitted(t, admission.TunNone, profileOf(minimal+`
@@ -212,8 +207,6 @@ func TestOwnedTUNRejectsAStackThisBuildLacks(t *testing.T) {
 	}
 }
 
-// The settings page's stack (D3) wins over the profile and the overrides: the patches
-// come after them.
 func TestRunOptionsChooseTheStack(t *testing.T) {
 	profile := profileOf(minimal + "tun: {stack: mips}\n")
 	profile.Overrides = [][]byte{[]byte("tun: {stack: mips}\n")}
@@ -259,9 +252,7 @@ sniffer: {enable: false, force-domain: [a.example], sniff: {HTTP: {ports: [80]}}
 dns: {enable: true, ipv6: true, nameserver: [1.1.1.1, 8.8.8.8]}
 `)
 	profile.Overrides = [][]byte{
-		// The global override comes first ...
 		[]byte("mode: direct\nsniffer: {enable: true}\ndns: {nameserver: [9.9.9.9]}\nsocks-port: 7891\n"),
-		// ... and the profile's own override wins over it.
 		[]byte("mode: rule\nsniffer: {force-domain: [b.example]}\n"),
 		[]byte("# only a comment\n"),
 		nil,
@@ -270,7 +261,6 @@ dns: {enable: true, ipv6: true, nameserver: [1.1.1.1, 8.8.8.8]}
 	if cfg.General.Mode.String() != "rule" || cfg.General.LogLevel.String() != "debug" || cfg.General.SocksPort != 7891 {
 		t.Errorf("mode=%s log-level=%s socks-port=%d", cfg.General.Mode, cfg.General.LogLevel, cfg.General.SocksPort)
 	}
-	// Mappings merge key by key; lists replace whole.
 	if !cfg.Sniffer.Enable || len(cfg.Sniffer.Sniffers) == 0 {
 		t.Errorf("sniffer = %+v; the mappings did not merge", cfg.Sniffer)
 	}
@@ -279,8 +269,6 @@ dns: {enable: true, ipv6: true, nameserver: [1.1.1.1, 8.8.8.8]}
 	}
 }
 
-// The lists an override extends reach mihomo; internal/admission's test of the same name
-// checks every insert key on the document.
 func TestOverridesExtendLists(t *testing.T) {
 	profile := profileOf(minimal)
 	profile.Overrides = [][]byte{[]byte("prepend-rules: ['DOMAIN,first.example,REJECT']\n")}
@@ -312,9 +300,8 @@ func TestAdmissionRejectsBrokenInput(t *testing.T) {
 		"not a mapping": profileOf("- a\n- b\n"),
 		"bad yaml":      profileOf("proxies: [\n"),
 		"bad listeners": profileOf(minimal + "listeners: {a: b}\n"),
-		// subconv leaves such a rule out of a profile (D54); an override's reaches mihomo.
-		"unknown rule": {Config: []byte(minimal), Overrides: [][]byte{[]byte("rules: ['MATCH,NOWHERE']\n")}},
-		"nothing read": profileOf("proxies: 3\n"),
+		"unknown rule":  {Config: []byte(minimal), Overrides: [][]byte{[]byte("rules: ['MATCH,NOWHERE']\n")}},
+		"nothing read":  profileOf("proxies: 3\n"),
 	} {
 		if _, err := admit(profile, admission.TunNone); !errors.Is(err, ErrInvalidConfig) {
 			t.Errorf("%s: admit = %v, want ErrInvalidConfig", name, err)
@@ -322,13 +309,6 @@ func TestAdmissionRejectsBrokenInput(t *testing.T) {
 	}
 }
 
-// fd mode (docs/architecture.md §3.1): the macOS extension owns the TUN, its addresses,
-// routes and DNS; mihomo's TUN only reads and writes packets on the network
-// admission.FDNetwork names.
-
-// extensionHasIPv6 stands in for the utun's own address. mihomo gives the TUN an IPv6
-// address only when the system has a global one; in the extension the utun carries
-// admission.FDNetwork.Inet6, while CI runners have no IPv6 at all.
 func extensionHasIPv6(t *testing.T) {
 	t.Setenv("SKIP_SYSTEM_IPV6_CHECK", "true")
 }
@@ -399,14 +379,11 @@ func TestFDModeRejectsAStackThisBuildLacks(t *testing.T) {
 	}
 }
 
-// D19: NetworkExtension breaks the system and mixed stacks once the extension's tunnel
-// includes all networks, so fd mode runs gVisor instead, or mips in a build without it.
 func TestFDModeReplacesStacksThatBreakAllNetworks(t *testing.T) {
 	want := C.TunMips
 	if features.WithGVisor {
 		want = C.TunGvisor
 	}
-	// stack admits profile on a host of mode whose tunnel includes all networks.
 	stack := func(mode admission.TunMode, profile admission.Profile) C.TUNStack {
 		t.Helper()
 		admitted, err := admitProfile(profile, admission.Host{Tun: mode, IncludeAllNetworks: true})
@@ -428,7 +405,6 @@ func TestFDModeReplacesStacksThatBreakAllNetworks(t *testing.T) {
 	if got := stack(admission.TunFD, profileOf(minimal+"tun: {stack: mips}\n")); got != C.TunMips {
 		t.Errorf("mips works there, yet became %v", got)
 	}
-	// Without the setting the user's stack stays, and outside fd mode it means nothing.
 	system := profileOf(minimal + "tun: {stack: system}\n")
 	if got := admitted(t, admission.TunFD, system).General.Tun.Stack; got != C.TunSystem {
 		t.Errorf("without includeAllNetworks: stack = %v, want System", got)
@@ -439,7 +415,6 @@ func TestFDModeReplacesStacksThatBreakAllNetworks(t *testing.T) {
 	}
 }
 
-// The engine logs what the pipeline replaced, with its own prefix: here the fd stack.
 func TestAdmissionLogsTheReplacedStack(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	var mu sync.Mutex
@@ -499,5 +474,137 @@ func TestFDModeFollowsAllowLAN(t *testing.T) {
 	profile.Options.AllowLAN = true
 	if cfg := admitted(t, admission.TunFD, profile); !cfg.General.AllowLan {
 		t.Fatal("allow_lan did not open")
+	}
+}
+
+func TestIPStackAdmission(t *testing.T) {
+	for _, version := range []string{"ipv4", "ipv4-prefer", "ipv6-prefer"} {
+		t.Run(version, func(t *testing.T) {
+			profile := profileOf(`ipv6: false
+proxies: [{name: local, type: direct}]
+rules: ['MATCH,DIRECT']
+hosts: {example.org: ['192.0.2.1', '2001:db8::1']}
+dns: {enhanced-mode: fake-ip, fake-ip-range6: 'fd00::1/64'}
+tun:
+  inet6-address: []
+  route-address: ['::/0']
+  inet6-route-address: ['2001:db8::/32']
+  route-exclude-address: ['192.168.0.0/16', '::/0']
+  inet6-route-exclude-address: ['::/0']
+`)
+			profile.Options.TUN = true
+			profile.Overrides = [][]byte{[]byte("openweir-ip-version: " + version)}
+			if version == "ipv4" {
+				profile.Overrides = append(profile.Overrides, []byte("prepend-rules: ['IP-CIDR6,::/0,REJECT,no-resolve']"))
+			}
+			profile.Overrides = append(profile.Overrides, []byte("prepend-rules: ['NETWORK,UDP,DIRECT']"))
+			result, err := admitProfile(profile, admission.Host{Tun: admission.TunOwned})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := result.cfg
+			tun := cfg.General.Tun
+			if !cfg.General.IPv6 || !tun.AutoRoute || len(tun.RouteAddress) != 0 || !slices.Equal(tun.Inet6Address, []netip.Prefix{admission.FDNetwork.Inet6}) ||
+				!slices.Equal(tun.Inet6RouteAddress, []netip.Prefix{netip.MustParsePrefix("::/0")}) ||
+				len(tun.Inet6RouteExcludeAddress) != 0 || !slices.Equal(tun.RouteExcludeAddress, []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16")}) {
+				t.Fatalf("TUN = %+v", tun)
+			}
+			if version == "ipv4" && (tun.DisableICMPForwarding || !cfg.DNS.UseSystemHosts) {
+				t.Fatal("expected ICMP forwarding and system hosts")
+			}
+			if cfg.DNS.IPv6 != (version != "ipv4") || version == "ipv4" &&
+				(cfg.DNS.FakeIPRange6.IsValid() || len(cfg.Hosts.Search("example.org").Data().IPs) != 1) {
+				t.Fatal("unexpected DNS policy")
+			}
+			if result.doc["proxies"].([]any)[0].(map[string]any)["ip-version"] != version {
+				t.Fatal("wrong proxy default")
+			}
+			if len(cfg.Rules) != 3 || cfg.Rules[1].Adapter() != "DIRECT" {
+				t.Fatalf("unexpected rules %v", cfg.Rules)
+			}
+			rule := cfg.Rules[0]
+			reachable := false
+			if version != "ipv4" {
+				rule.(*ipv6Rule).reachable = func(netip.Addr) bool { return reachable }
+			}
+			helper := C.RuleMatchHelper{ResolveIP: func() { t.Fatal("the guard resolved a hostname") }}
+			for _, m := range []*C.Metadata{{Host: "example.org"}, {DstIP: netip.MustParseAddr("192.0.2.1")}} {
+				if match, _ := rule.Match(m, helper); match {
+					t.Fatalf("rejected %v", m)
+				}
+			}
+			m := &C.Metadata{DstIP: netip.MustParseAddr("2001:db8::1")}
+			for _, reachable = range []bool{false, true, false} {
+				want := version == "ipv4" || !reachable
+				if match, target := rule.Match(m, helper); match != want || target != "REJECT" {
+					t.Fatalf("reachable %v: %v %s", reachable, match, target)
+				}
+				for _, name := range []string{"DIRECT", "GLOBAL"} {
+					if (cfg.Proxies[name].(*guardedProxy).target(m) == cfg.Proxies["REJECT"]) != want {
+						t.Fatalf("%s bypassed policy", name)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestFDRequiresIPv6EvenForIPv4Only(t *testing.T) {
+	profile := profileOf(minimal + "ipv6: false\nopenweir-ip-version: ipv4\n")
+	result, err := admitProfile(profile, admission.Host{Tun: admission.TunFD})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.cfg.General.IPv6 || len(result.cfg.General.Tun.Inet6Address) != 1 {
+		t.Fatal("missing IPv6 capture")
+	}
+	result.cfg.General.Tun.Inet6Address = nil
+	if err := admission.Verify(result.cfg, result.prepared); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("missing address accepted: %v", err)
+	}
+}
+
+func TestIPStackReloadRestoresDualStackResolution(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	profile := profileOf("proxies: []\nrules: ['MATCH,DIRECT']\n")
+	profile.Overrides = [][]byte{[]byte("openweir-ip-version: ipv4")}
+	if _, err := engine.Start(profile); err != nil {
+		t.Fatal(err)
+	}
+	if !resolver.DisableIPv6.Load() {
+		t.Fatal("IPv6 resolution enabled in IPv4 mode")
+	}
+	profile.Overrides = [][]byte{[]byte("openweir-ip-version: ipv4-prefer")}
+	if _, err := engine.Reload(profile); err != nil {
+		t.Fatal(err)
+	}
+	if resolver.DisableIPv6.Load() {
+		t.Fatal("IPv6 resolution stayed disabled in auto")
+	}
+}
+
+func TestIPv4SystemHosts(t *testing.T) {
+	original := hostsPath
+	t.Cleanup(func() { hostsPath = original })
+	hostsPath = filepath.Join(t.TempDir(), "hosts")
+	for _, present := range []bool{false, true} {
+		if present {
+			if err := os.WriteFile(hostsPath, []byte("127.0.0.1 dual single configured # comment\n127.0.0.2 dual\n::1 DUAL configured only6\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		profile := profileOf("hosts: {configured: 192.0.2.1}\nproxies: [{name: local, type: direct}]\nrules: ['MATCH,DIRECT']")
+		profile.Overrides = [][]byte{[]byte("openweir-ip-version: ipv4")}
+		cfg, err := admit(profile, admission.TunOwned)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Hosts.Search("single") != nil || cfg.Hosts.Search("only6") != nil || cfg.Hosts.Search("configured").Data().IPs[0].String() != "192.0.2.1" {
+			t.Fatal("unexpected hosts override")
+		}
+		dual := cfg.Hosts.Search("dual")
+		if (dual != nil) != present || present && !slices.Equal(dual.Data().IPs, []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("127.0.0.2")}) {
+			t.Fatalf("dual = %v", dual)
+		}
 	}
 }

@@ -8,12 +8,6 @@ import { blankNetwork, exitTargets, gateCountries, networkProblems, networkStore
   type NetworkStatus, type TailscaleOptions, type VpnGate, type Warp, type WarpProtocol } from "../state/networks";
 import { bilingual, common, say } from "../strings/feedback";
 
-// 组网 and 链式出口 on the phones (D105, revising D15, D28 and D68), from 设置's tunnel entries: the
-// networks (Tailscale, ZeroTier, EasyTier) with their status, each on a form of its own (a Tailscale
-// network keeps D68's options), and the two chained exits, WARP and VPN Gate. Rules send traffic to them
-// as the desktops' do (D124). The store is the five platforms' one (state/networks.ts). What the iOS kernel
-// doesn't support (ZeroTier, EasyTier, VPN Gate) stays listed on iOS, greyed with 此平台不支持 (D105).
-
 const t = bilingual({
   zh: {
     networks: "组网", exits: "链式出口", none: "无", off: "关闭",
@@ -124,7 +118,6 @@ const tones: Record<NetworkStatus, ChipTone> = { online: "ok", waiting: "warn", 
 export type NetworkRoute = "tunnel-networks" | "tunnel-exits";
 export type ExitRoute = "exit-warp" | "exit-gate";
 
-/** What 设置's entries say (D105): their titles, how many networks are online, which exits are on. */
 export const networkSummary = {
   networksTitle: () => t.networks,
   exitsTitle: () => t.exits,
@@ -135,29 +128,23 @@ export const networkSummary = {
   exits: () => t.exitsValue([...(networkStore.warp().enabled ? ["WARP"] : []), ...(networkStore.gate().enabled && supports.gate() ? ["VPN Gate"] : [])]),
 };
 
-/** A rule's target as the phone's picker writes it: a chained exit by its name, a group by its own (D24). */
 export function targetLabel(id: string) {
   if (id === exitTargets.warp) return t.warp;
   if (id === exitTargets.gate) return t.gate;
   return groupName(id);
 }
 
-/** A network's status in words: a Tailscale network waiting for its browser sign-in says so. */
 const statusLabel = (network: Network) => network.status === "waiting" && network.kind === "tailscale" ? t.waitingSignIn : t.statuses[network.status];
 
-/** What a network says under its name: its kind and address, and the group it goes through. */
 export function networkLine(network: Network) {
   const line = network.kind === "tailscale" ? t.tailscaleLine(network.status === "off" ? undefined : network.address, network.status === "online" ? network.devices : undefined)
     : network.kind === "zerotier" ? t.zerotierLine(network.address) : t.easytierLine(network.status === "online" ? network.address : undefined);
   return network.via === "DIRECT" ? line : t.viaLine(line, groupName(network.via));
 }
 
-/** A switch row. */
 const Switch = (row: { title: string; on: boolean; set: (on: boolean) => void; divider?: boolean }) =>
   <Cell title={row.title} divider={row.divider} trailing={<Toggle checked={row.on} label={row.title} onChange={row.set} />} />;
 
-/** 组网: the networks with their status, each opening its form; 添加网络 at the end; a row swiped left
- * deletes its network after asking (D124: a network's sign-in goes with it). */
 export function NetworksPage(props: { back: () => void; bottom: number; edit: (id: string | null) => void }) {
   const removing = signal<Network | null>(null);
   return <View class="flex-1 bg-background">
@@ -165,7 +152,6 @@ export function NetworksPage(props: { back: () => void; bottom: number; edit: (i
       <Group note={t.networksNote}>
         <Each of={networkStore.networks()} key={network => network.id}>{(network, index) =>
           <SwipeRow remove={() => removing.set(network())} label={`${t.remove} ${network().name}`}>
-            {/* One this platform's kernel can't join stays listed, greyed (D105); it can still be deleted. */}
             <If when={supports.network(network().kind)} else={
               <Cell testID={`network-${network().name}`} title={network().name} note={`${kindLabels[network().kind]} · ${say(common.unsupported)}`}
                 divider={index() > 0} disabled label={`${network().name}，${say(common.unsupported)}`} onPress={() => props.edit(network().id)} />
@@ -185,13 +171,8 @@ export function NetworksPage(props: { back: () => void; bottom: number; edit: (i
   </View>;
 }
 
-/** One network's form: `id`, or null for a new one (its kind chosen first). An existing network says
- * where it stands at the top (on or off, its status, address and devices; ZeroTier's node ID while it
- * waits for approval, Tailscale's browser sign-in), and the switch there applies at once; the form
- * applies with 完成 / 添加 once it is valid. A Tailscale network has D68's options and resets its identity. */
 export function NetworkPage(props: { id: string | null; back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const existing = untracked(() => props.id ? networkStore.find(props.id) : undefined);
-  /** The network as it is now (its status moves while the page is open). */
   const live = () => props.id ? networkStore.find(props.id) : undefined;
   const draft = signal<NetworkDraft>(existing ? { ...existing, tailscale: { ...existing.tailscale } } : blankNetwork("tailscale", platform.os === "ios" ? "iphone" : "android"));
   const tried = signal(false);
@@ -230,7 +211,6 @@ export function NetworkPage(props: { id: string | null; back: () => void; bottom
   return <View class="flex-1 bg-background">
     <CollapsingPage title={existing ? existing.name : t.newNetwork} back={props.back} bottom={props.bottom}
       actions={<BarAction testID="network-save" label={existing ? t.done : t.add} onPress={save} dimmed={tried() && Object.keys(problems()).length > 0} />}>
-      {/* A new network's kind first; one this platform's kernel can't join is listed, greyed (D105). */}
       <If when={!existing}>
         <Group title={t.kind}>
           <Each of={kinds}>{(item, index) =>
@@ -296,7 +276,6 @@ export function NetworkPage(props: { id: string | null; back: () => void; bottom
           title: t.via, value: () => draft().via, options: vias(), choose: via => set({ via }),
         })} />
       </Group>
-      {/* Tailscale's own options (D68), each with what it does. */}
       <If when={kind() === "tailscale"}>
         <Group note={t.lowPowerNote}>
           <Switch title={t.lowPower} on={draft().tailscale.lowPower} set={lowPower => setOption({ lowPower })} />
@@ -329,10 +308,8 @@ export function NetworkPage(props: { id: string | null; back: () => void; bottom
   </View>;
 }
 
-/** The groups a chained exit can leave through: the plan's groups that pick a node. */
 const exitVias = () => planStore.plan().groups.filter(group => group.nodes).map(group => ({ id: group.name, label: groupName(group.name) }));
 
-/** 链式出口: WARP and VPN Gate, each saying the group it leaves through and whether it is on. */
 export function ExitsPage(props: { back: () => void; bottom: number; open: (route: ExitRoute) => void }) {
   const warp = () => networkStore.warp();
   const gate = () => networkStore.gate();
@@ -342,7 +319,6 @@ export function ExitsPage(props: { back: () => void; bottom: number; open: (rout
         <Cell testID="exit-warp" title={t.warp} note={t.exitLine(groupName(warp().via), t.warpProtocols[warp().protocol])} chevron
           label={`${t.warp}，${warp().enabled ? t.ready : t.disabled}`} onPress={() => props.open("exit-warp")}
           trailing={<Chip label={warp().enabled ? t.ready : t.disabled} tone={warp().enabled ? "ok" : "plain"} />} />
-        {/* VPN Gate where this platform's kernel can dial it; listed, greyed, where it can't (D105). */}
         <If when={supports.gate()} else={
           <Cell testID="exit-gate" title={t.gate} note={say(common.unsupported)} divider disabled label={`${t.gate}，${say(common.unsupported)}`}
             onPress={() => props.open("exit-gate")} />
@@ -356,14 +332,10 @@ export function ExitsPage(props: { back: () => void; bottom: number; open: (rout
   </View>;
 }
 
-/** 链式出口 › WARP: on or off, the group it leaves through, its protocol, its account (registered the
- * first time it is turned on). Each change applies at once, as the tunnel's pages do. */
 export function WarpPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const warp = () => networkStore.warp();
   const set = (patch: Partial<Omit<Warp, "registered">>) => networkStore.setWarp({ enabled: warp().enabled, via: warp().via, protocol: warp().protocol, ...patch });
   const account = () => warp().registered;
-  // On the business layer an account is registered through the tunnel (D172); until then the note says
-  // when it will be, or why it wasn't (D176).
   const accountNote = () => {
     const registered = account();
     if (registered) return t.registered(registered.date, registered.device);
@@ -396,14 +368,10 @@ export function WarpPage(props: { back: () => void; bottom: number; choose: (req
   </View>;
 }
 
-/** 链式出口 › VPN Gate: a warning first (another IP, not privacy), then on or off, the group it leaves
- * through, how many servers and how sites are spread over them, the countries (one at least), and the
- * servers in use with 立即刷新. Each change applies at once. */
 export function GatePage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const gate = () => networkStore.gate();
   const set = (patch: Partial<Omit<VpnGate, "servers">>) => networkStore.setGate({ enabled: gate().enabled, via: gate().via, count: gate().count,
     countries: gate().countries, assign: gate().assign, ...patch });
-  // The last country can't be unchecked: the note says why.
   const refused = signal(false);
   function toggle(country: string) {
     const on = gate().countries.includes(country);
@@ -413,8 +381,6 @@ export function GatePage(props: { back: () => void; bottom: number; choose: (req
     set({ countries: on ? gate().countries.filter(item => item !== country) : gateCountries.filter(item => item === country || gate().countries.includes(item)) });
   }
   const servers = () => gate().servers;
-  // With none listed yet: on the business layer they come through the tunnel (D172), or the note says
-  // why they didn't (D176).
   const noServers = () => {
     if (!gate().enabled || !business()) return t.noServers;
     const failure = networkStore.failure("gate");
@@ -447,7 +413,6 @@ export function GatePage(props: { back: () => void; bottom: number; choose: (req
       <Group title={t.countries} note={refused() ? t.countriesEmpty : t.countriesNote}>
         <Each of={gateCountries}>{(country, index) => {
           const on = () => gate().countries.includes(country());
-          // Several may be chosen: a check at the end on iOS (D80), a checkbox in front on Android (D102).
           return <Cell title={t.countryNames[country()]} divider={index() > 0} selected={on()} onPress={() => toggle(country())}
             mark={<RadioMark checked={on()} multiple={android} />} />;
         }}</Each>

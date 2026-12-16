@@ -1,4 +1,3 @@
-//! Display names for FreeIPAPI's English place and network fields.
 mod china;
 mod cldr;
 
@@ -55,7 +54,6 @@ pub fn city_name_zh(english: &str) -> Option<&'static str> {
     CITIES.get(&key(english)).copied()
 }
 
-/// Resolve homophones using the translated province when available.
 pub fn city_in_region_zh(english: &str, region_zh: Option<&str>) -> Option<&'static str> {
     let name = key(english);
     match (name.as_str(), region_zh) {

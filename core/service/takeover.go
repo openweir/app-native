@@ -3,7 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
+	"net"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -13,12 +14,12 @@ import (
 	"github.com/openweir/app-native/core/internal/product"
 )
 
-// requestTakeOver asks the service on conn to stop another user's tunnel and make the user
-// running this the owner (decision D5b, docs/architecture.md §5.4). The UI runs the helper
-// that sends it elevated; the service then restarts for its new owner, so service_restarting
-// is the answer that means it worked. On Linux the helper runs as root, whom the service never
-// makes the owner: it restarts with none, and the administrator's UI then claims (D66).
-func requestTakeOver(conn io.ReadWriter) error {
+const takeOverWait = time.Minute
+
+func requestTakeOver(conn net.Conn) error {
+	if err := conn.SetDeadline(time.Now().Add(takeOverWait)); err != nil {
+		return err
+	}
 	request, err := proto.Marshal(&controlpb.Request{
 		ProtocolVersion: product.ProtocolVersion,
 		Id:              1,

@@ -148,8 +148,6 @@ func TestSleepAndWakeRestoreTheSameProfileOnce(t *testing.T) {
 	}
 }
 
-// On Linux logind's delay lock holds the machine back from sleep until the tunnel is down, or
-// for a while at most; waking only schedules the recovery.
 func TestSleepWaitsForTheTunnelToGoDown(t *testing.T) {
 	s, core, _, _ := powered(t, true)
 	s.sleepWait = time.Minute
@@ -189,7 +187,7 @@ func TestWakeDoesNotConnectAnIdleUser(t *testing.T) {
 func TestWakeRetriesTransientFailuresWithinOneCycle(t *testing.T) {
 	s, core, _, _ := powered(t, true)
 	core.fail.Store(2)
-	s.PowerChanged(power.Event{Cycle: 1}) // no preceding sleep notification
+	s.PowerChanged(power.Event{Cycle: 1})
 	eventually(t, func() bool {
 		state, _ := s.RecoveryStatus()
 		return core.resumes.Load() == 3 && state == controlpb.RecoveryState_RECOVERY_STATE_NONE
@@ -278,14 +276,14 @@ func TestInterruptedAutomaticResumeDoesNotCreateACrashLoop(t *testing.T) {
 	if err := (kept{home}).markResumeAttempt(); err != nil {
 		t.Fatal(err)
 	}
-	s.Close() // as if the service was replaced before the automatic attempt completed
+	s.Close()
 	restarted, core, _ := start(t, s.root, machine.machine)
 	t.Cleanup(restarted.Close)
 	state, reason := restarted.RecoveryStatus()
 	if len(core.resumed) != 0 || state != controlpb.RecoveryState_RECOVERY_STATE_FAILED || reason != "core_unresponsive" {
 		t.Fatal("interrupted resume was retried automatically")
 	}
-	core.running = true // a successful explicit connection is allowed
+	core.running = true
 	if err := restarted.Applied(profile(false), current); err != nil {
 		t.Fatal(err)
 	}
