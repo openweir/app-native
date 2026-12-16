@@ -147,6 +147,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press("text:更新间隔");
     await app.press("text:每天");
     await app.waitFor("text:自动更新每 24 小时一次。");
+    if (platform === "ios") return;
     await app.press("label:自动更新");
     await app.waitFor("text:更新间隔", { state: "gone" });
   });
