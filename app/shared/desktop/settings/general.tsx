@@ -73,7 +73,6 @@ export function General(props: { app: DesktopApp }) {
       </Expander>}
       <If when={s.available()}>
         <Row title={t.available(s.available() ?? "")} icon={card("download")}>
-          <If when={os !== "macos"}><Button size={rowButton} label={t.notes} onPress={() => nav.push("notes")} /></If>
           <Button size={rowButton} variant="primary" label={t.install} disabled={s.busy()} onPress={() => void s.install()} />
         </Row>
       </If>
