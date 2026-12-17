@@ -159,7 +159,7 @@ export function settingsTests(platform: Platform) {
     expect(app.clipboard()).toBe("openweir://connect");
     await app.press("id:settings-about-notes");
     await app.waitFor("id:settings-notes");
-    await app.waitFor("text:改善连接恢复与备份导入。");
+    await app.waitFor("text:Pick the fastest node the first time global mode is on");
     const back = (page: string, parent: string) => platform === "macos" ? "id:page-back" : `id:${page} >> label:${parent}`;
     await app.press(back("settings-notes", "关于 OpenWeir"));
     await app.waitFor("id:settings-about");

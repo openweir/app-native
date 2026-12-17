@@ -1,4 +1,5 @@
 import { expect, open, test, type App, type Platform } from "nsh/test";
+import { templateRules } from "../../fixtures/rules";
 
 export const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./App.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true, ...params } },
@@ -12,6 +13,10 @@ async function rules(platform: Platform, params: Record<string, unknown> = {}) {
 }
 
 const label = (app: App, selector: string) => app.accessibility(selector)?.label ?? "";
+// A new rule goes just before the template's last rule, MATCH, which moves down one.
+const added = templateRules.length - 1;
+const match = templateRules.length;
+const place = (value: string) => templateRules.findIndex(rule => rule.value === value);
 async function choose(app: App, menu: string, item: string) {
   await app.press(menu);
   await app.chooseMenuItem(item);
@@ -68,22 +73,22 @@ export function rulesTests(platform: Platform) {
     await app.type("id:rule-value", "example.org");
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
-    expect(label(app, "id:rule-71")).toBe("example.org，节点选择");
-    expect(label(app, "id:rule-72")).toContain("其他流量");
-    await app.press("id:rule-71");
+    expect(label(app, `id:rule-${added}`)).toBe("example.org，节点选择");
+    expect(label(app, `id:rule-${match}`)).toContain("其他流量");
+    await app.press(`id:rule-${added}`);
     await app.waitFor("text:编辑规则");
     await app.press("id:rule-policy");
     await app.press("直连");
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
-    expect(label(app, "id:rule-71")).toBe("example.org，直连");
-    await choose(app, "id:rule-menu-71", "删除");
-    expect(label(app, "id:rule-71")).toContain("其他流量");
+    expect(label(app, `id:rule-${added}`)).toBe("example.org，直连");
+    await choose(app, `id:rule-menu-${added}`, "删除");
+    expect(label(app, `id:rule-${added}`)).toContain("其他流量");
     await app.waitFor("text:已删除规则「example.org」");
     await app.press("label:撤销");
     await app.clock!.runFor(300);
-    expect(label(app, "id:rule-71")).toBe("example.org，直连");
-    expect(app.count("id:rule-menu-72")).toBe(0);
+    expect(label(app, `id:rule-${added}`)).toBe("example.org，直连");
+    expect(app.count(`id:rule-menu-${match}`)).toBe(0);
     expect(app.count("id:match-policy")).toBe(1);
   });
 
@@ -92,7 +97,7 @@ export function rulesTests(platform: Platform) {
     expect(label(app, "id:rule-0")).toBe("目标端口 22，直连");
     await choose(app, "id:rule-menu-1", "上移");
     expect(label(app, "id:rule-0")).toBe("广告，广告拦截");
-    await choose(app, "id:rule-menu-4", "移到最前");
+    await choose(app, `id:rule-menu-${place("Netflix")}`, "移到最前");
     expect(label(app, "id:rule-0")).toBe("Netflix，Netflix");
     await choose(app, "id:rule-menu-0", "下移");
     expect(label(app, "id:rule-1")).toBe("Netflix，Netflix");
@@ -100,20 +105,20 @@ export function rulesTests(platform: Platform) {
     await app.drag("label:拖动以调整顺序：广告", { y: row.height * 2 });
     await app.clock!.runFor(300);
     expect(label(app, "id:rule-2")).toBe("广告，广告拦截");
-    await app.press("id:rule-menu-70");
+    await app.press(`id:rule-menu-${added - 1}`);
     expect(app.menu()?.find(item => item.label === "下移")?.disabled).toBe(true);
     await app.closeMenu();
-    expect(label(app, "id:rule-71")).toContain("其他流量");
+    expect(label(app, `id:rule-${added}`)).toContain("其他流量");
   });
 
   test("rules: the tester says which rule a website or an address meets", async () => {
     const app = await rules(platform);
     await app.type("id:rule-tester", "https://api.openai.com/v1");
-    await app.waitFor("text:api.openai.com 匹配第 50 条「AI 服务」→ AI 服务");
-    expect(app.accessibility("id:rule-49")?.selected).toBe(true);
+    await app.waitFor(`text:api.openai.com 匹配第 ${place("AI Suite") + 1} 条「AI 服务」→ AI 服务`);
+    expect(app.accessibility(`id:rule-${place("AI Suite")}`)?.selected).toBe(true);
     await app.clear("id:rule-tester");
     await app.type("id:rule-tester", "192.168.1.10");
-    await app.waitFor("text:192.168.1.10 匹配第 70 条「局域网」→ 直连");
+    await app.waitFor(`text:192.168.1.10 匹配第 ${place("LAN") + 1} 条「局域网」→ 直连`);
     await app.clear("id:rule-tester");
     await app.type("id:rule-tester", "example.com:22");
     await app.waitFor("text:example.com 匹配第 1 条「目标端口 22」→ 直连");
@@ -271,7 +276,7 @@ export function rulesTests(platform: Platform) {
     await app.type("id:rule-value", "intranet.example");
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
-    expect(label(app, "id:rule-71")).toBe("intranet.example，节点选择");
+    expect(label(app, `id:rule-${added}`)).toBe("intranet.example，节点选择");
   });
 
   test("rules: networks and chained exits", async () => {
@@ -290,13 +295,13 @@ export function rulesTests(platform: Platform) {
     expect(label(app, "id:network-实验室")).toContain("正在连接");
     await app.clock!.runFor(1500);
     expect(label(app, "id:network-实验室")).toContain("在线");
-    await app.press("label:规则 72");
+    await app.press(`label:规则 ${templateRules.length}`);
     await app.press("id:rules-add");
     await app.press("id:rule-policy");
     await app.press("实验室");
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
-    expect(label(app, "id:rule-71")).toBe("广告，实验室");
+    expect(label(app, `id:rule-${added}`)).toBe("广告，实验室");
     await app.press("label:策略组 27");
     app.onDialog(dialog => dialog.title?.includes("实验室") ? "删除" : null);
     await app.rightClick("id:network-实验室");
