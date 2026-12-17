@@ -121,9 +121,9 @@ export interface LocalPlace {
 export interface NodeExit {
   name: string
   country: string
-  city: string | null
-  longitude: number | null
-  latitude: number | null
+  city?: string | null
+  longitude?: number | null
+  latitude?: number | null
 }
 
 export interface Usage {

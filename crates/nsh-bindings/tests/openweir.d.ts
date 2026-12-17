@@ -273,9 +273,9 @@ export interface Node {
 export interface NodeExit {
   name: string;
   country: string;
-  city: string | null;
-  longitude: number | null;
-  latitude: number | null;
+  city?: string | null;
+  longitude?: number | null;
+  latitude?: number | null;
 }
 
 /** One changelog section of the running release. */
