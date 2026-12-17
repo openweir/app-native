@@ -147,7 +147,11 @@ impl PolicyPanel {
     }
 
     fn publish(&self, snapshot: &Snapshot, mode: Mode, source: PanelSource) {
-        let test = self.library.dependencies().settings.with(delay_test);
+        let (test, sorted) = self
+            .library
+            .dependencies()
+            .settings
+            .with(|settings| (delay_test(settings), settings.sort_by_latency));
         let mut panel = project(
             mode,
             &snapshot.config.groups,
@@ -175,6 +179,9 @@ impl PolicyPanel {
                     .and_then(|results| results.get(&test))
                     .copied();
             }
+        }
+        if sorted {
+            sort_by_delay(&mut panel);
         }
         self.output
             .send_if_modified(|current| std::mem::replace(current, panel) != *current);
