@@ -159,6 +159,7 @@ impl Library {
             accounts: Accounts { core: core.clone() },
             tunnel: Tunnel {
                 core,
+                pending: Default::default(),
                 proxy_unavailable: watch::Sender::new(false),
             },
         })

@@ -394,17 +394,8 @@ async fn recovery_reloads_keep_the_users_switches_and_choices() {
         .unwrap();
     let member = &group.proxies[0].name;
     tunnel
-        .choose(&tunnel.choice_key().unwrap(), &group.name, member)
-        .await
+        .choose(&tunnel.choice_key().unwrap(), &group, member)
         .unwrap();
-    assert!(
-        scene
-            .kernel
-            .recorder()
-            .calls()
-            .iter()
-            .any(|call| call == "select_proxy")
-    );
     tunnel
         .apply_settings(&Settings {
             mixed_port: 9431,
@@ -419,15 +410,74 @@ async fn recovery_reloads_keep_the_users_switches_and_choices() {
 }
 
 #[tokio::test]
+async fn a_choice_is_saved_while_the_tunnel_is_busy() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let tunnel = &scene.library.tunnel;
+    tunnel.start().await.unwrap();
+    let group = host
+        .kernel
+        .list_groups()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|g| g.name == "GLOBAL")
+        .unwrap();
+    let key = tunnel.choice_key().unwrap();
+    let busy = scene.core().lock.lock().await;
+    tunnel.choose(&key, &group, "Tokyo").unwrap();
+    tokio::task::yield_now().await;
+    assert_eq!(
+        tunnel.preview_config().unwrap().options.selections["GLOBAL"],
+        "Tokyo"
+    );
+    assert_eq!(tunnel.pending_choices(&key)["GLOBAL"], "Tokyo");
+    assert!(
+        !host
+            .kernel
+            .recorder()
+            .calls()
+            .iter()
+            .any(|call| call == "select_proxy")
+    );
+    drop(busy);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while !tunnel.pending_choices(&key).is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        host.kernel
+            .list_groups()
+            .await
+            .unwrap()
+            .iter()
+            .any(|g| g.name == "GLOBAL" && g.now == "Tokyo")
+    );
+}
+
+#[tokio::test]
 async fn saved_choices_travel_with_start_and_reload() {
     let (scene, host) = setup(RULES, true, false).await;
     let tunnel = &scene.library.tunnel;
     let key = tunnel.choice_key().unwrap();
-    tunnel.choose(&key, "Route", "removed").await.unwrap();
     tunnel.start().await.unwrap();
-    assert_eq!(host.config().options.selections["Route"], "removed");
+    let group = host
+        .kernel
+        .list_groups()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|g| g.name == "GLOBAL")
+        .unwrap();
+    tunnel.stop().await.unwrap();
+    assert!(tunnel.choose(&key, &group, "removed").is_err());
+    tunnel.choose(&key, &group, "Tokyo").unwrap();
+    tunnel.start().await.unwrap();
+    assert_eq!(host.config().options.selections["GLOBAL"], "Tokyo");
     tunnel.set_tun(true).await.unwrap();
-    assert_eq!(host.config().options.selections["Route"], "removed");
+    assert_eq!(host.config().options.selections["GLOBAL"], "Tokyo");
 }
 
 #[tokio::test]
