@@ -384,12 +384,14 @@ impl Placing {
 
     /// Follows subscription fetches and the panel: after every fetch, manual, automatic or an
     /// import, a newer region table; after a fetch or another change of the subscriptions, the
-    /// subscription-time probes once the core runs; the nodes in use on connecting and switching.
+    /// subscription-time probes once the core runs, held while the OS asks to save battery or data;
+    /// the nodes in use on connecting and switching.
     pub async fn run(self: Arc<Self>) {
         let mut library = self.library.state();
         let mut fetches = self.library.profiles.watch_fetches();
         let mut panel = self.session.panel.subscribe();
         let mut stamps = updates(&library.borrow_and_update());
+        let mut constrained = platform::constrained::watch();
         let mut queued = false;
         let mut followed = HashSet::new();
         loop {
@@ -405,8 +407,12 @@ impl Placing {
                 if !fresh.is_empty() {
                     self.follow(fresh).await;
                 }
-                if std::mem::take(&mut queued) {
-                    self.after_update().await;
+                if queued {
+                    platform::constrained::refresh();
+                    if !*constrained.borrow_and_update() {
+                        queued = false;
+                        self.after_update().await;
+                    }
                 }
             } else {
                 followed.clear();
@@ -427,6 +433,9 @@ impl Placing {
                     let _ = self.library.profiles.refresh_region_table().await;
                     queued = true;
                 }
+                changed = constrained.changed() => if changed.is_err() {
+                    return;
+                },
                 changed = panel.changed() => if changed.is_err() {
                     return;
                 },
