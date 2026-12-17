@@ -8,6 +8,7 @@ pub(super) struct Configuration {
     pub groups: Vec<ProxyGroup>,
     pub endpoints: HashMap<String, (String, u16)>,
     pub regions: HashMap<String, String>,
+    pub keys: profiles::GroupKeys,
 }
 
 fn text(value: &Value) -> &str {
@@ -121,7 +122,7 @@ async fn composed(
     config: &TunnelConfig,
     source: &Composition,
     exits: &regions::Exits,
-) -> Value {
+) -> (Value, profiles::GroupKeys) {
     let mut nodes = Vec::new();
     let plan: Value = serde_json::from_str(&source.plan_json).unwrap_or_default();
     let mut groups = Vec::new();
@@ -155,10 +156,12 @@ async fn composed(
             );
         }
     }
+    let keys;
     if backend.core_available()
         && let Ok(Some(report)) = backend.validate(config).await
         && !report.groups.is_empty()
     {
+        keys = profiles::GroupKeys::of(Some(&report));
         let raw_nodes = std::mem::take(&mut nodes);
         let mut known = HashSet::new();
         let mut pool_node = |node: &client::PoolNode| {
@@ -219,20 +222,25 @@ async fn composed(
         }
         groups = previews;
     } else {
+        keys = profiles::GroupKeys::new(
+            list(&plan["groups"])
+                .iter()
+                .map(|entry| (text(&entry["id"]), text(&entry["name"]))),
+        );
         for entry in list(&plan["groups"]) {
             groups.push(json!({"name":entry["name"],"type":entry["type"],"proxies":members(exits,&plan,entry,&nodes)}));
         }
     }
     spread_regions(&mut groups, &nodes);
-    json!({"proxies":nodes,"proxy-groups":groups})
+    (json!({"proxies":nodes,"proxy-groups":groups}), keys)
 }
 
 pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, AppError> {
     let config = library.tunnel.preview_config()?;
     let backend = library.dependencies().backend.as_ref();
     let exits = library.profiles.node_exits();
-    let document = match &config.source {
-        ConfigSource::Yaml(input) => yaml(input),
+    let (document, keys) = match &config.source {
+        ConfigSource::Yaml(input) => (yaml(input), profiles::GroupKeys::default()),
         ConfigSource::Composition(source) => composed(backend, &config, source, &exits).await,
     };
     let mut nodes = list(&document["proxies"]).to_vec();
@@ -253,7 +261,10 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
     {
         groups.push(json!({"name":"Proxy","type":"select","include-all":true}));
     }
-    let mut result = Configuration::default();
+    let mut result = Configuration {
+        keys,
+        ..Default::default()
+    };
     for node in &nodes {
         let name = text(&node["name"]);
         let region = match text(&node["region"]) {

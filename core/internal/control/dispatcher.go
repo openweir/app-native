@@ -71,6 +71,7 @@ type Engine interface {
 	ListGroups(sort controlpb.GroupSort, excludeNotSelectable bool) ([]*controlpb.ProxyGroup, error)
 	GetGroup(name string, sort controlpb.GroupSort) (*controlpb.ProxyGroup, error)
 	SelectProxy(group, proxy string) error
+	GroupKey(name string) string
 	HealthCheck(ctx context.Context, group string, test controlpb.DelayTest) error
 	Fetch(ctx context.Context, request engine.FetchRequest) (engine.FetchResponse, error)
 	TestDelay(ctx context.Context, proxy, url string, timeout time.Duration, test controlpb.DelayTest) (uint32, error)
@@ -570,7 +571,7 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 			return d.result(err)
 		}
 		if d.host != nil {
-			d.host.SelectionChanged(group, member)
+			d.host.SelectionChanged(d.engine.GroupKey(group), d.engine.GroupKey(member))
 		}
 		return empty()
 	case *controlpb.Request_HealthCheck:

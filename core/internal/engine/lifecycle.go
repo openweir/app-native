@@ -49,14 +49,42 @@ func (e *Engine) applyRuntime(admitted *admittedConfig, selections map[string]st
 		runtimeConfig.General = &general
 	}
 	hub.ApplyConfig(&runtimeConfig)
+	names, ids := composedGroups(admitted.report)
+	e.mu.Lock()
+	e.groupIDs = ids
+	e.mu.Unlock()
 	for group, member := range selections {
-		_ = selectProxy(group, member)
+		_ = selectProxy(lookup(names, group), lookup(names, member))
 	}
 	e.settleTUN()
 	e.setEntries(admitted.entries, admitted.ipStack)
 	e.clearProbeResults()
 	e.groupURLs.Clear()
 	e.runMesh(mesh)
+}
+
+// composedGroups maps the IDs of a composition's groups to their names, and the names back. A
+// selection is kept by the group's ID, which holds when the groups are named in another language.
+func composedGroups(report *controlpb.CompositionReport) (names, ids map[string]string) {
+	names, ids = map[string]string{}, map[string]string{}
+	for _, group := range report.GetGroups() {
+		names[group.GetId()], ids[group.GetName()] = group.GetName(), group.GetId()
+	}
+	return names, ids
+}
+
+func lookup(m map[string]string, key string) string {
+	if value, ok := m[key]; ok {
+		return value
+	}
+	return key
+}
+
+// GroupKey is the ID of the running composition's group with a name, else the name.
+func (e *Engine) GroupKey(name string) string {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return lookup(e.groupIDs, name)
 }
 
 func (e *Engine) prepareTUN(cfg *config.Config) error {

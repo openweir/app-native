@@ -19,6 +19,8 @@ mod tests;
 mod tunnel;
 mod updates;
 
+pub use tunnel::GroupKeys;
+
 const INFO_PATTERN: &str = "(?i)剩余|到期|过期|流量|官网|套餐|expire|traffic|website";
 
 impl ProfileError {
