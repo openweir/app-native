@@ -146,6 +146,7 @@ func newComposer(composition Composition) (*composer, error) {
 			c.resolveMembers(g)
 		}
 	}
+	c.spreadRegions()
 	return c, nil
 }
 
@@ -443,6 +444,44 @@ func (c *composer) resolveMembers(g *group) {
 				add(member.name)
 			}
 		}
+	}
+}
+
+// automaticTypes are the group types that pick a member by themselves.
+var automaticTypes = []string{"url-test", "fallback", "load-balance"}
+
+// oneRegion reports whether a group picks by itself among nodes of one region and nothing else.
+func (g *group) oneRegion() bool {
+	if !slices.Contains(automaticTypes, g.plan.Type) || len(g.others) != 0 || len(g.nodes) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(g.nodes, func(n *node) bool { return n.region != g.nodes[0].region })
+}
+
+// spreadRegions gives each select group the nodes of its members that pick among one region's
+// nodes, after its own, so a node there is picked in the select group itself.
+func (c *composer) spreadRegions() {
+	byName := make(map[string]*group, len(c.groups))
+	for _, g := range c.groups {
+		byName[g.name] = g
+	}
+	for _, g := range c.groups {
+		if g.plan.Type != "select" {
+			continue
+		}
+		var added []*node
+		for _, other := range g.others {
+			member, ok := byName[other]
+			if !ok || member == g || !member.oneRegion() {
+				continue
+			}
+			for _, n := range member.nodes {
+				if !slices.Contains(g.nodes, n) && !slices.Contains(added, n) {
+					added = append(added, n)
+				}
+			}
+		}
+		g.nodes = append(g.nodes, added...)
 	}
 }
 
