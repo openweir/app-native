@@ -162,7 +162,7 @@ func TestNetworkVia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := outbound(result, "家里")["dialer-proxy"]; got != "🇭🇰 香港" {
+	if got := outbound(result, "家里")["dialer-proxy"]; got != "香港" {
 		t.Errorf("家里 dials through %v", got)
 	}
 	for _, name := range []string{"公司", "实验室"} {

@@ -40,7 +40,7 @@ func TestMatchRuleOnADraft(t *testing.T) {
 		entry, kind string
 		chain       []string
 	}{
-		{"WWW.Example.com.", false, 1, "web", "DOMAIN-SUFFIX", []string{"🇯🇵 日本"}},
+		{"WWW.Example.com.", false, 1, "web", "DOMAIN-SUFFIX", []string{"日本"}},
 		{"10.1.2.3", false, 2, "lan", "IP-CIDR", []string{"DIRECT"}},
 		{"api.telegram.org", false, 3, "tg", "GEOSITE", []string{"REJECT"}},
 		{"kr.example", false, 4, "kr", "DOMAIN", []string{"节点选择"}},

@@ -179,7 +179,7 @@ fn decodes_go_composition_report() {
         groups,
         [
             ("proxy", "节点选择", pb::GroupKind::Builtin, "", 0),
-            ("region:HK", "🇭🇰 香港", pb::GroupKind::Region, "HK", 1)
+            ("region:HK", "香港", pb::GroupKind::Region, "HK", 1)
         ]
     );
     let [rule] = report.rules.as_slice() else {

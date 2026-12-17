@@ -66,7 +66,7 @@ func TestVpnGateExitSharesOutSitesOverItsServers(t *testing.T) {
 	got, _ := json.Marshal(outbound(result, "VPN Gate JP vpn1"))
 	want := `{"auth":"SHA1","ca":"-----BEGIN CERTIFICATE-----\nY2E=\n-----END CERTIFICATE-----\n",` +
 		`"cert":"-----BEGIN CERTIFICATE-----\nY2VydA==\n-----END CERTIFICATE-----\n","cipher":"AES-128-CBC",` +
-		`"data-ciphers":["AES-128-CBC"],"dialer-proxy":"🇯🇵 日本","dns":["1.1.1.1","8.8.8.8"],"handshake-timeout":15,` +
+		`"data-ciphers":["AES-128-CBC"],"dialer-proxy":"日本","dns":["1.1.1.1","8.8.8.8"],"handshake-timeout":15,` +
 		`"key":"-----BEGIN RSA PRIVATE KEY-----\na2V5\n-----END RSA PRIVATE KEY-----\n","name":"VPN Gate JP vpn1",` +
 		`"ping":10,"ping-restart":60,"port":443,"proto":"tcp","remote-dns-resolve":true,"server":"203.0.113.1",` +
 		`"type":"openvpn","udp":true}`

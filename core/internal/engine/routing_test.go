@@ -73,12 +73,12 @@ func TestComposedGroupsHoldThePlannedMembers(t *testing.T) {
 	}
 	cfg := admitted.cfg
 	for name, want := range map[string][]string{
-		"节点选择":  {"自动选择", "🇭🇰 香港", "🇯🇵 日本", "DIRECT"},
-		"自动选择":  {"🇯🇵 东京 01", "香港 01", "香港 02 0.1x", "香港 01 · B"},
-		"🇭🇰 香港": {"香港 01", "香港 02 0.1x", "香港 01 · B"},
-		"🇯🇵 日本": {"🇯🇵 东京 01"},
-		"低倍率":   {"DIRECT", "香港 01", "香港 02 0.1x", "香港 01 · B"},
-		"其余":    {"🇯🇵 东京 01"},
+		"节点选择": {"自动选择", "香港", "日本", "DIRECT"},
+		"自动选择": {"🇯🇵 东京 01", "香港 01", "香港 02 0.1x", "香港 01 · B"},
+		"香港":   {"香港 01", "香港 02 0.1x", "香港 01 · B"},
+		"日本":   {"🇯🇵 东京 01"},
+		"低倍率":  {"DIRECT", "香港 01", "香港 02 0.1x", "香港 01 · B"},
+		"其余":   {"🇯🇵 东京 01"},
 	} {
 		if got := members(t, cfg, name); !slices.Equal(got, want) {
 			t.Errorf("%s = %v, want %v", name, got, want)
@@ -143,7 +143,7 @@ func TestCompositionGoesThroughThePipeline(t *testing.T) {
 	for _, rule := range cfg.Rules {
 		rules = append(rules, ruleKeyword(rule.RuleType().String())+","+rule.Payload()+","+rule.Adapter())
 	}
-	want := []string{"DOMAIN,blocked.example,REJECT", "DOMAIN-SUFFIX,example.com,🇯🇵 日本", "MATCH,,节点选择"}
+	want := []string{"DOMAIN,blocked.example,REJECT", "DOMAIN-SUFFIX,example.com,日本", "MATCH,,节点选择"}
 	if !slices.Equal(rules, want) {
 		t.Fatalf("rules = %v, want %v", rules, want)
 	}
@@ -249,7 +249,7 @@ func TestComposedRulesRouteAndNameTheirEntries(t *testing.T) {
 	if open == nil {
 		t.Fatal("no connection through the DST-PORT rule")
 	}
-	if open.GetRuleEntryId() != "web" || !slices.Equal(open.GetChains(), []string{"🇯🇵 东京 01", "🇯🇵 日本"}) {
+	if open.GetRuleEntryId() != "web" || !slices.Equal(open.GetChains(), []string{"🇯🇵 东京 01", "日本"}) {
 		t.Fatalf("connection = %v", open)
 	}
 	close(release)

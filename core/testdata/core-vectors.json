@@ -38,28 +38,28 @@
           },
           {
             "id": "region:HK",
-            "name": "🇭🇰 香港",
+            "name": "香港",
             "kind": "GROUP_KIND_REGION",
             "region": "HK",
             "node_count": 3
           },
           {
             "id": "region:JP",
-            "name": "🇯🇵 日本",
+            "name": "日本",
             "kind": "GROUP_KIND_REGION",
             "region": "JP",
             "node_count": 2
           },
           {
             "id": "region:SG",
-            "name": "🇸🇬 新加坡",
+            "name": "新加坡",
             "kind": "GROUP_KIND_REGION",
             "region": "SG",
             "node_count": 2
           },
           {
             "id": "region:US",
-            "name": "🇺🇸 美国",
+            "name": "美国",
             "kind": "GROUP_KIND_REGION",
             "region": "US",
             "node_count": 2
@@ -74,7 +74,7 @@
           },
           {
             "type": "MATCH",
-            "proxy": "🇯🇵 日本",
+            "proxy": "日本",
             "entry_id": "fallback"
           }
         ],
@@ -181,28 +181,28 @@
           },
           {
             "id": "region:HK",
-            "name": "🇭🇰 香港",
+            "name": "香港",
             "kind": "GROUP_KIND_REGION",
             "region": "HK",
             "node_count": 3
           },
           {
             "id": "region:JP",
-            "name": "🇯🇵 日本",
+            "name": "日本",
             "kind": "GROUP_KIND_REGION",
             "region": "JP",
             "node_count": 2
           },
           {
             "id": "region:SG",
-            "name": "🇸🇬 新加坡",
+            "name": "新加坡",
             "kind": "GROUP_KIND_REGION",
             "region": "SG",
             "node_count": 2
           },
           {
             "id": "region:US",
-            "name": "🇺🇸 美国",
+            "name": "美国",
             "kind": "GROUP_KIND_REGION",
             "region": "US",
             "node_count": 2
@@ -363,28 +363,28 @@
           },
           {
             "id": "region:HK",
-            "name": "🇭🇰 香港",
+            "name": "香港",
             "kind": "GROUP_KIND_REGION",
             "region": "HK",
             "node_count": 3
           },
           {
             "id": "region:JP",
-            "name": "🇯🇵 日本",
+            "name": "日本",
             "kind": "GROUP_KIND_REGION",
             "region": "JP",
             "node_count": 2
           },
           {
             "id": "region:SG",
-            "name": "🇸🇬 新加坡",
+            "name": "新加坡",
             "kind": "GROUP_KIND_REGION",
             "region": "SG",
             "node_count": 2
           },
           {
             "id": "region:US",
-            "name": "🇺🇸 美国",
+            "name": "美国",
             "kind": "GROUP_KIND_REGION",
             "region": "US",
             "node_count": 2
@@ -555,28 +555,28 @@
           },
           {
             "id": "region:HK",
-            "name": "🇭🇰 香港",
+            "name": "香港",
             "kind": "GROUP_KIND_REGION",
             "region": "HK",
             "node_count": 3
           },
           {
             "id": "region:JP",
-            "name": "🇯🇵 日本",
+            "name": "日本",
             "kind": "GROUP_KIND_REGION",
             "region": "JP",
             "node_count": 2
           },
           {
             "id": "region:SG",
-            "name": "🇸🇬 新加坡",
+            "name": "新加坡",
             "kind": "GROUP_KIND_REGION",
             "region": "SG",
             "node_count": 2
           },
           {
             "id": "region:US",
-            "name": "🇺🇸 美国",
+            "name": "美国",
             "kind": "GROUP_KIND_REGION",
             "region": "US",
             "node_count": 2
@@ -768,28 +768,28 @@
           },
           {
             "id": "region:HK",
-            "name": "🇭🇰 香港",
+            "name": "香港",
             "kind": "GROUP_KIND_REGION",
             "region": "HK",
             "node_count": 3
           },
           {
             "id": "region:JP",
-            "name": "🇯🇵 日本",
+            "name": "日本",
             "kind": "GROUP_KIND_REGION",
             "region": "JP",
             "node_count": 2
           },
           {
             "id": "region:SG",
-            "name": "🇸🇬 新加坡",
+            "name": "新加坡",
             "kind": "GROUP_KIND_REGION",
             "region": "SG",
             "node_count": 2
           },
           {
             "id": "region:US",
-            "name": "🇺🇸 美国",
+            "name": "美国",
             "kind": "GROUP_KIND_REGION",
             "region": "US",
             "node_count": 2
@@ -805,7 +805,7 @@
           {
             "type": "DOMAIN",
             "payload": "b.example",
-            "proxy": "🇺🇸 美国",
+            "proxy": "美国",
             "entry_id": "none"
           },
           {
@@ -917,28 +917,28 @@
           },
           {
             "id": "region:HK",
-            "name": "🇭🇰 香港",
+            "name": "香港",
             "kind": "GROUP_KIND_REGION",
             "region": "HK",
             "node_count": 3
           },
           {
             "id": "region:JP",
-            "name": "🇯🇵 日本",
+            "name": "日本",
             "kind": "GROUP_KIND_REGION",
             "region": "JP",
             "node_count": 2
           },
           {
             "id": "region:SG",
-            "name": "🇸🇬 新加坡",
+            "name": "新加坡",
             "kind": "GROUP_KIND_REGION",
             "region": "SG",
             "node_count": 2
           },
           {
             "id": "region:US",
-            "name": "🇺🇸 美国",
+            "name": "美国",
             "kind": "GROUP_KIND_REGION",
             "region": "US",
             "node_count": 2
@@ -954,7 +954,7 @@
           {
             "type": "DOMAIN",
             "payload": "b.example",
-            "proxy": "🇺🇸 美国",
+            "proxy": "美国",
             "entry_id": "none"
           },
           {
@@ -1072,7 +1072,7 @@
           },
           {
             "id": "ts5",
-            "name": "🇭🇰 香港",
+            "name": "香港",
             "tailscale": {}
           },
           {
@@ -1115,7 +1115,7 @@
           },
           {
             "id": "region:HK",
-            "name": "🇭🇰 香港",
+            "name": "香港",
             "kind": "GROUP_KIND_REGION",
             "region": "HK",
             "node_count": 1
@@ -1175,7 +1175,7 @@
           },
           {
             "id": "mesh:ts5",
-            "name": "🇭🇰 香港 · Tailscale",
+            "name": "香港 · Tailscale",
             "type": "Tailscale"
           },
           {

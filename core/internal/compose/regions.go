@@ -2,6 +2,7 @@ package compose
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/dlclark/regexp2"
@@ -21,7 +22,6 @@ func compilePattern(pattern string) (*regexp2.Regexp, error) {
 // A Region holds the nodes a node's name places in one region of subconv's table.
 type Region struct {
 	regions.Region
-	flag string
 }
 
 // OtherRegion holds the nodes whose names name no region.
@@ -38,9 +38,9 @@ type regionSet struct {
 func newRegionSet(table *regions.Table) *regionSet {
 	set := &regionSet{table: table, byCode: map[string]*Region{}}
 	for _, region := range table.All() {
-		set.list = append(set.list, &Region{Region: region, flag: region.Flag()})
+		set.list = append(set.list, &Region{Region: region})
 	}
-	set.list = append(set.list, &Region{flag: "🌐", Region: regions.Region{Code: OtherRegion, Names: map[string]string{
+	set.list = append(set.list, &Region{Region: regions.Region{Code: OtherRegion, Names: map[string]string{
 		"en": "Other regions", "zh-CN": "其他地区", "zh-TW": "其他地區", "ja": "その他の地域", "ko": "기타 지역",
 		"de": "Andere Regionen", "fr": "Autres régions", "es": "Otras regiones", "it": "Altre regioni", "pt": "Outras regiões",
 	}}})
@@ -73,6 +73,17 @@ func (s *regionSet) get(code string) (*Region, error) {
 	return region, nil
 }
 
-func (r *Region) groupName(locale string) string {
-	return r.flag + " " + r.Name(locale)
+// groupName is the region's name in a locale. When a node or another group has that name, the
+// region's code follows it in parentheses, and a number after that while that is taken too.
+func (r *Region) groupName(locale string, taken map[string]bool) string {
+	name := r.Name(locale)
+	if !taken[name] {
+		return name
+	}
+	coded := name + " (" + r.Code + ")"
+	name = coded
+	for i := 2; taken[name]; i++ {
+		name = coded + " " + strconv.Itoa(i)
+	}
+	return name
 }
