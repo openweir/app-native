@@ -292,15 +292,14 @@ impl SignInOptions {
     pub fn password(&self) -> bool {
         self.username() || self.methods.iter().any(|method| method == "email_password")
     }
+    /// The service sends the app's own clients a sign-in code without a captcha, whatever its
+    /// captcha covers for the website.
     pub fn email_code(&self) -> bool {
         self.methods.iter().any(|method| method == "email_otp")
-            && !self.captcha.iter().any(|scene| scene == "send_code")
     }
     pub fn unavailable(&self) -> Option<ProviderCode> {
         if self.password() || self.email_code() {
             None
-        } else if self.methods.iter().any(|method| method == "email_otp") {
-            Some(ProviderCode::CaptchaRequired)
         } else {
             Some(ProviderCode::SignInUnsupported)
         }

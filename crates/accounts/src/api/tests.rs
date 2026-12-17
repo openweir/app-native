@@ -244,7 +244,7 @@ async fn sign_in_options_with_a_captcha() {
     assert_eq!(options.methods, ["username", "email_otp"]);
     assert_eq!(options.captcha, ["sign_in", "send_code"]);
     assert_eq!(options.code_length, 8);
-    assert!(options.password() && !options.email_code());
+    assert!(options.password() && options.email_code());
     assert_eq!(options.unavailable(), None);
 }
 

@@ -249,15 +249,11 @@ fn sign_in_options() {
     };
     assert!(options.password() && options.email_code() && !options.username());
     assert_eq!(options.unavailable(), None);
-    options.captcha.push("sign_in".into());
+    options.captcha = vec!["sign_in".into(), "send_code".into()];
     assert!(options.password() && options.email_code());
-    options.captcha.push("send_code".into());
-    assert!(options.password() && !options.email_code());
-    assert_eq!(options.unavailable(), None);
-    options.captcha.remove(0);
-    assert!(options.password() && !options.email_code());
     options.methods.remove(0);
-    assert_eq!(options.unavailable(), Some(ProviderCode::CaptchaRequired));
+    assert!(!options.password() && options.email_code());
+    assert_eq!(options.unavailable(), None);
     options.methods = vec!["username".into()];
     assert!(options.password() && options.username());
     options.methods = vec!["github".into(), "passkey".into(), "two_factor".into()];
