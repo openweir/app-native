@@ -146,6 +146,7 @@ impl From<&app::SettingsView> for SettingsView {
             url_test_timeout: value.url_test_timeout.into(),
             url_test_tolerance: value.url_test_tolerance.into(),
             url_test_url: value.url_test_url.clone(),
+            sort_by_latency: value.sort_by_latency,
             delay_test: match value.delay_test {
                 app::DelayTest::Connect => DelayTest::Connect,
                 app::DelayTest::Icmp => DelayTest::Icmp,

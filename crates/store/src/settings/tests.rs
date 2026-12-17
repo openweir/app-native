@@ -62,8 +62,8 @@ fn persisted(store: &SettingsStore) -> Settings {
 #[test]
 fn every_setting_has_a_scope() {
     let scopes: BTreeMap<_, _> = Settings::SCOPES.iter().copied().collect();
-    assert_eq!(scopes.len(), 23);
-    for key in ["language", "appearance", "delay_test"] {
+    assert_eq!(scopes.len(), 24);
+    for key in ["language", "appearance", "delay_test", "sort_by_latency"] {
         assert_eq!(scopes[key], "synced");
     }
     for key in [
@@ -474,6 +474,7 @@ fn latency_defaults_and_legacy_method() {
         (600, 3, 0)
     );
     assert_eq!(s.url_test_url, "http://www.gstatic.com/generate_204");
+    assert!(s.sort_by_latency);
     execute(
         &store,
         r#"INSERT INTO settings VALUES ('delay_test','"http"',2000)"#,

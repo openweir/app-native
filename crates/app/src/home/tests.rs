@@ -843,3 +843,92 @@ async fn offline_targeted_icmp_uses_the_saved_method_or_tcp_fallback() {
     assert!(nodes[0].delay_ms.is_some());
     assert!(nodes[1].delay_ms.is_none());
 }
+
+#[test]
+fn a_region_lists_its_fastest_nodes_first_and_unmeasured_ones_last() {
+    let delays = [("香港 01", None), ("香港 02", Some(90)), ("香港 03", Some(0)), ("香港 04", Some(40))];
+    let pick = ProxyGroup {
+        name: "Pick".into(),
+        kind: "Selector".into(),
+        now: "香港 01".into(),
+        proxies: delays
+            .iter()
+            .map(|&(name, delay_ms)| Proxy {
+                name: name.into(),
+                kind: "ss".into(),
+                delay_ms,
+                tcp_delay_ms: None,
+                icmp_delay_ms: None,
+            })
+            .collect(),
+    };
+    let order = |panel: &HomePanel| {
+        panel.groups[0].regions[0]
+            .nodes
+            .iter()
+            .map(|node| node.name.clone())
+            .collect::<Vec<_>>()
+    };
+    let view = panel(Mode::Rule, std::slice::from_ref(&pick), DelayTest::Connect);
+    assert_eq!(order(&view), ["香港 04", "香港 02", "香港 01", "香港 03"]);
+    let listed = project(
+        Mode::Rule,
+        &[pick],
+        DelayTest::Connect,
+        PanelSource::Kernel,
+        &HashMap::new(),
+    );
+    assert_eq!(order(&listed), ["香港 01", "香港 02", "香港 03", "香港 04"]);
+}
+
+#[tokio::test]
+async fn turning_latency_sorting_off_lists_nodes_in_subscription_order() {
+    let dir = TempDir::new();
+    let app = App::open(config(&dir, Arc::new(Host::default()))).unwrap();
+    let path = dir.file(
+        "tokyo.yaml",
+        "proxies: [{name: Tokyo A, type: ss}, {name: Tokyo B, type: ss}, {name: Tokyo C, type: ss}, {name: Tokyo D, type: ss}]\n",
+    );
+    app.shared
+        ._library
+        .profiles
+        .import_file(&path)
+        .await
+        .unwrap();
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    app.home.test_delays(None).await.unwrap();
+    let tokyo = |panel: &HomePanel| {
+        panel
+            .groups
+            .iter()
+            .flat_map(|group| &group.regions)
+            .find(|region| region.nodes.len() == 4)
+            .map(|region| region.nodes.clone())
+            .unwrap_or_default()
+    };
+    let measured = tokyo(&app.home.panel().borrow());
+    assert_eq!(measured.len(), 4);
+    assert!(measured.windows(2).all(|pair| pair[0].delay_ms <= pair[1].delay_ms));
+    app.settings
+        .update(SettingsPatch {
+            sort_by_latency: Some(false),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(!app.settings.settings().borrow().sort_by_latency);
+    let mut panel = app.home.panel();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        panel.wait_for(|value| {
+            tokyo(value)
+                .iter()
+                .map(|node| node.name.as_str())
+                .eq(["Tokyo A", "Tokyo B", "Tokyo C", "Tokyo D"])
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+}

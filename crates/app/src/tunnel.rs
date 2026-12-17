@@ -291,6 +291,8 @@ impl Session {
                         let next = preferences.borrow_and_update().clone();
                         if previous.delay_test != next.delay_test {
                             let _ = self.panel.reconcile().await;
+                        } else if previous.sort_by_latency != next.sort_by_latency {
+                            self.panel.republish().await;
                         }
                         previous.mode.clone_from(&next.mode);
                         if previous == next { continue; }

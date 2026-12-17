@@ -97,6 +97,7 @@ preferences! {
     synced url_test_timeout: u32 = 3, check |value: &u32| (1..=30).contains(value);
     synced url_test_tolerance: u32 = 0, check |value: &u32| *value <= 5000;
     synced url_test_url: String = "http://www.gstatic.com/generate_204".into(), check |value: &str| url::Url::parse(value).is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host());
+    synced sort_by_latency: bool = true;
     local per_app_mode: String = "off".into(), check |value: &str| matches!(value, "off" | "include" | "exclude");
     local per_app_packages: Vec<String> = Vec::new(), check |packages: &[String]| packages.iter().all(|name| !name.trim().is_empty());
     local notifications: bool = true;

@@ -24,6 +24,7 @@ const SYNCED: &[&str] = &[
     "url_test_timeout",
     "url_test_tolerance",
     "url_test_url",
+    "sort_by_latency",
 ];
 
 #[derive(Serialize, Deserialize)]

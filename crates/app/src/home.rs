@@ -72,9 +72,19 @@ fn group_view(
     }
 }
 
+fn sort_by_delay(panel: &mut HomePanel) {
+    for region in panel.groups.iter_mut().flat_map(|group| &mut group.regions) {
+        region
+            .nodes
+            .sort_by_key(|node| node.delay_ms.filter(|ms| *ms > 0).unwrap_or(u32::MAX));
+    }
+}
+
 #[cfg(test)]
 fn panel(mode: Mode, groups: &[ProxyGroup], test: client::DelayTest) -> HomePanel {
-    project(mode, groups, test, PanelSource::Kernel, &HashMap::new())
+    let mut panel = project(mode, groups, test, PanelSource::Kernel, &HashMap::new());
+    sort_by_delay(&mut panel);
+    panel
 }
 
 fn project(
