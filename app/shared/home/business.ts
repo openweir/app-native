@@ -3,6 +3,7 @@ import type * as Api from "../api/types";
 import type { Node, Region } from "../fixtures/home";
 import { mapPoint } from "../geo";
 import { business, codeOf, errorText, size, watched } from "../live";
+import { exitPlace } from "../state/place";
 import { say, shown } from "../strings/feedback";
 
 export type Phase = "off" | "connecting" | "on" | "disconnecting" | "failed";
@@ -59,14 +60,30 @@ export function createBusinessHome() {
   function regionOf(code: string): Region {
     let region = known.get(code);
     if (!region) {
-      const place = info().find(item => item.code === code);
+      let land: number[] = [];
       region = {
         get name() { return info().find(item => item.code === code)?.name ?? say(other); },
-        index: known.size, code, point: place ? mapPoint(place.lon, place.lat) : [], landIndex: null,
+        get point() {
+          if (!land.length) {
+            const place = info().find(item => item.code === code);
+            if (place) land = mapPoint(place.lon, place.lat);
+          }
+          return cityOf(code) ?? land;
+        },
+        index: known.size, code, landIndex: null,
       };
       known.set(code, region);
     }
     return region;
+  }
+  /** The city a node in use in this region leaves from, once its exit is learned in this region. */
+  function cityOf(code: string): number[] | null {
+    for (const group of groups()) {
+      if (group.node?.region.code !== code) continue;
+      const exit = exitPlace(group.node.name);
+      if (exit?.country === code && exit.latitude != null && exit.longitude != null) return mapPoint(exit.longitude, exit.latitude);
+    }
+    return null;
   }
 
   const choosing = signal<Record<string, Pick>>({});
