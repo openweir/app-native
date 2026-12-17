@@ -7,7 +7,7 @@
 use super::*;
 use client::Fetch;
 use net::{ipapi, trace::{self, Trace}};
-use profiles::regions::{City, Exit, RECENT, key};
+use profiles::regions::{City, Exit, RECENT, key, placeable};
 use std::{
     collections::{BTreeMap, HashSet},
     net::IpAddr,
@@ -131,7 +131,8 @@ impl Placing {
             .collect()
     }
 
-    /// The trace through `name`: the first endpoint, the second only if that fails.
+    /// The trace through `name`: the first endpoint, the second only if that fails. A country
+    /// outside the region table counts as no answer, so it is never kept.
     async fn trace(&self, name: &str) -> Option<Trace> {
         let _slot = self.slots.acquire().await.ok()?;
         let timeout_ms = self.library.dependencies().settings.current().url_test_timeout * 1000;
@@ -146,6 +147,7 @@ impl Placing {
             };
             if let Ok(reply) = backend.fetch_via(name, &request).await
                 && let Some(trace) = trace::parse(reply.status, &reply.body)
+                && placeable(&trace.country)
             {
                 return Some(trace);
             }
@@ -380,10 +382,12 @@ impl Placing {
         self.record_cities(cities, lang).await;
     }
 
-    /// Follows subscription updates and the panel: a newer region table and the subscription-time
-    /// probes after an update (once the core runs), the nodes in use on connecting and switching.
+    /// Follows subscription fetches and the panel: after every fetch, manual, automatic or an
+    /// import, a newer region table; after a fetch or another change of the subscriptions, the
+    /// subscription-time probes once the core runs; the nodes in use on connecting and switching.
     pub async fn run(self: Arc<Self>) {
         let mut library = self.library.state();
+        let mut fetches = self.library.profiles.watch_fetches();
         let mut panel = self.session.panel.subscribe();
         let mut stamps = updates(&library.borrow_and_update());
         let mut queued = false;
@@ -413,12 +417,15 @@ impl Placing {
                         return;
                     }
                     let next = updates(&library.borrow_and_update());
-                    let grew = next.iter().any(|item| !stamps.contains(item));
+                    queued |= next.iter().any(|item| !stamps.contains(item));
                     stamps = next;
-                    if grew {
-                        let _ = self.library.profiles.refresh_region_table().await;
-                        queued = true;
+                }
+                changed = fetches.changed() => {
+                    if changed.is_err() {
+                        return;
                     }
+                    let _ = self.library.profiles.refresh_region_table().await;
+                    queued = true;
                 }
                 changed = panel.changed() => if changed.is_err() {
                     return;

@@ -270,7 +270,7 @@ pub fn known(code: &str) -> bool {
 
 mod exits;
 pub(crate) use exits::KEY as EXITS_KEY;
-pub use exits::{City, Exit, ExitPlace, Exits, FRESH, RECENT, key};
+pub use exits::{City, Exit, ExitPlace, Exits, FRESH, RECENT, key, placeable};
 
 #[cfg(test)]
 mod tests;

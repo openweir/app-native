@@ -165,6 +165,28 @@ fn exits_place_nodes_before_their_names() {
 }
 
 #[test]
+fn only_table_regions_from_a_trace_place_a_node() {
+    let node = key("ss", "relay.example", 443);
+    for case in cases()["learned"].as_array().unwrap() {
+        let loc = case["loc"].as_str().unwrap();
+        assert_eq!(placeable(loc), case["cached"].as_bool().unwrap(), "{case}");
+        let mut exits = Exits::default();
+        if placeable(loc) {
+            exits.nodes.insert(
+                node.clone(),
+                Exit {
+                    ip: "203.0.113.7".parse().unwrap(),
+                    country: loc.into(),
+                    at: 0,
+                },
+            );
+        }
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(exits.region(name, &node), case["region"].as_str().unwrap(), "{case}");
+    }
+}
+
+#[test]
 fn exit_places_take_a_city_only_in_the_exit_country() {
     let node = key("vmess", "relay.example", 443);
     for case in cases()["places"].as_array().unwrap() {

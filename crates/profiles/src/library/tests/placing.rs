@@ -120,7 +120,7 @@ async fn exits_place_nodes_in_the_core_and_the_lists() {
 }
 
 #[tokio::test]
-async fn region_table_is_asked_for_at_most_once_a_day() {
+async fn region_table_is_asked_for_on_every_refresh() {
     let mut manifest: Value = serde_json::from_str(include_str!(
         "../../../../../resources/routing/version.json"
     ))
@@ -136,8 +136,19 @@ async fn region_table_is_asked_for_at_most_once_a_day() {
     let once = asked();
     assert!(once > 0);
     assert!(!profiles.refresh_region_table().await.unwrap());
-    assert_eq!(asked(), once);
-    scene.clock.advance(86_400.0);
-    assert!(!profiles.refresh_region_table().await.unwrap());
     assert_eq!(asked(), once * 2);
+}
+
+#[tokio::test]
+async fn every_subscription_fetch_is_signalled_changed_or_not() {
+    let scene = Scene::new(UNNAMED, "zh-CN");
+    let profiles = &scene.library.profiles;
+    let mut fetches = profiles.watch_fetches();
+    let id = scene.import().await;
+    assert!(fetches.has_changed().unwrap());
+    assert_eq!(*fetches.borrow_and_update(), 1);
+    profiles.update(&id).await.unwrap();
+    assert_eq!(*fetches.borrow_and_update(), 2);
+    profiles.update(&id).await.unwrap();
+    assert_eq!(*fetches.borrow_and_update(), 3);
 }

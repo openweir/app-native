@@ -81,11 +81,17 @@ pub fn key(kind: &str, server: &str, port: u16) -> String {
     format!("{}://{host}:{port}", protocol(kind))
 }
 
+/// Whether a trace's country can place a node: a region of the table other than [`OTHER`].
+/// Anything else (`XX`, `T1`, a code the table lacks) leaves the exit unknown and is not kept.
+pub fn placeable(country: &str) -> bool {
+    country != OTHER && current().get(country).is_some()
+}
+
 impl Exits {
     /// The country a node's traffic leaves from, when it is a region of the table.
     pub fn country(&self, key: &str) -> Option<&str> {
         let code = self.nodes.get(key)?.country.as_str();
-        (code != OTHER && current().get(code).is_some()).then_some(code)
+        placeable(code).then_some(code)
     }
 
     /// A node's region: where its traffic leaves, else where its name says, else [`OTHER`].
@@ -96,9 +102,9 @@ impl Exits {
 
     /// Whether a node's exit was learned less than `seconds` before `now`.
     pub fn within(&self, key: &str, now: i64, seconds: i64) -> bool {
-        self.nodes
-            .get(key)
-            .is_some_and(|exit| (0..seconds).contains(&(now - exit.at)))
+        self.nodes.get(key).is_some_and(|exit| {
+            placeable(&exit.country) && (0..seconds).contains(&(now - exit.at))
+        })
     }
 
     /// Whether a node needs probing after a subscription update: its name places it nowhere and
@@ -115,7 +121,7 @@ impl Exits {
     }
 
     pub fn place(&self, key: &str) -> Option<ExitPlace> {
-        let exit = self.nodes.get(key)?;
+        let exit = self.nodes.get(key).filter(|exit| placeable(&exit.country))?;
         let city = self
             .cities
             .get(&exit.ip)

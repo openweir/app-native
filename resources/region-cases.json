@@ -94,8 +94,18 @@
     { "name": "🇺🇸 US 01", "exit": null, "age_days": null, "region": "US", "probe": false },
     { "name": "Premium 02", "exit": null, "age_days": null, "region": "ZZ", "probe": true },
     { "name": "Premium 03", "exit": "SG", "age_days": 8, "region": "SG", "probe": true },
-    { "name": "Premium 04", "exit": "ZZ", "age_days": 1, "region": "ZZ", "probe": false },
-    { "name": "Premium 05", "exit": "QQ", "age_days": 1, "region": "ZZ", "probe": false }
+    { "name": "Premium 04", "exit": "ZZ", "age_days": 1, "region": "ZZ", "probe": true },
+    { "name": "Premium 05", "exit": "QQ", "age_days": 1, "region": "ZZ", "probe": true }
+  ],
+  "learned": [
+    { "name": "IEPL 01", "loc": "SG", "region": "SG", "cached": true },
+    { "name": "🇭🇰 香港 01", "loc": "US", "region": "US", "cached": true },
+    { "name": "IEPL 01", "loc": "XX", "region": "ZZ", "cached": false },
+    { "name": "IEPL 01", "loc": "T1", "region": "ZZ", "cached": false },
+    { "name": "IEPL 01", "loc": "QQ", "region": "ZZ", "cached": false },
+    { "name": "IEPL 01", "loc": "ZZ", "region": "ZZ", "cached": false },
+    { "name": "🇭🇰 香港 01", "loc": "XX", "region": "HK", "cached": false },
+    { "name": "🇭🇰 香港 01", "loc": "T1", "region": "HK", "cached": false }
   ],
   "places": [
     {
@@ -113,6 +123,7 @@
       "city": { "ip": "203.0.113.7", "country": "KR", "city": "Seoul", "lat": 37.56, "lon": 126.97 },
       "place": { "country": "JP", "city": null, "lat": null, "lon": null }
     },
-    { "exit": null, "city": null, "place": null }
+    { "exit": null, "city": null, "place": null },
+    { "exit": { "ip": "203.0.113.7", "country": "T1" }, "city": null, "place": null }
   ]
 }

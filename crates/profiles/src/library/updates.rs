@@ -430,6 +430,14 @@ impl Profiles {
     }
 
     async fn refresh(&self, request: Request) -> Result<Updated, ProfileError> {
+        let result = self.fetch_and_commit(request).await;
+        if result.is_ok() {
+            self.core.fetched();
+        }
+        result
+    }
+
+    async fn fetch_and_commit(&self, request: Request) -> Result<Updated, ProfileError> {
         let core = &self.core;
         let id = &request.profile.id;
         let result = self.fetch_content(&request).await;
