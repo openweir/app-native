@@ -16,7 +16,7 @@ export interface UpdateSettings {
 export const subscriptionIntervals = [3, 6, 12, 24, 168];
 export const ruleIntervals = [24, 72, 168, 720];
 
-const defaults: UpdateSettings = { subscriptions: { auto: true, every: 12 }, rules: { auto: true, every: 24 }, wifiOnly: false };
+const defaults: UpdateSettings = { subscriptions: { auto: false, every: 6 }, rules: { auto: true, every: 24 }, wifiOnly: false };
 const copy = () => JSON.parse(JSON.stringify(defaults)) as UpdateSettings;
 
 const savedOf = (view: Api.SettingsView | null): UpdateSchedule => view

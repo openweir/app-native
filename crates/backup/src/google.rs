@@ -227,7 +227,10 @@ impl GoogleDriveProvider {
 fn entry(file: &Value) -> Option<BackupEntry> {
     let id = file["id"].as_str()?;
     let props = &file["appProperties"];
-    if !valid_id(id) || !owned(file["name"].as_str()?) || props["version"] != "3" {
+    if !valid_id(id)
+        || !owned(file["name"].as_str()?)
+        || !matches!(props["version"].as_str(), Some("3" | "4"))
+    {
         return None;
     }
     let created_at: f64 = props["created_at"].as_str()?.parse().ok()?;
@@ -347,7 +350,7 @@ impl BackupProvider for GoogleDriveProvider {
             "name": filename(),
             "parents": ["appDataFolder"],
             "appProperties": {
-                "version": "3",
+                "version": "4",
                 "device": fit("device", &info.device),
                 "app_version": fit("app_version", &info.app_version),
                 "created_at": info.created_at.to_string(),

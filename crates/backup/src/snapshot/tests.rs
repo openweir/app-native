@@ -214,7 +214,7 @@ fn other_files_are_refused() {
 #[test]
 fn a_newer_snapshot_is_refused() {
     assert!(matches!(
-        Snapshot::decode(br#"{"format":"openweir-backup","version":4}"#),
+        Snapshot::decode(br#"{"format":"openweir-backup","version":5}"#),
         Err(BackupError::UnsupportedVersion)
     ));
 }
@@ -641,4 +641,66 @@ fn subscription_update_schedule_round_trips() {
     target.take(&source, Replace);
     assert_eq!(source.content()["settings"], target.content()["settings"]);
     assert_eq!(target.content()["settings"].as_array().unwrap().len(), 2);
+}
+
+fn version_three(source: &Machine, hours: [i64; 2]) -> Snapshot {
+    let mut doc: Value = serde_json::from_slice(&source.snapshot().encode()).unwrap();
+    doc["version"] = json!(3);
+    for (row, hours) in doc["content"]["profiles"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .zip(hours)
+    {
+        row["auto_update_hours"] = json!(hours);
+    }
+    Snapshot::decode(doc.to_string().as_bytes()).unwrap()
+}
+
+#[test]
+fn a_snapshot_keeps_no_automatic_updates_of_a_subscriptions_own() {
+    let source = Machine::populated();
+    source.run("UPDATE profiles SET auto_update_hours=12");
+    let content = source.content();
+    for row in content["profiles"].as_array().unwrap() {
+        assert!(row.get("auto_update_hours").is_none());
+    }
+    assert_eq!(source.snapshot().document.version, VERSION);
+}
+
+#[test]
+fn a_version_three_snapshot_turns_automatic_updates_on_when_a_subscription_had_them() {
+    let source = Machine::populated();
+    let on = version_three(&source, [12, 0]);
+    assert_eq!(on.document.version, VERSION);
+    assert!(
+        on.document
+            .content
+            .profiles
+            .iter()
+            .all(|row| row.get("auto_update_hours").is_none())
+    );
+    for mode in [Merge, Replace] {
+        let target = Machine::new();
+        restore(&target.db, &on, mode).unwrap();
+        target.check("SELECT value='true' FROM settings WHERE key='subscription_auto_update'");
+    }
+    for hours in [[-12, 0], [0, 6]] {
+        let off = version_three(&source, hours);
+        assert!(
+            !off.document
+                .content
+                .settings
+                .iter()
+                .any(|row| row["key"] == "subscription_auto_update")
+        );
+        let target = Machine::new();
+        target.run(r#"INSERT INTO settings VALUES ('subscription_auto_update','true',1)"#);
+        restore(&target.db, &off, Replace).unwrap();
+        target.check("SELECT value='false' FROM settings WHERE key='subscription_auto_update'");
+    }
+    let mut doc: Value = serde_json::from_slice(&source.snapshot().encode()).unwrap();
+    doc["version"] = json!(3);
+    doc["content"]["profiles"][0]["auto_update_hours"] = json!("12");
+    assert!(Snapshot::decode(doc.to_string().as_bytes()).is_err());
 }

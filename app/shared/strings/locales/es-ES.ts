@@ -585,7 +585,7 @@ export default {
   "Every {hours} hours": "Cada {hours} horas",
   "Monthly": "Cada mes",
   "Every {0} days": "Cada {0} días",
-  "Link subscriptions and provider accounts. When a subscription asks for a shorter interval, its own applies.": "Suscripciones por enlace y cuentas de proveedor. Si una suscripción pide un intervalo más corto, se aplica el suyo.",
+  "Link subscriptions and provider accounts, all on the same interval.": "Suscripciones por enlace y cuentas de proveedor, todas con el mismo intervalo.",
   "The routing template, rule sets and GeoIP / GeoSite data.": "La plantilla de enrutamiento, los conjuntos de reglas y los datos GeoIP / GeoSite.",
   "Pause on metered networks": "Pausar en redes de uso medido",
   "Nothing updates by itself on a metered network; updating by hand still works.": "En una red de uso medido no se actualiza nada automáticamente; actualizar a mano sigue funcionando.",

@@ -585,7 +585,7 @@ export default {
   "Every {hours} hours": "{hours}시간마다",
   "Monthly": "매월",
   "Every {0} days": "{0}일마다",
-  "Link subscriptions and provider accounts. When a subscription asks for a shorter interval, its own applies.": "링크 구독과 제공업체 계정입니다. 구독이 더 짧은 간격을 요구하면 구독의 간격을 따릅니다.",
+  "Link subscriptions and provider accounts, all on the same interval.": "링크 구독과 제공업체 계정입니다. 모두 같은 간격으로 업데이트합니다.",
   "The routing template, rule sets and GeoIP / GeoSite data.": "라우팅 템플릿, 규칙 세트, GeoIP / GeoSite 데이터입니다.",
   "Pause on metered networks": "데이터 통신 네트워크에서 일시 정지",
   "Nothing updates by itself on a metered network; updating by hand still works.": "데이터 통신 네트워크에서는 자동으로 업데이트하지 않으며, 수동 업데이트는 가능합니다.",

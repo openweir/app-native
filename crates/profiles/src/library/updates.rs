@@ -223,15 +223,7 @@ impl RefreshState {
         account_ops::eligible(profile, accounts, now)
             && match self.failed.get(&profile.id) {
                 Some(failed) => now - failed >= 1800.0,
-                None => {
-                    let own = f64::from(profile.auto_update_hours) * 3600.0;
-                    let interval = if own > 0.0 {
-                        own.min(interval)
-                    } else {
-                        interval
-                    };
-                    now - profile.updated_at >= interval
-                }
+                None => now - profile.updated_at >= interval,
             }
     }
 }
@@ -375,6 +367,17 @@ impl Profiles {
         }
     }
 
+    /// The schedule every subscription updates on: its interval, or none while automatic updates
+    /// are off.
+    pub fn automatic_updates(&self) -> Option<Duration> {
+        let settings = self.core.deps.settings.current();
+        settings
+            .subscription_auto_update
+            .then_some(Duration::from_secs(
+                u64::from(settings.subscription_update_hours) * 3600,
+            ))
+    }
+
     pub async fn update_due(&self) -> Updated {
         let core = &self.core;
         let synced = Accounts { core: core.clone() }
@@ -384,10 +387,8 @@ impl Profiles {
             return synced;
         }
         let every = || {
-            let settings = core.deps.settings.current();
-            settings
-                .subscription_auto_update
-                .then_some(f64::from(settings.subscription_update_hours) * 3600.0)
+            self.automatic_updates()
+                .map(|interval| interval.as_secs_f64())
         };
         let Some(interval) = every() else {
             return synced;

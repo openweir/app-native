@@ -585,7 +585,7 @@ export default {
   "Every {hours} hours": "每 {hours} 小時",
   "Monthly": "每月",
   "Every {0} days": "每 {0} 天",
-  "Link subscriptions and provider accounts. When a subscription asks for a shorter interval, its own applies.": "連結訂閱與服務商帳號。若訂閱本身要求的間隔較短，則依訂閱的設定。",
+  "Link subscriptions and provider accounts, all on the same interval.": "連結訂閱與服務商帳號，都按同一個間隔更新。",
   "The routing template, rule sets and GeoIP / GeoSite data.": "分流範本、規則集與 GeoIP / GeoSite 資料。",
   "Pause on metered networks": "在計量付費網路上暫停",
   "Nothing updates by itself on a metered network; updating by hand still works.": "使用計量付費網路時不會自動更新；手動更新不受影響。",

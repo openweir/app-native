@@ -23,7 +23,7 @@ export function createFixture(): Api.OpenWeir {
     tun: false, systemProxy: true, mixedPort: 7890, allowLan: false, tunStack: "profile",
     includeAllNetworks: false, warpProtocol: "auto", delayTest: "connect",
     urlTestInterval: 600, urlTestTimeout: 3, urlTestTolerance: 0,
-    urlTestUrl: "http://www.gstatic.com/generate_204", sortByLatency: true, subscriptionAutoUpdate: true, subscriptionUpdateHours: 12, perAppMode: "off",
+    urlTestUrl: "http://www.gstatic.com/generate_204", sortByLatency: true, subscriptionAutoUpdate: false, subscriptionUpdateHours: 6, perAppMode: "off",
     perAppPackages: [], notifications: true, tunnelSettings: "{}", networkSettings: "{}", desktopSettings: "{}",
   });
   const secrets = new Map<string, string>();

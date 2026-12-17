@@ -2,7 +2,7 @@ use super::*;
 use accounts::{Account, RemoteSubscription, SignInOptions, Site};
 use std::sync::Mutex as SyncMutex;
 use store::{
-    EntityTag,
+    EntityTag, SettingsPatch,
     secrets::{MemoryCredentials, Secret},
 };
 use subscription::{Download, Fetched};
@@ -184,6 +184,16 @@ impl Scene {
             plan_locale: Arc::new(move || i18n::Lang::of_tag(locale).unwrap()),
         })
         .unwrap();
+        library
+            .profiles
+            .core
+            .deps
+            .settings
+            .update(SettingsPatch {
+                subscription_auto_update: Some(true),
+                ..Default::default()
+            })
+            .unwrap();
         Self {
             clock,
             library,

@@ -107,7 +107,7 @@ fn hours(value: i32, enabled: bool) -> ProfileEdit {
 }
 
 #[tokio::test]
-async fn a_shorter_interval_of_a_subscriptions_own_applies_under_the_global_switch() {
+async fn automatic_updates_follow_the_shared_schedule_not_a_subscriptions_own() {
     let mut scene = Scene::new(RULES, "en-US");
     let id = scene
         .profiles()
@@ -137,14 +137,13 @@ async fn a_shorter_interval_of_a_subscriptions_own_applies_under_the_global_swit
         .unwrap();
     scene.profiles().set_auto_update(&id, true).await.unwrap();
     assert_eq!(scene.first().auto_update_hours, 6);
-    scene.profiles().edit(&id, hours(24, true)).await.unwrap();
     scene.schedule(true, 24);
     scene.due(86399.0).await;
     assert_eq!(scene.fetch.count(), 2);
     scene.due(1.0).await;
     assert_eq!(scene.fetch.count(), 3);
     scene.profiles().edit(&id, hours(0, false)).await.unwrap();
-    assert_eq!(scene.first().auto_update_hours, -24);
+    assert_eq!(scene.first().auto_update_hours, -6);
     scene.due(86400.0).await;
     assert_eq!(scene.fetch.count(), 4);
     scene.schedule(false, 24);
@@ -432,7 +431,7 @@ async fn failed_update_is_marked_until_the_next_success() {
 }
 
 #[tokio::test]
-async fn automatic_updates_follow_the_global_schedule_or_a_shorter_own_interval() {
+async fn a_subscription_switched_off_on_its_own_updates_with_the_rest() {
     let scene = Scene::new(RULES, "en-US");
     scene.import().await;
     scene.start().await;
@@ -447,7 +446,7 @@ async fn automatic_updates_follow_the_global_schedule_or_a_shorter_own_interval(
     let after_import = scene.reloads();
     assert_eq!(after_import, 1);
     scene.fetch.body(OTHER);
-    scene.due(43199.0).await;
+    scene.due(21599.0).await;
     assert_eq!(scene.fetch.count(), 2);
     assert_eq!(scene.reloads(), after_import);
     let result = scene.due(1.0).await;
@@ -456,17 +455,9 @@ async fn automatic_updates_follow_the_global_schedule_or_a_shorter_own_interval(
         *scene.fetch.requests.lock().unwrap(),
         [URL, NEXT, URL, NEXT]
     );
-    scene.schedule(true, 24);
-    scene.due(43200.0).await;
-    assert_eq!(
-        *scene.fetch.requests.lock().unwrap(),
-        [URL, NEXT, URL, NEXT, URL]
-    );
-    scene.due(43200.0).await;
-    assert_eq!(scene.fetch.count(), 7);
-    scene.schedule(false, 24);
+    scene.schedule(false, 6);
     scene.due(8640000.0).await;
-    assert_eq!(scene.fetch.count(), 7);
+    assert_eq!(scene.fetch.count(), 4);
 }
 
 #[tokio::test]
@@ -481,7 +472,7 @@ async fn automatic_updates_recheck_queued_profiles_after_downloads() {
     };
     let pending = tokio::spawn(async move { profiles.update_due().await });
     gate.arrived.notified().await;
-    scene.schedule(false, 12);
+    scene.schedule(false, 6);
     gate.release.notify_one();
     let result = pending.await.unwrap();
     assert!(!result.changed && !result.applied);
