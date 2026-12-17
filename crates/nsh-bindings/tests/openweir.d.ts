@@ -430,6 +430,8 @@ export interface SettingsPatch {
   urlTestTolerance?: number | null;
   urlTestUrl?: string | null;
   sortByLatency?: boolean | null;
+  subscriptionAutoUpdate?: boolean | null;
+  subscriptionUpdateHours?: number | null;
   delayTest?: DelayTest | null;
   perAppMode?: PerAppMode | null;
   perAppPackages?: (string)[] | null;
@@ -457,6 +459,8 @@ export interface SettingsView {
   urlTestTolerance: number;
   urlTestUrl: string;
   sortByLatency: boolean;
+  subscriptionAutoUpdate: boolean;
+  subscriptionUpdateHours: number;
   delayTest: DelayTest;
   perAppMode: PerAppMode;
   perAppPackages: (string)[];
