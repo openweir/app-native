@@ -831,7 +831,12 @@ impl State {
     fn apply(&mut self, config: &TunnelConfig) -> Result<Option<CompositionReport>> {
         let (report, mut groups) = configured(config)?;
         for group in &mut groups {
-            if let Some(previous) = self
+            if group.selectable()
+                && let Some(member) = config.options.selections.get(&group.name)
+                && group.proxies.iter().any(|proxy| &proxy.name == member)
+            {
+                group.now.clone_from(member);
+            } else if let Some(previous) = self
                 .groups
                 .iter()
                 .find(|old| old.name == group.name && old.selectable())

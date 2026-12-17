@@ -367,6 +367,18 @@ async fn ip_stack_follows_start_and_pending_settings() {
 }
 
 #[tokio::test]
+async fn saved_choices_travel_with_start_and_reload() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let tunnel = &scene.library.tunnel;
+    let key = tunnel.choice_key().unwrap();
+    tunnel.choose(&key, "Route", "removed").await.unwrap();
+    tunnel.start().await.unwrap();
+    assert_eq!(host.config().options.selections["Route"], "removed");
+    tunnel.set_tun(true).await.unwrap();
+    assert_eq!(host.config().options.selections["Route"], "removed");
+}
+
+#[tokio::test]
 async fn the_kernel_starts_and_reloads_in_the_chosen_mode() {
     let (scene, host) = setup(RULES, true, false).await;
     let settings = &scene.core().deps.settings;

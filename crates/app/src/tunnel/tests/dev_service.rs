@@ -79,6 +79,7 @@ fn profile(yaml: String, port: u16) -> TunnelConfig {
         source: client::ConfigSource::Yaml(yaml),
         overrides: vec![],
         options: RunOptions {
+            selections: Default::default(),
             tun_enabled: false,
             system_proxy_enabled: false,
             mixed_port: port,

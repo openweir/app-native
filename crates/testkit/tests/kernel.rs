@@ -14,6 +14,7 @@ fn config(source: ConfigSource) -> TunnelConfig {
         source,
         overrides: vec![],
         options: RunOptions {
+            selections: Default::default(),
             tun_enabled: false,
             system_proxy_enabled: true,
             mixed_port: 7890,

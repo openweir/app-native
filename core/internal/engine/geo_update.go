@@ -152,7 +152,7 @@ func (e *Engine) activateGeo(prepared *admission.Prepared) error {
 		return err
 	}
 	admitted.cfg.General.Mode = tunnel.Mode()
-	e.applyRuntime(admitted)
+	e.applyRuntime(admitted, nil)
 	return checkApplied(admitted.cfg)
 }
 

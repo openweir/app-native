@@ -114,7 +114,8 @@ func (h *fakeHost) Suspended() error {
 	return nil
 }
 
-func (h *fakeHost) ModeChanged(controlpb.Mode) {}
+func (h *fakeHost) SelectionChanged(string, string) {}
+func (h *fakeHost) ModeChanged(controlpb.Mode)      {}
 
 func (h *fakeHost) SetSystemProxy(enabled bool) error {
 	if h.proxyErr != nil {

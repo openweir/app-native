@@ -350,6 +350,19 @@ func (s *Service) Suspended() error {
 }
 
 func (s *Service) ModeChanged(mode controlpb.Mode) {
+	s.changeOptions(func(options *controlpb.RunOptions) { options.Mode = mode })
+}
+
+func (s *Service) SelectionChanged(group, member string) {
+	s.changeOptions(func(options *controlpb.RunOptions) {
+		if options.Selections == nil {
+			options.Selections = make(map[string]string)
+		}
+		options.Selections[group] = member
+	})
+}
+
+func (s *Service) changeOptions(change func(*controlpb.RunOptions)) {
 	s.mu.Lock()
 	if s.closed || !s.wantRunning || s.profile == nil {
 		s.mu.Unlock()
@@ -359,11 +372,11 @@ func (s *Service) ModeChanged(mode controlpb.Mode) {
 	if profile.Options == nil {
 		profile.Options = &controlpb.RunOptions{}
 	}
-	profile.Options.Mode = mode
+	change(profile.Options)
 	s.profile = profile
 	s.mu.Unlock()
 	if err := s.keepProfile(); err != nil {
-		s.log.Warn("keep mode for automatic recovery", "error", err)
+		s.log.Warn("keep options for automatic recovery", "error", err)
 	}
 }
 

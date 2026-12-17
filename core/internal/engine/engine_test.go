@@ -141,6 +141,34 @@ func TestStartProxiesTrafficAndStopClosesThePort(t *testing.T) {
 	}
 }
 
+func TestStartAndReloadApplySelectionsOverTheCache(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	profile := directProfile(0, "http://127.0.0.1/")
+	profile.Options.Selections = map[string]string{"PROXY": "direct-b", "missing": "stale"}
+	if _, err := engine.Start(profile); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Stop()
+	check := func(want string) {
+		t.Helper()
+		if group, err := engine.GetGroup("PROXY", 0); err != nil || group.GetNow() != want {
+			t.Fatalf("want %q, got %v, %v", want, group, err)
+		}
+	}
+	check("direct-b")
+	for _, member := range []string{"removed", "direct-a"} {
+		profile.Options.Selections = map[string]string{"PROXY": member}
+		if _, err := engine.Reload(profile); err != nil {
+			t.Fatal(err)
+		}
+		if member == "removed" {
+			check("direct-b")
+		} else {
+			check(member)
+		}
+	}
+}
+
 func TestReloadMovesThePort(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	server := target(t)

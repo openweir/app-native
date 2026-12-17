@@ -131,6 +131,7 @@ message RunOptions {
   bool allow_lan = 4;
   TunStack tun_stack = 5;
   Mode mode = 6;
+  map<string, string> selections = 7;
 }
 
 message ValidateRequest {

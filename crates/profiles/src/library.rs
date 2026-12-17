@@ -84,6 +84,7 @@ pub fn saved_mode(settings: &Settings) -> Mode {
 
 pub fn run_options(settings: &Settings) -> RunOptions {
     RunOptions {
+        selections: Default::default(),
         tun_enabled: settings.tun,
         system_proxy_enabled: settings.system_proxy,
         mixed_port: settings.mixed_port,
@@ -310,7 +311,7 @@ impl Core {
             });
         }
         let (plan, mesh, egress) = self.networks(plan)?;
-        self.config(
+        let mut config = self.config(
             ConfigSource::Composition(Box::new(Composition {
                 sources,
                 plan_json: plans::plan_json(&plan, (self.deps.plan_locale)()),
@@ -319,7 +320,11 @@ impl Core {
                 mesh,
             })),
             None,
-        )
+        )?;
+        if let Some(key) = tunnel::choice_key(state) {
+            config.options.selections = store::State(&self.deps.db).get(&key)?.unwrap_or_default();
+        }
+        Ok(config)
     }
 
     async fn check(
@@ -349,7 +354,6 @@ impl Core {
         }
         let settings = self.deps.settings.current();
         apply_ip_stack(config, &settings);
-        config.options = run_options(&settings);
         config.options.tun_enabled = status.tun_enabled;
         config.options.system_proxy_enabled = status.system_proxy_enabled;
         let report = self.deps.backend.reload(config).await?;

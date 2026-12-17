@@ -77,6 +77,7 @@ async fn disconnected_android_is_stopped_and_empty() {
     assert!(backend.poll_connections().await.unwrap().is_empty());
     backend
         .prepare_start(&client::RunOptions {
+            selections: Default::default(),
             tun_enabled: true,
             system_proxy_enabled: false,
             mixed_port: 7890,
