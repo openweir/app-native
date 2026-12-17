@@ -9,18 +9,17 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/openweir/subconv/mirrors"
 )
 
 const MaxBytes = 256 << 20
 
+// Sources are where a database is, in the order to try them: the files of meta-rules-dat's release
+// branch on every file host, then the asset of its release on every release host.
 func Sources(file string) []string {
-	const release = "/gh/MetaCubeX/meta-rules-dat@release/"
-	var urls []string
-	for _, host := range []string{"cdn.jsdmirror.com", "cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net", "testingcf.jsdelivr.net"} {
-		urls = append(urls, "https://"+host+release+file)
-	}
-	return append(urls, "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/"+file,
-		"https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/"+file)
+	const repo = "MetaCubeX/meta-rules-dat"
+	return append(mirrors.Files(repo, "release", file), mirrors.Releases(repo, "latest", file)...)
 }
 
 type Downloader struct {

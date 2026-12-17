@@ -36,7 +36,7 @@ impl Get for FakeGet {
         assert_eq!(policy.redirects, Redirects::Never);
         assert_eq!(
             policy.max_body,
-            if SOURCES.contains(&url.as_str()) {
+            if SOURCES.iter().any(|source| source == url.as_str()) {
                 65536
             } else {
                 262144
@@ -57,21 +57,12 @@ impl Get for FakeGet {
 }
 
 #[test]
-fn the_sources_are_github_then_the_cdns() {
-    let mut expected =
-        vec!["https://raw.githubusercontent.com/openweir/assets/main/providers.json".to_owned()];
-    for host in [
-        "cdn.jsdmirror.com",
-        "cdn.jsdmirror.cn",
-        "fastly.jsdelivr.net",
-        "gcore.jsdelivr.net",
-        "cdn.jsdelivr.net",
-    ] {
-        expected.push(format!(
-            "https://{host}/gh/openweir/assets@main/providers.json"
-        ));
-    }
-    assert_eq!(expected, SOURCES);
+fn the_sources_are_the_shared_github_hosts() {
+    assert_eq!(SOURCES.len(), product::GITHUB_FILES.len());
+    assert_eq!(
+        SOURCES[0],
+        "https://cdn.jsdelivr.net/gh/openweir/assets@main/providers.json"
+    );
 }
 
 #[test]
@@ -164,29 +155,36 @@ async fn bad_replies_and_failures_move_on_to_the_next_source() {
     let dir = tempfile::tempdir().unwrap();
     let get = FakeGet::default();
     get.replies.lock().await.extend([
-        (SOURCES[1], b"<html>captive portal</html>".to_vec()),
+        (SOURCES[1].as_str(), b"<html>captive portal</html>".to_vec()),
         (
-            SOURCES[2],
+            SOURCES[2].as_str(),
             br#"{"providers":[{"name":"P","url":"http://a.example.net"}]}"#.to_vec(),
         ),
-        (SOURCES[3], list()),
+        (SOURCES[3].as_str(), list()),
     ]);
     let directory = get.directory(&dir);
     assert_eq!(directory.providers().await.unwrap().len(), 2);
     assert_eq!(get.requests().await, SOURCES[..4]);
     directory.providers().await.unwrap();
-    assert_eq!(get.requests().await, [SOURCES[3]]);
+    assert_eq!(get.requests().await, [SOURCES[3].clone()]);
     get.directory(&dir).providers().await.unwrap();
-    assert_eq!(get.requests().await, [SOURCES[3]]);
-    get.replies.lock().await.remove(SOURCES[3]);
-    get.replies.lock().await.insert(SOURCES[0], list());
+    assert_eq!(get.requests().await, [SOURCES[3].clone()]);
+    get.replies.lock().await.remove(SOURCES[3].as_str());
+    get.replies.lock().await.insert(SOURCES[0].as_str(), list());
     directory.providers().await.unwrap();
     assert_eq!(
         get.requests().await,
-        [SOURCES[3], SOURCES[4], SOURCES[5], SOURCES[0]]
+        [
+            &SOURCES[3],
+            &SOURCES[4],
+            &SOURCES[5],
+            &SOURCES[6],
+            &SOURCES[0]
+        ]
+        .map(String::clone)
     );
     get.directory(&dir).providers().await.unwrap();
-    assert_eq!(get.requests().await, [SOURCES[0]]);
+    assert_eq!(get.requests().await, [SOURCES[0].clone()]);
 }
 
 #[tokio::test]
@@ -197,17 +195,20 @@ async fn no_source_is_no_list() {
         get.directory(&dir).providers().await.err(),
         Some(ProviderListError::Unavailable)
     );
-    assert_eq!(get.requests().await, SOURCES);
-    get.replies.lock().await.insert(SOURCES[1], b"{}".to_vec());
+    assert_eq!(get.requests().await, *SOURCES);
+    get.replies
+        .lock()
+        .await
+        .insert(SOURCES[1].as_str(), b"{}".to_vec());
     assert_eq!(
         get.directory(&dir).providers().await.err(),
         Some(ProviderListError::InvalidResponse)
     );
     get.requests().await;
     fs::write(dir.path().join("source"), "https://ghfast.top/x").unwrap();
-    get.replies.lock().await.insert(SOURCES[5], list());
+    get.replies.lock().await.insert(SOURCES[6].as_str(), list());
     get.directory(&dir).providers().await.unwrap();
-    assert_eq!(get.requests().await, SOURCES);
+    assert_eq!(get.requests().await, *SOURCES);
 }
 
 #[test]
@@ -294,7 +295,7 @@ async fn truncated_bodies_are_not_lists_or_logos() {
     get.replies
         .lock()
         .await
-        .extend([(SOURCES[0], body), (LOGO, logo)]);
+        .extend([(SOURCES[0].as_str(), body), (LOGO, logo)]);
     let directory = get.directory(&dir);
     assert!(directory.providers().await.is_err());
     let url = Url::parse(LOGO).unwrap();

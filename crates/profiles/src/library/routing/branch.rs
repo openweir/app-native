@@ -1,11 +1,13 @@
 use super::*;
-use product::ROUTING_HOSTS as HOSTS;
 use serde::Deserialize;
-use std::{cmp::Reverse, collections::HashSet};
+use std::{cmp::Reverse, collections::HashSet, sync::LazyLock};
 use tokio::{
     task::JoinSet,
     time::{Instant, timeout, timeout_at},
 };
+
+static HOSTS: LazyLock<Vec<(String, &str, u8)>> =
+    LazyLock::new(|| product::github_hosts("openweir/subconv", "rules"));
 
 #[cfg(test)]
 mod tests;
@@ -37,6 +39,7 @@ struct Answer {
     version: u64,
     generated: String,
     template: Entry,
+    regions: Option<Entry>,
 }
 
 fn parse(raw: Vec<u8>, latency: Duration) -> Option<Answer> {
@@ -68,20 +71,21 @@ fn parse(raw: Vec<u8>, latency: Duration) -> Option<Answer> {
                 .bytes()
                 .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
             || (file.kind == "template") != (file.path == "template.yaml")
+            || (file.kind == "regions") != (file.path == "regions.json")
+            || (matches!(file.kind.as_str(), "template" | "regions") && file.size > LIMIT as i64)
         {
             return None;
         }
     }
+    let regions = files.iter().find(|file| file.kind == "regions").cloned();
     let template = files.into_iter().find(|file| file.kind == "template")?;
-    if template.size > LIMIT as i64 {
-        return None;
-    }
     Some(Answer {
         raw,
         latency,
         version,
         generated,
         template,
+        regions,
     })
 }
 
@@ -113,7 +117,7 @@ impl Floors {
 enum Probe {
     Pending,
     Failed,
-    Received(Answer),
+    Received(Box<Answer>),
 }
 
 pub(super) struct Snapshot {
@@ -121,6 +125,7 @@ pub(super) struct Snapshot {
     pub generated: String,
     pub trusted: bool,
     template: Entry,
+    regions: Option<Entry>,
     ranked: Vec<usize>,
 }
 
@@ -135,7 +140,8 @@ fn choose(answers: &[Probe], floors: &Floors) -> Option<Snapshot> {
     let (_, winner, trusted) = received
         .clone()
         .filter_map(|(index, answer)| {
-            let (_, operator, hops) = HOSTS[index];
+            let (_, operator, hops) = &HOSTS[index];
+            let (operator, hops) = (*operator, *hops);
             let agreed = received
                 .clone()
                 .any(|(other, peer)| HOSTS[other].1 != operator && peer.raw == answer.raw);
@@ -162,6 +168,7 @@ fn choose(answers: &[Probe], floors: &Floors) -> Option<Snapshot> {
         generated: winner.generated.clone(),
         trusted,
         template: winner.template.clone(),
+        regions: winner.regions.clone(),
         ranked,
     })
 }
@@ -214,7 +221,7 @@ pub(super) async fn latest(
         {
             deadline = Some(Instant::now() + SETTLE);
         }
-        answers[index] = answer.map_or(Probe::Failed, Probe::Received);
+        answers[index] = answer.map_or(Probe::Failed, |answer| Probe::Received(Box::new(answer)));
     }
     tasks.shutdown().await;
     choose(&answers, floors)
@@ -234,19 +241,37 @@ impl Snapshot {
         &self.template.sha256
     }
 
+    pub fn acceptable(&self, floors: &Floors) -> bool {
+        floors.accepts(self.version, self.trusted)
+    }
+
+    pub fn regions_digest(&self) -> Option<&str> {
+        self.regions.as_ref().map(|entry| entry.sha256.as_str())
+    }
+
     pub async fn fetch(&self, fetcher: &dyn Fetcher) -> Result<Vec<u8>, ProfileError> {
-        let size = self.template.size as usize;
+        self.fetch_entry(fetcher, &self.template)
+            .await
+            .ok_or_else(|| {
+                ProfileError::new(ProfileCode::DownloadFailed, "no verified routing template")
+            })
+    }
+
+    /// The region table the branch publishes with the template, checked against the manifest.
+    pub async fn fetch_regions(&self, fetcher: &dyn Fetcher) -> Option<Vec<u8>> {
+        self.fetch_entry(fetcher, self.regions.as_ref()?).await
+    }
+
+    async fn fetch_entry(&self, fetcher: &dyn Fetcher, entry: &Entry) -> Option<Vec<u8>> {
+        let size = entry.size as usize;
         for &index in &self.ranked {
-            if let Some(body) = get(fetcher, index, &self.template.path, size, DOWNLOAD).await
+            if let Some(body) = get(fetcher, index, &entry.path, size, DOWNLOAD).await
                 && body.len() == size
-                && subscription::sha256(&body) == self.template.sha256
+                && subscription::sha256(&body) == entry.sha256
             {
-                return Ok(body);
+                return Some(body);
             }
         }
-        Err(ProfileError::new(
-            ProfileCode::DownloadFailed,
-            "no verified routing template",
-        ))
+        None
     }
 }

@@ -102,23 +102,17 @@ async fn redirect_loops_and_zero_byte_limits_are_bounded() {
 }
 
 #[test]
-fn the_sources_are_the_mirrors_then_github() {
+fn flags_come_from_the_shared_github_hosts() {
+    let urls = flags::urls("JP");
+    assert_eq!(urls.len(), product::GITHUB_FILES.len());
     assert_eq!(
-        flags::urls("JP")
-            .iter()
-            .map(Url::as_str)
-            .collect::<Vec<_>>(),
-        [
-            "https://cdn.jsdmirror.com/gh/HatScripts/circle-flags@2.9.0/flags/jp.svg",
-            "https://fastly.jsdelivr.net/gh/HatScripts/circle-flags@2.9.0/flags/jp.svg",
-            "https://testingcf.jsdelivr.net/gh/HatScripts/circle-flags@2.9.0/flags/jp.svg",
-            "https://gcore.jsdelivr.net/gh/HatScripts/circle-flags@2.9.0/flags/jp.svg",
-            "https://cdn.jsdelivr.net/gh/HatScripts/circle-flags@2.9.0/flags/jp.svg",
-            "https://raw.githubusercontent.com/HatScripts/circle-flags/v2.9.0/flags/jp.svg",
-        ]
+        urls[0].as_str(),
+        "https://cdn.jsdelivr.net/gh/HatScripts/circle-flags@v2.9.0/flags/jp.svg"
     );
-    assert_eq!(flags::CODES.len(), 25);
-    assert!(!flags::CODES.contains(&"ZZ"));
+    assert_eq!(
+        urls.last().unwrap().as_str(),
+        "https://raw.githubusercontent.com/HatScripts/circle-flags/v2.9.0/flags/jp.svg"
+    );
 }
 
 #[test]
@@ -191,38 +185,56 @@ async fn a_flag_is_fetched_once_and_then_read_from_disk() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), FLAG);
     let again = FlagCache::new(dir.path().into(), client);
     assert_eq!(again.get("JP").await, first);
-    assert_eq!(again.cached(), [("JP".into(), path)].into());
-    assert_eq!(log.lock().unwrap().len(), 1);
+    assert_eq!(
+        again.image("JP").await.unwrap(),
+        format!(
+            "data:image/svg+xml;base64,{}",
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, FLAG)
+        )
+    );
+    assert_eq!(log.lock().unwrap().len(), product::GITHUB_FILES.len());
     assert_eq!(dir.path().read_dir().unwrap().count(), 1);
 }
 
 #[tokio::test]
-async fn bad_replies_and_failures_move_on_to_the_next_host() {
+async fn the_first_host_to_answer_is_asked_first_until_it_fails() {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
     let dir = tempfile::tempdir().unwrap();
-    let (client, log) = mock(|req| match req.url().host_str().unwrap() {
-        "cdn.jsdmirror.com" => Ok(reply(200, "<html/>")),
-        "fastly.jsdelivr.net" => Err(NetError::Timeout),
-        "testingcf.jsdelivr.net" => Ok(reply(200, "<svg><script/></svg>")),
-        "gcore.jsdelivr.net" => Ok(reply(200, FLAG)),
-        _ => panic!(),
-    });
+    let broken = Arc::new(AtomicBool::new(false));
+    let state = broken.clone();
+    let (client, log) =
+        mock(
+            move |req| match (req.url().host_str().unwrap(), state.load(Relaxed)) {
+                ("cdn.jsdmirror.com", false) => Ok(reply(200, FLAG)),
+                ("cdn.jsdmirror.com", true) => Ok(reply(200, "<html/>")),
+                ("cdn.jsdmirror.cn", _) => Err(NetError::Timeout),
+                ("fastly.jsdelivr.net", _) => Ok(reply(200, "<svg><script/></svg>")),
+                ("gcore.jsdelivr.net", true) => Ok(reply(200, FLAG)),
+                _ => Ok(reply(404, "")),
+            },
+        );
+    let hosts = || {
+        std::mem::take(&mut *log.lock().unwrap())
+            .iter()
+            .map(|req| req.url().host_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
     let cache = FlagCache::new(dir.path().into(), client);
     assert_eq!(cache.get("HK").await, Some(dir.path().join("hk.svg")));
+    assert_eq!(hosts().len(), product::GITHUB_FILES.len());
+    broken.store(true, Relaxed);
     assert_eq!(cache.get("JP").await, Some(dir.path().join("jp.svg")));
     assert_eq!(
-        log.lock()
-            .unwrap()
-            .iter()
-            .map(|req| req.url().host_str().unwrap())
-            .collect::<Vec<_>>(),
+        hosts(),
         [
             "cdn.jsdmirror.com",
+            "cdn.jsdmirror.cn",
             "fastly.jsdelivr.net",
-            "testingcf.jsdelivr.net",
-            "gcore.jsdelivr.net",
             "gcore.jsdelivr.net"
         ]
     );
+    assert_eq!(cache.get("KR").await, Some(dir.path().join("kr.svg")));
+    assert_eq!(hosts(), ["gcore.jsdelivr.net"]);
 }
 
 #[tokio::test]
@@ -231,12 +243,14 @@ async fn a_flag_no_host_gives_is_not_kept() {
     let (client, log) = mock(|_| Ok(reply(404, "404: Not Found")));
     let cache = FlagCache::new(dir.path().into(), client);
     assert_eq!(cache.get("US").await, None);
-    assert_eq!(cache.get("ZZ").await, None);
-    assert_eq!(log.lock().unwrap().len(), 6);
+    for code in ["ZZ", "jp", "JPN", "../"] {
+        assert_eq!(cache.get(code).await, None);
+    }
+    assert_eq!(cache.get("KE").await, None);
+    assert_eq!(log.lock().unwrap().len(), 2 * product::GITHUB_FILES.len());
     let path = dir.path().join("us.svg");
     assert!(!path.exists());
     std::fs::write(path, "<html/>").unwrap();
-    assert!(cache.cached().is_empty());
     assert_eq!(cache.get("US").await, None);
 }
 

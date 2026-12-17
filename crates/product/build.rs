@@ -172,17 +172,25 @@ fn main() {
         )
         .unwrap();
     }
-    let hosts = data["routingHosts"].as_array().unwrap();
-    assert!((1..=6).contains(&hosts.len()));
-    output.push_str("/// Rules branch bases, operators and hops.\npub const ROUTING_HOSTS: &[(&str, &str, u8)] = &[\n");
-    for host in hosts {
-        let base = host["base"].as_str().unwrap();
-        assert!(base.starts_with("https://"));
-        let operator = host["operator"].as_str().unwrap();
-        let hops = host["hops"].as_u64().unwrap();
-        writeln!(output, "({base:?}, {operator:?}, {hops}),").unwrap();
+    let mirrors = "../../resources/mirrors.json";
+    println!("cargo:rerun-if-changed={mirrors}");
+    let mirrors: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(mirrors).unwrap()).unwrap();
+    for (name, key) in [("GITHUB_FILES", "files"), ("GITHUB_RELEASES", "releases")] {
+        writeln!(
+            output,
+            "/// GitHub {key} hosts as URL templates, operators and hops, in the order to try them.\npub const {name}: &[(&str, &str, u8)] = &["
+        )
+        .unwrap();
+        for host in mirrors[key].as_array().unwrap() {
+            let url = host["url"].as_str().unwrap();
+            assert!(url.starts_with("https://"));
+            let operator = host["operator"].as_str().unwrap();
+            let hops = host["hops"].as_u64().unwrap();
+            writeln!(output, "({url:?}, {operator:?}, {hops}),").unwrap();
+        }
+        output.push_str("];\n");
     }
-    output.push_str("];\n");
     let schemes: [String; 4] = serde_json::from_value(data["urlSchemes"].clone()).unwrap();
     writeln!(
         output,

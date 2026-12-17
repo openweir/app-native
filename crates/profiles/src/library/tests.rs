@@ -829,7 +829,7 @@ async fn template_checks_verify_before_installing() {
         profiles.check_template(false).await.unwrap(),
         "available: 1800000001"
     );
-    assert_eq!(scene.fetch.requests.lock().unwrap().len(), 6);
+    assert_eq!(scene.fetch.requests.lock().unwrap().len(), 7);
     let original = profiles.get_plan("default").await.unwrap();
     let mut edited: serde_json::Value = serde_json::from_str(&original).unwrap();
     edited["rules"] = serde_json::json!([{"kind":"MATCH","target":"DIRECT"}]);

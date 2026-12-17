@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,14 +16,18 @@ import (
 )
 
 func TestDownload(t *testing.T) {
-	const suffix = "/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
-	want := []string{"cdn.jsdmirror.com" + suffix, "cdn.jsdelivr.net" + suffix, "fastly.jsdelivr.net" + suffix, "gcore.jsdelivr.net" + suffix, "testingcf.jsdelivr.net" + suffix, "github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat", "raw.githubusercontent.com/MetaCubeX/meta-rules-dat/release/geosite.dat"}
+	var want []string
+	for _, source := range Sources("geosite.dat") {
+		want = append(want, strings.TrimPrefix(source, "https://"))
+	}
+	first, _, _ := strings.Cut(want[0], "/")
+	all := len(want)
 	for _, test := range []struct {
 		name     string
 		attempts int
 		fail     bool
 	}{
-		{"first", 1, false}, {"404", 2, false}, {"stall", 2, false}, {"oversize", 2, false}, {"progress", 1, false}, {"last", 7, false}, {"all", 7, true}, {"deadline", 1, true},
+		{"first", 1, false}, {"404", 2, false}, {"stall", 2, false}, {"oversize", 2, false}, {"progress", 1, false}, {"last", all, false}, {"all", all, true}, {"deadline", 1, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -30,10 +35,10 @@ func TestDownload(t *testing.T) {
 			if err := os.WriteFile(target, []byte("old"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			requests := make(chan string, 8)
+			requests := make(chan string, 16)
 			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				requests <- request.Host + request.URL.Path
-				if request.Host == "cdn.jsdmirror.com" {
+				if request.Host == first {
 					switch test.name {
 					case "stall", "deadline":
 						fmt.Fprint(writer, "partial")

@@ -3,14 +3,6 @@
   "productId": "openweir",
   "bundleId": "org.openweir.app",
   "repository": "openweir/app-native",
-  "routingHosts": [
-    {"base":"https://cdn.jsdmirror.com/gh/openweir/subconv@rules","operator":"jsdmirror","hops":2},
-    {"base":"https://fastly.jsdelivr.net/gh/openweir/subconv@rules","operator":"jsdelivr","hops":1},
-    {"base":"https://testingcf.jsdelivr.net/gh/openweir/subconv@rules","operator":"jsdelivr","hops":1},
-    {"base":"https://gcore.jsdelivr.net/gh/openweir/subconv@rules","operator":"jsdelivr","hops":1},
-    {"base":"https://cdn.jsdelivr.net/gh/openweir/subconv@rules","operator":"jsdelivr","hops":1},
-    {"base":"https://raw.githubusercontent.com/openweir/subconv/rules","operator":"github","hops":0}
-  ],
   "googleDesktopClientId": "",
   "updateFeedUrl": "https://github.com/openweir/app-native/releases/latest/download/latest.json",
   "urlSchemes": ["openweir", "clash", "mihomo", "clashmeta"],

@@ -14,7 +14,7 @@ use std::{
     fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, LazyLock},
     time::Duration,
 };
 use tokio::{
@@ -25,14 +25,8 @@ use tokio::{
 #[cfg(test)]
 mod tests;
 
-const SOURCES: [&str; 6] = [
-    "https://raw.githubusercontent.com/openweir/assets/main/providers.json",
-    "https://cdn.jsdmirror.com/gh/openweir/assets@main/providers.json",
-    "https://cdn.jsdmirror.cn/gh/openweir/assets@main/providers.json",
-    "https://fastly.jsdelivr.net/gh/openweir/assets@main/providers.json",
-    "https://gcore.jsdelivr.net/gh/openweir/assets@main/providers.json",
-    "https://cdn.jsdelivr.net/gh/openweir/assets@main/providers.json",
-];
+static SOURCES: LazyLock<Vec<String>> =
+    LazyLock::new(|| product::github_files("openweir/assets", "main", "providers.json"));
 const MAX_BYTES: usize = 64 * 1024;
 const MAX_LOGO_BYTES: usize = 256 * 1024;
 const MAX_LOGO_URL: usize = 512;
@@ -185,7 +179,7 @@ impl ProviderDirectory {
             let remembered = spawn_blocking(move || {
                 let data = read(&path, 1024)?;
                 let value = std::str::from_utf8(&data).ok()?.trim();
-                SOURCES.iter().position(|url| *url == value)
+                SOURCES.iter().position(|url| url == value)
             })
             .await
             .ok()
@@ -196,7 +190,8 @@ impl ProviderDirectory {
         let mut error = ProviderListError::Unavailable;
         for step in 0..SOURCES.len() {
             let index = (start + step) % SOURCES.len();
-            let url = Url::parse(SOURCES[index]).map_err(|_| ProviderListError::InvalidResponse)?;
+            let url =
+                Url::parse(&SOURCES[index]).map_err(|_| ProviderListError::InvalidResponse)?;
             let Some(reply) = self.get(&url, MAX_BYTES).await else {
                 continue;
             };

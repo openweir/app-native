@@ -14,52 +14,54 @@ fn manifest(version: u64) -> Value {
 }
 
 fn answer(version: u64, millis: u64) -> Probe {
-    Probe::Received(
+    Probe::Received(Box::new(
         parse(
             manifest(version).to_string().into_bytes(),
             Duration::from_millis(millis),
         )
         .unwrap(),
-    )
+    ))
 }
 
 #[test]
 fn agreement_requires_identical_bytes_from_distinct_operators() {
     let mut answers = [
-        answer(13, 5),
-        answer(13, 2),
-        answer(18, 1),
-        answer(18, 3),
         Probe::Pending,
+        answer(13, 5),
+        Probe::Failed,
+        answer(13, 2),
+        answer(18, 3),
+        answer(18, 1),
         answer(16, 4),
     ];
     let selected = choose(&answers, &FLOORS).unwrap();
     assert_eq!(selected.version, 13);
     assert!(selected.trusted);
-    assert_eq!(selected.ranked, [1, 0, 4, 2, 3, 5]);
-    if let Probe::Received(peer) = &mut answers[0] {
+    assert_eq!(selected.ranked, [3, 1, 0, 5, 4, 6]);
+    if let Probe::Received(peer) = &mut answers[1] {
         peer.raw.push(b' ');
     }
     assert_eq!(choose(&answers, &FLOORS).unwrap().version, 16);
-    answers[5] = answer(18, 4);
-    answers[0] = answer(13, 5);
+    answers[6] = answer(18, 4);
+    answers[1] = answer(13, 5);
     assert_eq!(choose(&answers, &FLOORS).unwrap().version, 18);
 }
 
 #[test]
 fn lone_hosts_follow_hops_then_version_and_only_trust_origin() {
     let mut answers = [
+        Probe::Failed,
         answer(20, 1),
+        Probe::Failed,
         answer(14, 2),
+        Probe::Failed,
         answer(15, 3),
-        Probe::Failed,
-        Probe::Failed,
         answer(21, 1),
     ];
     let selected = choose(&answers, &FLOORS).unwrap();
     assert_eq!(selected.version, 15);
     assert!(!selected.trusted);
-    answers[5] = answer(10, 5);
+    answers[6] = answer(10, 5);
     let selected = choose(&answers, &FLOORS).unwrap();
     assert_eq!(selected.version, 10);
     assert!(selected.trusted);
@@ -84,6 +86,7 @@ fn malformed_or_oversized_manifest_is_not_a_vote() {
         ("sha256", json!("bad")),
         ("kind", json!("other")),
         ("path", json!("wrong.yaml")),
+        ("kind", json!("regions")),
     ] {
         let mut data = manifest(12);
         data["files"][0][field] = value;
@@ -107,7 +110,7 @@ impl Fetcher for Mock {
     ) -> Result<Vec<u8>, ProfileError> {
         let index = HOSTS
             .iter()
-            .position(|host| url.as_str().starts_with(host.0))
+            .position(|host| url.as_str().starts_with(&host.0))
             .unwrap();
         if url.path().ends_with("/manifest.json") {
             assert_eq!((limit, duration), (LIMIT, PROBE));
@@ -141,7 +144,7 @@ async fn rollback_does_not_start_settle_and_corrupt_hosts_are_skipped() {
     let start = Instant::now();
     let mut selected = latest(&fetcher, &FLOORS).await.unwrap();
     assert_eq!(start.elapsed(), Duration::from_millis(3500));
-    assert_eq!(selected.ranked, [1, 2, 3, 4, 5, 0]);
+    assert_eq!(selected.ranked, [1, 2, 3, 4, 5, 6, 0]);
     assert_eq!(selected.fetch(&Mock).await.unwrap(), b"good");
     selected.ranked.truncate(2);
     assert!(selected.fetch(&Mock).await.is_err());

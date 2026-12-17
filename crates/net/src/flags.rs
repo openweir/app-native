@@ -1,36 +1,26 @@
 use super::{HttpClient, Policy, Redirects, Url, mirror::Sources, svg::drawable};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use product::ClientPlatform;
 use std::{
     collections::HashMap,
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::{Arc, Mutex as Locks},
     time::Duration,
 };
 use tokio::{sync::Mutex, task::spawn_blocking};
 
-pub(super) const CODES: [&str; 25] = [
-    "HK", "TW", "MO", "JP", "KR", "SG", "US", "CA", "GB", "FR", "DE", "NL", "RU", "TR", "ID", "IN",
-    "TH", "VN", "MY", "PH", "AU", "AR", "BR", "AE", "CN",
-];
 const LIMIT: usize = 16 * 1024;
-const HOSTS: [&str; 5] = [
-    "cdn.jsdmirror.com",
-    "fastly.jsdelivr.net",
-    "testingcf.jsdelivr.net",
-    "gcore.jsdelivr.net",
-    "cdn.jsdelivr.net",
-];
+fn known(code: &str) -> bool {
+    code.len() == 2 && code.bytes().all(|byte| byte.is_ascii_uppercase()) && code != "ZZ"
+}
 
 pub(super) fn urls(code: &str) -> Vec<Url> {
     let file = format!("flags/{}.svg", code.to_ascii_lowercase());
-    HOSTS
+    product::github_files("HatScripts/circle-flags", "v2.9.0", &file)
         .iter()
-        .map(|host| format!("https://{host}/gh/HatScripts/circle-flags@2.9.0/{file}"))
-        .chain(std::iter::once(format!(
-            "https://raw.githubusercontent.com/HatScripts/circle-flags/v2.9.0/{file}"
-        )))
-        .filter_map(|address| Url::parse(&address).ok())
+        .filter_map(|address| Url::parse(address).ok())
         .collect()
 }
 
@@ -46,7 +36,7 @@ fn valid(path: &Path) -> bool {
 pub struct FlagCache {
     dir: PathBuf,
     sources: Sources,
-    locks: [Mutex<()>; CODES.len()],
+    locks: Locks<HashMap<String, Arc<Mutex<()>>>>,
 }
 
 impl FlagCache {
@@ -76,7 +66,7 @@ impl FlagCache {
         Self {
             dir,
             sources,
-            locks: std::array::from_fn(|_| Mutex::new(())),
+            locks: Locks::default(),
         }
     }
 
@@ -84,19 +74,28 @@ impl FlagCache {
         self.dir.join(format!("{}.svg", code.to_ascii_lowercase()))
     }
 
-    pub fn cached(&self) -> HashMap<String, PathBuf> {
-        CODES
-            .into_iter()
-            .filter_map(|code| {
-                let path = self.path(code);
-                valid(&path).then(|| (code.to_owned(), path))
-            })
-            .collect()
+    /// The region's flag as an image source, fetched once and then read from disk.
+    pub async fn image(&self, code: &str) -> Option<String> {
+        let path = self.get(code).await?;
+        let body = spawn_blocking(move || fs::read(path)).await.ok()?.ok()?;
+        Some(format!(
+            "data:image/svg+xml;base64,{}",
+            STANDARD.encode(body)
+        ))
     }
 
     pub async fn get(&self, code: &str) -> Option<PathBuf> {
-        let index = CODES.iter().position(|item| *item == code)?;
-        let _guard = self.locks[index].lock().await;
+        if !known(code) {
+            return None;
+        }
+        let lock = self
+            .locks
+            .lock()
+            .ok()?
+            .entry(code.into())
+            .or_default()
+            .clone();
+        let _guard = lock.lock().await;
         let path = self.path(code);
         let check = path.clone();
         if spawn_blocking(move || valid(&check)).await.ok()? {
