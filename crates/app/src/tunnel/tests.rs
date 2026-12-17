@@ -13,6 +13,8 @@ pub(crate) struct Host {
     pub inner: FakeKernel,
     failure: SyncMutex<Option<ErrorCode>>,
     recovery: SyncMutex<Option<RecoveryState>>,
+    starting: AtomicBool,
+    pause_start: AtomicBool,
     extension: AtomicBool,
     pending: AtomicBool,
     blocked: AtomicBool,
@@ -69,12 +71,18 @@ impl KernelBackend for Host {
             status.recovery_state = state;
             status.recovery_error = "offline".into();
         }
+        if self.starting.load(Ordering::Acquire) {
+            status.state = RunState::Starting;
+        }
         Ok(status)
     }
     async fn stop(&self) -> Result<(), KernelError> {
         self.gate().await;
         if self.refuse.load(Ordering::Acquire) {
             return Err(error(ErrorCode::Timeout));
+        }
+        if self.starting.swap(false, Ordering::AcqRel) {
+            self.release.notify_one();
         }
         self.recover(RecoveryState::None);
         self.inner.stop().await
@@ -112,6 +120,12 @@ impl KernelBackend for Host {
         self.inner.validate(config).await
     }
     async fn start(&self, config: &TunnelConfig) -> Result<Option<CompositionReport>, KernelError> {
+        if self.pause_start.load(Ordering::Acquire) {
+            self.starting.store(true, Ordering::Release);
+            self.entered.notify_one();
+            self.release.notified().await;
+            return Err(error(ErrorCode::Cancelled));
+        }
         self.inner.start(config).await
     }
     async fn reload(
@@ -334,7 +348,9 @@ async fn pending_login_connection_can_be_cancelled() {
         let app = login(&dir, host.clone(), true, true);
         wait(&app, |state| state.phase == Phase::Unavailable).await;
         match cancel {
-            "disconnect" => app.tunnel.disconnect().await.unwrap(),
+            "disconnect" => {
+                app.tunnel.disconnect().await.unwrap_err();
+            }
             "disable" => app.settings.set_launch_at_login(false).await.unwrap(),
             _ => assert_eq!(app.quit(QuitReason::User).await, QuitOutcome::Quit),
         }
@@ -589,6 +605,68 @@ async fn service_reads_do_not_pile_up() {
     assert_eq!(host.count("get_status"), before + 1);
 }
 #[tokio::test]
+async fn connection_actions_use_live_status_even_after_a_poll() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.connect().await.unwrap();
+    host.inner.stop().await.unwrap();
+    app.tunnel.connect().await.unwrap();
+    assert_eq!(host.count("start"), 2);
+    host.inner.stop().await.unwrap();
+    app.tunnel.toggle().await.unwrap();
+    assert_eq!(host.count("start"), 3);
+    app.tunnel.disconnect().await.unwrap();
+    app.shared._library.tunnel.start().await.unwrap();
+    app.tunnel.disconnect().await.unwrap();
+    assert_eq!(
+        host.inner.get_status().await.unwrap().state,
+        RunState::Stopped
+    );
+}
+
+#[tokio::test]
+async fn disconnect_can_interrupt_an_outstanding_connect() {
+    let (_dir, host, app) = fixture().await;
+    host.pause_start.store(true, Ordering::Release);
+    let tunnel = app.tunnel.clone();
+    let start = tokio::spawn(async move { tunnel.connect().await });
+    timeout(Duration::from_secs(3), host.entered.notified())
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(3), app.tunnel.disconnect())
+        .await
+        .unwrap()
+        .unwrap();
+    start.await.unwrap().unwrap_err();
+    assert!(snapshot(&app).last_error.is_none());
+    assert_eq!(host.count("stop"), 1);
+    assert_eq!(snapshot(&app).phase, Phase::Idle);
+}
+
+#[tokio::test]
+async fn disconnect_stops_a_start_including_automatic_recovery() {
+    let (_dir, host, app) = fixture().await;
+    for recovery in [RecoveryState::None, RecoveryState::Connecting] {
+        host.starting.store(true, Ordering::Release);
+        host.recover(recovery);
+        app.tunnel.refresh().await.unwrap();
+        app.tunnel.disconnect().await.unwrap();
+        assert_eq!(snapshot(&app).phase, Phase::Idle);
+    }
+    assert_eq!(host.count("stop"), 2);
+}
+
+#[tokio::test]
+async fn unavailable_service_rejects_all_connection_actions() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.refresh().await.unwrap();
+    host.fail(Some(ErrorCode::ServiceUnavailable));
+    app.tunnel.connect().await.unwrap_err();
+    app.tunnel.disconnect().await.unwrap_err();
+    app.tunnel.toggle().await.unwrap_err();
+    assert_eq!(host.count("start") + host.count("stop"), 0);
+}
+
+#[tokio::test]
 async fn disconnect_before_first_poll_stops_an_existing_tunnel() {
     let (dir, host, app) = fixture().await;
     app.tunnel.connect().await.unwrap();
@@ -642,7 +720,12 @@ async fn overview_while_another_user_runs_the_tunnel() {
     host.fail(Some(ErrorCode::OwnedByOtherUser));
     app.tunnel.refresh().await.unwrap_err();
     assert_eq!(snapshot(&app).phase, Phase::OtherUser);
-    app.tunnel.toggle().await.unwrap();
+    assert_eq!(
+        app.tunnel.toggle().await.unwrap_err().code(),
+        "owned_by_other_user"
+    );
+    app.tunnel.connect().await.unwrap_err();
+    app.tunnel.disconnect().await.unwrap_err();
     assert_eq!(host.count("start"), 0);
 }
 #[tokio::test]
