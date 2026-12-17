@@ -120,6 +120,7 @@ pub fn run_options(settings: &Settings) -> RunOptions {
 pub(super) struct Core {
     exits: networks::Exits,
     node_exits: watch::Sender<Arc<regions::Exits>>,
+    fetched: watch::Sender<u64>,
     deps: LibraryDeps,
     lock: Arc<Mutex<updates::RefreshState>>,
     state: watch::Sender<LibraryState>,
@@ -155,6 +156,7 @@ impl Library {
         let core = Arc::new(Core {
             exits: Default::default(),
             node_exits: watch::Sender::new(Arc::new(node_exits)),
+            fetched: watch::Sender::new(0),
             deps,
             lock: Arc::new(Mutex::new(refresh)),
             state: watch::Sender::new(LibraryState {

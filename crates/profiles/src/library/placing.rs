@@ -12,6 +12,11 @@ impl Core {
         self.node_exits.borrow().clone()
     }
 
+    /// Notes that a subscription was fetched, whether or not it changed.
+    pub(super) fn fetched(&self) {
+        self.fetched.send_modify(|count| *count = count.wrapping_add(1));
+    }
+
     /// The exit countries of the pool's nodes, by [`regions::key`], for the core to place them by.
     pub(super) fn node_regions(
         &self,
@@ -74,6 +79,12 @@ impl Profiles {
 
     pub fn watch_node_exits(&self) -> watch::Receiver<Arc<Exits>> {
         self.core.node_exits.subscribe()
+    }
+
+    /// Changes each time a subscription is fetched, by hand, automatically or on import, whether
+    /// or not its content changed.
+    pub fn watch_fetches(&self) -> watch::Receiver<u64> {
+        self.core.fetched.subscribe()
     }
 
     /// Every node of every subscription with the protocol, server and port it connects to.

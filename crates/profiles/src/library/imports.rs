@@ -75,7 +75,9 @@ impl Profiles {
         profile.usage = download.usage;
         profile.website = download.website;
         profile.support = download.support;
-        self.add(profile, text, download.etag).await
+        let list = self.add(profile, text, download.etag).await?;
+        self.core.fetched();
+        Ok(list)
     }
 
     pub async fn import_file(&self, path: &Path) -> Result<ProfileList, ProfileError> {
