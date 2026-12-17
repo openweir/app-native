@@ -24,14 +24,35 @@ const BLANK: History = History {
 
 pub use profiles::saved_mode;
 
-pub async fn change_mode(
-    settings: &store::SettingsStore,
-    running: Option<&dyn KernelBackend>,
-    mode: Mode,
-) -> Result<(), AppError> {
-    if let Some(backend) = running {
-        backend.set_mode(mode).await?;
+async fn apply_mode(backend: &dyn KernelBackend, mode: Mode) {
+    let mut delay = Duration::from_millis(250);
+    loop {
+        if let Ok(status) = backend.get_status().await {
+            match phase(&status) {
+                Phase::Connected | Phase::Recovering => {
+                    if status.mode == mode {
+                        return;
+                    }
+                    if backend.set_mode(mode).await.is_ok()
+                        && backend
+                            .get_status()
+                            .await
+                            .is_ok_and(|current| current.mode == mode)
+                    {
+                        return;
+                    }
+                }
+                Phase::Connecting => {}
+                _ if status.state == RunState::Unspecified => {}
+                _ => return,
+            }
+        }
+        sleep(delay).await;
+        delay = (delay * 2).min(Duration::from_secs(5));
     }
+}
+
+fn save_mode(settings: &store::SettingsStore, mode: Mode) -> Result<(), AppError> {
     let value = match mode {
         Mode::Rule => "rule",
         Mode::Global => "global",
@@ -98,6 +119,7 @@ pub(super) struct Session {
     reads: Mutex<Result<(), AppError>>,
     generation: AtomicU64,
     action: Mutex<()>,
+    pending_mode: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     login: AtomicBool,
     wake: Notify,
 }
@@ -107,9 +129,11 @@ impl Session {
         self.state.subscribe()
     }
 
-    fn publish(&self, state: TunnelState) {
-        self.state
-            .send_if_modified(|current| std::mem::replace(current, state) != *current);
+    fn publish(&self, mut state: TunnelState) {
+        self.state.send_if_modified(|current| {
+            state.mode = self.settings.with(saved_mode);
+            std::mem::replace(current, state) != *current
+        });
     }
 
     async fn read(&self, groups_due: bool) -> Result<(), AppError> {
@@ -159,7 +183,6 @@ impl Session {
         };
         let started = state.started_at_ms != status.started_at_unix_ms;
         let changed = state.mode != saved || started;
-        state.mode = saved;
         state.started_at_ms = status.started_at_unix_ms;
         let mut fetch = false;
         if !*self.visible.borrow() {
@@ -175,7 +198,7 @@ impl Session {
         } else {
             state.sample(None);
         }
-        match self.panel.refresh(state.mode, running, fetch).await {
+        match self.panel.refresh(running, fetch).await {
             Err(error) if error.code() == "busy" => {}
             result => result?,
         }
@@ -199,12 +222,11 @@ impl Session {
             };
             state.can_take_over = other && self.helper && self.backend.capabilities().can_take_over;
             state.core_available = false;
-            state.mode = self.settings.with(saved_mode);
             state.started_at_ms = 0;
             state.last_error = Some(error.clone());
             state.traffic = EMPTY;
             state.history = BLANK;
-            let _ = self.panel.refresh(state.mode, false, false).await;
+            let _ = self.panel.refresh(false, false).await;
             self.publish(state);
         }
         result
@@ -249,7 +271,7 @@ impl Session {
                         let state = self.state.borrow().clone();
                         let live = state.phase == Phase::Connected;
                         let fetch = !live || *self.visible.borrow();
-                        let _ = self.panel.refresh(state.mode, live, fetch).await;
+                        let _ = self.panel.refresh(live, fetch).await;
                         continue;
                     },
                     _ = sleep(interval) => {},
@@ -281,7 +303,6 @@ enum Action {
     Connect,
     Disconnect,
     Toggle,
-    Mode(Mode),
     Tun(bool),
     Proxy(bool),
     TakeOver,
@@ -327,6 +348,7 @@ impl TunnelService {
             reads: Mutex::new(Ok(())),
             generation: AtomicU64::new(0),
             action: Mutex::new(()),
+            pending_mode: Mutex::new(None),
             login: AtomicBool::new(login),
             wake: Notify::new(),
         });
@@ -435,11 +457,15 @@ impl TunnelService {
 
     async fn perform(&self, action: Action) -> Result<(), AppError> {
         let session = &self.session;
+        if matches!(action, Action::Disconnect) {
+            session.pending_mode.lock().await.take();
+        }
         let busy = match session.action.try_lock() {
             Ok(guard) => guard,
             Err(_) if matches!(action, Action::Disconnect | Action::Toggle) => {
                 if session.backend.get_status().await?.state == RunState::Starting {
                     // Start holds both the action and profile locks until the service replies.
+                    session.pending_mode.lock().await.take();
                     session.backend.stop().await?;
                     let mut last = session.reads.lock().await;
                     session.state.send_modify(|state| state.last_error = None);
@@ -458,14 +484,6 @@ impl TunnelService {
         };
         let mut last = session.reads.lock().await;
         let previous = session.state.borrow().clone();
-        if let Action::Mode(mode) = action {
-            let running = session.backend.get_status().await?.running_or_recovering();
-            let backend = running.then_some(session.backend.as_ref());
-            change_mode(&session.settings, backend, mode).await?;
-            session.state.send_modify(|state| state.mode = mode);
-            session.panel.show_mode(mode).await;
-            return Ok(());
-        }
         let action = match action {
             Action::Login if !session.login.swap(false, Ordering::AcqRel) => return Ok(()),
             Action::Connect | Action::Disconnect | Action::Toggle | Action::Login => {
@@ -524,7 +542,10 @@ impl TunnelService {
         let result: Result<(), AppError> = async {
             match action {
                 Action::Connect => tunnel.start().await?,
-                Action::Disconnect => tunnel.stop().await?,
+                Action::Disconnect => {
+                    self.session.pending_mode.lock().await.take();
+                    tunnel.stop().await?;
+                }
                 Action::Tun(on) => {
                     tunnel.set_tun(on).await?;
                     shared._settings.update(store::SettingsPatch {
@@ -562,9 +583,10 @@ impl TunnelService {
                             false,
                         ));
                     }
+                    self.session.pending_mode.lock().await.take();
                     tunnel.deactivate_extension().await?;
                 }
-                Action::Toggle | Action::Login | Action::Mode(_) => unreachable!(),
+                Action::Toggle | Action::Login => unreachable!(),
             }
             Ok(())
         }
@@ -585,7 +607,26 @@ impl TunnelService {
         self.command(Action::Toggle).await
     }
     pub async fn set_mode(&self, mode: Mode) -> Result<(), AppError> {
-        self.command(Action::Mode(mode)).await
+        let session = self.session.clone();
+        self._shared
+            .run(async move {
+                let mut pending = session.pending_mode.lock().await;
+                save_mode(&session.settings, mode)?;
+                let (cancel, cancelled) = tokio::sync::oneshot::channel();
+                *pending = Some(cancel);
+                session.state.send_modify(|state| state.mode = mode);
+                session.panel.show_mode(mode).await;
+                let backend = session.backend.clone();
+                tokio::spawn(async move {
+                    tokio::select! {
+                        biased;
+                        _ = cancelled => {}
+                        _ = apply_mode(backend.as_ref(), mode) => {}
+                    }
+                });
+                Ok(())
+            })
+            .await
     }
     pub async fn set_tun(&self, on: bool) -> Result<(), AppError> {
         self.command(Action::Tun(on)).await
@@ -618,6 +659,7 @@ pub(super) async fn disconnect_to_quit(
                     ErrorCode::OwnedByOtherUser | ErrorCode::ServiceUnavailable
                 ),
             };
+        session.pending_mode.lock().await.take();
         if stop {
             backend.stop().await?;
         }
