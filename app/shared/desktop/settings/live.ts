@@ -97,7 +97,10 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
     async installUpdate() {
       if (!update) throw unsupported();
       if (os !== "macos" || !update.canInstall) {
-        if (!(await openUrl(update.url)).opened) throw new BusinessError("browser_failed");
+        // The browser does not check the archive against the signed manifest, so it gets GitHub's copy, never a proxy's.
+        const github = api.About.updateFeeds()[0] ?? update.url;
+        const archive = github.slice(0, github.lastIndexOf("/") + 1) + update.url.slice(update.url.lastIndexOf("/") + 1);
+        if (!(await openUrl(archive)).opened) throw new BusinessError("browser_failed");
         return;
       }
       await call(() => downloadUpdate());

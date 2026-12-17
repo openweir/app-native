@@ -117,51 +117,28 @@ fn publish_dir(source: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-fn manifest(
-    entry: &Path,
-    output: &Path,
-    version: &str,
-    mode: Mode,
-    archives: &[PathBuf],
-) -> Result<()> {
+fn manifest(entry: &Path, output: &Path, mode: Mode, archives: &[PathBuf]) -> Result<()> {
     if mode != Mode::Release {
         let path = entry.join("nsh.json");
         let mut metadata: Value = serde_json::from_slice(&fs::read(&path)?)?;
         metadata["updater"] = json!({"github": product::REPOSITORY});
         fs::write(path, serde_json::to_vec(&metadata)?)?;
     }
-    for (index, (_, operator, hops)) in product::GITHUB_RELEASES.iter().enumerate() {
-        let base = product::github_releases(product::REPOSITORY, &format!("v{version}"), "")
-            .swap_remove(index);
-        let out = tempfile::tempdir_in(output)?;
-        let mut command = Command::new("nsh");
-        command
-            .args(["update-manifest", "--entry"])
-            .arg(entry)
-            .arg("--out")
-            .arg(out.path())
-            .arg("--base-url")
-            .arg(base.trim_end_matches('/'));
-        if mode == Mode::Release {
-            let secret = required("NSH_UPDATE_SECRET")?;
-            ensure!(
-                Path::new(&secret).is_file(),
-                "NSH_UPDATE_SECRET must point to an existing .secret file"
-            );
-            command.arg("--key").arg(secret);
-        }
-        run(command.args(archives))?;
-        let name = product::update_manifest(operator, *hops);
-        for (from, to) in [
-            ("latest.json", name.clone()),
-            ("latest.json.sig", format!("{name}.sig")),
-        ] {
-            let from = out.path().join(from);
-            if from.exists() {
-                fs::rename(from, output.join(to))?;
-            }
-        }
+    let mut command = Command::new("nsh");
+    command
+        .args(["update-manifest", "--entry"])
+        .arg(entry)
+        .arg("--out")
+        .arg(output);
+    if mode == Mode::Release {
+        let secret = required("NSH_UPDATE_SECRET")?;
+        ensure!(
+            Path::new(&secret).is_file(),
+            "NSH_UPDATE_SECRET must point to an existing .secret file"
+        );
+        command.arg("--key").arg(secret);
     }
+    run(command.args(archives))?;
     Ok(())
 }
 
@@ -322,7 +299,7 @@ fn main() -> Result<()> {
         .context("missing NSH version")?;
     let args = match task {
         Task::UpdateManifest { archives, .. } => {
-            return manifest(&entry, &output, version, mode, &archives);
+            return manifest(&entry, &output, mode, &archives);
         }
         Task::Package(args) => args,
         Task::SetVersion { .. } | Task::CheckImports { .. } => unreachable!(),
@@ -372,7 +349,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
     }
-    manifest(&entry, &output, version, Mode::Unsigned, &[archive])
+    manifest(&entry, &output, Mode::Unsigned, &[archive])
 }
 
 #[cfg(test)]

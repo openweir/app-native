@@ -40,24 +40,10 @@ pub fn github_hosts(repo: &str, git_ref: &str) -> Vec<(String, &'static str, u8)
         .collect()
 }
 
-/// The update manifest of each release host, in the order to try them: GitHub's names GitHub's
-/// archives, a proxy's names the archives through that proxy.
+/// The update manifest on each release host, in the order to try them: one signed file whose
+/// archive URLs are relative, so each host serves the archives it lists.
 pub fn update_feeds() -> Vec<String> {
-    GITHUB_RELEASES
-        .iter()
-        .map(|(url, operator, hops)| {
-            release_url(url, REPOSITORY, "latest", &update_manifest(operator, *hops))
-        })
-        .collect()
-}
-
-/// The file name of a release host's update manifest.
-pub fn update_manifest(operator: &str, hops: u8) -> String {
-    if hops == 0 {
-        "latest.json".into()
-    } else {
-        format!("latest-{operator}.json")
-    }
+    github_releases(REPOSITORY, "latest", "latest.json")
 }
 
 /// The URLs of a release asset, in the order to try them; tag "latest" names the latest release.
