@@ -117,7 +117,7 @@ export function RulePage(props: EditorProps & { index: number | null; prefill?: 
       <Group title={t.target}>
         <Each of={targets()} key={id => id}>{(id, at) => {
           const use = () => groupUse(id());
-          return <CardRow flat check title={targetLabel(id())} detail={use().detail} divider={at() > 0} chosen={rule().target === id()}
+          return <CardRow flat check title={targetLabel(id())} detail={use().detail === id() ? undefined : use().detail} divider={at() > 0} chosen={rule().target === id()}
             disabled={readOnly()} onPress={() => route(id())}
             leading={<Glyph path={groupIcon(id(), use().kind)} size={22} weight={1.5} color={token("muted-foreground")} />}
             trailing={use().latency !== undefined ? <Latency value={use().latency} timeout={zh.timeout} size={15} /> : undefined} />;
