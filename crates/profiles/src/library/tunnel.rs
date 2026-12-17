@@ -88,6 +88,44 @@ impl Core {
     }
 }
 
+/// The keys choices are kept by: a composed group's ID, which holds when the groups are named in
+/// another language, else the name. The core takes either.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct GroupKeys {
+    ids: BTreeMap<String, String>,
+    names: BTreeMap<String, String>,
+}
+
+impl GroupKeys {
+    pub fn new<'a>(groups: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let mut keys = Self::default();
+        for (id, name) in groups {
+            keys.ids.insert(name.into(), id.into());
+            keys.names.insert(id.into(), name.into());
+        }
+        keys
+    }
+
+    pub fn of(report: Option<&CompositionReport>) -> Self {
+        Self::new(
+            report
+                .into_iter()
+                .flat_map(|report| &report.groups)
+                .map(|group| (group.id.as_str(), group.name.as_str())),
+        )
+    }
+
+    /// The key of a group or member by its name.
+    pub fn key<'a>(&'a self, name: &'a str) -> &'a str {
+        self.ids.get(name).map_or(name, String::as_str)
+    }
+
+    /// The name of the group or member a key stands for.
+    pub fn name<'a>(&'a self, key: &'a str) -> &'a str {
+        self.names.get(key).map_or(key, String::as_str)
+    }
+}
+
 pub(super) fn choice_key(state: &LibraryState) -> Option<String> {
     (state.routing.plan_id.is_some() || !state.list.profiles.is_empty()).then(|| {
         format!(
@@ -108,6 +146,11 @@ impl Tunnel {
 
     pub fn choice_key(&self) -> Option<String> {
         choice_key(&self.core.state.borrow())
+    }
+
+    /// The keys of the groups of the composition last read or started.
+    pub fn group_keys(&self) -> GroupKeys {
+        GroupKeys::of(self.core.state.borrow().report.as_ref())
     }
 
     pub fn preview_config(&self) -> Result<TunnelConfig, ProfileError> {
@@ -140,7 +183,9 @@ impl Tunnel {
         let mut choices = store
             .get::<BTreeMap<String, String>>(key)?
             .unwrap_or_default();
-        choices.insert(group.into(), member.into());
+        let keys = GroupKeys::of(state.report.as_ref());
+        choices.remove(group);
+        choices.insert(keys.key(group).into(), keys.key(member).into());
         store.set(key, &choices)?;
 
         let (cancel, cancelled) = tokio::sync::oneshot::channel();

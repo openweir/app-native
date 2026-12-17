@@ -873,9 +873,21 @@ impl State {
     }
     fn apply(&mut self, config: &TunnelConfig) -> Result<Option<CompositionReport>> {
         let (report, mut groups) = configured(config)?;
+        let names: HashMap<&str, &str> = report
+            .iter()
+            .flat_map(|report| &report.groups)
+            .map(|group| (group.id.as_str(), group.name.as_str()))
+            .collect();
+        let name = |key: &str| names.get(key).copied().unwrap_or(key).to_owned();
+        let selections: HashMap<String, String> = config
+            .options
+            .selections
+            .iter()
+            .map(|(group, member)| (name(group), name(member)))
+            .collect();
         for group in &mut groups {
             if group.selectable()
-                && let Some(member) = config.options.selections.get(&group.name)
+                && let Some(member) = selections.get(&group.name)
                 && group.proxies.iter().any(|proxy| &proxy.name == member)
             {
                 group.now.clone_from(member);

@@ -108,7 +108,12 @@ impl PolicyPanel {
             let test = self.library.dependencies().settings.with(delay_test);
             let mut removed = false;
             for group in &mut snapshot.config.groups {
-                let Some(region) = snapshot.follows.get(&group.name) else {
+                let follow = snapshot.config.keys.key(&group.name).to_owned();
+                let Some(region) = snapshot
+                    .follows
+                    .get(&follow)
+                    .or_else(|| snapshot.follows.get(&group.name))
+                else {
                     continue;
                 };
                 let view = group_view(group, test, &snapshot.config.regions);
@@ -138,6 +143,7 @@ impl PolicyPanel {
                         snapshot.revision += 1;
                     }
                 } else {
+                    snapshot.follows.remove(&follow);
                     snapshot.follows.remove(&group.name);
                     removed = true;
                 }
@@ -174,7 +180,11 @@ impl PolicyPanel {
         if let Some(key) = &snapshot.key {
             let pending = self.library.tunnel.pending_choices(key);
             for group in &mut panel.groups {
-                group.follow = snapshot.follows.get(&group.name).cloned();
+                group.follow = snapshot
+                    .follows
+                    .get(snapshot.config.keys.key(&group.name))
+                    .or_else(|| snapshot.follows.get(&group.name))
+                    .cloned();
                 group.applying = pending.contains_key(&group.name);
             }
         }
@@ -263,6 +273,7 @@ impl PolicyPanel {
         snapshot.config = Configuration {
             groups,
             regions,
+            keys: self.library.tunnel.group_keys(),
             ..Default::default()
         };
         Ok(Some(snapshot))
@@ -312,10 +323,13 @@ impl PolicyPanel {
                 && let Some(choices) = store::State(&deps.db).get::<HashMap<String, String>>(key)?
             {
                 for group in config.groups.iter_mut().filter(|group| group.selectable()) {
-                    if let Some(member) = choices.get(&group.name)
-                        && group.proxies.iter().any(|proxy| &proxy.name == member)
+                    if let Some(member) = choices
+                        .get(config.keys.key(&group.name))
+                        .or_else(|| choices.get(&group.name))
+                        .map(|member| config.keys.name(member))
+                        && group.proxies.iter().any(|proxy| proxy.name == member)
                     {
-                        group.now.clone_from(member);
+                        group.now = member.to_owned();
                     }
                 }
             }
@@ -367,7 +381,8 @@ impl PolicyPanel {
         }
         *revision += 1;
         item.now = proxy.into();
-        if snapshot.follows.remove(group).is_some() {
+        let follow = snapshot.config.keys.key(group).to_owned();
+        if snapshot.follows.remove(&follow).is_some() | snapshot.follows.remove(group).is_some() {
             self.save_follows(&snapshot)?;
         }
         self.publish(&snapshot, mode, source);
@@ -390,7 +405,9 @@ impl PolicyPanel {
                 false,
             ));
         }
-        snapshot.follows.insert(group.into(), region.into());
+        let follow = snapshot.config.keys.key(group).to_owned();
+        snapshot.follows.remove(group);
+        snapshot.follows.insert(follow, region.into());
         self.save_follows(&snapshot)?;
         self.update(&mut snapshot, mode, source, Some(group))
     }

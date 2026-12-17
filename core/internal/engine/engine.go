@@ -72,6 +72,8 @@ type Engine struct {
 	ipStack    int
 	// regionTable is the region table the last admitted composition's plan carried.
 	regionTable json.RawMessage
+	// groupIDs are the IDs of the running composition's groups by their names.
+	groupIDs map[string]string
 
 	probeMu      sync.Mutex
 	probeResults map[probeKey]probeResult

@@ -413,7 +413,8 @@ async fn recovery_reloads_keep_the_users_switches_and_choices() {
         .await
         .unwrap();
     let options = host.config().options;
-    assert_eq!(options.selections[&group.name], *member);
+    let keys = tunnel.group_keys();
+    assert_eq!(options.selections[keys.key(&group.name)], keys.key(member));
     assert!(options.tun_enabled && options.system_proxy_enabled);
     assert_eq!(options.mixed_port, 9431);
 }
