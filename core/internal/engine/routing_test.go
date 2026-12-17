@@ -73,7 +73,7 @@ func TestComposedGroupsHoldThePlannedMembers(t *testing.T) {
 	}
 	cfg := admitted.cfg
 	for name, want := range map[string][]string{
-		"节点选择": {"自动选择", "香港", "日本", "DIRECT"},
+		"节点选择": {"自动选择", "香港", "日本", "DIRECT", "🇯🇵 东京 01", "香港 01", "香港 02 0.1x", "香港 01 · B"},
 		"自动选择": {"🇯🇵 东京 01", "香港 01", "香港 02 0.1x", "香港 01 · B"},
 		"香港":   {"香港 01", "香港 02 0.1x", "香港 01 · B"},
 		"日本":   {"🇯🇵 东京 01"},
