@@ -249,6 +249,7 @@ pub(crate) fn from_view(
         egress,
         source_id: None,
         rule_providers,
+        icon: None,
     })
 }
 
@@ -301,5 +302,5 @@ pub(crate) fn view(plan: &Plan) -> Value {
         }
     }
     rules.push(json!({"kind":"MATCH","value":"","target":label(&plan.fallback)}));
-    json!({"id":plan.id,"name":if plan.id=="default"{""}else{&plan.name},"builtin":plan.id=="default","groups":groups,"rules":rules})
+    json!({"id":plan.id,"name":if plan.id=="default"{""}else{&plan.name},"builtin":plan.id=="default","icon":plan.icon,"groups":groups,"rules":rules})
 }

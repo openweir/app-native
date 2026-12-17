@@ -19,6 +19,7 @@ export type Group = TemplateGroup & {
 };
 export type Rule = TemplateRule;
 export interface Plan { id: string; name: string; builtin: boolean; groups: Group[]; rules: Rule[];
+  icon?: string | null;
   updated?: number;
   source?: { id: string; name: string } | null;
   readOnly?: boolean }
@@ -76,9 +77,9 @@ export function createPlans() {
     effect(() => { fetched(); enqueue(); });
     return enqueue();
   });
-  function create(name: string, source: string) {
+  function create(name: string, source: string, icon: string) {
     const sources = sourcesOf();
-    return enqueue(async api => api.usePlan(await api.create(name, source), sources));
+    return enqueue(async api => api.usePlan(await api.create(name, source, icon), sources));
   }
   const current = () => {
     const live = selected();
@@ -194,17 +195,17 @@ export function createPlans() {
       edit(item => ({ ...item, groups: item.groups.filter(group => group.name !== name) }));
     },
 
-    newPlan(name: string, from = templateSource) {
+    newPlan(name: string, from = templateSource, icon?: string) {
       viewing.set(null);
-      if (business()) return create(name, from === templateSource ? "" : from);
+      if (business()) return create(name, from === templateSource ? "" : from, icon ?? "");
       const id = `plan-${++made}`;
       const seed = from === templateSource ? fresh() : from === blankSource ? blankOf(fresh())
         : copy(plans().find(item => item.id === from) ?? fresh());
-      plans.update(list => [...list, { ...seed, id, name, builtin: false, source: null, readOnly: false, updated: now() }]);
+      plans.update(list => [...list, { ...seed, id, name, builtin: false, source: null, readOnly: false, updated: now(), icon: icon || seed.icon }]);
       setCurrent(id);
     },
-    rename(name: string) {
-      edit(item => item.builtin ? item : { ...item, name });
+    rename(name: string, icon?: string) {
+      edit(item => item.builtin ? item : { ...item, name, icon: icon ?? item.icon });
     },
     removePlan() {
       if (readOnly() || plan().builtin) return;

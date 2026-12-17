@@ -61,7 +61,7 @@ impl Routing<'_> {
         self.0.read(|connection| {
             let snapshot = connection.unchecked_transaction()?;
             let mut plans = snapshot.prepare(
-                "SELECT id, name, fallback, egress, source_id, rule_providers FROM plans
+                "SELECT id, name, fallback, egress, source_id, rule_providers, icon FROM plans
                  WHERE deleted_at IS NULL ORDER BY position, created_at",
             )?;
             let mut groups = snapshot.prepare(
@@ -103,6 +103,7 @@ impl Routing<'_> {
                 result.push(Plan {
                     source_id: row.get(4)?,
                     rule_providers: decode(&row.get::<_, String>(5)?)?,
+                    icon: row.get(6)?,
                     id,
                     name: row.get(1)?,
                     fallback: row.get(2)?,
@@ -154,12 +155,23 @@ impl Routing<'_> {
         self.0.transaction(|transaction| {
             let now = self.0.clock.now();
             transaction.execute(
-                "INSERT INTO plans(id,name,fallback,egress,position,created_at,updated_at,source_id,rule_providers)
-                 VALUES (?1,?2,?3,?4,(SELECT COALESCE(MAX(position)+1,0) FROM plans),?5,?5,?6,?7)
+                "INSERT INTO plans(id,name,fallback,egress,position,created_at,updated_at,source_id,rule_providers,icon)
+                 VALUES (?1,?2,?3,?4,(SELECT COALESCE(MAX(position)+1,0) FROM plans),?5,?5,?6,?7,?8)
                  ON CONFLICT(id) DO UPDATE SET
-                    name=?2, fallback=?3, egress=?4, updated_at=?5, source_id=?6, rule_providers=?7, deleted_at=NULL
-                 WHERE (name,fallback,egress,source_id,rule_providers,deleted_at) IS NOT (?2,?3,?4,?6,?7,NULL)",
-                params![plan.id, plan.name, plan.fallback, egress, now, plan.source_id, providers],
+                    name=?2, fallback=?3, egress=?4, updated_at=?5, source_id=?6, rule_providers=?7, icon=?8,
+                    deleted_at=NULL
+                 WHERE (name,fallback,egress,source_id,rule_providers,icon,deleted_at)
+                    IS NOT (?2,?3,?4,?6,?7,?8,NULL)",
+                params![
+                    plan.id,
+                    plan.name,
+                    plan.fallback,
+                    egress,
+                    now,
+                    plan.source_id,
+                    providers,
+                    plan.icon
+                ],
             )?;
             let parent = Some(("plan_id", plan.id.as_str()));
             sync_rows(

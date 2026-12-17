@@ -139,10 +139,10 @@ export function createFixture(): Api.OpenWeir {
   const Plans: Api.Plans = {
     async list() { return JSON.stringify({ plans: saved, current, template }); },
     async get(id) { return JSON.stringify(saved.find(item => item.id === id)); },
-    async create(name, source) {
+    async create(name, source, icon) {
       const id = `plan-${++made}`;
       const seed = source === blankSource ? blankOf(template) : saved.find(item => item.id === source) ?? template;
-      saved.push({ ...seed, id, name, builtin: false, source: null, readOnly: false });
+      saved.push({ ...seed, id, name, builtin: false, source: null, readOnly: false, icon: icon || seed.icon });
       return id;
     },
     async update(id, document) { editable(id); saved = saved.map(item => item.id === id ? JSON.parse(document) as Plan : item); },

@@ -864,7 +864,7 @@ async fn edited_plan_routes_a_pool_and_restores() {
     scene.start().await;
     let profiles = &scene.library.profiles;
     let original = profiles.get_plan("default").await.unwrap();
-    let id = profiles.create_plan("Home", "default").await.unwrap();
+    let id = profiles.create_plan("Home", "default", "").await.unwrap();
     let doc=serde_json::json!({"name":"Office","groups":[{"name":"Tokyo","type":"fallback","nodes":false,"options":["DIRECT"],"members":{"nodes":[{"source":first.as_str(),"name":"Tokyo"}]}}],"rules":[{"kind":"IP-CIDR","value":"192.168.0.0/16","noResolve":true,"target":"DIRECT"},{"kind":"MATCH","target":"Tokyo"}]}).to_string();
     profiles.update_plan(&id, &doc).await.unwrap();
     profiles
@@ -953,11 +953,38 @@ async fn node_reads_all_fields_and_reports_missing_names() {
 }
 
 #[tokio::test]
+async fn a_plan_keeps_its_icon_through_copies_and_edits() {
+    let scene = Scene::new(NODES, "en-US");
+    let profiles = &scene.library.profiles;
+    let read = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
+    let id = profiles.create_plan("Work", "", "pin").await.unwrap();
+    let mut plan = read(profiles.get_plan(&id).await.unwrap());
+    assert_eq!(plan["icon"], "pin");
+    let copy = profiles.create_plan("Work Copy", &id, "").await.unwrap();
+    assert_eq!(read(profiles.get_plan(&copy).await.unwrap())["icon"], "pin");
+    let other = profiles.create_plan("Trips", &id, "airplane").await.unwrap();
+    assert_eq!(read(profiles.get_plan(&other).await.unwrap())["icon"], "airplane");
+    assert!(profiles.create_plan("Bad", "", "Pin!").await.is_err());
+    plan["name"] = serde_json::json!("Office");
+    plan["icon"] = serde_json::json!("briefcase");
+    profiles.update_plan(&id, &plan.to_string()).await.unwrap();
+    let list = read(profiles.list_plans().await.unwrap());
+    let listed = list["plans"].as_array().unwrap().iter().find(|item| item["id"] == id).unwrap();
+    assert_eq!((listed["name"].as_str(), listed["icon"].as_str()), (Some("Office"), Some("briefcase")));
+    plan.as_object_mut().unwrap().remove("icon");
+    profiles.update_plan(&id, &plan.to_string()).await.unwrap();
+    assert_eq!(read(profiles.get_plan(&id).await.unwrap())["icon"], "briefcase");
+    plan["icon"] = serde_json::json!("x y");
+    assert!(profiles.update_plan(&id, &plan.to_string()).await.is_err());
+    assert!(read(profiles.get_plan("default").await.unwrap())["icon"].is_null());
+}
+
+#[tokio::test]
 async fn blank_plan_keeps_only_the_catch_all_and_reachable_groups() {
     let scene = Scene::new(NODES, "en-US");
     let profiles = &scene.library.profiles;
-    let id = profiles.create_plan("Empty", ":blank").await.unwrap();
-    let copy = profiles.create_plan("Template", "").await.unwrap();
+    let id = profiles.create_plan("Empty", ":blank", "").await.unwrap();
+    let copy = profiles.create_plan("Template", "", "").await.unwrap();
     let mut blank: serde_json::Value =
         serde_json::from_str(&profiles.get_plan(&id).await.unwrap()).unwrap();
     let template: serde_json::Value =

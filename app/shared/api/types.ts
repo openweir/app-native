@@ -423,7 +423,7 @@ export interface Home {
 export interface Plans {
   list(): Promise<string>
   get(id: string): Promise<string>
-  create(name: string, source: string): Promise<string>
+  create(name: string, source: string, icon: string): Promise<string>
   update(id: string, document: string): Promise<void>
   delete(id: string): Promise<void>
   usePlan(id: string, sources: string[]): Promise<void>

@@ -572,7 +572,7 @@ rule-providers:
     assert_eq!(data["rule_providers"]["own"]["behavior"], "domain");
     let copy = scene
         .profiles()
-        .create_plan("Copy", &plan.id)
+        .create_plan("Copy", &plan.id, "")
         .await
         .unwrap();
     let mut doc: serde_json::Value =

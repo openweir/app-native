@@ -129,6 +129,25 @@ fn every_version_migrates_to_the_current_schema() {
     }
 }
 
+#[test]
+fn plans_saved_before_icons_load_without_one() {
+    let dir = Directory::new();
+    let mut connection = Connection::open(dir.path()).unwrap();
+    migrate(&mut connection, &MIGRATIONS[..2]).unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO plans(id,name,fallback,position,created_at,updated_at)
+             VALUES ('p-1','工作','proxy',0,1,1)",
+        )
+        .unwrap();
+    drop(connection);
+    let database = dir.open();
+    let plans = crate::Routing(&database).plans().unwrap();
+    assert_eq!(plans.len(), 1);
+    assert_eq!(plans[0].name, "工作");
+    assert!(plans[0].icon.is_none());
+}
+
 const STEPS: &[&str] = &[
     "CREATE TABLE log (step TEXT); INSERT INTO log VALUES ('1')",
     "INSERT INTO log VALUES ('2')",

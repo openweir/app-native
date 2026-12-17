@@ -788,8 +788,8 @@ export interface PlansModule {
   list(): Promise<string>;
   /** Read a plan. */
   get(id: string): Promise<string>;
-  /** Create from the template with an empty source, use ":blank" for just the catch-all, or copy a plan by id. */
-  create(name: string, source: string): Promise<string>;
+  /** Create from the template with an empty source, use ":blank" for just the catch-all, or copy a plan by id; an empty icon keeps the copied plan's. */
+  create(name: string, source: string, icon: string): Promise<string>;
   /** Save plan edits. */
   update(id: string, document: string): Promise<void>;
   /** Delete a user plan. */

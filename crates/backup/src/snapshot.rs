@@ -203,6 +203,7 @@ const PLANS: Table = Table {
         ("egress", Json),
         ("source_id", Nullable),
         ("rule_providers", Json),
+        ("icon", Nullable),
         ("position", Integer),
         ("created_at", Time),
     ],
@@ -333,7 +334,7 @@ impl Table {
                     continue;
                 }
                 if self.name == "plans"
-                    && matches!(name, "source_id" | "rule_providers")
+                    && matches!(name, "source_id" | "rule_providers" | "icon")
                     && !obj.contains_key(name)
                 {
                     continue;

@@ -70,6 +70,15 @@ pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
     plan
 }
 
+pub(crate) fn icon_name(value: &str) -> Option<String> {
+    (!value.is_empty()
+        && value.len() <= 32
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'))
+    .then(|| value.to_owned())
+}
+
 mod editor;
 pub(crate) use editor::{extract, from_view, parse_template, view};
 pub fn default_plan(name: &str) -> Plan {

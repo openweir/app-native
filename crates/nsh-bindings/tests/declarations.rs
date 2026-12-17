@@ -41,7 +41,11 @@ async fn plans_require_an_open_library() {
     use nsh_bindings::Plans;
     assert!(Plans::list().await.is_err());
     assert!(Plans::get("default".into()).await.is_err());
-    assert!(Plans::create("test".into(), String::new()).await.is_err());
+    assert!(
+        Plans::create("test".into(), String::new(), String::new())
+            .await
+            .is_err()
+    );
     assert!(Plans::update("test".into(), String::new()).await.is_err());
     assert!(Plans::use_plan("default".into(), vec![]).await.is_err());
     assert!(Plans::delete("test".into()).await.is_err());
