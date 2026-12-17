@@ -2,9 +2,14 @@ package compose
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
 type regionMembersCase struct {
@@ -18,17 +23,32 @@ type regionMembersCase struct {
 	Want map[string][]string `json:"want"`
 }
 
-func TestRegionMembers(t *testing.T) {
+type regionGroupsCase struct {
+	Name  string              `json:"name"`
+	Nodes []string            `json:"nodes"`
+	Want  map[string][]string `json:"want"`
+}
+
+type regionTable struct {
+	Cases   []regionMembersCase `json:"cases"`
+	Regions []regionGroupsCase  `json:"regions"`
+}
+
+func readRegionTable(t *testing.T) regionTable {
+	t.Helper()
 	raw, err := os.ReadFile("testdata/region-members.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var table struct {
-		Cases []regionMembersCase `json:"cases"`
-	}
+	var table regionTable
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
+	return table
+}
+
+func TestRegionMembers(t *testing.T) {
+	table := readRegionTable(t)
 	for _, tc := range table.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			c := &composer{}
@@ -62,6 +82,39 @@ func TestRegionMembers(t *testing.T) {
 				if !slices.Equal(got, want) {
 					t.Errorf("%s = %v, want %v", g.name, got, want)
 				}
+			}
+		})
+	}
+}
+
+func TestRegionGroups(t *testing.T) {
+	for _, tc := range readRegionTable(t).Regions {
+		t.Run(tc.Name, func(t *testing.T) {
+			var yaml strings.Builder
+			yaml.WriteString("proxies:\n")
+			for i, name := range tc.Nodes {
+				fmt.Fprintf(&yaml, "  - {name: %q, type: http, server: n%d.example, port: 80}\n", name, i)
+			}
+			c, err := newComposer(Composition{Sources: []Source{{ID: "s", Name: "S", YAML: []byte(yaml.String())}}, Plan: []byte(`{"version": 1}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string][]string{}
+			var order []string
+			for _, g := range c.groups {
+				if g.kind != controlpb.GroupKind_GROUP_KIND_REGION {
+					continue
+				}
+				order = append(order, g.region)
+				for _, n := range g.nodes {
+					got[g.region] = append(got[g.region], n.name)
+				}
+			}
+			if !maps.EqualFunc(got, tc.Want, slices.Equal[[]string]) {
+				t.Errorf("region groups = %v, want %v", got, tc.Want)
+			}
+			if i := slices.Index(order, OtherRegion); i >= 0 && i != len(order)-1 {
+				t.Errorf("其他 is not the last region group: %v", order)
 			}
 		})
 	}
