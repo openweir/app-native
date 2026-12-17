@@ -140,7 +140,7 @@ type NodeRef struct {
 type GroupOptions struct {
 	URL       string `json:"url,omitempty"`
 	Interval  int    `json:"interval,omitempty"`
-	Tolerance int    `json:"tolerance,omitempty"`
+	Tolerance *int   `json:"tolerance,omitempty"`
 	Timeout   int    `json:"timeout,omitempty"`
 	Lazy      *bool  `json:"lazy,omitempty"`
 	Strategy  string `json:"strategy,omitempty"`
@@ -287,7 +287,7 @@ func checkName(name string) error {
 }
 
 func (o *GroupOptions) check() error {
-	if o.Interval < 0 || o.Tolerance < 0 || o.Timeout < 0 {
+	if o.Interval < 0 || (o.Tolerance != nil && *o.Tolerance < 0) || o.Timeout < 0 {
 		return errors.New("interval, tolerance and timeout cannot be negative")
 	}
 	if o.Strategy != "" && !slices.Contains(loadBalanceStrategies, o.Strategy) {

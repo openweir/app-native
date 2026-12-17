@@ -579,6 +579,7 @@ fn configured(config: &TunnelConfig) -> Result<(Option<CompositionReport>, Vec<P
             .into(),
         delay_ms: None,
         tcp_delay_ms: None,
+        icmp_delay_ms: None,
     };
     let mut groups = vec![];
     for (index, group) in definitions.iter().enumerate() {
@@ -666,6 +667,7 @@ pub enum Op {
     InspectSource,
     ListGroups,
     SelectProxy,
+    TestDelay,
     HealthCheck,
     PollTraffic,
     PollConnections,
@@ -694,6 +696,7 @@ impl Op {
             Self::InspectSource => "inspect_source",
             Self::ListGroups => "list_groups",
             Self::SelectProxy => "select_proxy",
+            Self::TestDelay => "test_delay",
             Self::HealthCheck => "health_check",
             Self::PollTraffic => "poll_traffic",
             Self::PollConnections => "poll_connections",
@@ -1066,6 +1069,29 @@ impl KernelBackend for FakeKernel {
         target.now = proxy.into();
         Ok(())
     }
+    async fn test_delay(
+        &self,
+        name: &str,
+        test: DelayTest,
+        _url: &str,
+        _timeout_ms: u32,
+    ) -> Result<u32> {
+        let mut state = self.operation(Op::TestDelay)?;
+        let delay = (state.random() % 200 + 20) as u32;
+        for member in state
+            .groups
+            .iter_mut()
+            .flat_map(|g| &mut g.proxies)
+            .filter(|p| p.name == name)
+        {
+            match test {
+                DelayTest::Connect => member.delay_ms = Some(delay),
+                DelayTest::Tcp => member.tcp_delay_ms = Some(delay),
+                DelayTest::Icmp => member.icmp_delay_ms = Some(delay),
+            }
+        }
+        Ok(delay)
+    }
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<()> {
         let mut state = self.operation(Op::HealthCheck)?;
         let members = state
@@ -1083,12 +1109,13 @@ impl KernelBackend for FakeKernel {
             for member in &mut item.proxies {
                 if let Some(delay) = delays.get(&member.name) {
                     match test {
-                        DelayTest::Http => member.delay_ms = Some(*delay),
+                        DelayTest::Connect => member.delay_ms = Some(*delay),
+                        DelayTest::Icmp => member.icmp_delay_ms = Some(delay / 4),
                         DelayTest::Tcp => member.tcp_delay_ms = Some(delay / 3),
                     }
                 }
             }
-            if test == DelayTest::Http
+            if test == DelayTest::Connect
                 && item.kind == "URLTest"
                 && let Some(best) = item
                     .proxies

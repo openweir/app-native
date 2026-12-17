@@ -86,13 +86,6 @@ export interface CrashReport {
   summary: string;
 }
 
-/** Latency method, timeout in seconds and simultaneous probes. */
-export interface DelayOptions {
-  method: string;
-  timeout: number;
-  concurrency: number;
-}
-
 /** Nodes the latest delay test has measured, and in all. */
 export interface DelayProgress {
   done: number;
@@ -106,7 +99,7 @@ export interface DelayResult {
 }
 
 /** Supported delay test values. */
-export type DelayTest = "http" | "tcp";
+export type DelayTest = "connect" | "icmp" | "tcp";
 
 /** One application notification; only link events carry a payload. */
 export interface Event {
@@ -140,6 +133,8 @@ export interface Group {
   kind: string;
   now: string;
   selectable: boolean;
+  follow: string | null;
+  applying: boolean;
   autoMember: string | null;
   regions: (Region)[];
   others: (string)[];
@@ -430,6 +425,10 @@ export interface SettingsPatch {
   tunStack?: TunStack | null;
   includeAllNetworks?: boolean | null;
   warpProtocol?: string | null;
+  urlTestInterval?: number | null;
+  urlTestTimeout?: number | null;
+  urlTestTolerance?: number | null;
+  urlTestUrl?: string | null;
   delayTest?: DelayTest | null;
   perAppMode?: PerAppMode | null;
   perAppPackages?: (string)[] | null;
@@ -452,6 +451,10 @@ export interface SettingsView {
   tunStack: TunStack;
   includeAllNetworks: boolean;
   warpProtocol: string;
+  urlTestInterval: number;
+  urlTestTimeout: number;
+  urlTestTolerance: number;
+  urlTestUrl: string;
   delayTest: DelayTest;
   perAppMode: PerAppMode;
   perAppPackages: (string)[];
@@ -725,8 +728,12 @@ export interface HomeModule {
   delayProgress(): Promise<Accessor<DelayProgress>>;
   /** Select a member of a manual group. */
   selectProxy(group: string, proxy: string): Promise<void>;
+  /** Follow the fastest node in a region. */
+  chooseRegion(group: string, region: string): Promise<void>;
+  /** Measure named nodes without changing batch progress. */
+  testNodes(names: (string)[]): Promise<DelayResult>;
   /** Measure delays for one group or all groups. */
-  testDelays(group?: string | null, options?: DelayOptions | null): Promise<DelayResult>;
+  testDelays(group?: string | null): Promise<DelayResult>;
   /** List localized map regions. */
   regions(): (RegionInfo)[];
   /** A region's flag as an image source, if a host serves it. */

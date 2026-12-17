@@ -14,7 +14,7 @@ export type LanguagePref = "system" | Language
 export type Appearance = "system" | "light" | "dark"
 export type CloseAction = "hide" | "quit"
 export type TunStack = "profile" | "system" | "mips" | "gvisor" | "mixed"
-export type DelayTest = "http" | "tcp"
+export type DelayTest = "connect" | "tcp" | "icmp"
 export type PerAppMode = "off" | "include" | "exclude"
 export type LinkKind = "install" | "provider" | "ignored"
 export type EventKind = "link" | "showWindow" | "systemProxyUnavailable" | "restoreCompleted"
@@ -86,13 +86,14 @@ export interface Group {
   kind: string
   now: string
   selectable: boolean
+  follow: string | null
+  applying: boolean
   autoMember?: string | null
   regions: Region[]
   others: string[]
 }
 
 export type PanelSource = "kernel" | "configuration"
-export interface DelayOptions { method: string; timeout: number; concurrency: number }
 export interface DelayResult { method: string; fallback: boolean }
 export interface DelayProgress { done: number; total: number }
 
@@ -243,6 +244,10 @@ export interface SettingsView {
   tunStack: TunStack
   includeAllNetworks: boolean
   warpProtocol: string
+  urlTestInterval: number
+  urlTestTimeout: number
+  urlTestTolerance: number
+  urlTestUrl: string
   delayTest: DelayTest
   perAppMode: PerAppMode
   perAppPackages: string[]
@@ -264,6 +269,10 @@ export interface SettingsPatch {
   tunStack?: TunStack | null
   includeAllNetworks?: boolean | null
   warpProtocol?: string | null
+  urlTestInterval?: number | null
+  urlTestTimeout?: number | null
+  urlTestTolerance?: number | null
+  urlTestUrl?: string | null
   delayTest?: DelayTest | null
   perAppMode?: PerAppMode | null
   perAppPackages?: string[] | null
@@ -402,7 +411,9 @@ export interface App {
 export interface Home {
   panel(): Promise<Accessor<HomePanel>>
   selectProxy(group: string, proxy: string): Promise<void>
-  testDelays(group?: string | null, options?: DelayOptions | null): Promise<DelayResult>
+  chooseRegion(group: string, region: string): Promise<void>
+  testNodes(names: string[]): Promise<DelayResult>
+  testDelays(group?: string | null): Promise<DelayResult>
   delayProgress(): Promise<Accessor<DelayProgress>>
   regions(): RegionInfo[]
   flag(code: string): Promise<string | null>

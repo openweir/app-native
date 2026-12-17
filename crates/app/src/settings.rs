@@ -37,7 +37,7 @@ impl LanguagePref {
 choice!(Appearance, System => "system", Light => "light", Dark => "dark");
 choice!(CloseAction, Hide => "tray", Quit => "quit");
 choice!(TunStack, Profile => "profile", System => "system", Mixed => "mixed", Mips => "mips", Gvisor => "gvisor");
-choice!(DelayTest, Http => "http", Tcp => "tcp");
+choice!(DelayTest, Connect => "connect", Tcp => "tcp", Icmp => "icmp");
 choice!(PerAppMode, Off => "off", Include => "include", Exclude => "exclude");
 
 impl Default for SettingsView {
@@ -69,6 +69,10 @@ fn view(
         tun_stack: TunStack::read(&current.tun_stack),
         include_all_networks: mac && current.include_all_networks,
         warp_protocol: current.warp_protocol.clone(),
+        url_test_interval: current.url_test_interval,
+        url_test_timeout: current.url_test_timeout,
+        url_test_tolerance: current.url_test_tolerance,
+        url_test_url: current.url_test_url.clone(),
         delay_test: DelayTest::read(&current.delay_test),
         per_app_mode: PerAppMode::read(&current.per_app_mode),
         per_app_packages: current.per_app_packages.clone(),
@@ -203,7 +207,13 @@ impl SettingsService {
                 patch.tun_stack = Some(TunStack::Gvisor);
             }
         }
-        let mut candidate = current.clone();
+        let mut candidate = current.patched(store::SettingsPatch {
+            url_test_interval: patch.url_test_interval,
+            url_test_timeout: patch.url_test_timeout,
+            url_test_tolerance: patch.url_test_tolerance,
+            url_test_url: patch.url_test_url.clone(),
+            ..Default::default()
+        })?;
         candidate.mixed_port = patch.mixed_port.unwrap_or(current.mixed_port);
         candidate.allow_lan = patch.allow_lan.unwrap_or(current.allow_lan);
         if let Some(document) = &patch.tunnel_settings
@@ -247,6 +257,10 @@ impl SettingsService {
             tun_stack: patch.tun_stack.map(TunStack::stored),
             include_all_networks: patch.include_all_networks,
             warp_protocol: patch.warp_protocol,
+            url_test_interval: patch.url_test_interval,
+            url_test_timeout: patch.url_test_timeout,
+            url_test_tolerance: patch.url_test_tolerance,
+            url_test_url: patch.url_test_url,
             delay_test: patch.delay_test.map(DelayTest::stored),
             per_app_mode: patch.per_app_mode.map(PerAppMode::stored),
             per_app_packages: patch.per_app_packages,

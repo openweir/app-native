@@ -40,21 +40,24 @@ fn optional_delays() {
                 ..Default::default()
             },
             pb::Proxy {
+                icmp_delay_ms: Some(12),
                 tcp_delay_ms: Some(24),
                 ..Default::default()
             },
         ],
         ..Default::default()
     });
+    assert_eq!(group.proxies[1].delay(DelayTest::Icmp), Some(12));
+    assert_eq!(pb::DelayTest::from(DelayTest::Icmp), pb::DelayTest::Icmp);
     assert!(group.selectable());
     group.kind = "URLTest".into();
     assert!(!group.selectable());
-    assert_eq!(group.proxies[0].delay(DelayTest::Http), Some(0));
+    assert_eq!(group.proxies[0].delay(DelayTest::Connect), Some(0));
     assert_eq!(group.proxies[0].delay(DelayTest::Tcp), None);
-    assert_eq!(group.proxies[1].delay(DelayTest::Http), None);
+    assert_eq!(group.proxies[1].delay(DelayTest::Connect), None);
     assert_eq!(group.proxies[1].delay(DelayTest::Tcp), Some(24));
     assert_eq!(
-        pb::DelayTest::from(DelayTest::Http),
+        pb::DelayTest::from(DelayTest::Connect),
         pb::DelayTest::Unspecified
     );
     assert_eq!(pb::DelayTest::from(DelayTest::Tcp), pb::DelayTest::Tcp);
@@ -199,6 +202,7 @@ fn config_sources_options_and_overrides() {
         ..Default::default()
     };
     config.source = ConfigSource::Composition(Box::new(Composition {
+        url_test: None,
         sources: vec![CompositionSource {
             id: "profile".into(),
             name: "source".into(),

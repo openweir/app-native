@@ -153,6 +153,15 @@ impl KernelBackend for Host {
     async fn select_proxy(&self, group: &str, proxy: &str) -> Result<(), KernelError> {
         self.inner.select_proxy(group, proxy).await
     }
+    async fn test_delay(
+        &self,
+        name: &str,
+        test: client::DelayTest,
+        url: &str,
+        timeout_ms: u32,
+    ) -> Result<u32, KernelError> {
+        self.inner.test_delay(name, test, url, timeout_ms).await
+    }
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<(), KernelError> {
         self.inner.health_check(group, test).await
     }

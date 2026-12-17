@@ -6,12 +6,6 @@ use tokio::{
     task::JoinSet,
 };
 
-pub struct DelayOptions {
-    pub method: String,
-    pub timeout: u64,
-    pub concurrency: usize,
-}
-
 pub struct DelayResult {
     pub method: String,
     pub fallback: bool,
@@ -22,7 +16,8 @@ struct Snapshot {
     key: Option<String>,
     revision: u64,
     config: Configuration,
-    delays: HashMap<String, u32>,
+    delays: HashMap<String, HashMap<client::DelayTest, u32>>,
+    follows: HashMap<String, String>,
 }
 
 pub struct PolicyPanel {
@@ -69,6 +64,88 @@ impl PolicyPanel {
         self.library.dependencies().db.policy_changes()
     }
 
+    pub(crate) fn choice_events(&self) -> watch::Receiver<()> {
+        self.library.tunnel.choice_events()
+    }
+
+    pub(crate) async fn republish(&self) {
+        let snapshot = self.current.lock().await;
+        let (mode, source) = self.display();
+        self.publish(&snapshot, mode, source);
+    }
+
+    fn display(&self) -> (Mode, PanelSource) {
+        let p = self.output.borrow();
+        (p.mode, p.source)
+    }
+
+    pub(crate) async fn reconcile(&self) -> Result<(), AppError> {
+        let mut snapshot = self.current.lock().await;
+        let (mode, source) = self.display();
+        self.update(&mut snapshot, mode, source, None)
+    }
+
+    fn update(
+        &self,
+        snapshot: &mut Snapshot,
+        mode: Mode,
+        source: PanelSource,
+        initial: Option<&str>,
+    ) -> Result<(), AppError> {
+        if let Some(key) = &snapshot.key {
+            let test = self.library.dependencies().settings.with(delay_test);
+            let mut removed = false;
+            for group in &mut snapshot.config.groups {
+                let Some(region) = snapshot.follows.get(&group.name) else {
+                    continue;
+                };
+                let view = group_view(group, test, &snapshot.config.regions);
+                let best = view
+                    .regions
+                    .iter()
+                    .find(|r| &r.code == region)
+                    .and_then(|r| {
+                        r.nodes.iter().min_by_key(|node| {
+                            let delay = if source == PanelSource::Kernel {
+                                node.delay_ms
+                            } else {
+                                snapshot
+                                    .delays
+                                    .get(&node.name)
+                                    .and_then(|results| results.get(&test))
+                                    .copied()
+                            };
+                            delay.filter(|v| *v > 0).unwrap_or(u32::MAX)
+                        })
+                    });
+                if let Some(node) = best.filter(|_| group.selectable()) {
+                    if (initial == Some(group.name.as_str()) || group.now != node.name)
+                        && self.library.tunnel.choose(key, group, &node.name)?
+                    {
+                        group.now.clone_from(&node.name);
+                        snapshot.revision += 1;
+                    }
+                } else {
+                    snapshot.follows.remove(&group.name);
+                    removed = true;
+                }
+            }
+            if removed {
+                self.save_follows(snapshot)?;
+            }
+        }
+        self.publish(snapshot, mode, source);
+        Ok(())
+    }
+
+    fn save_follows(&self, snapshot: &Snapshot) -> Result<(), AppError> {
+        if let Some(key) = &snapshot.key {
+            store::State(&self.library.dependencies().db)
+                .set(&format!("follow:{key}"), &snapshot.follows)?;
+        }
+        Ok(())
+    }
+
     fn publish(&self, snapshot: &Snapshot, mode: Mode, source: PanelSource) {
         let test = self.library.dependencies().settings.with(delay_test);
         let mut panel = project(
@@ -78,6 +155,13 @@ impl PolicyPanel {
             source,
             &snapshot.config.regions,
         );
+        if let Some(key) = &snapshot.key {
+            let pending = self.library.tunnel.pending_choices(key);
+            for group in &mut panel.groups {
+                group.follow = snapshot.follows.get(&group.name).cloned();
+                group.applying = pending.contains_key(&group.name);
+            }
+        }
         if source == PanelSource::Configuration {
             for node in panel
                 .groups
@@ -85,7 +169,11 @@ impl PolicyPanel {
                 .flat_map(|group| &mut group.regions)
                 .flat_map(|region| &mut region.nodes)
             {
-                node.delay_ms = snapshot.delays.get(&node.name).copied();
+                node.delay_ms = snapshot
+                    .delays
+                    .get(&node.name)
+                    .and_then(|results| results.get(&test))
+                    .copied();
             }
         }
         self.output
@@ -124,10 +212,19 @@ impl PolicyPanel {
                 }
             }
         }
-        let test = deps.settings.with(delay_test);
         for proxy in groups.iter().flat_map(|group| &group.proxies) {
-            if let Some(delay) = proxy.delay(test) {
-                snapshot.delays.insert(proxy.name.clone(), delay);
+            for test in [
+                client::DelayTest::Connect,
+                client::DelayTest::Tcp,
+                client::DelayTest::Icmp,
+            ] {
+                if let Some(delay) = proxy.delay(test) {
+                    snapshot
+                        .delays
+                        .entry(proxy.name.clone())
+                        .or_default()
+                        .insert(test, delay);
+                }
             }
         }
         snapshot.config = Configuration {
@@ -144,7 +241,14 @@ impl PolicyPanel {
         let deps = self.library.dependencies();
         let switched = key != snapshot.key;
         if switched {
+            let follows = match &key {
+                Some(key) => store::State(&deps.db)
+                    .get(&format!("follow:{key}"))?
+                    .unwrap_or_default(),
+                None => HashMap::new(),
+            };
             *snapshot = Snapshot {
+                follows,
                 key,
                 ..Default::default()
             };
@@ -197,8 +301,12 @@ impl PolicyPanel {
         } else if !switched && self.output.borrow().mode == deps.settings.with(crate::saved_mode) {
             return Ok(());
         }
-        self.publish(&snapshot, deps.settings.with(crate::saved_mode), source);
-        Ok(())
+        self.update(
+            &mut snapshot,
+            deps.settings.with(crate::saved_mode),
+            source,
+            None,
+        )
     }
 
     pub async fn select(&self, group: &str, proxy: &str) -> Result<(), AppError> {
@@ -225,131 +333,162 @@ impl PolicyPanel {
         }
         *revision += 1;
         item.now = proxy.into();
+        if snapshot.follows.remove(group).is_some() {
+            self.save_follows(&snapshot)?;
+        }
         self.publish(&snapshot, mode, source);
         Ok(())
+    }
+
+    pub async fn choose_region(&self, group: &str, region: &str) -> Result<(), AppError> {
+        let mut snapshot = self.current.lock().await;
+        let (mode, source) = self.display();
+        if !self
+            .output
+            .borrow()
+            .groups
+            .iter()
+            .any(|g| g.name == group && g.selectable && g.regions.iter().any(|r| r.code == region))
+        {
+            return Err(AppError::new(
+                "invalid_request",
+                "Unknown group or region",
+                false,
+            ));
+        }
+        snapshot.follows.insert(group.into(), region.into());
+        self.save_follows(&snapshot)?;
+        self.update(&mut snapshot, mode, source, Some(group))
     }
 
     pub async fn measure(
         &self,
         group: Option<String>,
-        options: Option<DelayOptions>,
+        nodes: Option<Vec<String>>,
     ) -> Result<DelayResult, AppError> {
         let _batch = self.probes.lock().await;
         let deps = self.library.dependencies();
-        let options = options.unwrap_or_else(|| DelayOptions {
-            method: deps.settings.with(|s| s.delay_test.clone()),
-            timeout: 5,
-            concurrency: 8,
-        });
+        let settings = deps.settings.current();
+        let test = delay_test(&settings);
+        let timeout_ms = settings.url_test_timeout * 1000;
         let snapshot = self.current.lock().await;
         let panel = self.output.borrow().clone();
-        let mut names: Vec<_> = panel
+        let live = panel.source == PanelSource::Kernel;
+        let progress = nodes.is_none();
+        let mut names = nodes.unwrap_or_else(|| {
+            panel
+                .groups
+                .iter()
+                .filter(|g| group.as_ref().is_none_or(|n| n == &g.name))
+                .map(|g| g.name.clone())
+                .collect()
+        });
+        let groups: HashMap<_, _> = snapshot
+            .config
             .groups
             .iter()
-            .filter(|item| group.as_ref().is_none_or(|name| name == &item.name))
-            .map(|item| item.name.clone())
+            .map(|g| (g.name.as_str(), g))
             .collect();
-        if panel.source == PanelSource::Kernel {
-            let key = snapshot.key.clone();
-            drop(snapshot);
-            let (test, method) = deps
-                .settings
-                .with(|s| (delay_test(s), s.delay_test.clone()));
-            let members = |name: &str| {
-                panel
-                    .groups
-                    .iter()
-                    .filter(|item| item.name == name)
-                    .flat_map(|item| &item.regions)
-                    .flat_map(|region| &region.nodes)
-                    .map(|node| node.name.clone())
-                    .collect::<Vec<_>>()
-            };
-            let total = names
-                .iter()
-                .flat_map(|name| members(name))
-                .collect::<HashSet<_>>()
-                .len();
-            let mut measured = HashSet::new();
-            self.report(0, total);
-            for name in names {
-                deps.backend.health_check(&name, test).await?;
-                measured.extend(members(&name));
-                self.report(measured.len(), total);
+        let members: HashSet<_> = snapshot
+            .config
+            .groups
+            .iter()
+            .flat_map(|g| &g.proxies)
+            .filter(|p| !matches!(p.kind.as_str(), "Direct" | "Reject"))
+            .map(|p| p.name.as_str())
+            .collect();
+        let mut seen = HashSet::new();
+        let mut targets = Vec::new();
+        while let Some(name) = names.pop() {
+            if !seen.insert(name.clone()) {
+                continue;
             }
-            let current = self.current.lock().await;
-            if current.key == key
-                && self.output.borrow().source == PanelSource::Kernel
-                && let Some(current) = self.load_kernel(current).await?
-            {
-                let mode = self.output.borrow().mode;
-                self.publish(&current, mode, PanelSource::Kernel);
+            if let Some(g) = groups.get(name.as_str()) {
+                if progress {
+                    names.extend(g.proxies.iter().map(|m| m.name.clone()));
+                }
+            } else if live && members.contains(name.as_str()) {
+                targets.push((name, None));
+            } else if !live && let Some(endpoint) = snapshot.config.endpoints.get(&name) {
+                targets.push((name, Some(endpoint.clone())));
             }
-            return Ok(DelayResult {
-                method,
-                fallback: false,
-            });
         }
-        let mut targets = HashMap::new();
-        let key = {
-            let mut seen = HashSet::new();
-            while let Some(name) = names.pop() {
-                if !seen.insert(name.clone()) {
-                    continue;
-                }
-                if let Some(group) = snapshot
-                    .config
-                    .groups
-                    .iter()
-                    .find(|group| group.name == name)
-                {
-                    names.extend(group.proxies.iter().map(|item| item.name.clone()));
-                } else if let Some(endpoint) = snapshot.config.endpoints.get(&name) {
-                    targets.insert(name, endpoint.clone());
-                }
-            }
-            snapshot.key.clone()
-        };
+        let key = snapshot.key.clone();
         drop(snapshot);
         let total = targets.len();
         let mut done = 0;
-        self.report(done, total);
-        let timeout = Duration::from_secs(options.timeout.clamp(1, 15));
+        if progress {
+            self.report(0, total);
+        }
+        let mut fallback = !live && test == client::DelayTest::Connect;
         let mut pending = JoinSet::new();
         let mut targets = targets.into_iter();
         loop {
-            while pending.len() < options.concurrency.clamp(1, 16) {
-                let Some((name, (server, port))) = targets.next() else {
+            while pending.len() < 8 {
+                let Some((name, endpoint)) = targets.next() else {
                     break;
                 };
+                let backend = deps.backend.clone();
+                let url = settings.url_test_url.clone();
                 pending.spawn(async move {
-                    let delay = net::tcp_delay(&server, port, timeout).await;
-                    (name, (server, port), delay)
+                    let mut replaced = false;
+                    let delay = if let Some((server, port)) = &endpoint {
+                        let timeout = Duration::from_millis(timeout_ms.into());
+                        if test == client::DelayTest::Icmp {
+                            match net::icmp_delay(server, timeout).await {
+                                Some(delay) => delay,
+                                None => {
+                                    replaced = true;
+                                    net::tcp_delay(server, *port, timeout).await
+                                }
+                            }
+                        } else {
+                            net::tcp_delay(server, *port, timeout).await
+                        }
+                    } else {
+                        backend
+                            .test_delay(&name, test, &url, timeout_ms)
+                            .await
+                            .unwrap_or(0)
+                    };
+                    (name, endpoint, delay, replaced)
                 });
             }
             let Some(result) = pending.join_next().await else {
                 break;
             };
-            let (name, endpoint, delay) =
+            let (name, endpoint, delay, replaced) =
                 result.map_err(|_| AppError::new("cancelled", "Probe cancelled", true))?;
+            fallback |= replaced;
             done += 1;
-            self.report(done, total);
+            if progress {
+                self.report(done, total);
+            }
             let mut snapshot = self.current.lock().await;
-            if snapshot.key != key || self.output.borrow().source != PanelSource::Configuration {
+            if snapshot.key != key || self.output.borrow().source != panel.source {
                 break;
             }
-            if snapshot.config.endpoints.get(&name) == Some(&endpoint) {
-                snapshot.delays.insert(name, delay);
+            if !live && snapshot.config.endpoints.get(&name) == endpoint.as_ref() {
+                snapshot.delays.entry(name).or_default().insert(test, delay);
             }
         }
-        let snapshot = self.current.lock().await;
-        let mode = self.output.borrow().mode;
-        if self.output.borrow().source == PanelSource::Configuration {
-            self.publish(&snapshot, mode, PanelSource::Configuration);
+        let mut snapshot = self.current.lock().await;
+        if snapshot.key == key && self.output.borrow().source == panel.source {
+            if live {
+                if let Some(mut current) = self.load_kernel(snapshot).await? {
+                    self.update(&mut current, self.display().0, panel.source, None)?;
+                }
+            } else {
+                self.update(&mut snapshot, self.display().0, panel.source, None)?;
+            }
         }
         Ok(DelayResult {
-            method: "tcp".into(),
-            fallback: options.method != "tcp",
+            method: if fallback {
+                "tcp".into()
+            } else {
+                settings.delay_test
+            },
+            fallback,
         })
     }
 }

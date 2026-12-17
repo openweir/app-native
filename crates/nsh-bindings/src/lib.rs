@@ -207,7 +207,8 @@ pub enum TunStack {
 /// Supported delay test values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy, PropEnum)]
 pub enum DelayTest {
-    Http,
+    Connect,
+    Icmp,
     Tcp,
 }
 
@@ -371,6 +372,8 @@ mirror! {
         kind: String,
         now: String,
         selectable: bool,
+        follow: Option<String>,
+        applying: bool,
         auto_member: Option<String>,
         regions: Vec<Region>,
         others: Vec<String>,
@@ -382,11 +385,6 @@ mirror! {
 pub enum PanelSource {
     Kernel,
     Configuration,
-}
-
-mirror! {
-    /// Latency method, timeout in seconds and simultaneous probes.
-    DelayOptions { method: String, timeout: f64, concurrency: f64 }
 }
 
 mirror! {
@@ -594,6 +592,10 @@ mirror! {
         tun_stack: TunStack,
         include_all_networks: bool,
         warp_protocol: String,
+        url_test_interval: f64,
+        url_test_timeout: f64,
+        url_test_tolerance: f64,
+        url_test_url: String,
         delay_test: DelayTest,
         per_app_mode: PerAppMode,
         per_app_packages: Vec<String>,
@@ -619,6 +621,10 @@ pub struct SettingsPatch {
     pub tun_stack: Option<TunStack>,
     pub include_all_networks: Option<bool>,
     pub warp_protocol: Option<String>,
+    pub url_test_interval: Option<f64>,
+    pub url_test_timeout: Option<f64>,
+    pub url_test_tolerance: Option<f64>,
+    pub url_test_url: Option<String>,
     pub delay_test: Option<DelayTest>,
     pub per_app_mode: Option<PerAppMode>,
     pub per_app_packages: Option<Vec<String>>,
@@ -961,20 +967,34 @@ impl Home {
             .map_err(live::code)
     }
 
-    /// Measure delays for one group or all groups.
-    pub async fn test_delays(
-        group: Option<String>,
-        options: Option<DelayOptions>,
-    ) -> Result<DelayResult, String> {
-        let options = options.map(|options| app::DelayOptions {
-            method: options.method,
-            timeout: whole(options.timeout),
-            concurrency: whole(options.concurrency) as usize,
-        });
+    /// Follow the fastest node in a region.
+    pub async fn choose_region(group: String, region: String) -> Result<(), String> {
+        live::app()
+            .ok_or("unavailable")?
+            .home
+            .choose_region(group, region)
+            .await
+            .map_err(live::code)
+    }
+    /// Measure named nodes without changing batch progress.
+    pub async fn test_nodes(names: Vec<String>) -> Result<DelayResult, String> {
         let result = live::app()
             .ok_or("unavailable")?
             .home
-            .measure(group, options)
+            .test_nodes(names)
+            .await
+            .map_err(live::code)?;
+        Ok(DelayResult {
+            method: result.method,
+            fallback: result.fallback,
+        })
+    }
+    /// Measure delays for one group or all groups.
+    pub async fn test_delays(group: Option<String>) -> Result<DelayResult, String> {
+        let result = live::app()
+            .ok_or("unavailable")?
+            .home
+            .test_delays(group)
             .await
             .map_err(live::code)?;
         Ok(DelayResult {

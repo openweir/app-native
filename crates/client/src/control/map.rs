@@ -58,7 +58,8 @@ impl From<pb::LogLevel> for LogLevel {
 impl From<DelayTest> for pb::DelayTest {
     fn from(value: DelayTest) -> Self {
         match value {
-            DelayTest::Http => Self::Unspecified,
+            DelayTest::Connect => Self::Unspecified,
+            DelayTest::Icmp => Self::Icmp,
             DelayTest::Tcp => Self::Tcp,
         }
     }
@@ -313,6 +314,12 @@ impl From<&MeshNetwork> for pb::MeshNetwork {
 impl From<&Composition> for pb::Composition {
     fn from(value: &Composition) -> Self {
         Self {
+            url_test: value.url_test.as_ref().map(|s| pb::UrlTestSettings {
+                url: s.url.clone(),
+                interval: s.interval,
+                timeout_ms: s.timeout_ms,
+                tolerance: s.tolerance,
+            }),
             sources: value.sources.iter().map(Into::into).collect(),
             plan_json: value.plan_json.clone(),
             info_filter: value.info_filter.clone(),
@@ -434,6 +441,7 @@ impl From<pb::Proxy> for Proxy {
             name: value.name,
             kind: value.r#type,
             delay_ms: value.delay_ms,
+            icmp_delay_ms: value.icmp_delay_ms,
             tcp_delay_ms: value.tcp_delay_ms,
         }
     }

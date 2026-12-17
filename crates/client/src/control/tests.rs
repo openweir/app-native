@@ -484,6 +484,7 @@ async fn service_host_maps_status_groups_and_traffic() {
                 r#type: "VLESS".into(),
                 delay_ms: Some(68),
                 tcp_delay_ms: Some(0),
+                icmp_delay_ms: None,
             },
             pb::Proxy {
                 name: "X".into(),
@@ -536,7 +537,7 @@ async fn service_host_maps_status_groups_and_traffic() {
             .collect::<Vec<_>>(),
         [(Some(68), Some(0)), (None, None)]
     );
-    host.health_check(&group.name, DelayTest::Http)
+    host.health_check(&group.name, DelayTest::Connect)
         .await
         .unwrap();
     host.health_check(&group.name, DelayTest::Tcp)

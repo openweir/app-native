@@ -32,17 +32,36 @@ macro_rules! preferences {
             #[cfg(test)]
             const SCOPES: &[(&str, &str)] = &[$((stringify!($field), stringify!($scope)),)*];
 
-            fn load(&mut self, key: &str, json: &str) {
+            pub fn synced_value(&self, key: &str) -> serde_json::Value {
+                match key {
+                    $(stringify!($field) if stringify!($scope) == "synced" =>
+                        serde_json::json!(self.$field),)*
+                    _ => serde_json::Value::Null,
+                }
+            }
+
+            pub fn valid_synced(key: &str, value: &serde_json::Value) -> bool {
+                let mut settings = Self::default();
+                settings.load(key, &value.to_string()) && !settings.synced_value(key).is_null()
+            }
+
+            fn load(&mut self, key: &str, json: &str) -> bool {
+                if key == "delay_test" && serde_json::from_str::<String>(json).is_ok_and(|v| v == "http") {
+                    self.delay_test = "connect".into();
+                    return true;
+                }
                 match key {
                     $(stringify!($field) => {
                         if let Ok(value) = serde_json::from_str::<$kind>(json)
                             $(&& ($check)(&value))?
                         {
                             self.$field = value;
+                            return true;
                         }
                     })*
                     _ => {}
                 }
+                false
             }
 
             fn apply(&mut self, patch: SettingsPatch) -> Result<Changes, StoreError> {
@@ -73,7 +92,11 @@ preferences! {
     local tun_stack: String = "mips".into(), check |value: &str| matches!(value, "profile" | "system" | "mips" | "gvisor" | "mixed");
     local include_all_networks: bool = false;
     local warp_protocol: String = "masque-h2".into(), check |value: &str| matches!(value, "masque-h2" | "masque-h3" | "wireguard");
-    synced delay_test: String = "http".into(), check |value: &str| matches!(value, "http" | "tcp");
+    synced delay_test: String = "connect".into(), check |value: &str| matches!(value, "connect" | "tcp" | "icmp");
+    synced url_test_interval: u32 = 600, check |value: &u32| (30..=86_400).contains(value);
+    synced url_test_timeout: u32 = 3, check |value: &u32| (1..=30).contains(value);
+    synced url_test_tolerance: u32 = 0, check |value: &u32| *value <= 5000;
+    synced url_test_url: String = "http://www.gstatic.com/generate_204".into(), check |value: &str| url::Url::parse(value).is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host());
     local per_app_mode: String = "off".into(), check |value: &str| matches!(value, "off" | "include" | "exclude");
     local per_app_packages: Vec<String> = Vec::new(), check |packages: &[String]| packages.iter().all(|name| !name.trim().is_empty());
     local notifications: bool = true;
@@ -130,6 +153,13 @@ struct Inner {
 #[derive(Clone)]
 pub struct SettingsStore(Arc<Inner>);
 
+impl Settings {
+    pub fn patched(&self, patch: SettingsPatch) -> Result<Self, StoreError> {
+        let mut next = self.clone();
+        next.apply(patch)?;
+        Ok(next)
+    }
+}
 impl SettingsStore {
     pub fn new(db: Arc<Database>) -> Result<Self, StoreError> {
         let current = watch::Sender::new(db.read(read)?);

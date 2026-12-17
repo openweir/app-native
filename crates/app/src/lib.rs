@@ -81,7 +81,8 @@ pub enum TunStack {
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum DelayTest {
-    Http,
+    Connect,
+    Icmp,
     Tcp,
 }
 
@@ -207,6 +208,8 @@ pub struct Group {
     pub kind: String,
     pub now: String,
     pub selectable: bool,
+    pub follow: Option<String>,
+    pub applying: bool,
     pub auto_member: Option<String>,
     pub regions: Vec<Region>,
     pub others: Vec<String>,
@@ -375,6 +378,10 @@ pub struct SettingsView {
     pub tun_stack: TunStack,
     pub include_all_networks: bool,
     pub warp_protocol: String,
+    pub url_test_interval: u32,
+    pub url_test_timeout: u32,
+    pub url_test_tolerance: u32,
+    pub url_test_url: String,
     pub delay_test: DelayTest,
     pub per_app_mode: PerAppMode,
     pub per_app_packages: Vec<String>,
@@ -397,6 +404,10 @@ pub struct SettingsPatch {
     pub tun_stack: Option<TunStack>,
     pub include_all_networks: Option<bool>,
     pub warp_protocol: Option<String>,
+    pub url_test_interval: Option<u32>,
+    pub url_test_timeout: Option<u32>,
+    pub url_test_tolerance: Option<u32>,
+    pub url_test_url: Option<String>,
     pub delay_test: Option<DelayTest>,
     pub per_app_mode: Option<PerAppMode>,
     pub per_app_packages: Option<Vec<String>>,
@@ -640,7 +651,7 @@ mod tunnel;
 pub use tunnel::{TunnelService, saved_mode};
 
 mod home;
-pub use home::{DelayOptions, DelayResult, HomeService, PlaceNamesZh, PolicyPanel};
+pub use home::{DelayResult, HomeService, PlaceNamesZh, PolicyPanel};
 pub use net::place::Place;
 
 pub struct ProfilesService {

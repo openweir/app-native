@@ -102,6 +102,15 @@ impl KernelBackend for Host {
     async fn select_proxy(&self, group: &str, proxy: &str) -> Result<(), KernelError> {
         self.inner.select_proxy(group, proxy).await
     }
+    async fn test_delay(
+        &self,
+        name: &str,
+        test: client::DelayTest,
+        url: &str,
+        timeout_ms: u32,
+    ) -> Result<u32, KernelError> {
+        self.inner.test_delay(name, test, url, timeout_ms).await
+    }
     async fn health_check(&self, group: &str, test: client::DelayTest) -> Result<(), KernelError> {
         self.inner.health_check(group, test).await
     }
@@ -479,4 +488,39 @@ async fn what_opening_at_login_does() {
             platform != ClientPlatform::MacOs
         );
     }
+}
+
+#[tokio::test]
+async fn latency_changes_reload_with_the_saved_values() {
+    let (_dir, host, _item, app) = fixture(ClientPlatform::Windows).await;
+    app.tunnel.connect().await.unwrap();
+    app.settings
+        .update(SettingsPatch {
+            url_test_timeout: Some(12),
+            url_test_interval: Some(123),
+            url_test_tolerance: Some(99),
+            url_test_url: Some("https://example.org/check".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(host.applied.lock().unwrap().len(), 2);
+    let client::ConfigSource::Composition(input) =
+        app.shared._library.tunnel.preview_config().unwrap().source
+    else {
+        panic!()
+    };
+    let s = input.url_test.unwrap();
+    assert_eq!((s.timeout_ms, s.interval, s.tolerance), (12000, 123, 99));
+    assert_eq!(s.url, "https://example.org/check");
+    assert!(
+        app.settings
+            .update(SettingsPatch {
+                url_test_timeout: Some(31),
+                ..Default::default()
+            })
+            .await
+            .is_err()
+    );
+    assert_eq!(host.applied.lock().unwrap().len(), 2);
 }

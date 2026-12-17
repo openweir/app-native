@@ -197,8 +197,24 @@ func (e *Engine) groupToProto(proxy C.Proxy, group outboundgroup.ProxyGroup, sor
 		} else if testedURL(member, url) {
 			entry.DelayMs = new(uint32)
 		}
-		if delay, tested := e.tcpDelay(member); tested {
-			entry.TcpDelayMs = &delay
+		if manual, ok := e.probe(member, 0); ok {
+			var last time.Time
+			if h, ok := member.(interface{ DelayHistoryForTestUrl(string) []C.DelayHistory }); ok {
+				if records := h.DelayHistoryForTestUrl(url); len(records) > 0 {
+					last = records[len(records)-1].Time
+				}
+			}
+			if manual.at.After(last) {
+				entry.DelayMs = &manual.delay
+			}
+		}
+		if node, ok := tcpNode(member); ok {
+			if r, ok := e.probe(node, controlpb.DelayTest_DELAY_TEST_TCP); ok {
+				entry.TcpDelayMs = &r.delay
+			}
+			if r, ok := e.probe(node, controlpb.DelayTest_DELAY_TEST_ICMP); ok {
+				entry.IcmpDelayMs = &r.delay
+			}
 		}
 		out.Proxies = append(out.Proxies, entry)
 	}
@@ -282,8 +298,8 @@ func (e *Engine) HealthCheck(ctx context.Context, name string, test controlpb.De
 	e.lifecycle.RUnlock()
 	ctx, cancel := context.WithTimeout(ctx, defaultDelayTimeout)
 	defer cancel()
-	if test == controlpb.DelayTest_DELAY_TEST_TCP {
-		e.testTCP(ctx, targets)
+	if test != controlpb.DelayTest_DELAY_TEST_UNSPECIFIED {
+		e.testNodes(ctx, targets, test)
 		return nil
 	}
 	var wg sync.WaitGroup
@@ -301,7 +317,7 @@ func (e *Engine) HealthCheck(ctx context.Context, name string, test controlpb.De
 
 func checkDelayTest(test controlpb.DelayTest) error {
 	switch test {
-	case controlpb.DelayTest_DELAY_TEST_UNSPECIFIED, controlpb.DelayTest_DELAY_TEST_TCP:
+	case controlpb.DelayTest_DELAY_TEST_UNSPECIFIED, controlpb.DelayTest_DELAY_TEST_TCP, controlpb.DelayTest_DELAY_TEST_ICMP:
 		return nil
 	}
 	return fmt.Errorf("%w: unknown delay test %v", ErrInvalidArgument, test)
@@ -332,15 +348,15 @@ func (e *Engine) TestDelay(ctx context.Context, name, url string, timeout time.D
 	ctx, cancel := context.WithTimeout(ctx, min(timeout, maxDelayTimeout))
 	defer cancel()
 	var delay uint32
-	if test == controlpb.DelayTest_DELAY_TEST_TCP {
+	if test != controlpb.DelayTest_DELAY_TEST_UNSPECIFIED {
 		node, ok := tcpNode(proxy)
 		if !ok {
-			return 0, fmt.Errorf("%w: %q has no TCP server to dial", ErrInvalidArgument, name)
+			return 0, fmt.Errorf("%w: %q has no server to probe", ErrInvalidArgument, name)
 		}
-		delay = dialTCP(ctx, node)
-		e.recordTCPDelay(node, delay)
+		delay = e.probeNode(ctx, node, test)
 	} else {
 		measured, err := proxy.URLTest(ctx, url, nil)
+		e.recordProbe(proxy, test, uint32(measured))
 		if err != nil {
 			return 0, fmt.Errorf("delay test of %s: %w", name, err)
 		}

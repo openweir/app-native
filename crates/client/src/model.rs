@@ -23,9 +23,10 @@ pub enum Mode {
     Direct,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Copy)]
+#[derive(Debug, Clone, PartialEq, Eq, Copy, Hash)]
 pub enum DelayTest {
-    Http,
+    Connect,
+    Icmp,
     Tcp,
 }
 
@@ -252,7 +253,15 @@ pub struct MeshNetwork {
 }
 
 #[derive(Clone)]
+pub struct UrlTestSettings {
+    pub url: String,
+    pub interval: u32,
+    pub timeout_ms: u32,
+    pub tolerance: u32,
+}
+#[derive(Clone)]
 pub struct Composition {
+    pub url_test: Option<UrlTestSettings>,
     pub sources: Vec<CompositionSource>,
     pub plan_json: String,
     pub info_filter: String,
@@ -407,6 +416,7 @@ pub struct Proxy {
     pub name: String,
     pub kind: String,
     pub delay_ms: Option<u32>,
+    pub icmp_delay_ms: Option<u32>,
     pub tcp_delay_ms: Option<u32>,
 }
 
@@ -509,7 +519,8 @@ impl ProxyGroup {
 impl Proxy {
     pub fn delay(&self, test: DelayTest) -> Option<u32> {
         match test {
-            DelayTest::Http => self.delay_ms,
+            DelayTest::Connect => self.delay_ms,
+            DelayTest::Icmp => self.icmp_delay_ms,
             DelayTest::Tcp => self.tcp_delay_ms,
         }
     }

@@ -9,11 +9,12 @@ import (
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
+	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
 const (
-	tcpTestConcurrency = 32
-	maxGroupNesting    = 8
+	probeConcurrency = 8
+	maxGroupNesting  = 8
 )
 
 var tcpTypes = map[C.AdapterType]bool{
@@ -30,7 +31,12 @@ var tcpTypes = map[C.AdapterType]bool{
 	C.Sudoku:       true,
 }
 
-type tcpResult struct {
+type probeKey struct {
+	name string
+	test controlpb.DelayTest
+}
+type probeResult struct {
+	at    time.Time
 	addr  string
 	delay uint32
 }
@@ -56,36 +62,40 @@ func tcpNode(proxy C.Proxy) (C.Proxy, bool) {
 	return nil, false
 }
 
-func (e *Engine) clearTCPDelays() {
-	e.tcpMu.Lock()
-	e.tcpDelays = nil
-	e.tcpMu.Unlock()
+func (e *Engine) clearProbeResults() {
+	e.probeMu.Lock()
+	e.probeResults = nil
+	e.probeMu.Unlock()
 }
 
-func (e *Engine) recordTCPDelay(node C.Proxy, delay uint32) {
-	e.tcpMu.Lock()
-	defer e.tcpMu.Unlock()
-	if e.tcpDelays == nil {
-		e.tcpDelays = map[string]tcpResult{}
+func (e *Engine) recordProbe(node C.Proxy, test controlpb.DelayTest, delay uint32) {
+	e.probeMu.Lock()
+	defer e.probeMu.Unlock()
+	if e.probeResults == nil {
+		e.probeResults = make(map[probeKey]probeResult)
 	}
-	e.tcpDelays[node.Name()] = tcpResult{addr: node.Addr(), delay: delay}
+	e.probeResults[probeKey{node.Name(), test}] = probeResult{time.Now(), node.Addr(), delay}
 }
 
-func (e *Engine) tcpDelay(proxy C.Proxy) (uint32, bool) {
-	node, ok := tcpNode(proxy)
-	if !ok {
-		return 0, false
-	}
-	e.tcpMu.Lock()
-	result, ok := e.tcpDelays[node.Name()]
-	e.tcpMu.Unlock()
-	if !ok || result.addr != node.Addr() {
-		return 0, false
-	}
-	return result.delay, true
+func (e *Engine) probe(node C.Proxy, test controlpb.DelayTest) (probeResult, bool) {
+	e.probeMu.Lock()
+	result, ok := e.probeResults[probeKey{node.Name(), test}]
+	e.probeMu.Unlock()
+	return result, ok && result.addr == node.Addr()
 }
 
-func (e *Engine) testTCP(ctx context.Context, groups []C.Proxy) {
+func (e *Engine) probeNode(ctx context.Context, node C.Proxy, test controlpb.DelayTest) uint32 {
+	var delay uint32
+	if test == controlpb.DelayTest_DELAY_TEST_ICMP {
+		delay = dialICMP(ctx, node)
+	} else {
+		delay = dialTCP(ctx, node)
+	}
+	e.recordProbe(node, test, delay)
+	return delay
+}
+
+func (e *Engine) testNodes(ctx context.Context, groups []C.Proxy, test controlpb.DelayTest) {
 	seen := map[string]bool{}
 	var nodes []C.Proxy
 	for _, proxy := range groups {
@@ -97,7 +107,7 @@ func (e *Engine) testTCP(ctx context.Context, groups []C.Proxy) {
 			}
 		}
 	}
-	slots := make(chan struct{}, tcpTestConcurrency)
+	slots := make(chan struct{}, probeConcurrency)
 	var wg sync.WaitGroup
 	for _, node := range nodes {
 		select {
@@ -109,7 +119,7 @@ func (e *Engine) testTCP(ctx context.Context, groups []C.Proxy) {
 		}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			e.recordTCPDelay(node, dialTCP(ctx, node))
+			e.probeNode(ctx, node, test)
 		})
 	}
 	wg.Wait()

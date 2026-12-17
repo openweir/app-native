@@ -425,6 +425,13 @@ pub(super) fn restore_mode(mode: RestoreMode) -> app::RestoreMode {
 /// The page's preference changes as the application applies them: to the running tunnel, the
 /// login item and the system proxy first, then the store (the desktops, D160).
 pub(super) fn settings_patch(patch: SettingsPatch) -> Result<app::SettingsPatch, String> {
+    let number = |v: f64| {
+        if v.fract() == 0. && (0.0..=u32::MAX as f64).contains(&v) {
+            Ok(v as u32)
+        } else {
+            Err("invalid_settings".to_string())
+        }
+    };
     let port = match patch.mixed_port {
         Some(port) if port.fract() != 0.0 || !(1.0..=65535.0).contains(&port) => {
             return Err("invalid_settings".into());
@@ -456,8 +463,13 @@ pub(super) fn settings_patch(patch: SettingsPatch) -> Result<app::SettingsPatch,
         }),
         include_all_networks: patch.include_all_networks,
         warp_protocol: patch.warp_protocol,
+        url_test_interval: patch.url_test_interval.map(number).transpose()?,
+        url_test_timeout: patch.url_test_timeout.map(number).transpose()?,
+        url_test_tolerance: patch.url_test_tolerance.map(number).transpose()?,
+        url_test_url: patch.url_test_url,
         delay_test: patch.delay_test.map(|value| match value {
-            DelayTest::Http => app::DelayTest::Http,
+            DelayTest::Connect => app::DelayTest::Connect,
+            DelayTest::Icmp => app::DelayTest::Icmp,
             DelayTest::Tcp => app::DelayTest::Tcp,
         }),
         per_app_mode: patch.per_app_mode.map(|value| match value {
@@ -568,6 +580,10 @@ mod tests {
             tun_stack: Some(TunStack::Gvisor),
             include_all_networks: None,
             warp_protocol: None,
+            url_test_interval: None,
+            url_test_timeout: None,
+            url_test_tolerance: None,
+            url_test_url: None,
             delay_test: Some(DelayTest::Tcp),
             per_app_mode: None,
             per_app_packages: None,
@@ -602,6 +618,8 @@ mod tests {
             source: app::PanelSource::Kernel,
             mode: app::Mode::Global,
             groups: vec![app::Group {
+                follow: None,
+                applying: false,
                 name: "GLOBAL".into(),
                 kind: "Selector".into(),
                 now: "a".into(),

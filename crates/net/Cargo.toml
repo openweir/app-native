@@ -10,6 +10,7 @@ publish = false
 testing = []
 
 [dependencies]
+socket2 = { version = "0.6", features = ["all"] }
 base64 = "0.22"
 product.workspace = true
 serde.workspace = true

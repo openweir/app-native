@@ -23,6 +23,13 @@ pub trait KernelBackend: Send + Sync + 'static {
     ) -> Result<SourceInspection, KernelError>;
     async fn list_groups(&self) -> Result<Vec<ProxyGroup>, KernelError>;
     async fn select_proxy(&self, group: &str, proxy: &str) -> Result<(), KernelError>;
+    async fn test_delay(
+        &self,
+        name: &str,
+        test: DelayTest,
+        url: &str,
+        timeout_ms: u32,
+    ) -> Result<u32, KernelError>;
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<(), KernelError>;
     async fn poll_traffic(&self) -> Result<Vec<TrafficSample>, KernelError>;
     async fn poll_connections(&self) -> Result<Vec<Connection>, KernelError>;

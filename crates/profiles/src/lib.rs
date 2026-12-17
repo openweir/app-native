@@ -201,6 +201,7 @@ struct PendingChoice {
 
 pub struct Tunnel {
     pending: std::sync::Mutex<BTreeMap<String, PendingChoice>>,
+    choice_events: watch::Sender<()>,
     core: Arc<library::Core>,
     proxy_unavailable: watch::Sender<bool>,
 }

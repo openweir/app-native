@@ -14,6 +14,69 @@ pub async fn tcp_delay(server: &str, port: u16, timeout: Duration) -> u32 {
         _ => 0,
     }
 }
+
+pub async fn icmp_delay(server: &str, timeout: Duration) -> Option<u32> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static SEQ: AtomicU32 = AtomicU32::new(1);
+    tokio::time::timeout(timeout, async {
+        let Ok(mut addresses) = tokio::net::lookup_host((server, 0)).await else {
+            return Some(0);
+        };
+        let Some(addr) = addresses.next() else {
+            return Some(0);
+        };
+        let v4 = addr.is_ipv4();
+        let protocol = if v4 {
+            Protocol::ICMPV4
+        } else {
+            Protocol::ICMPV6
+        };
+        let socket = [Type::DGRAM, Type::RAW]
+            .into_iter()
+            .find_map(|ty| Socket::new(Domain::for_address(addr), ty, Some(protocol)).ok())?;
+        socket.set_nonblocking(true).ok()?;
+        let socket = tokio::net::UdpSocket::from_std(socket.into()).ok()?;
+        let id = SEQ.fetch_add(1, Ordering::Relaxed).to_be_bytes();
+        let mut packet = [0u8; 12];
+        packet[0] = if v4 { 8 } else { 128 };
+        packet[4..8].copy_from_slice(&id);
+        packet[8..].copy_from_slice(&id);
+        if v4 {
+            let sum: u32 = packet
+                .chunks_exact(2)
+                .map(|b| u32::from(u16::from_be_bytes([b[0], b[1]])))
+                .sum();
+            let sum = (sum & 65535) + (sum >> 16);
+            packet[2..4].copy_from_slice(&(!((sum + (sum >> 16)) as u16)).to_be_bytes());
+        }
+        let start = tokio::time::Instant::now();
+        if socket.send_to(&packet, addr).await.is_err() {
+            return Some(0);
+        }
+        let mut buf = [0; 256];
+        loop {
+            let Ok((n, from)) = socket.recv_from(&mut buf).await else {
+                return Some(0);
+            };
+            let offset = if v4 && buf[0] >> 4 == 4 {
+                usize::from(buf[0] & 15) * 4
+            } else {
+                0
+            };
+            if from.ip() == addr.ip()
+                && n == offset + packet.len()
+                && buf[offset] == if v4 { 0 } else { 129 }
+                && buf[offset + 6..n] == packet[6..]
+            {
+                return Some(start.elapsed().as_millis().clamp(1, u32::MAX as u128) as u32);
+            }
+        }
+    })
+    .await
+    .unwrap_or(Some(0))
+}
+
 #[cfg(any(test, feature = "testing"))]
 type PendingReply =
     std::pin::Pin<Box<dyn Future<Output = Result<reqwest::Response, NetError>> + Send>>;

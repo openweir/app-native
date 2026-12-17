@@ -251,6 +251,7 @@ impl Session {
         let mut ticks = 0;
         let mut immediate = *visible.borrow_and_update() || self.login.load(Ordering::Acquire);
         let mut edits = self.panel.edits();
+        let mut choices = self.panel.choice_events();
         library.mark_changed();
         loop {
             if !immediate {
@@ -260,6 +261,11 @@ impl Session {
                     self.login.load(Ordering::Acquire),
                 );
                 tokio::select! {
+                    changed = choices.changed() => {
+                        if changed.is_err() { return; }
+                        self.panel.republish().await;
+                        continue;
+                    },
                     changed = edits.changed() => {
                         if changed.is_err() { return; }
                         library.mark_changed();
@@ -283,6 +289,9 @@ impl Session {
                     changed = preferences.changed() => {
                         if changed.is_err() { return; }
                         let next = preferences.borrow_and_update().clone();
+                        if previous.delay_test != next.delay_test {
+                            let _ = self.panel.reconcile().await;
+                        }
                         previous.mode.clone_from(&next.mode);
                         if previous == next { continue; }
                         previous = next;

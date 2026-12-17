@@ -62,7 +62,7 @@ fn persisted(store: &SettingsStore) -> Settings {
 #[test]
 fn every_setting_has_a_scope() {
     let scopes: BTreeMap<_, _> = Settings::SCOPES.iter().copied().collect();
-    assert_eq!(scopes.len(), 19);
+    assert_eq!(scopes.len(), 23);
     for key in ["language", "appearance", "delay_test"] {
         assert_eq!(scopes[key], "synced");
     }
@@ -213,7 +213,14 @@ fn update_refuses_invalid_values() {
     reject!(mixed_port, 1023);
     reject!(tun_stack, "".into());
     reject!(tun_stack, "gVisor".into());
-    reject!(delay_test, "icmp".into());
+    reject!(delay_test, "http".into());
+    reject!(url_test_interval, 29);
+    reject!(url_test_interval, 86401);
+    reject!(url_test_timeout, 0);
+    reject!(url_test_timeout, 31);
+    reject!(url_test_tolerance, 5001);
+    reject!(url_test_url, "ftp://host".into());
+    reject!(url_test_url, "https://".into());
     reject!(warp_protocol, "unknown".into());
     reject!(per_app_mode, "all".into());
     reject!(mode, "smart".into());
@@ -451,4 +458,25 @@ fn repeated_settings_reads() {
         assert_eq!(std::hint::black_box(store.with(|s| s.tun)), expected);
     }
     println!("settings {:?}", start.elapsed());
+}
+
+#[test]
+fn latency_defaults_and_legacy_method() {
+    let (_dir, store) = fixture();
+    let s = store.current();
+    assert_eq!(s.delay_test, "connect");
+    assert_eq!(
+        (
+            s.url_test_interval,
+            s.url_test_timeout,
+            s.url_test_tolerance
+        ),
+        (600, 3, 0)
+    );
+    assert_eq!(s.url_test_url, "http://www.gstatic.com/generate_204");
+    execute(
+        &store,
+        r#"INSERT INTO settings VALUES ('delay_test','"http"',2000)"#,
+    );
+    assert_eq!(persisted(&store).delay_test, "connect");
 }
