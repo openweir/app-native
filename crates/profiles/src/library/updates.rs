@@ -219,12 +219,19 @@ impl RefreshState {
         self.failed.remove(id);
     }
 
-    fn due(&self, profile: &Profile, now: f64, accounts: &[AccountSummary]) -> bool {
+    fn due(&self, profile: &Profile, now: f64, interval: f64, accounts: &[AccountSummary]) -> bool {
         account_ops::eligible(profile, accounts, now)
-            && profile.auto_update_hours > 0
             && match self.failed.get(&profile.id) {
                 Some(failed) => now - failed >= 1800.0,
-                None => now - profile.updated_at >= f64::from(profile.auto_update_hours) * 3600.0,
+                None => {
+                    let own = f64::from(profile.auto_update_hours) * 3600.0;
+                    let interval = if own > 0.0 {
+                        own.min(interval)
+                    } else {
+                        interval
+                    };
+                    now - profile.updated_at >= interval
+                }
             }
     }
 }
@@ -376,6 +383,15 @@ impl Profiles {
         if !core.deps.backend.core_available() {
             return synced;
         }
+        let every = || {
+            let settings = core.deps.settings.current();
+            settings
+                .subscription_auto_update
+                .then_some(f64::from(settings.subscription_update_hours) * 3600.0)
+        };
+        let Some(interval) = every() else {
+            return synced;
+        };
         let now = core.deps.clock.now();
         let ids: Vec<_> = {
             let refresh = core.lock.lock().await;
@@ -384,13 +400,14 @@ impl Profiles {
                 .list
                 .profiles
                 .iter()
-                .filter(|profile| refresh.due(profile, now, &state.accounts))
+                .filter(|profile| refresh.due(profile, now, interval, &state.accounts))
                 .map(|profile| profile.id.clone())
                 .collect()
         };
         let mut changed = synced.changed;
         let mut applied = synced.applied;
         for id in ids {
+            let Some(interval) = every() else { break };
             let request = {
                 let mut refresh = core.lock.lock().await;
                 let state = core.state.borrow();
@@ -398,7 +415,7 @@ impl Profiles {
                     continue;
                 };
                 let profile = &state.list.profiles[index];
-                if !refresh.due(profile, now, &state.accounts) {
+                if !refresh.due(profile, now, interval, &state.accounts) {
                     continue;
                 }
                 refresh.request(profile.clone(), false)

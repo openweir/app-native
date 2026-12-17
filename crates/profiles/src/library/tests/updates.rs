@@ -1,4 +1,5 @@
 use super::*;
+use store::SettingsPatch;
 use subscription::NotModified;
 use tokio::sync::Notify;
 
@@ -73,6 +74,17 @@ impl Scene {
         self.clock.advance(seconds);
         self.profiles().update_due().await
     }
+    fn schedule(&self, on: bool, hours: u32) {
+        self.core()
+            .deps
+            .settings
+            .update(SettingsPatch {
+                subscription_auto_update: Some(on),
+                subscription_update_hours: Some(hours),
+                ..Default::default()
+            })
+            .unwrap();
+    }
     async fn fallback(&self) {
         let id = self.import().await;
         self.profiles().remove(&id).await.unwrap();
@@ -95,7 +107,7 @@ fn hours(value: i32, enabled: bool) -> ProfileEdit {
 }
 
 #[tokio::test]
-async fn custom_update_interval_is_persisted_and_controls_when_updates_are_due() {
+async fn a_shorter_interval_of_a_subscriptions_own_applies_under_the_global_switch() {
     let mut scene = Scene::new(RULES, "en-US");
     let id = scene
         .profiles()
@@ -126,12 +138,18 @@ async fn custom_update_interval_is_persisted_and_controls_when_updates_are_due()
     scene.profiles().set_auto_update(&id, true).await.unwrap();
     assert_eq!(scene.first().auto_update_hours, 6);
     scene.profiles().edit(&id, hours(24, true)).await.unwrap();
+    scene.schedule(true, 24);
     scene.due(86399.0).await;
     assert_eq!(scene.fetch.count(), 2);
     scene.due(1.0).await;
     assert_eq!(scene.fetch.count(), 3);
     scene.profiles().edit(&id, hours(0, false)).await.unwrap();
     assert_eq!(scene.first().auto_update_hours, -24);
+    scene.due(86400.0).await;
+    assert_eq!(scene.fetch.count(), 4);
+    scene.schedule(false, 24);
+    scene.due(8640000.0).await;
+    assert_eq!(scene.fetch.count(), 4);
 }
 
 #[tokio::test]
@@ -141,8 +159,6 @@ async fn turning_automatic_updates_off_and_on_keeps_the_interval() {
     scene.profiles().edit(&id, hours(6, true)).await.unwrap();
     scene.profiles().set_auto_update(&id, false).await.unwrap();
     assert_eq!(scene.first().auto_update_hours, -6);
-    scene.due(8640000.0).await;
-    assert_eq!(scene.fetch.count(), 1);
     scene.profiles().set_auto_update(&id, true).await.unwrap();
     assert_eq!(scene.first().auto_update_hours, 6);
     scene.profiles().edit(&id, hours(8, false)).await.unwrap();
@@ -416,21 +432,18 @@ async fn failed_update_is_marked_until_the_next_success() {
 }
 
 #[tokio::test]
-async fn automatic_updates_follow_the_interval() {
+async fn automatic_updates_follow_the_global_schedule_or_a_shorter_own_interval() {
     let scene = Scene::new(RULES, "en-US");
-    let first = scene.import().await;
+    scene.import().await;
     scene.start().await;
-    let second = scene
+    scene
         .profiles()
         .import_url(UrlImport {
             auto_update: Some(false),
             ..request(NEXT)
         })
         .await
-        .unwrap()
-        .profiles
-        .remove(1)
-        .id;
+        .unwrap();
     let after_import = scene.reloads();
     assert_eq!(after_import, 1);
     scene.fetch.body(OTHER);
@@ -439,26 +452,21 @@ async fn automatic_updates_follow_the_interval() {
     assert_eq!(scene.reloads(), after_import);
     let result = scene.due(1.0).await;
     assert!(result.changed && result.applied);
-    let after_first = scene.reloads();
-    assert_eq!(after_first - after_import, 1);
-    scene
-        .profiles()
-        .set_auto_update(&first, false)
-        .await
-        .unwrap();
-    scene
-        .profiles()
-        .set_auto_update(&second, true)
-        .await
-        .unwrap();
-    assert_eq!(scene.reloads(), after_first);
-    let result = scene.due(46800.0).await;
-    assert!(result.changed && result.applied);
     assert_eq!(
         *scene.fetch.requests.lock().unwrap(),
         [URL, NEXT, URL, NEXT]
     );
-    assert_eq!(scene.reloads() - after_first, 1);
+    scene.schedule(true, 24);
+    scene.due(43200.0).await;
+    assert_eq!(
+        *scene.fetch.requests.lock().unwrap(),
+        [URL, NEXT, URL, NEXT, URL]
+    );
+    scene.due(43200.0).await;
+    assert_eq!(scene.fetch.count(), 7);
+    scene.schedule(false, 24);
+    scene.due(8640000.0).await;
+    assert_eq!(scene.fetch.count(), 7);
 }
 
 #[tokio::test]
@@ -473,16 +481,12 @@ async fn automatic_updates_recheck_queued_profiles_after_downloads() {
     };
     let pending = tokio::spawn(async move { profiles.update_due().await });
     gate.arrived.notified().await;
-    scene
-        .profiles()
-        .set_auto_update(&second, false)
-        .await
-        .unwrap();
+    scene.schedule(false, 12);
     gate.release.notify_one();
     let result = pending.await.unwrap();
     assert!(!result.changed && !result.applied);
     assert_eq!(scene.fetch.count(), 3);
-    assert_eq!(result.profiles.profiles[1].auto_update_hours, -12);
+    assert_eq!(result.profiles.profiles[1].id, second);
 }
 
 #[tokio::test]

@@ -74,6 +74,8 @@ fn view(
         url_test_tolerance: current.url_test_tolerance,
         url_test_url: current.url_test_url.clone(),
         sort_by_latency: current.sort_by_latency,
+        subscription_auto_update: current.subscription_auto_update,
+        subscription_update_hours: current.subscription_update_hours,
         delay_test: DelayTest::read(&current.delay_test),
         per_app_mode: PerAppMode::read(&current.per_app_mode),
         per_app_packages: current.per_app_packages.clone(),
@@ -184,6 +186,9 @@ impl SettingsService {
         let current = shared._settings.current();
         if patch.mixed_port.is_some_and(|port| port < 1024)
             || patch
+                .subscription_update_hours
+                .is_some_and(|hours| !(1..=720).contains(&hours))
+            || patch
                 .warp_protocol
                 .as_deref()
                 .is_some_and(|value| !matches!(value, "masque-h2" | "masque-h3" | "wireguard"))
@@ -263,6 +268,8 @@ impl SettingsService {
             url_test_tolerance: patch.url_test_tolerance,
             url_test_url: patch.url_test_url,
             sort_by_latency: patch.sort_by_latency,
+            subscription_auto_update: patch.subscription_auto_update,
+            subscription_update_hours: patch.subscription_update_hours,
             delay_test: patch.delay_test.map(DelayTest::stored),
             per_app_mode: patch.per_app_mode.map(PerAppMode::stored),
             per_app_packages: patch.per_app_packages,

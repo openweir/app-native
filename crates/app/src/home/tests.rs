@@ -382,7 +382,10 @@ fn regions_keep_the_subscription_order_with_other_last() {
     let view = panel(Mode::Rule, &[pick], DelayTest::Connect);
     let regions = &view.groups[0].regions;
     assert_eq!(
-        regions.iter().map(|region| region.code.as_str()).collect::<Vec<_>>(),
+        regions
+            .iter()
+            .map(|region| region.code.as_str())
+            .collect::<Vec<_>>(),
         ["JP", "HK", "ZZ"]
     );
     assert_eq!(regions[0].nodes.len(), 2);
@@ -846,7 +849,12 @@ async fn offline_targeted_icmp_uses_the_saved_method_or_tcp_fallback() {
 
 #[test]
 fn a_region_lists_its_fastest_nodes_first_and_unmeasured_ones_last() {
-    let delays = [("香港 01", None), ("香港 02", Some(90)), ("香港 03", Some(0)), ("香港 04", Some(40))];
+    let delays = [
+        ("香港 01", None),
+        ("香港 02", Some(90)),
+        ("香港 03", Some(0)),
+        ("香港 04", Some(40)),
+    ];
     let pick = ProxyGroup {
         name: "Pick".into(),
         kind: "Selector".into(),
@@ -909,7 +917,11 @@ async fn turning_latency_sorting_off_lists_nodes_in_subscription_order() {
     };
     let measured = tokyo(&app.home.panel().borrow());
     assert_eq!(measured.len(), 4);
-    assert!(measured.windows(2).all(|pair| pair[0].delay_ms <= pair[1].delay_ms));
+    assert!(
+        measured
+            .windows(2)
+            .all(|pair| pair[0].delay_ms <= pair[1].delay_ms)
+    );
     app.settings
         .update(SettingsPatch {
             sort_by_latency: Some(false),

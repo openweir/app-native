@@ -632,3 +632,13 @@ fn latency_settings_round_trip() {
     assert_eq!(source.content()["settings"], target.content()["settings"]);
     assert_eq!(target.content()["settings"].as_array().unwrap().len(), 6);
 }
+
+#[test]
+fn subscription_update_schedule_round_trips() {
+    let source = Machine::new();
+    let target = Machine::new();
+    source.run(r#"INSERT INTO settings VALUES ('subscription_auto_update','false',10),('subscription_update_hours','24',10)"#);
+    target.take(&source, Replace);
+    assert_eq!(source.content()["settings"], target.content()["settings"]);
+    assert_eq!(target.content()["settings"].as_array().unwrap().len(), 2);
+}

@@ -25,6 +25,8 @@ const SYNCED: &[&str] = &[
     "url_test_tolerance",
     "url_test_url",
     "sort_by_latency",
+    "subscription_auto_update",
+    "subscription_update_hours",
 ];
 
 #[derive(Serialize, Deserialize)]

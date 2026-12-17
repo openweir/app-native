@@ -524,3 +524,40 @@ async fn latency_changes_reload_with_the_saved_values() {
     );
     assert_eq!(host.applied.lock().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn the_subscription_schedule_is_saved_without_a_reload() {
+    let (_dir, host, _item, app) = fixture(ClientPlatform::Windows).await;
+    app.tunnel.connect().await.unwrap();
+    let applied = host.applied.lock().unwrap().len();
+    let mut settings = app.settings.settings();
+    app.settings
+        .update(SettingsPatch {
+            subscription_auto_update: Some(false),
+            subscription_update_hours: Some(24),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    timeout(
+        LIMIT,
+        settings.wait_for(|value| !value.subscription_auto_update),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(settings.borrow().subscription_update_hours, 24);
+    for hours in [0, 721] {
+        assert!(
+            app.settings
+                .update(SettingsPatch {
+                    subscription_update_hours: Some(hours),
+                    ..Default::default()
+                })
+                .await
+                .is_err()
+        );
+    }
+    assert_eq!(settings.borrow().subscription_update_hours, 24);
+    assert_eq!(host.applied.lock().unwrap().len(), applied);
+}
