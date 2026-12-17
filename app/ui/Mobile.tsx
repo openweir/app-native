@@ -488,6 +488,7 @@ export function createDragOrder(options: { height: number; count: () => number; 
     if (to !== crossed) { crossed = to; feel.select(); }
   }
   let crossed: number | null = null;
+  let granted = false;
   const stop = () => { clearInterval(timer); timer = undefined; drag.set(null); crossed = null; };
   return {
     lifted: (index: number) => drag()?.from === index,
@@ -524,7 +525,6 @@ export function createDragOrder(options: { height: number; count: () => number; 
     }).panHandlers,
     /** A row lifted by a long press, then dragged: the row keeps its tap for opening it. */
     hold: (from: number) => {
-      let granted = false;
       const pan = PanResponder.create({
         onMoveShouldSetPanResponderCapture: () => drag()?.from === from,
         onMoveShouldSetPanResponder: () => drag()?.from === from,

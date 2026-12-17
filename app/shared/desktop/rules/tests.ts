@@ -31,7 +31,7 @@ export function rulesTests(platform: Platform) {
     expect(label(app, "id:plan-default")).toBe("默认方案，内置模板，当前");
     expect(label(app, "id:plan-main-rules")).toBe("Clash 配置，来自订阅 · 只读");
     expect(label(app, "id:rule-0")).toBe("目标端口 22，端口，直连");
-    expect(label(app, "id:rule-other-row")).toBe("其他流量，以上规则都不匹配时，节点选择");
+    expect(label(app, "id:rule-other-row")).toBe("其他流量，以上规则都不匹配时，其他");
     expect(app.count(`id:rule-${added}`)).toBe(0);
   });
 

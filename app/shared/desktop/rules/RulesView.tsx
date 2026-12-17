@@ -84,7 +84,10 @@ export function RulesView(props: { page: RulesPage }) {
           </If>
         </If>
         <If when={!missed()}>
-          <If when={listed().length > 0} else={<View class="items-center" style={{ paddingVertical: 24 }}><Label tone="muted">{t.noMatch}</Label></View>}>
+          <If when={listed().length === 0 && !!text() && !probe()}>
+            <View class="items-center" style={{ paddingVertical: 24 }}><Label tone="muted">{t.noMatch}</Label></View>
+          </If>
+          <If when={listed().length > 0}>
             <Section id="rules-table" list>
               <Each of={listed()} key={item => `${item.index}:${item.rule.kind}:${item.rule.value}`}>{item => {
                 const index = () => item().index;
@@ -101,15 +104,15 @@ export function RulesView(props: { page: RulesPage }) {
                 </TableRow>;
               }}</Each>
             </Section>
-            <If when={!text() || !!probe()}>
-              <Section id="rule-other" list>
-                <TableRow id="rule-other-row" label={[ruleName(fallback()), ruleSummary(fallback()), targetName(fallback().target)].join("，")}
-                  onPress={() => open(last())} onContextMenu={menu(last())} trailing={chevron()}>
-                  <RuleText rule={fallback()} hit={false} />
-                  <Label tone="muted" lines={1}>{targetName(fallback().target)}</Label>
-                </TableRow>
-              </Section>
-            </If>
+          </If>
+          <If when={!text() || !!probe()}>
+            <Section id="rule-other" list>
+              <TableRow id="rule-other-row" label={[ruleName(fallback()), ruleSummary(fallback()), targetName(fallback().target)].join("，")}
+                onPress={() => open(last())} onContextMenu={menu(last())} trailing={chevron()}>
+                <RuleText rule={fallback()} hit={false} />
+                <Label tone="muted" lines={1}>{targetName(fallback().target)}</Label>
+              </TableRow>
+            </Section>
           </If>
         </If>
       </View>

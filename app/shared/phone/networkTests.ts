@@ -286,22 +286,20 @@ export function networkTests(platform: "ios" | "android") {
   test("a rule can send traffic to a network or a chained exit that is on (D105, as D124)", async () => {
     const app = await launch({ tab: 1 });
     await settle(app, 300);
-    await app.press("label:默认 编辑");
-    await settle(app);
-    await app.press("label:新建规则");
-    await settle(app);
-    await app.press("label:策略");
+    await app.press("id:rules-add");
     await settle(app);
     for (const option of ["家里", "WARP 出口"]) expect(app.count(`label:${option}`)).toBe(1);
     expect(app.count("label:办公室")).toBe(ios ? 0 : 1);
     expect(app.count("label:VPN Gate 出口")).toBe(0);
+    await app.type("label:匹配内容", "home.example");
     await app.press("label:家里");
     await settle(app);
-    expect(app.texts()).toContain("家里");
-    expect(app.count("label:恢复默认")).toBe(0);
-    await app.press("label:完成");
+    await app.press("id:save-rule");
     await settle(app);
-    expect(app.texts()).toContain("恢复默认");
+    expect(app.count("label:home.example，域名后缀，家里")).toBe(1);
+    await app.press("id:plan-row");
+    await settle(app);
+    expect(app.accessibility("id:plan-default")?.label ?? "").toContain("已修改");
   });
 
   test("the node form lists every protocol; on iOS what its kernel lacks is greyed (D105)", async () => {

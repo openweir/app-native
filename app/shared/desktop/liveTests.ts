@@ -26,19 +26,21 @@ export function liveTests(platform: Platform) {
     expect(label(app, "id:plan-demo-rules")).toContain("订阅");
     await app.press("id:plan-demo-rules");
     await app.clock!.runFor(300);
-    expect(app.count("text:DOMAIN-SUFFIX,example.org")).toBe(1);
-    expect(app.count("text:MATCH")).toBeGreaterThan(0);
+    expect(label(app, "id:rule-0")).toBe("example.org，域名后缀，节点选择");
+    expect(label(app, "id:rule-other-row")).toBe("其他流量，以上规则都不匹配时，直连");
     expect(app.count("id:rules-add")).toBe(0);
-    await app.type("id:rule-tester", "www.example.org");
+    await app.type("id:rule-search", "www.example.org");
     await app.clock!.runFor(600);
-    expect(app.texts().some(text => text.startsWith("www.example.org 匹配第 1 条"))).toBe(true);
-    await app.clear("id:rule-tester");
-    await app.type("id:rule-tester", "10.1.2.3");
+    expect(label(app, "id:rule-result-row")).toBe("www.example.org 命中第 1 条「example.org」，节点选择");
+    await app.clear("id:rule-search");
+    await app.type("id:rule-search", "10.1.2.3");
     await app.clock!.runFor(600);
-    expect(app.texts().some(text => text.startsWith("10.1.2.3 匹配第 2 条") && text.endsWith("DIRECT"))).toBe(true);
-    await app.press("label:策略组 1");
+    expect(label(app, "id:rule-result-row")).toBe("10.1.2.3 走「其他流量」，直连");
+    expect(app.count("id:rule-create-row")).toBe(0);
+    await app.clear("id:rule-search");
+    await app.press("label:策略组 · 1");
     await app.clock!.runFor(400);
-    expect(app.texts()).toContain("Proxy");
+    expect(app.count("id:group-Proxy")).toBe(1);
   });
 
   test("live: disconnected, the subscription's plan lists its rules all the same (D189)", async () => {
@@ -48,10 +50,10 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(600);
     await app.press("id:plan-demo-rules");
     await app.clock!.runFor(300);
-    expect(app.count("text:DOMAIN-SUFFIX,example.org")).toBe(1);
-    await app.type("id:rule-tester", "www.example.org");
+    expect(label(app, "id:rule-0")).toBe("example.org，域名后缀，节点选择");
+    await app.type("id:rule-search", "www.example.org");
     await app.clock!.runFor(600);
-    expect(app.texts().some(text => text.startsWith("www.example.org 匹配第 1 条"))).toBe(true);
+    expect(label(app, "id:rule-result-row")).toBe("www.example.org 命中第 1 条「example.org」，节点选择");
   });
 
   test("live: 组网 says what the kernel reports, and nothing while it doesn't run (D164)", async () => {
@@ -59,7 +61,7 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(600);
     await app.press("label:规则 >> nth=0");
     await app.clock!.runFor(400);
-    await app.press("label:策略组 27");
+    await app.press("label:策略组 · 27");
     await app.clock!.runFor(400);
     expect(label(app, "id:network-家里")).toContain("已停用");
     await app.press("label:首页 >> nth=0");
@@ -76,7 +78,7 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(600);
     await app.press("label:规则 >> nth=0");
     await app.clock!.runFor(400);
-    await app.press("label:策略组 27");
+    await app.press("label:策略组 · 27");
     await app.clock!.runFor(5600);
     expect(label(app, "id:network-家里")).toContain("等待登录");
     await app.press("id:network-家里-action");

@@ -138,7 +138,10 @@ export function RulesList(props: { openRule: (index: number) => void; ruleFor: (
       </If>
     </If>
     <If when={!missed()}>
-      <If when={listed().length > 0} else={<Text class="text-muted-foreground text-[15px] text-center px-8 pt-6 pb-4">{t.noMatch}</Text>}>
+      <If when={listed().length === 0 && !!text() && !probe()}>
+        <Text class="text-muted-foreground text-[15px] text-center px-8 pt-6 pb-4">{t.noMatch}</Text>
+      </If>
+      <If when={listed().length > 0}>
         <Group class="mb-3">
           <Each of={listed()} key={item => `${item.index}:${item.rule.kind}:${item.rule.value}`}>{(item, at) => {
             const index = () => item().index;
@@ -148,12 +151,12 @@ export function RulesList(props: { openRule: (index: number) => void; ruleFor: (
               move={draggable() ? by => shift(index(), by) : undefined} />;
           }}</Each>
         </Group>
-        <If when={!text() || !!probe()}>
-          <Group class="mb-3">
-            <Cell testID="rule-other" tile={tileOf(kindLook(fallback()))} title={ruleName(fallback())}
-              note={ruleSummary(fallback())} value={targetLabel(fallback().target)} chevron onPress={() => props.openRule(last())} />
-          </Group>
-        </If>
+      </If>
+      <If when={!text() || !!probe()}>
+        <Group class="mb-3">
+          <Cell testID="rule-other" tile={tileOf(kindLook(fallback()))} title={ruleName(fallback())}
+            note={ruleSummary(fallback())} value={targetLabel(fallback().target)} chevron onPress={() => props.openRule(last())} />
+        </Group>
       </If>
     </If>
   </>;
