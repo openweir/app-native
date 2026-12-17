@@ -48,11 +48,12 @@ type Host struct {
 }
 
 type RunOptions struct {
-	TUN       bool
-	MixedPort uint16
-	AllowLAN  bool
-	Stack     string
-	Mode      string
+	Selections map[string]string
+	TUN        bool
+	MixedPort  uint16
+	AllowLAN   bool
+	Stack      string
+	Mode       string
 }
 
 type Profile struct {

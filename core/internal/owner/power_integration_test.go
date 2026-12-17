@@ -84,8 +84,12 @@ rules: ["MATCH,OUT"]
 		Source:  &controlpb.StartRequest_ConfigYaml{ConfigYaml: config},
 		Options: &controlpb.RunOptions{MixedPort: uint32(port), SystemProxyEnabled: true},
 	}}})
-	if err := core.SelectProxy("OUT", "direct-b"); err != nil {
-		t.Fatal(err)
+	send(&controlpb.Request{Id: 3, Method: &controlpb.Request_SelectProxy{SelectProxy: &controlpb.SelectProxyRequest{Group: "OUT", Proxy: "direct-b"}}})
+	host.mu.Lock()
+	keptMember := host.profile.GetOptions().GetSelections()["OUT"]
+	host.mu.Unlock()
+	if keptMember != "direct-b" {
+		t.Fatalf("kept member = %q", keptMember)
 	}
 	send(&controlpb.Request{Id: 2, Method: &controlpb.Request_SetMode{SetMode: &controlpb.SetModeRequest{Mode: controlpb.Mode_MODE_GLOBAL}}})
 	host.PowerChanged(power.Event{Cycle: 1, Sleeping: true})

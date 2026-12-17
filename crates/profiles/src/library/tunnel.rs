@@ -88,7 +88,7 @@ impl Core {
     }
 }
 
-fn choice_key(state: &LibraryState) -> Option<String> {
+pub(super) fn choice_key(state: &LibraryState) -> Option<String> {
     (state.routing.plan_id.is_some() || !state.list.profiles.is_empty()).then(|| {
         format!(
             "choices:plan:{}",
@@ -160,7 +160,7 @@ impl Tunnel {
         if state.routing.mode.as_deref() != Some("profile")
             && !state.list.profiles.iter().any(|profile| profile.unread)
         {
-            return self.start_config(state, options).await;
+            return self.start_config(state).await;
         }
         core.deps.backend.prepare_start(&options).await?;
         let mut prepared = PreparedStart {
@@ -171,7 +171,7 @@ impl Tunnel {
             core.migrate().await?;
             let mut state = core.state.borrow().clone();
             core.read_unread(&mut state).await?;
-            self.start_config(state, options).await
+            self.start_config(state).await
         }
         .await;
         if result.is_err() {
@@ -181,15 +181,10 @@ impl Tunnel {
         result
     }
 
-    async fn start_config(
-        &self,
-        state: LibraryState,
-        options: RunOptions,
-    ) -> Result<(), ProfileError> {
+    async fn start_config(&self, state: LibraryState) -> Result<(), ProfileError> {
         let core = &self.core;
         let mut config = core.current_config(&state)?;
         apply_ip_stack(&mut config, &core.deps.settings.current());
-        config.options = options;
         let report = core.deps.backend.start(&config).await.map_err(|error| {
             self.switch_error(
                 error,
@@ -197,19 +192,6 @@ impl Tunnel {
                 config.options.system_proxy_enabled,
             )
         })?;
-        if let Some(key) = choice_key(&state)
-            && let Ok(Some(choices)) =
-                store::State(&core.deps.db).get::<BTreeMap<String, String>>(&key)
-            && let Ok(groups) = core.deps.backend.list_groups().await
-        {
-            for group in groups.iter().filter(|group| group.selectable()) {
-                if let Some(member) = choices.get(&group.name)
-                    && group.proxies.iter().any(|proxy| &proxy.name == member)
-                {
-                    let _ = core.deps.backend.select_proxy(&group.name, member).await;
-                }
-            }
-        }
         core.state.send_modify(|state| state.report = report);
         Ok(())
     }
@@ -261,7 +243,10 @@ impl Tunnel {
         let current = core.deps.settings.current();
         let settings = settings.unwrap_or(&current);
         apply_ip_stack(&mut config, settings);
-        config.options = run_options(settings);
+        config.options = RunOptions {
+            selections: config.options.selections,
+            ..run_options(settings)
+        };
         config.options.tun_enabled = tun.unwrap_or(status.tun_enabled);
         config.options.system_proxy_enabled = status.system_proxy_enabled;
         let report = core.deps.backend.reload(&config).await.map_err(|error| {

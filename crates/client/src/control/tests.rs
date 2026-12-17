@@ -439,6 +439,7 @@ fn config() -> TunnelConfig {
             "prepend-rules: [MATCH,DIRECT]\n".into(),
         ],
         options: RunOptions {
+            selections: Default::default(),
             tun_enabled: true,
             system_proxy_enabled: false,
             mixed_port: 9347,
@@ -606,6 +607,7 @@ async fn service_host_sends_the_config_with_validate_start_and_reload() {
     assert_eq!(
         start.options,
         Some(pb::RunOptions {
+            selections: Default::default(),
             tun_enabled: true,
             mixed_port: 9347,
             tun_stack: pb::TunStack::Mixed.into(),

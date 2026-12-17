@@ -157,6 +157,7 @@ fn config_sources_options_and_overrides() {
         source: ConfigSource::Yaml(String::new()),
         overrides: vec!["first".into(), "second".into()],
         options: RunOptions {
+            selections: [("OUT".into(), "B".into())].into(),
             tun_enabled: true,
             system_proxy_enabled: false,
             mixed_port: 65535,
@@ -179,6 +180,7 @@ fn config_sources_options_and_overrides() {
     assert_eq!(
         start.options,
         Some(pb::RunOptions {
+            selections: [("OUT".into(), "B".into())].into(),
             tun_enabled: true,
             system_proxy_enabled: false,
             mixed_port: 65535,

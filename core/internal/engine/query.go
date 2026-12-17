@@ -234,6 +234,10 @@ func (e *Engine) SelectProxy(groupName, proxyName string) error {
 	if !e.running() {
 		return ErrNotRunning
 	}
+	return selectProxy(groupName, proxyName)
+}
+
+func selectProxy(groupName, proxyName string) error {
 	proxy, _, err := findGroup(groupName)
 	if err != nil {
 		return err

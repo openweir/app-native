@@ -102,6 +102,7 @@ type Host interface {
 	RecoveryStatus() (controlpb.RecoveryState, string)
 	Stopped() error
 	ModeChanged(controlpb.Mode)
+	SelectionChanged(string, string)
 	Suspended() error
 	SetSystemProxy(enabled bool) error
 	SystemProxyEnabled() bool
@@ -469,11 +470,12 @@ func runOptions(options *controlpb.RunOptions) (admission.RunOptions, *controlpb
 		return admission.RunOptions{}, failure(CodeInvalidRequest, "unknown mode")
 	}
 	return admission.RunOptions{
-		TUN:       options.GetTunEnabled(),
-		MixedPort: uint16(options.GetMixedPort()),
-		AllowLAN:  options.GetAllowLan(),
-		Stack:     stack,
-		Mode:      mode,
+		TUN:        options.GetTunEnabled(),
+		MixedPort:  uint16(options.GetMixedPort()),
+		AllowLAN:   options.GetAllowLan(),
+		Stack:      stack,
+		Mode:       mode,
+		Selections: options.GetSelections(),
 	}, nil
 }
 
@@ -546,7 +548,14 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		if selectProxy.GetGroup() == "" || selectProxy.GetProxy() == "" {
 			return failure(CodeInvalidRequest, "select_proxy needs a group and a proxy")
 		}
-		return d.result(d.engine.SelectProxy(selectProxy.GetGroup(), selectProxy.GetProxy()))
+		group, member := selectProxy.GetGroup(), selectProxy.GetProxy()
+		if err := d.engine.SelectProxy(group, member); err != nil {
+			return d.result(err)
+		}
+		if d.host != nil {
+			d.host.SelectionChanged(group, member)
+		}
+		return empty()
 	case *controlpb.Request_HealthCheck:
 		return d.result(d.engine.HealthCheck(ctx, method.HealthCheck.GetGroup(), method.HealthCheck.GetTest()))
 	case *controlpb.Request_TestDelay:

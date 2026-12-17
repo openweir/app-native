@@ -1033,6 +1033,7 @@ mod tests {
                 "prepend-rules: [MATCH,DIRECT]\n".into(),
             ],
             options: RunOptions {
+                selections: Default::default(),
                 tun_enabled: false,
                 system_proxy_enabled: true,
                 mixed_port: 9347,

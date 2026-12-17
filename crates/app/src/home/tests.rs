@@ -82,7 +82,35 @@ async fn stopped_composition_matches_the_started_plan() {
 }
 
 #[tokio::test]
-async fn choices_survive_reopening_and_replay_only_manual_groups() {
+async fn switching_plans_while_connected_applies_each_plans_saved_member() {
+    let (_dir, host, app) = fixture().await;
+    let library = &app.shared._library;
+    let original = library.state().borrow().routing.plan_id.clone().unwrap();
+    let copy = library
+        .profiles
+        .create_plan("Copy", &original)
+        .await
+        .unwrap();
+    let tunnel = &library.tunnel;
+    tunnel
+        .choose(&tunnel.choice_key().unwrap(), "Pick", "Hong Kong")
+        .await
+        .unwrap();
+    library.profiles.use_plan(&copy, &[]).await.unwrap();
+    tunnel
+        .choose(&tunnel.choice_key().unwrap(), "Pick", "Tokyo")
+        .await
+        .unwrap();
+    app.tunnel.connect().await.unwrap();
+    for (id, expected) in [(&original, "Hong Kong"), (&copy, "Tokyo")] {
+        library.profiles.use_plan(id, &[]).await.unwrap();
+        assert_eq!(host.list_groups().await.unwrap()[0].now, expected);
+    }
+    assert_eq!(host.count("select_proxy"), 0);
+}
+
+#[tokio::test]
+async fn choices_travel_with_start_after_reopening() {
     let (dir, host, app) = fixture().await;
     let preview = offline_group(&app, |name| name == "Pick").await;
     assert_eq!(preview.groups[0].now, "Auto");
@@ -101,7 +129,7 @@ async fn choices_survive_reopening_and_replay_only_manual_groups() {
     assert_eq!(offline(&app).await.groups[0].now, "Hong Kong");
     app.set_foreground(true);
     app.tunnel.connect().await.unwrap();
-    assert_eq!(host.count("select_proxy"), 1);
+    assert_eq!(host.count("select_proxy"), 0);
     assert_eq!(host.list_groups().await.unwrap()[0].now, "Hong Kong");
     app.home
         .select_proxy("Pick".into(), "Auto".into())

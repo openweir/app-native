@@ -35,11 +35,11 @@ func (e *Engine) Validate(profile admission.Profile) (*controlpb.CompositionRepo
 
 func (e *Engine) apply(admitted *admittedConfig) {
 	e.stopGeo()
-	e.applyRuntime(admitted)
+	e.applyRuntime(admitted, admitted.prepared.Options.Selections)
 	e.startGeo(admitted)
 }
 
-func (e *Engine) applyRuntime(admitted *admittedConfig) {
+func (e *Engine) applyRuntime(admitted *admittedConfig, selections map[string]string) {
 	mesh := e.adoptMesh(admitted)
 	closeReplaced(mesh)
 	runtimeConfig := *admitted.cfg
@@ -49,6 +49,9 @@ func (e *Engine) applyRuntime(admitted *admittedConfig) {
 		runtimeConfig.General = &general
 	}
 	hub.ApplyConfig(&runtimeConfig)
+	for group, member := range selections {
+		_ = selectProxy(group, member)
+	}
 	e.settleTUN()
 	e.setEntries(admitted.entries, admitted.ipStack)
 	e.clearTCPDelays()

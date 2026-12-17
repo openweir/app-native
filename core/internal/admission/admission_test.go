@@ -3,6 +3,7 @@ package admission
 import (
 	"fmt"
 	"net/netip"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -71,7 +72,7 @@ func TestPreparedIsWhatGoesToTheParser(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v: %v", mode, err)
 		}
-		if prepared.Options != want || prepared.Host.Tun != mode {
+		if !reflect.DeepEqual(prepared.Options, want) || prepared.Host.Tun != mode {
 			t.Errorf("%v: options = %+v, host = %+v", mode, prepared.Options, prepared.Host)
 		}
 		var decoded map[string]any
@@ -90,7 +91,7 @@ func TestPreparedIsWhatGoesToTheParser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (RunOptions{MixedPort: 17890}); prepared.Options != want {
+	if want := (RunOptions{MixedPort: 17890}); !reflect.DeepEqual(prepared.Options, want) {
 		t.Errorf("no TUN: options = %+v, want %+v", prepared.Options, want)
 	}
 }

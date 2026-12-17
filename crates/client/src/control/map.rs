@@ -149,6 +149,7 @@ impl From<pb::MeshState> for MeshState {
 impl From<&RunOptions> for pb::RunOptions {
     fn from(value: &RunOptions) -> Self {
         Self {
+            selections: value.selections.clone().into_iter().collect(),
             tun_enabled: value.tun_enabled,
             system_proxy_enabled: value.system_proxy_enabled,
             mixed_port: value.mixed_port.into(),

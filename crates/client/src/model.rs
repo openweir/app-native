@@ -108,6 +108,7 @@ pub struct PlatformTunnelOptions {
 
 #[derive(Clone)]
 pub struct RunOptions {
+    pub selections: std::collections::BTreeMap<String, String>,
     pub tun_enabled: bool,
     pub system_proxy_enabled: bool,
     pub mixed_port: u16,
@@ -515,6 +516,7 @@ mod tests {
     #[test]
     fn taken_over() {
         let options = RunOptions {
+            selections: Default::default(),
             tun_enabled: false,
             system_proxy_enabled: true,
             mixed_port: 7890,
