@@ -579,3 +579,34 @@ func TestPatternTimeouts(t *testing.T) {
 		t.Fatalf("inspection: %v, %v", inspection, err)
 	}
 }
+
+func TestNodeRegions(t *testing.T) {
+	sources := sources()
+	sources[0].YAML = []byte(`proxies:
+  - {name: Mars 1, type: http, server: "2001:db8::1", port: "443"}
+  - {name: Mars 2, type: http, server: g.example, port: 8}
+`)
+	result, err := Compose(Composition{Sources: sources, Plan: []byte(`{"version":1,"node_regions":{"http://[2001:db8::1]:443":"IT","http://e.example:6":"JP","http://f.example:7":"QQ","http://g.example:8":"ZZ","socks5://e.example:6":"SG"}}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if group := reportGroup(result, "region:IT"); group.GetNodeCount() != 1 {
+		t.Fatalf("Italy group = %v", group)
+	}
+	if len(result.Report.Nodes) != 4 {
+		t.Fatalf("nodes = %v", result.Report.Nodes)
+	}
+	want := map[string]string{"2001:db8::1": "IT", "e.example": "JP", "f.example": OtherRegion, "g.example": OtherRegion}
+	for _, n := range result.Report.Nodes {
+		if n.Region != want[n.Server] || (n.Server == "2001:db8::1" && n.Port != 443) {
+			t.Errorf("node = %v", n)
+		}
+	}
+	inspected, err := Inspect(sources[0].YAML, "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := inspected.Nodes[0]; n.Server != "2001:db8::1" || n.Port != 443 || n.Region != OtherRegion {
+		t.Errorf("inspected = %v", n)
+	}
+}

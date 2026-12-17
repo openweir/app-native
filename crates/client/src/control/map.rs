@@ -393,6 +393,8 @@ impl From<pb::Rule> for Rule {
 impl From<pb::PoolNode> for PoolNode {
     fn from(value: pb::PoolNode) -> Self {
         Self {
+            server: value.server,
+            port: u16::try_from(value.port).unwrap_or_default(),
             name: value.name,
             original_name: value.original_name,
             source_id: value.source_id,
@@ -488,6 +490,8 @@ impl From<pb::LogEntry> for LogEntry {
 impl From<pb::SourceNode> for SourceNode {
     fn from(value: pb::SourceNode) -> Self {
         Self {
+            server: value.server,
+            port: u16::try_from(value.port).unwrap_or_default(),
             name: value.name,
             kind: value.r#type,
             region: value.region,

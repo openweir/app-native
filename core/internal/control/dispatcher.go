@@ -72,6 +72,7 @@ type Engine interface {
 	GetGroup(name string, sort controlpb.GroupSort) (*controlpb.ProxyGroup, error)
 	SelectProxy(group, proxy string) error
 	HealthCheck(ctx context.Context, group string, test controlpb.DelayTest) error
+	Fetch(ctx context.Context, request engine.FetchRequest) (engine.FetchResponse, error)
 	TestDelay(ctx context.Context, proxy, url string, timeout time.Duration, test controlpb.DelayTest) (uint32, error)
 	ListProviders() ([]*controlpb.Provider, error)
 	UpdateProvider(kind controlpb.ProviderKind, name string) error
@@ -574,6 +575,26 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		return empty()
 	case *controlpb.Request_HealthCheck:
 		return d.result(d.engine.HealthCheck(ctx, method.HealthCheck.GetGroup(), method.HealthCheck.GetTest()))
+	case *controlpb.Request_Fetch:
+		fetch := method.Fetch
+		if fetch.GetProxy() == "" || fetch.GetUrl() == "" {
+			return failure(CodeInvalidRequest, "fetch needs a proxy and a url")
+		}
+		got, err := d.engine.Fetch(ctx, engine.FetchRequest{
+			Proxy:    fetch.GetProxy(),
+			Method:   fetch.GetMethod(),
+			URL:      fetch.GetUrl(),
+			Headers:  fetch.GetHeaders(),
+			Body:     fetch.GetBody(),
+			Timeout:  time.Duration(fetch.GetTimeoutMs()) * time.Millisecond,
+			MaxBytes: int(fetch.GetMaxBytes()),
+		})
+		if err != nil {
+			return engineFailure(err)
+		}
+		return &controlpb.Response{Result: &controlpb.Response_Fetch{Fetch: &controlpb.FetchResponse{
+			Status: uint32(got.Status), Headers: got.Headers, Body: got.Body,
+		}}}
 	case *controlpb.Request_TestDelay:
 		test := method.TestDelay
 		if test.GetProxy() == "" {

@@ -735,6 +735,16 @@ impl KernelBackend for ExtensionBackend {
             _ => Err(unexpected()),
         }
     }
+    async fn fetch_via(&self, proxy: &str, request: &Fetch) -> Result<Fetched, KernelError> {
+        match self
+            .call(Method::Fetch(crate::control::fetch_request(proxy, request)))
+            .await
+            .map_err(TransportError::kernel)?
+        {
+            Reply::Fetch(reply) => Ok(crate::control::fetched(reply)),
+            _ => Err(unexpected()),
+        }
+    }
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<(), KernelError> {
         self.empty(Method::HealthCheck(pb::HealthCheckRequest {
             group: group.into(),

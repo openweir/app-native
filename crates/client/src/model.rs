@@ -300,6 +300,10 @@ pub struct Rule {
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct PoolNode {
+    #[cfg_attr(feature = "composition-json", serde(default))]
+    pub server: String,
+    #[cfg_attr(feature = "composition-json", serde(default))]
+    pub port: u16,
     pub name: String,
     pub original_name: String,
     pub source_id: String,
@@ -339,11 +343,32 @@ pub struct RuleMatch {
 
 #[derive(Clone)]
 pub struct SourceNode {
+    pub server: String,
+    pub port: u16,
     pub name: String,
     pub kind: String,
     pub region: String,
     pub info: bool,
     pub mesh: bool,
+}
+
+/// An HTTP request to send through a node: no redirects followed, the body cut at `max_bytes`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fetch {
+    pub method: String,
+    pub url: String,
+    pub headers: std::collections::HashMap<String, String>,
+    pub body: Vec<u8>,
+    pub timeout_ms: u32,
+    pub max_bytes: u32,
+}
+
+/// Header names lower-cased, the first value of each.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fetched {
+    pub status: u16,
+    pub headers: std::collections::HashMap<String, String>,
+    pub body: Vec<u8>,
 }
 
 #[derive(Clone)]
@@ -567,6 +592,8 @@ mod tests {
         let nodes = [(false, false), (true, false), (false, true), (false, false)]
             .into_iter()
             .map(|(info, mesh)| SourceNode {
+                server: String::new(),
+                port: 0,
                 name: String::new(),
                 kind: String::new(),
                 region: String::new(),

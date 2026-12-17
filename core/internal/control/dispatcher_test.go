@@ -316,6 +316,15 @@ func TestLifecycleAndCoreMethods(t *testing.T) {
 	expectError(t, call(t, dispatcher, request(17, func(r *controlpb.Request) {
 		r.Method = &controlpb.Request_TestDelay{TestDelay: &controlpb.TestDelayRequest{Proxy: "nowhere"}}
 	})), 17, CodeInvalidRequest)
+	for _, fetch := range []*controlpb.FetchRequest{
+		{Proxy: "direct-a", Url: "http://cp.cloudflare.com/cdn-cgi/trace", TimeoutMs: 1},
+		{Proxy: "missing", Url: "http://cp.cloudflare.com/cdn-cgi/trace", TimeoutMs: 1},
+		{Proxy: "direct-a"},
+	} {
+		expectError(t, call(t, dispatcher, request(24, func(r *controlpb.Request) {
+			r.Method = &controlpb.Request_Fetch{Fetch: fetch}
+		})), 24, CodeInvalidRequest)
+	}
 	testDelay := func(test controlpb.DelayTest) func(*controlpb.Request) {
 		return func(r *controlpb.Request) {
 			r.Method = &controlpb.Request_TestDelay{TestDelay: &controlpb.TestDelayRequest{Proxy: "direct-a", Test: test}}

@@ -41,6 +41,26 @@ fn request(method: Method) -> pb::Request {
     }
 }
 
+pub(crate) fn fetch_request(proxy: &str, request: &Fetch) -> pb::FetchRequest {
+    pb::FetchRequest {
+        proxy: proxy.into(),
+        method: request.method.clone(),
+        url: request.url.clone(),
+        headers: request.headers.clone(),
+        body: request.body.clone(),
+        timeout_ms: request.timeout_ms,
+        max_bytes: request.max_bytes,
+    }
+}
+
+pub(crate) fn fetched(reply: pb::FetchResponse) -> Fetched {
+    Fetched {
+        status: u16::try_from(reply.status).unwrap_or_default(),
+        headers: reply.headers,
+        body: reply.body,
+    }
+}
+
 fn unexpected() -> KernelError {
     KernelError {
         code: ErrorCode::InvalidRequest,
@@ -365,6 +385,16 @@ impl KernelBackend for ControlBackend {
             })
             .await?,
         )
+    }
+    async fn fetch_via(&self, proxy: &str, request: &Fetch) -> Result<Fetched, KernelError> {
+        match self
+            .act(|| Method::Fetch(fetch_request(proxy, request)))
+            .await?
+            .result
+        {
+            Some(Reply::Fetch(reply)) => Ok(fetched(reply)),
+            _ => Err(unexpected()),
+        }
     }
     async fn test_delay(
         &self,

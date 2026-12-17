@@ -23,6 +23,15 @@ pub trait KernelBackend: Send + Sync + 'static {
     ) -> Result<SourceInspection, KernelError>;
     async fn list_groups(&self) -> Result<Vec<ProxyGroup>, KernelError>;
     async fn select_proxy(&self, group: &str, proxy: &str) -> Result<(), KernelError>;
+    /// One HTTP request through a node, for what only the node's way out can tell; dropping the
+    /// call stops the request.
+    async fn fetch_via(&self, _proxy: &str, _request: &Fetch) -> Result<Fetched, KernelError> {
+        Err(KernelError {
+            code: ErrorCode::UnsupportedMethod,
+            message: "fetch_via is not supported by this backend".into(),
+            retryable: false,
+        })
+    }
     async fn test_delay(
         &self,
         name: &str,

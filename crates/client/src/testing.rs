@@ -220,6 +220,12 @@ fn subscription(input: &str, filter: Option<&Regex>) -> Result<(SourceInspection
             }
             let kind = text(&proxy["type"]);
             nodes.push(SourceNode {
+                server: text(&proxy["server"]).into(),
+                port: proxy["port"]
+                    .as_u64()
+                    .and_then(|port| port.try_into().ok())
+                    .or_else(|| text(&proxy["port"]).parse().ok())
+                    .unwrap_or_default(),
                 region: region(&name).into(),
                 info: filter.is_some_and(|regex| regex.is_match(&name)),
                 mesh: matches!(kind, "tailscale" | "zerotier" | "easytier"),
@@ -299,12 +305,28 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
             .filter(|node| !node.info && !node.mesh)
         {
             let name = unique(&mut taken, &node.name, &format!(" · {}", sub.name));
+            let host = node.server.trim_end_matches('.').to_ascii_lowercase();
+            let host = if host.contains(':') {
+                format!("[{host}]")
+            } else {
+                host
+            };
+            let key = format!("{}://{host}:{}", node.kind.to_ascii_lowercase(), node.port);
+            let region = match plan["node_regions"][&key].as_str() {
+                Some(code) if code != "ZZ" => REGIONS
+                    .iter()
+                    .find(|region| region.0 == code)
+                    .map_or(node.region, |region| region.0.into()),
+                _ => node.region,
+            };
             nodes.push(PoolNode {
+                server: node.server,
+                port: node.port,
                 name,
                 original_name: node.name,
                 source_id: sub.id.clone(),
                 kind: node.kind,
-                region: node.region,
+                region,
             });
         }
     }
@@ -675,6 +697,7 @@ pub enum Op {
     InspectSource,
     ListGroups,
     SelectProxy,
+    Fetch,
     TestDelay,
     HealthCheck,
     PollTraffic,
@@ -704,6 +727,7 @@ impl Op {
             Self::InspectSource => "inspect_source",
             Self::ListGroups => "list_groups",
             Self::SelectProxy => "select_proxy",
+            Self::Fetch => "fetch",
             Self::TestDelay => "test_delay",
             Self::HealthCheck => "health_check",
             Self::PollTraffic => "poll_traffic",
@@ -724,6 +748,7 @@ pub struct FakeKernel {
 }
 
 struct State {
+    fetches: HashMap<(String, String), Fetched>,
     status: HostStatus,
     takeover: Takeover,
     available: bool,
@@ -768,6 +793,7 @@ impl FakeKernel {
                 available: true,
                 prepared: false,
                 ownership: Ownership::Available,
+                fetches: HashMap::new(),
                 failures: HashMap::new(),
                 groups: vec![],
                 connections: vec![],
@@ -789,6 +815,12 @@ impl FakeKernel {
             .entry(op)
             .or_default()
             .push_back(error);
+    }
+    /// What a request through `proxy` to `url` answers; one with no answer set fails.
+    pub fn set_fetch(&self, proxy: &str, url: &str, reply: Fetched) {
+        lock(&self.state)
+            .fetches
+            .insert((proxy.into(), url.into()), reply);
     }
     pub fn set_core_available(&self, available: bool) {
         let mut state = lock(&self.state);
@@ -1077,6 +1109,18 @@ impl KernelBackend for FakeKernel {
         target.now = proxy.into();
         Ok(())
     }
+    async fn fetch_via(&self, proxy: &str, request: &Fetch) -> Result<Fetched> {
+        let state = self.operation(Op::Fetch)?;
+        state
+            .fetches
+            .get(&(proxy.to_owned(), request.url.clone()))
+            .cloned()
+            .ok_or_else(|| KernelError {
+                code: ErrorCode::Timeout,
+                message: format!("{proxy} did not answer"),
+                retryable: true,
+            })
+    }
     async fn test_delay(
         &self,
         name: &str,
@@ -1225,4 +1269,34 @@ impl KernelBackend for FakeKernel {
     async fn close(&self) {
         self.recorder.record("close");
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn fetches_answer_as_scripted() {
+    let kernel = FakeKernel::new();
+    let reply = Fetched {
+        status: 200,
+        body: b"ip=203.0.113.7\nloc=US\n".to_vec(),
+        ..Default::default()
+    };
+    kernel.set_fetch("one", "http://cp.cloudflare.com/cdn-cgi/trace", reply.clone());
+    let request = |url: &str| Fetch {
+        url: url.into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        kernel
+            .fetch_via("one", &request("http://cp.cloudflare.com/cdn-cgi/trace"))
+            .await
+            .unwrap(),
+        reply
+    );
+    assert!(
+        kernel
+            .fetch_via("one", &request("http://openweir.org/cdn-cgi/trace"))
+            .await
+            .is_err()
+    );
+    assert_eq!(kernel.recorder().calls(), ["fetch", "fetch"]);
 }
