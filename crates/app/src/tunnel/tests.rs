@@ -751,26 +751,44 @@ async fn only_an_administrator_may_take_over() {
     app.tunnel.take_over().await.unwrap_err();
     assert_eq!(host.count("take_over"), 0);
 }
+async fn mode_settled(app: &App) {
+    let mut pending = app.tunnel.session.pending_mode.lock().await;
+    timeout(Duration::from_secs(4), pending.as_mut().unwrap().closed())
+        .await
+        .unwrap();
+}
+
+async fn wait_for_call(host: &Host, name: &str, previous: usize) {
+    timeout(Duration::from_secs(4), async {
+        while host.count(name) <= previous {
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
-async fn mode_is_saved_offline_and_applied_before_publishing_connected() {
+async fn stopped_core_takes_the_saved_mode_on_start() {
     let (_dir, host, app) = fixture().await;
     app.tunnel.set_mode(Mode::Global).await.unwrap();
-    assert_eq!(snapshot(&app).mode, Mode::Global);
-    assert_eq!(app.home.panel().borrow().mode, Mode::Global);
-    app.tunnel.refresh().await.unwrap();
-    assert_eq!(snapshot(&app).mode, Mode::Global);
-    assert_eq!(app.shared._settings.current().mode, "global");
+    mode_settled(&app).await;
     assert_eq!(host.count("set_mode"), 0);
     app.tunnel.connect().await.unwrap();
     assert_eq!(host.count("set_mode"), 0);
     assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Global);
     assert_eq!(snapshot(&app).mode, Mode::Global);
+}
+
+#[tokio::test]
+async fn a_mode_write_timeout_is_retried() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.connect().await.unwrap();
+    host.inner.fail_next(Op::SetMode, error(ErrorCode::Timeout));
     app.tunnel.set_mode(Mode::Direct).await.unwrap();
-    assert_eq!(host.count("set_mode"), 1);
-    host.refuse.store(true, Ordering::Release);
-    app.tunnel.set_mode(Mode::Rule).await.unwrap_err();
-    assert_eq!(snapshot(&app).mode, Mode::Direct);
-    assert_eq!(app.shared._settings.current().mode, "direct");
+    mode_settled(&app).await;
+    assert_eq!(host.count("set_mode"), 2);
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
 }
 
 #[tokio::test]
@@ -785,6 +803,7 @@ async fn a_core_applying_a_configuration_stays_connected_and_takes_the_mode() {
     app.tunnel.refresh().await.unwrap();
     assert_eq!(snapshot(&app).phase, Phase::Connected);
     app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    mode_settled(&app).await;
     assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
     assert_eq!(snapshot(&app).mode, Mode::Direct);
 }
@@ -798,17 +817,66 @@ async fn a_mode_reaches_a_running_core_the_last_poll_missed() {
     app.tunnel.refresh().await.unwrap_err();
     assert_eq!(snapshot(&app).phase, Phase::Unavailable);
     app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    mode_settled(&app).await;
     assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
 }
 
 #[tokio::test]
-async fn mode_requires_a_successful_status_read() {
+async fn mode_is_shown_immediately_and_applied_when_the_service_returns() {
     let (_dir, host, app) = fixture().await;
+    app.tunnel.connect().await.unwrap();
     host.fail(Some(ErrorCode::ServiceUnavailable));
-    app.tunnel.set_mode(Mode::Direct).await.unwrap_err();
-    assert_eq!(snapshot(&app).mode, Mode::Rule);
-    assert_eq!(app.shared._settings.current().mode, "rule");
+    let reads = host.count("get_status");
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    assert_eq!(snapshot(&app).mode, Mode::Direct);
+    assert_eq!(app.home.panel().borrow().mode, Mode::Direct);
+    assert_eq!(app.shared._settings.current().mode, "direct");
+    wait_for_call(&host, "get_status", reads).await;
     assert_eq!(host.count("set_mode"), 0);
+    host.fail(None);
+    mode_settled(&app).await;
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
+}
+
+#[tokio::test]
+async fn unavailable_tunnel_keeps_the_preference_across_reopen() {
+    let (dir, host, app) = fixture().await;
+    host.fail(Some(ErrorCode::ServiceUnavailable));
+    app.tunnel.set_mode(Mode::Global).await.unwrap();
+    drop(app);
+    let reopened = App::open(config(&dir, host)).unwrap();
+    assert_eq!(snapshot(&reopened).mode, Mode::Global);
+    assert_eq!(reopened.home.panel().borrow().mode, Mode::Global);
+}
+
+#[tokio::test]
+async fn newer_mode_supersedes_a_pending_mode() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.connect().await.unwrap();
+    host.fail(Some(ErrorCode::Timeout));
+    let reads = host.count("get_status");
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    wait_for_call(&host, "get_status", reads).await;
+    app.tunnel.set_mode(Mode::Global).await.unwrap();
+    host.fail(None);
+    mode_settled(&app).await;
+    sleep(Duration::from_millis(400)).await;
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Global);
+    assert_eq!(host.count("set_mode"), 1);
+}
+
+#[tokio::test]
+async fn stopping_abandons_the_mode_retry_but_keeps_the_preference() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.connect().await.unwrap();
+    host.inner.fail_next(Op::SetMode, error(ErrorCode::Timeout));
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    wait_for_call(&host, "set_mode", 0).await;
+    app.tunnel.disconnect().await.unwrap();
+    assert!(app.tunnel.session.pending_mode.lock().await.is_none());
+    app.tunnel.connect().await.unwrap();
+    assert_eq!(host.count("set_mode"), 1);
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
 }
 
 #[tokio::test]
@@ -817,6 +885,7 @@ async fn changes_reach_the_service_while_waiting_for_network() {
     host.recover(RecoveryState::WaitingNetwork);
     app.tunnel.set_mode(Mode::Direct).await.unwrap();
     app.tunnel.set_system_proxy(true).await.unwrap();
+    mode_settled(&app).await;
     assert_eq!(host.count("set_mode"), 1);
     assert_eq!(host.count("set_system_proxy"), 1);
 }

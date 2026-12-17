@@ -137,7 +137,7 @@ impl PolicyPanel {
         Ok(Some(snapshot))
     }
 
-    pub async fn refresh(&self, mode: Mode, live: bool, fetch: bool) -> Result<(), AppError> {
+    pub async fn refresh(&self, live: bool, fetch: bool) -> Result<(), AppError> {
         self.library.tunnel.prepare_routing().await?;
         let mut snapshot = self.current.lock().await;
         let key = self.library.tunnel.choice_key();
@@ -194,10 +194,10 @@ impl PolicyPanel {
             });
             snapshot.revision += 1;
             snapshot.config = config;
-        } else if !switched && self.output.borrow().mode == mode {
+        } else if !switched && self.output.borrow().mode == deps.settings.with(crate::saved_mode) {
             return Ok(());
         }
-        self.publish(&snapshot, mode, source);
+        self.publish(&snapshot, deps.settings.with(crate::saved_mode), source);
         Ok(())
     }
 

@@ -270,9 +270,11 @@ async fn mode_and_node_steer_traffic() {
     timeout(Duration::from_secs(15), async {
         check("first").await;
         app.tunnel.set_mode(Mode::Direct).await.unwrap();
+        mode_settled(&app).await;
         assert_eq!(backend.get_status().await.unwrap().mode, Mode::Direct);
         check("DIRECT").await;
         app.tunnel.set_mode(Mode::Rule).await.unwrap();
+        mode_settled(&app).await;
         select_route(&service, &app, "second").await;
         check("second").await;
     })
