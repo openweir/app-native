@@ -151,7 +151,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
     }, error => failed.set(errorText(error)));
   };
   const regionOn = (row: LiveRegion) => !!group() && home.regionChosenIn(group()!, row);
-  const single = () => (group()?.regions.length ?? 0) === 1;
+  const single = () => group()?.regions.length === 1 && group()!.regions[0].own;
   const using = (row: LiveRegion, name: string) => row.own && (single() || !regionOn(row)) && group()?.now === name;
   const text = () => query().trim().toLowerCase();
   const filtered = () => region() !== "" || !!text();

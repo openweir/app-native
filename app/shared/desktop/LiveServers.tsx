@@ -93,7 +93,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
             <Each of={groups()} key={group => group.name}>{group => {
               const expanded = () => filtered() || open() === group().name;
               const rows = () => group().regions.map(row => ({ whole: row, region: row.region, nodes: row.nodes.filter(matches) })).filter(row => row.nodes.length);
-              const single = () => group().regions.length === 1;
+              const single = () => group().regions.length === 1 && group().regions[0].own;
               return <If when={!filtered() || rows().length > 0}>
                 <NodeRow skin={skin} chosenLabel={tag} name={nodeLabel(group().name)} trailing={uses(group())} flag={group().node?.region.code} latency={group().node ? group().node!.latency : undefined}
                   timeout={zh.timeout} expanded={expanded()} onPress={() => open.set(open() === group().name ? "" : group().name)} />
