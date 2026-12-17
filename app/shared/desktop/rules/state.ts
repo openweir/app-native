@@ -22,6 +22,8 @@ export function createRulesPage() {
   const naming = signal<PlanNaming | null>(null);
   const network = signal<{ id: string | null } | null>(null);
   const exit = signal<"warp" | "gate" | null>(null);
+  const query = signal("");
+  const groupShown = signal<string | null>(null);
 
   const nameOf = (id: string) => {
     const plan = store.plans().find(item => item.id === id);
@@ -29,7 +31,7 @@ export function createRulesPage() {
   };
 
   return {
-    store, feedback, shown, nameOf, rule, group, naming, network, exit,
+    store, feedback, shown, nameOf, rule, group, naming, network, exit, query, groupShown,
     tab: () => tab(), setTab: (value: Tab) => tab.set(value),
     readOnly: () => store.readOnly(shown()),
     show: (id: string) => viewed.set(id === store.current() ? null : id),
@@ -42,12 +44,19 @@ export function createRulesPage() {
       if (!removed || removed.kind === "MATCH") return;
       const plan = shown();
       store.removeRule(index);
-      feedback.show({ message: t.deletedRule(ruleName(removed)), undo: () => {
+      feedback.show({ message: t.deleted(ruleName(removed)), seconds: 5, undo: () => {
         if (shown() !== plan) viewed.set(plan);
         store.view(plan === store.current() ? null : plan);
-        store.addRule(removed, true);
-        store.moveRule(0, index);
+        store.insertRule(index, removed);
       } });
+    },
+    duplicateRule(index: number) {
+      const rule = store.plan().rules[index];
+      if (rule && rule.kind !== "MATCH") store.insertRule(index + 1, { ...rule });
+    },
+    routeRule(index: number, target: string) {
+      const rule = store.plan().rules[index];
+      if (rule && rule.target !== target) store.updateRule(index, { ...rule, target });
     },
     deleteGroup(name: string) {
       const groups = store.plan().groups;
@@ -56,7 +65,7 @@ export function createRulesPage() {
       const removed = groups[at];
       const plan = shown();
       store.removeGroup(name);
-      feedback.show({ message: t.deletedGroup(groupName(name)), undo: () => {
+      feedback.show({ message: t.deleted(groupName(name)), seconds: 5, undo: () => {
         if (shown() !== plan) viewed.set(plan);
         store.view(plan === store.current() ? null : plan);
         store.addGroup(removed);

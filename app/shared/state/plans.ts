@@ -150,6 +150,9 @@ export function createPlans() {
     updateRule(index: number, rule: Rule) {
       edit(item => ({ ...item, rules: item.rules.map((old, at) => at === index ? (old.kind === "MATCH" ? { ...old, target: rule.target } : rule) : old) }));
     },
+    insertRule(index: number, rule: Rule) {
+      edit(item => ({ ...item, rules: [...item.rules.slice(0, Math.min(index, item.rules.length - 1)), rule, ...item.rules.slice(Math.min(index, item.rules.length - 1))] }));
+    },
     removeRule(index: number) {
       if (index >= last()) return;
       edit(item => ({ ...item, rules: item.rules.filter((_, at) => at !== index) }));

@@ -158,9 +158,12 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("text:网络支持 IPv6 时优先用 IPv6。");
   });
 
+  const label = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.label ?? "";
+
   test("a new plan starts from the chosen source, named after it until a name is typed; a blank plan keeps one rule", async () => {
     const app = await launch("zh-CN", { tab: 1 });
-    await app.press("label:新建方案…");
+    await app.press("id:plan-row");
+    await app.press("id:plan-new");
     await app.press("text:基于");
     await app.press("text:Clash 配置");
     await app.waitUntil(() => app.value("label:方案名称") === "Clash 配置 副本");
@@ -168,9 +171,61 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press("text:空白方案");
     await app.waitUntil(() => app.value("label:方案名称") === "");
     await app.type("label:方案名称", "从零开始");
+    await app.press("label:飞机");
     await app.press("id:save-plan");
-    await app.press("label:从零开始 编辑");
-    await app.waitFor("text:规则 · 1 条");
+    await app.press("text:从零开始");
+    await app.back();
+    await app.waitFor("text:规则 · 1");
+  });
+
+  test("the rule search tests a website, and a miss offers a rule for it that goes first", async () => {
+    const app = await launch("zh-CN", { tab: 1 });
+    await app.type("id:rule-search", "example.com:22");
+    await app.waitFor("text:命中第 1 条「目标端口 22」");
+    await app.clear("id:rule-search");
+    await app.type("id:rule-search", "openweir-rules.test");
+    await app.waitFor("text:走「其他流量」");
+    await app.press("id:rule-create");
+    await app.press("id:save-rule");
+    await app.waitFor("text:命中第 1 条「openweir-rules.test」");
+    expect(label(app, "id:rule-0")).toBe("openweir-rules.test，域名后缀，节点选择");
+  });
+
+  test("a rule's details route it at once, and deleting it can be undone for five seconds", async () => {
+    const app = await launch("zh-CN", { tab: 1 });
+    expect(label(app, "id:rule-0")).toBe("目标端口 22，端口，直连");
+    await app.press("id:rule-0");
+    await app.waitFor("text:第 1 条");
+    await app.press("text:节点选择");
+    await app.back();
+    await app.waitUntil(() => label(app, "id:rule-0") === "目标端口 22，端口，节点选择");
+    await app.press("id:rule-0");
+    await app.press("id:delete-rule");
+    await app.waitFor("text:已删除「目标端口 22」");
+    await app.press("label:撤销");
+    await app.waitUntil(() => label(app, "id:rule-0") === "目标端口 22，端口，节点选择");
+    await app.press("id:rule-0");
+    await app.press("id:delete-rule");
+    await app.waitFor("text:已删除「目标端口 22」");
+    await app.wait(5500);
+    await app.waitFor("text:已删除「目标端口 22」", { state: "gone" });
+    expect(label(app, "id:rule-0")).not.toContain("目标端口 22");
+  });
+
+  test("a rule moves when it is touched, held and dragged", async () => {
+    const app = await launch("zh-CN", { tab: 1 });
+    const second = label(app, "id:rule-1");
+    await app.drag("id:rule-0", { y: platform === "android" ? 64 : 54 }, { hold: 700 });
+    await app.waitUntil(() => label(app, "id:rule-0") === second);
+    expect(label(app, "id:rule-1")).toBe("目标端口 22，端口，直连");
+  });
+
+  test("the groups segment lists the plan's groups and opens one to edit it", async () => {
+    const app = await launch("zh-CN", { tab: 1 });
+    await app.press("text:策略组 · 27");
+    await app.press("text:节点选择");
+    await app.press("id:edit-group");
+    await app.waitFor("label:名称");
   });
 
   test("a provider's current plan updates now, and its automatic updates switch off with their interval", async () => {
