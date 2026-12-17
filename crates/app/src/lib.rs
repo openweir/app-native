@@ -234,6 +234,16 @@ pub struct DelayProgress {
     pub total: u32,
 }
 
+/// Where a node's traffic leaves: its exit country, and the city with its coordinates when known.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NodeExit {
+    pub name: String,
+    pub country: String,
+    pub city: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionInfo {
     pub code: String,
@@ -657,7 +667,7 @@ mod tunnel;
 pub use tunnel::{TunnelService, saved_mode};
 
 mod home;
-pub use home::{DelayResult, HomeService, PlaceNamesZh, PolicyPanel};
+pub use home::{DelayResult, HomeService, PolicyPanel};
 pub use net::place::Place;
 
 pub struct ProfilesService {

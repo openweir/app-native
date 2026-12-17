@@ -3,7 +3,7 @@ mod configuration;
 mod policy;
 pub use policy::{DelayResult, PolicyPanel};
 mod local;
-pub use local::PlaceNamesZh;
+mod placing;
 #[cfg(test)]
 mod tests;
 use client::ProxyGroup;
@@ -166,6 +166,7 @@ pub struct HomeService {
     network: watch::Sender<()>,
     tunnel: TunnelService,
     flags: Arc<net::flags::FlagCache>,
+    placing: Arc<placing::Placing>,
 }
 
 impl HomeService {
@@ -176,18 +177,31 @@ impl HomeService {
         ));
         let local = Arc::new(net::place::LocalPlace::new(tunnel._shared.config.platform));
         let (network, changes) = watch::channel(());
+        let shared = &tunnel._shared;
+        let placing = Arc::new(placing::Placing::new(
+            shared._library.clone(),
+            tunnel.session.clone(),
+            shared.config.platform,
+            shared.config.ui_languages.clone(),
+        ));
+        tunnel.session.panel.attach(placing.clone());
+        shared.handle.spawn(placing.clone().publish_places());
         if !cfg!(test) {
-            tunnel._shared.handle.spawn(local::monitor(
+            shared.handle.spawn(local::monitor(
                 tunnel.session.clone(),
                 local.clone(),
                 changes,
+                shared._library.clone(),
+                shared.config.ui_languages.clone(),
             ));
+            shared.handle.spawn(placing.clone().run());
         }
         Self {
             tunnel,
             flags,
             local,
             network,
+            placing,
         }
     }
 
@@ -233,6 +247,12 @@ impl HomeService {
         shared
             .run(async move { session.panel.measure(group, names).await })
             .await
+    }
+
+    /// Where each node of the composed config leaves, by the name the core gives it, for the nodes
+    /// whose exits have been learned.
+    pub fn watch_exit_places(&self) -> watch::Receiver<Vec<NodeExit>> {
+        self.placing.subscribe_places()
     }
 
     pub fn regions(&self) -> Vec<RegionInfo> {

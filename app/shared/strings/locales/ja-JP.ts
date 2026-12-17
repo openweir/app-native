@@ -623,7 +623,7 @@ export default {
   "Switches between connected and disconnected": "接続と切断を切り替えます",
   "Privacy": "プライバシー",
   "Where this device's IP is": "このデバイスのIPの所在地",
-  "The home page asks FreeIPAPI (free.freeipapi.com) where this device's IP address is, which sends that address to the service. It asks at launch and when the network changes, at most once a minute, directly rather than through the tunnel.": "ホーム画面では、このデバイスのIPアドレスの所在地をFreeIPAPI（free.freeipapi.com）に問い合わせるため、そのアドレスがこのサービスに送信されます。問い合わせは起動時とネットワークの変更時に最大1分に1回、トンネルを経由せず直接行われます。",
+  "The home page asks Cloudflare (1.1.1.1, 1.0.0.1 or openweir.org) for this device's IP address and country and ip-api.com for its city, directly rather than through the tunnel, so both see that address. It asks at launch and when the network changes, at most once a minute. To learn where nodes' traffic leaves, OpenWeir asks Cloudflare through each node and ip-api.com through a node in use, so they see only the node's exit address. No node list is sent anywhere and no IP database is downloaded.": "ホーム画面では、このデバイスのIPアドレスと国をCloudflare（1.1.1.1、1.0.0.1またはopenweir.org）に、都市をip-api.comに、トンネルを経由せず直接問い合わせるため、両者にこのアドレスが伝わります。問い合わせは起動時とネットワークの変更時に最大1分に1回行われます。ノードの通信の出口を知るため、OpenWeirは各ノード経由でCloudflareに、使用中のノード経由でip-api.comに問い合わせます。これらに伝わるのはノードの出口アドレスだけです。ノードの一覧はどこにも送信されず、IPデータベースもダウンロードしません。",
   "OpenWeir is released under the GNU General Public License version 3 (GPL-3.0-only), without any warranty.": "OpenWeirはGNU一般公衆利用許諾書バージョン3（GPL-3.0-only）のもとで、いかなる保証もなく公開されています。",
   "Third-party components": "サードパーティ製コンポーネント",
   "Settings…": "設定…",

@@ -218,7 +218,13 @@ pub fn builtin_name(lang: i18n::Lang, id: &str) -> String {
     i18n::t(lang, &format!("builtin-{id}"), &i18n::Args::new())
 }
 
-pub fn plan_json(plan: &Plan, lang: i18n::Lang) -> String {
+/// The plan as the core reads it; `node_regions` are nodes' exit countries by
+/// [`crate::regions::key`], which place them before their names do.
+pub fn plan_json(
+    plan: &Plan,
+    lang: i18n::Lang,
+    node_regions: &std::collections::BTreeMap<String, String>,
+) -> String {
     let names: serde_json::Map<String, Value> = ["proxy", "auto", "warp", "vpngate"]
         .into_iter()
         .map(|id| (id.into(), json!(builtin_name(lang, id))))
@@ -270,6 +276,9 @@ pub fn plan_json(plan: &Plan, lang: i18n::Lang) -> String {
         && let Ok(table) = serde_json::from_str::<Value>(table)
     {
         document["region_table"] = table;
+    }
+    if !node_regions.is_empty() {
+        document["node_regions"] = json!(node_regions);
     }
     document.to_string()
 }

@@ -112,16 +112,18 @@ export interface RegionInfo {
 
 export interface LocalPlace {
   ip?: string | null
-  city?: string | null
-  cityZh?: string | null
-  region?: string | null
-  regionZh?: string | null
   countryCode?: string | null
-  countryZh?: string | null
-  isp?: string | null
-  ispZh?: string | null
+  city?: string | null
   longitude?: number | null
   latitude?: number | null
+}
+
+export interface NodeExit {
+  name: string
+  country: string
+  city: string | null
+  longitude: number | null
+  latitude: number | null
 }
 
 export interface Usage {
@@ -424,6 +426,7 @@ export interface Home {
   regions(): RegionInfo[]
   flag(code: string): Promise<string | null>
   localPlace(): Promise<Accessor<LocalPlace>>
+  exitPlaces(): Promise<Accessor<NodeExit[]>>
 }
 
 export interface Plans {

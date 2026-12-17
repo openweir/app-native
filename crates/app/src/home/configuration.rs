@@ -22,7 +22,17 @@ fn yaml(input: &str) -> Value {
     serde_yaml_ng::from_str(input).unwrap_or_default()
 }
 
-fn members(plan: &Value, entry: &Value, nodes: &[Value]) -> Vec<String> {
+fn placed(exits: &regions::Exits, node: &Value) -> String {
+    let port = node["port"]
+        .as_u64()
+        .and_then(|port| u16::try_from(port).ok())
+        .or_else(|| text(&node["port"]).parse().ok())
+        .unwrap_or_default();
+    let key = regions::key(text(&node["type"]), text(&node["server"]), port);
+    exits.region(text(&node["name"]), &key)
+}
+
+fn members(exits: &regions::Exits, plan: &Value, entry: &Value, nodes: &[Value]) -> Vec<String> {
     let conditions = &entry["members"];
     let mut names: Vec<_> = list(&conditions["others"])
         .iter()
@@ -39,7 +49,7 @@ fn members(plan: &Value, entry: &Value, nodes: &[Value]) -> Vec<String> {
         let name = text(&node["name"]);
         let region = node["region"]
             .as_str()
-            .map_or_else(|| region_of(name), str::to_owned);
+            .map_or_else(|| placed(exits, node), str::to_owned);
         let region = region.as_str();
         if conditions["all"] == true
             || list(&conditions["regions"]).iter().any(|r| r == region)
@@ -110,6 +120,7 @@ async fn composed(
     backend: &dyn KernelBackend,
     config: &TunnelConfig,
     source: &Composition,
+    exits: &regions::Exits,
 ) -> Value {
     let mut nodes = Vec::new();
     let plan: Value = serde_json::from_str(&source.plan_json).unwrap_or_default();
@@ -184,7 +195,7 @@ async fn composed(
                 });
             let mut members: Vec<String> =
                 if let Some(entry) = list(&plan["groups"]).iter().find(|g| g["id"] == group.id) {
-                    members(&plan, entry, &nodes)
+                    members(exits, &plan, entry, &nodes)
                 } else if group.id == "proxy" {
                     report
                         .groups
@@ -209,7 +220,7 @@ async fn composed(
         groups = previews;
     } else {
         for entry in list(&plan["groups"]) {
-            groups.push(json!({"name":entry["name"],"type":entry["type"],"proxies":members(&plan,entry,&nodes)}));
+            groups.push(json!({"name":entry["name"],"type":entry["type"],"proxies":members(exits,&plan,entry,&nodes)}));
         }
     }
     spread_regions(&mut groups, &nodes);
@@ -219,9 +230,10 @@ async fn composed(
 pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, AppError> {
     let config = library.tunnel.preview_config()?;
     let backend = library.dependencies().backend.as_ref();
+    let exits = library.profiles.node_exits();
     let document = match &config.source {
         ConfigSource::Yaml(input) => yaml(input),
-        ConfigSource::Composition(source) => composed(backend, &config, source).await,
+        ConfigSource::Composition(source) => composed(backend, &config, source, &exits).await,
     };
     let mut nodes = list(&document["proxies"]).to_vec();
     let mut groups = list(&document["proxy-groups"]).to_vec();
@@ -244,9 +256,12 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
     let mut result = Configuration::default();
     for node in &nodes {
         let name = text(&node["name"]);
-        let region = text(&node["region"]);
-        if profiles::regions::known(region) {
-            result.regions.insert(name.into(), region.into());
+        let region = match text(&node["region"]) {
+            "" => placed(&exits, node),
+            region => region.into(),
+        };
+        if regions::known(&region) {
+            result.regions.insert(name.into(), region);
         }
         if let Some(server) = node["server"].as_str()
             && let Some(port) = node["port"]

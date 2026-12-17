@@ -116,7 +116,7 @@ const zh = {
   copy: (link: string) => `复制 ${link}`, copied: "已复制",
   schemeNotes: { install: "打开「添加订阅」并填好链接", provider: "打开这个服务商的登录", connect: "连接", disconnect: "断开", toggle: "在连接与断开之间切换" } as Record<string, string>,
   privacyGroup: "隐私", place: "本机 IP 所在地",
-  placeNote: "首页的本机 IP 所在地向 FreeIPAPI（free.freeipapi.com）查询：查询会把本机 IP 发给该服务。启动和网络变化时查询，至多每分钟一次，直连、不经过隧道。",
+  placeNote: "首页的本机 IP 所在地：直连、不经过隧道，向 Cloudflare（1.1.1.1、1.0.0.1 或 openweir.org）查询本机 IP 和国家，向 ip-api.com 查询城市，两者都会看到本机 IP。启动和网络变化时查询，至多每分钟一次。节点的出口所在地：经该节点向 Cloudflare 查询，经正在使用的节点向 ip-api.com 查询城市，它们只会看到节点的出口 IP。节点列表不会发给任何服务，也不下载 IP 数据库。",
   legal: "OpenWeir 以 GNU 通用公共许可证第 3 版（GPL-3.0-only）发布，不提供任何担保。", thirdParty: "第三方组件",
 };
 
@@ -238,7 +238,7 @@ const en: typeof zh = {
   copy: (link: string) => `Copy ${link}`, copied: "Copied",
   schemeNotes: { install: "Opens Add Subscription with the link filled in", provider: "Opens the provider's sign-in", connect: "Connects", disconnect: "Disconnects", toggle: "Switches between connected and disconnected" },
   privacyGroup: "Privacy", place: "Where this device's IP is",
-  placeNote: "The home page asks FreeIPAPI (free.freeipapi.com) where this device's IP address is, which sends that address to the service. It asks at launch and when the network changes, at most once a minute, directly rather than through the tunnel.",
+  placeNote: "The home page asks Cloudflare (1.1.1.1, 1.0.0.1 or openweir.org) for this device's IP address and country and ip-api.com for its city, directly rather than through the tunnel, so both see that address. It asks at launch and when the network changes, at most once a minute. To learn where nodes' traffic leaves, OpenWeir asks Cloudflare through each node and ip-api.com through a node in use, so they see only the node's exit address. No node list is sent anywhere and no IP database is downloaded.",
   legal: "OpenWeir is released under the GNU General Public License version 3 (GPL-3.0-only), without any warranty.", thirdParty: "Third-party components",
 };
 

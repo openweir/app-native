@@ -1,5 +1,4 @@
-use super::{HttpClient, Method, NetError, Policy, Redirects, Request, Url};
-use serde::Deserialize;
+use super::{HttpClient, Method, Policy, Redirects, Request, Url, ipapi, trace};
 use std::{
     net::IpAddr,
     time::{Duration, SystemTime},
@@ -9,33 +8,26 @@ use tokio::{
     time::Instant,
 };
 
-const ENDPOINT: &str = "https://free.freeipapi.com/api/v1/json";
-
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Where this device's address is: its country by Cloudflare's trace, its city by ip-api.com when
+/// that knows one in the same country.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Place {
-    #[serde(rename = "ipAddress")]
-    pub ip: Option<IpAddr>,
-    #[serde(rename = "cityName")]
+    pub ip: IpAddr,
+    pub country: String,
     pub city: Option<String>,
-    #[serde(rename = "regionName")]
-    pub region: Option<String>,
-    pub country_code: Option<String>,
-    #[serde(rename = "asnOrganization")]
-    pub isp: Option<String>,
-    pub longitude: Option<f64>,
     pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PlaceError {
     RateLimited(Duration),
-    Network(NetError),
-    Status(u16),
-    InvalidResponse,
+    Unanswered,
 }
 
 pub struct LocalPlace {
@@ -43,6 +35,7 @@ pub struct LocalPlace {
     current: watch::Sender<Option<Place>>,
     updated: watch::Sender<Option<SystemTime>>,
     client: HttpClient,
+    cities: ipapi::Gate,
     platform: product::ClientPlatform,
 }
 
@@ -53,6 +46,7 @@ impl LocalPlace {
             current: watch::Sender::new(None),
             updated: watch::Sender::new(None),
             client: direct(reqwest::Client::builder()),
+            cities: ipapi::Gate::default(),
             platform,
         }
     }
@@ -65,7 +59,8 @@ impl LocalPlace {
         *self.updated.borrow()
     }
 
-    pub async fn refresh(&self) -> Result<Place, PlaceError> {
+    /// Looks the place up again, at most once a minute; the city's name in ip-api's `lang`.
+    pub async fn refresh(&self, lang: &str) -> Result<Place, PlaceError> {
         let mut next = self.next.lock().await;
         let now = Instant::now();
         if let Some(deadline) = *next
@@ -75,12 +70,20 @@ impl LocalPlace {
         }
         *next = Some(now + Duration::from_secs(60));
         drop(next);
-        let place = request(
-            &self.client,
-            Url::parse(ENDPOINT).expect("static endpoint"),
-            product::config_user_agent(self.platform),
-        )
-        .await?;
+        let user_agent = product::config_user_agent(self.platform);
+        let (trace, city) = tokio::join!(
+            trace::direct(&self.client, &user_agent, TIMEOUT),
+            self.city(&user_agent, lang),
+        );
+        let trace = trace.ok_or(PlaceError::Unanswered)?;
+        let city = city.filter(|city| city.country == trace.country);
+        let place = Place {
+            ip: trace.ip,
+            country: trace.country,
+            latitude: city.as_ref().map(|city| city.lat),
+            longitude: city.as_ref().map(|city| city.lon),
+            city: city.map(|city| city.city),
+        };
         self.updated.send_replace(Some(SystemTime::now()));
         self.current.send_if_modified(|current| {
             if current.as_ref() == Some(&place) {
@@ -90,6 +93,34 @@ impl LocalPlace {
             true
         });
         Ok(place)
+    }
+
+    async fn city(&self, user_agent: &str, lang: &str) -> Option<ipapi::City> {
+        if !self.cities.open() {
+            return None;
+        }
+        let url = Url::parse(&ipapi::single_url(None, lang)).ok()?;
+        let response = self
+            .client
+            .send(
+                Request::new(Method::GET, url),
+                &Policy {
+                    user_agent: user_agent.into(),
+                    timeout: TIMEOUT,
+                    max_body: ipapi::MAX_BODY,
+                    redirects: Redirects::Never,
+                    headers: vec![],
+                    scrub: vec![],
+                },
+            )
+            .await
+            .ok()?;
+        let header = |name: &str| response.headers.get(name)?.to_str().ok();
+        self.cities
+            .answered(response.status, header("x-rl"), header("x-ttl"));
+        (response.status == 200 && !response.truncated)
+            .then(|| ipapi::parse(&response.body))
+            .flatten()
     }
 }
 
@@ -106,48 +137,4 @@ fn direct(builder: reqwest::ClientBuilder) -> HttpClient {
         #[cfg(any(test, feature = "testing"))]
         mock: None,
     }
-}
-
-async fn request(client: &HttpClient, url: Url, user_agent: String) -> Result<Place, PlaceError> {
-    let response = client
-        .send(
-            Request::new(Method::GET, url),
-            &Policy {
-                user_agent,
-                timeout: Duration::from_secs(5),
-                max_body: 32 * 1024,
-                redirects: Redirects::Never,
-                headers: vec![],
-                scrub: vec![],
-            },
-        )
-        .await
-        .map_err(PlaceError::Network)?;
-    if !(200..300).contains(&response.status) {
-        return Err(PlaceError::Status(response.status));
-    }
-    let mut place: Place =
-        serde_json::from_slice(&response.body).map_err(|_| PlaceError::InvalidResponse)?;
-    for field in [
-        &mut place.city,
-        &mut place.region,
-        &mut place.country_code,
-        &mut place.isp,
-    ] {
-        if field.as_ref().is_some_and(|value| value.trim().is_empty()) {
-            *field = None;
-        }
-    }
-    if response.truncated
-        || place == Place::default()
-        || place
-            .latitude
-            .is_some_and(|value| !(-90.0..=90.0).contains(&value))
-        || place
-            .longitude
-            .is_some_and(|value| !(-180.0..=180.0).contains(&value))
-    {
-        return Err(PlaceError::InvalidResponse);
-    }
-    Ok(place)
 }

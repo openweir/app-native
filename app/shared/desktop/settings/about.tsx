@@ -57,7 +57,7 @@ export function AboutPage(props: { app: DesktopApp }) {
       }</Each>
     </Section>
     <Section title={t.privacyGroup} note={t.placeNote}>
-      <Row title={t.place} value="FreeIPAPI" />
+      <Row title={t.place} value="Cloudflare · ip-api.com" />
     </Section>
     <View class="items-center pb-2"><Label size="small" tone="muted">{t.copyright}</Label></View>
   </Page>;

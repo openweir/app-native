@@ -1,6 +1,9 @@
 use super::*;
 use serde_json::Value;
-use std::{borrow::Cow, collections::BTreeSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 use store::NodeEdits;
 
 fn invalid() -> ProfileError {
@@ -83,11 +86,58 @@ pub(super) fn prune(edits: &mut NodeEdits, text: &str) {
 }
 
 fn region(code: &str) -> String {
-    if code == "ZZ" {
+    if code == crate::regions::OTHER {
         String::new()
     } else {
         code.into()
     }
+}
+
+fn address(node: &Value) -> Option<(&str, u16)> {
+    let server = node["server"]
+        .as_str()
+        .filter(|server| !server.is_empty())?;
+    let port = node["port"]
+        .as_u64()
+        .and_then(|port| u16::try_from(port).ok())
+        .or_else(|| node["port"].as_str()?.parse().ok())?;
+    Some((server, port))
+}
+
+/// Each node's name, protocol, server and port: as the core read them, else as the Clash document
+/// gives them.
+pub(super) fn addresses(
+    text: &str,
+    inspection: Option<&client::SourceInspection>,
+) -> Vec<NodeAddress> {
+    let read: Vec<_> = inspection
+        .into_iter()
+        .flat_map(|inspection| &inspection.nodes)
+        .filter(|node| !node.info && !node.mesh && !node.server.is_empty())
+        .map(|node| NodeAddress {
+            name: node.name.clone(),
+            protocol: protocol(&node.kind),
+            server: node.server.clone(),
+            port: node.port,
+        })
+        .collect();
+    if !read.is_empty() {
+        return read;
+    }
+    let Some(config) = clash(text) else {
+        return read;
+    };
+    proxies(&config)
+        .filter_map(|(name, node)| {
+            let (server, port) = address(node)?;
+            Some(NodeAddress {
+                name: name.into(),
+                protocol: node["type"].as_str().unwrap_or_default().into(),
+                server: server.into(),
+                port,
+            })
+        })
+        .collect()
 }
 
 fn protocol(kind: &str) -> String {
@@ -99,7 +149,11 @@ fn protocol(kind: &str) -> String {
     }
 }
 
-fn fallback(text: &str, pattern: &str) -> Result<Vec<ProfileNode>, ProfileError> {
+fn fallback(
+    text: &str,
+    pattern: &str,
+    exits: &crate::regions::Exits,
+) -> Result<Vec<ProfileNode>, ProfileError> {
     let filter = if pattern.is_empty() {
         None
     } else {
@@ -116,10 +170,11 @@ fn fallback(text: &str, pattern: &str) -> Result<Vec<ProfileNode>, ProfileError>
         {
             continue;
         }
+        let (server, port) = address(node).unwrap_or_default();
         result.push(ProfileNode {
             name: name.into(),
             protocol: kind.into(),
-            region: region(&crate::regions::region_of(name)),
+            region: region(&exits.region(name, &crate::regions::key(kind, server, port))),
             editable: true,
             edited: false,
         });
@@ -148,21 +203,41 @@ impl Profiles {
         let text = core.store().read_config(id)?;
         let mut nodes = if let Some(inspection) = state.inspections.get(id) {
             let config = clash(&text).unwrap_or_default();
-            let names: BTreeSet<_> = proxies(&config).map(|(name, _)| name).collect();
+            let names: BTreeMap<_, _> = proxies(&config)
+                .map(|(name, node)| (name, address(node)))
+                .collect();
+            let exits = core.node_exits();
             inspection
                 .nodes
                 .iter()
                 .filter(|node| !node.info && !node.mesh)
-                .map(|node| ProfileNode {
-                    name: node.name.clone(),
-                    protocol: protocol(&node.kind),
-                    region: region(&node.region),
-                    editable: names.contains(node.name.as_str()),
-                    edited: false,
+                .map(|node| {
+                    let (server, port) = match names.get(node.name.as_str()) {
+                        _ if !node.server.is_empty() => (node.server.as_str(), node.port),
+                        Some(Some(address)) => *address,
+                        _ => ("", 0),
+                    };
+                    let key = crate::regions::key(&node.kind, server, port);
+                    let code = match (exits.country(&key), node.region.as_str()) {
+                        (Some(code), _) => code,
+                        (None, "") => crate::regions::OTHER,
+                        (None, code) => code,
+                    };
+                    ProfileNode {
+                        name: node.name.clone(),
+                        protocol: protocol(&node.kind),
+                        region: region(code),
+                        editable: names.contains_key(node.name.as_str()),
+                        edited: false,
+                    }
                 })
                 .collect()
         } else {
-            fallback(&apply(&text, &edits), Core::info_filter(&state.routing))?
+            fallback(
+                &apply(&text, &edits),
+                Core::info_filter(&state.routing),
+                &core.node_exits(),
+            )?
         };
         for node in &mut nodes {
             if node.editable
@@ -239,7 +314,12 @@ impl Profiles {
         }
         profile.proxy_count = Some(match &inspection {
             Some(read) => read.node_count(),
-            None => fallback(&text, Core::info_filter(&state.routing))?.len(),
+            None => fallback(
+                &text,
+                Core::info_filter(&state.routing),
+                &Default::default(),
+            )?
+            .len(),
         } as u32);
         let pooled = profile.in_pool && !profile.unread && inspection.is_some();
         if let Some(inspection) = inspection {
@@ -280,7 +360,7 @@ pub(super) fn dropped(
 }
 
 pub(super) fn count(text: &str, routing: &RoutingState) -> Option<u32> {
-    fallback(text, Core::info_filter(routing))
+    fallback(text, Core::info_filter(routing), &Default::default())
         .ok()?
         .len()
         .try_into()

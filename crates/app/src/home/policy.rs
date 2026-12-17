@@ -26,6 +26,7 @@ pub struct PolicyPanel {
     output: watch::Sender<HomePanel>,
     probes: Mutex<()>,
     progress: watch::Sender<DelayProgress>,
+    placing: std::sync::OnceLock<Arc<super::placing::Placing>>,
 }
 
 impl PolicyPanel {
@@ -36,6 +37,7 @@ impl PolicyPanel {
             current: Mutex::default(),
             probes: Mutex::default(),
             progress: watch::Sender::default(),
+            placing: std::sync::OnceLock::new(),
             output: watch::Sender::new(HomePanel {
                 source: PanelSource::Configuration,
                 mode,
@@ -50,6 +52,16 @@ impl PolicyPanel {
 
     pub fn progress(&self) -> watch::Receiver<DelayProgress> {
         self.progress.subscribe()
+    }
+
+    /// Lets the exit probes follow each node's latency test.
+    pub(super) fn attach(&self, placing: Arc<super::placing::Placing>) {
+        let _ = self.placing.set(placing);
+    }
+
+    /// Waits for a running latency test to end.
+    pub(super) async fn quiet(&self) {
+        drop(self.probes.lock().await);
     }
 
     fn report(&self, done: usize, total: usize) {
@@ -234,8 +246,23 @@ impl PolicyPanel {
                 }
             }
         }
+        let exits = self.library.profiles.node_exits();
+        let regions = self
+            .library
+            .state()
+            .borrow()
+            .report
+            .iter()
+            .flat_map(|report| &report.nodes)
+            .map(|node| {
+                let key = regions::key(&node.kind, &node.server, node.port);
+                let region = exits.country(&key).unwrap_or(node.region.as_str());
+                (node.name.clone(), region.to_owned())
+            })
+            .collect();
         snapshot.config = Configuration {
             groups,
+            regions,
             ..Default::default()
         };
         Ok(Some(snapshot))
@@ -437,6 +464,7 @@ impl PolicyPanel {
                 };
                 let backend = deps.backend.clone();
                 let url = settings.url_test_url.clone();
+                let placing = self.placing.get().filter(|_| live).cloned();
                 pending.spawn(async move {
                     let mut replaced = false;
                     let delay = if let Some((server, port)) = &endpoint {
@@ -453,10 +481,16 @@ impl PolicyPanel {
                             net::tcp_delay(server, *port, timeout).await
                         }
                     } else {
-                        backend
+                        let delay = backend
                             .test_delay(&name, test, &url, timeout_ms)
                             .await
-                            .unwrap_or(0)
+                            .unwrap_or(0);
+                        if delay > 0
+                            && let Some(placing) = placing
+                        {
+                            placing.after_test(&name).await;
+                        }
+                        delay
                     };
                     (name, endpoint, delay, replaced)
                 });
@@ -478,6 +512,9 @@ impl PolicyPanel {
             if !live && snapshot.config.endpoints.get(&name) == endpoint.as_ref() {
                 snapshot.delays.entry(name).or_default().insert(test, delay);
             }
+        }
+        if let Some(placing) = self.placing.get().filter(|_| live).cloned() {
+            tokio::spawn(async move { placing.settle().await });
         }
         let mut snapshot = self.current.lock().await;
         if snapshot.key == key && self.output.borrow().source == panel.source {

@@ -2,7 +2,12 @@ use super::*;
 use std::collections::HashSet;
 
 fn document(plan: &Plan, locale: &str) -> Value {
-    serde_json::from_str(&plan_json(plan, i18n::Lang::of_tag(locale).unwrap())).unwrap()
+    serde_json::from_str(&plan_json(
+        plan,
+        i18n::Lang::of_tag(locale).unwrap(),
+        &Default::default(),
+    ))
+    .unwrap()
 }
 
 #[test]

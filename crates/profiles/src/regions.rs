@@ -268,5 +268,9 @@ pub fn known(code: &str) -> bool {
     code == OTHER || current().get(code).is_some()
 }
 
+mod exits;
+pub(crate) use exits::KEY as EXITS_KEY;
+pub use exits::{City, Exit, ExitPlace, Exits, FRESH, RECENT, key};
+
 #[cfg(test)]
 mod tests;
