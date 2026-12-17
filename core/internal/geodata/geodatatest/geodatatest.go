@@ -1,6 +1,8 @@
 package geodatatest
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -23,6 +25,11 @@ func (local loopback) RoundTrip(request *http.Request) (*http.Response, error) {
 
 func Client(server *httptest.Server) *http.Client {
 	return &http.Client{Transport: loopback{server}}
+}
+
+// Checksum is the .sha256sum meta-rules-dat publishes beside a file.
+func Checksum(file string, data []byte) string {
+	return fmt.Sprintf("%x  %s\n", sha256.Sum256(data), file)
 }
 
 var (

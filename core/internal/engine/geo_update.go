@@ -47,8 +47,10 @@ func directGeoClient() *http.Client {
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		return dialer.DialContext(ctx, network, address, dialer.WithResolver(resolver.SystemResolver.Load()))
 	}
+	// Each file is checked against another operator's checksum, so a release host may hand it on,
+	// as GitHub's latest release and gh-proxy do, as long as it stays on HTTPS.
 	return &http.Client{Transport: transport, CheckRedirect: func(request *http.Request, via []*http.Request) error {
-		if len(via) != 1 || via[0].URL.Host != "github.com" || request.URL.Scheme != "https" || request.URL.Host != "release-assets.githubusercontent.com" {
+		if len(via) > 3 || request.URL.Scheme != "https" {
 			return errors.New("unexpected GEO redirect")
 		}
 		return nil

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -63,9 +64,14 @@ func TestGeoActivation(t *testing.T) {
 	ip := geoFixture(t, C.Path.GeoIP(), false)
 	releaseSite, releaseIP := make(chan struct{}), make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		file, sum := strings.CutSuffix(filepath.Base(request.URL.Path), ".sha256sum")
 		gate, data := releaseSite, site
-		if filepath.Base(request.URL.Path) == "geoip.dat" {
+		if file == "geoip.dat" {
 			gate, data = releaseIP, ip
+		}
+		if sum {
+			io.WriteString(writer, geodatatest.Checksum(file, data))
+			return
 		}
 		select {
 		case <-gate:
@@ -140,15 +146,21 @@ func TestGeoMaintenance(t *testing.T) {
 			}
 			began, stopped := make(chan struct{}), make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				served := data
+				if test.name == "invalid" {
+					served = []byte("corrupt")
+				}
+				if file, sum := strings.CutSuffix(filepath.Base(request.URL.Path), ".sha256sum"); sum {
+					io.WriteString(writer, geodatatest.Checksum(file, served))
+					return
+				}
 				switch test.name {
 				case "stop":
 					close(began)
 					<-request.Context().Done()
 					close(stopped)
-				case "refresh", "corrupt":
-					writer.Write(data)
-				case "invalid":
-					writer.Write([]byte("corrupt"))
+				case "refresh", "corrupt", "invalid":
+					writer.Write(served)
 				default:
 					writer.WriteHeader(404)
 				}
