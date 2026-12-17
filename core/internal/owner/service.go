@@ -34,7 +34,7 @@ type Platform interface {
 
 type Core interface {
 	Running() bool
-	ResumeContext(context.Context, *controlpb.StartRequest) error
+	ResumeContext(context.Context) error
 	SuspendContext(context.Context) error
 }
 
@@ -112,6 +112,9 @@ func Open(ctx context.Context, root string, platform Platform, log *slog.Logger)
 	}
 	if s.profile, err = s.home.profile(); err != nil {
 		log.Warn("ignored the kept profile", "error", err)
+	}
+	if s.wantRunning && s.profile != nil && !s.resumeBlocked {
+		s.power.status = controlpb.RecoveryState_RECOVERY_STATE_CONNECTING
 	}
 	opened = true
 	return s, home, nil
@@ -349,6 +352,26 @@ func (s *Service) Suspended() error {
 	return s.proxyOff()
 }
 
+func (s *Service) RecoveryProfile() *controlpb.StartRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || !s.wantRunning {
+		return nil
+	}
+	return s.profile
+}
+
+func (s *Service) KeepReload(start *controlpb.StartRequest) error {
+	s.mu.Lock()
+	if s.closed || !s.wantRunning {
+		s.mu.Unlock()
+		return engine.ErrNotRunning
+	}
+	s.profile = start
+	s.mu.Unlock()
+	return s.keepProfile()
+}
+
 func (s *Service) ModeChanged(mode controlpb.Mode) {
 	s.changeOptions(func(options *controlpb.RunOptions) { options.Mode = mode })
 }
@@ -381,36 +404,23 @@ func (s *Service) changeOptions(change func(*controlpb.RunOptions)) {
 }
 
 func (s *Service) SetSystemProxy(enabled bool) error {
-	if !enabled {
-		if err := s.proxyOff(); err != nil {
-			return err
-		}
-	} else {
-		s.mu.Lock()
-		profile := s.profile
-		s.mu.Unlock()
-		if !s.running() || profile == nil {
+	profile := s.RecoveryProfile()
+	if s.running() && enabled {
+		if profile == nil {
 			return engine.ErrNotRunning
 		}
 		if err := s.proxyOn(uint16(profile.GetOptions().GetMixedPort())); err != nil {
 			return err
 		}
-	}
-	s.mu.Lock()
-	changed := s.profile != nil && s.profile.GetOptions().GetSystemProxyEnabled() != enabled
-	if changed {
-		profile := proto.CloneOf(s.profile)
-		if profile.Options == nil {
-			profile.Options = &controlpb.RunOptions{}
+	} else if !enabled {
+		if err := s.proxyOff(); err != nil {
+			return err
 		}
-		profile.Options.SystemProxyEnabled = enabled
-		s.profile = profile
+	} else if profile == nil {
+		return engine.ErrNotRunning
 	}
-	s.mu.Unlock()
-	if changed {
-		if err := s.keepProfile(); err != nil {
-			s.log.Error("keep the profile", "error", err)
-		}
+	if profile.GetOptions().GetSystemProxyEnabled() != enabled {
+		s.changeOptions(func(options *controlpb.RunOptions) { options.SystemProxyEnabled = enabled })
 	}
 	return nil
 }
@@ -469,8 +479,10 @@ func (s *Service) signedIn(ctx context.Context, session uint32, sequence uint64)
 	}
 	s.ownerSessionSequence = sequence
 	s.signedOut = false
-	profile := s.profile
-	resume := profile != nil && s.resumeAllowedLocked() && !s.running()
+	resume := s.resumeAllowedLocked() && !s.running()
+	if resume {
+		s.power.status = controlpb.RecoveryState_RECOVERY_STATE_CONNECTING
+	}
 	s.mu.Unlock()
 	if !sameLogin {
 		if err := s.keepRunning(); err != nil {
@@ -478,7 +490,12 @@ func (s *Service) signedIn(ctx context.Context, session uint32, sequence uint64)
 		}
 	}
 	if resume {
-		if err := s.resume(ctx, profile); err != nil {
+		if err := s.resume(ctx); err != nil {
+			s.mu.Lock()
+			if s.power.status == controlpb.RecoveryState_RECOVERY_STATE_CONNECTING && s.wantRunning {
+				s.power.status, s.power.errorCode = controlpb.RecoveryState_RECOVERY_STATE_FAILED, "resume_failed"
+			}
+			s.mu.Unlock()
 			s.log.Error("bring the owner's tunnel back", "error", err)
 		} else if s.running() {
 			s.log.Info("brought the owner's tunnel back", "session", session)

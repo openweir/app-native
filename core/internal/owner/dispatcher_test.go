@@ -146,7 +146,7 @@ func TestCancelledResumeKeepsItsGuardWhileTheStartRuns(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	resumed := make(chan error, 1)
-	go func() { resumed <- service.resume(ctx, profile(false)) }()
+	go func() { resumed <- service.resume(ctx) }()
 	<-engine.entered
 	cancel()
 	select {
@@ -200,6 +200,9 @@ func TestAttachLeavesTheResumeToTheBackground(t *testing.T) {
 	case <-engine.entered:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the owner's tunnel did not come back")
+	}
+	if state, _ := service.RecoveryStatus(); state != controlpb.RecoveryState_RECOVERY_STATE_CONNECTING {
+		t.Fatalf("restart status = %v", state)
 	}
 	stopped := make(chan *controlpb.Response, 1)
 	go func() {

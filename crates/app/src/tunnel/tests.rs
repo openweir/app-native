@@ -719,17 +719,23 @@ async fn a_mode_reaches_a_running_core_the_last_poll_missed() {
 }
 
 #[tokio::test]
-async fn unavailable_tunnel_keeps_the_preference_across_reopen() {
-    let (dir, host, app) = fixture().await;
+async fn mode_requires_a_successful_status_read() {
+    let (_dir, host, app) = fixture().await;
     host.fail(Some(ErrorCode::ServiceUnavailable));
-    app.tunnel.refresh().await.unwrap_err();
-    app.tunnel.set_mode(Mode::Direct).await.unwrap();
-    assert_eq!(snapshot(&app).phase, Phase::Unavailable);
-    assert_eq!(snapshot(&app).mode, Mode::Direct);
-    drop(app);
-    let reopened = App::open(config(&dir, host.clone())).unwrap();
-    assert_eq!(snapshot(&reopened).mode, Mode::Direct);
+    app.tunnel.set_mode(Mode::Direct).await.unwrap_err();
+    assert_eq!(snapshot(&app).mode, Mode::Rule);
+    assert_eq!(app.shared._settings.current().mode, "rule");
     assert_eq!(host.count("set_mode"), 0);
+}
+
+#[tokio::test]
+async fn changes_reach_the_service_while_waiting_for_network() {
+    let (_dir, host, app) = fixture().await;
+    host.recover(RecoveryState::WaitingNetwork);
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    app.tunnel.set_system_proxy(true).await.unwrap();
+    assert_eq!(host.count("set_mode"), 1);
+    assert_eq!(host.count("set_system_proxy"), 1);
 }
 
 #[tokio::test]

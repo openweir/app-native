@@ -81,6 +81,17 @@ func (h *fakeHost) StopRequested(caller peer.Identity, supersede func()) error {
 	return nil
 }
 
+func (h *fakeHost) RecoveryProfile() *controlpb.StartRequest {
+	if len(h.applied) == 0 {
+		return nil
+	}
+	return h.applied[len(h.applied)-1]
+}
+func (h *fakeHost) KeepReload(start *controlpb.StartRequest) error {
+	h.applied = append(h.applied, start)
+	return nil
+}
+
 func (h *fakeHost) ResumeAllowed() bool { return true }
 
 func (h *fakeHost) RecoveryStatus() (controlpb.RecoveryState, string) {
@@ -182,6 +193,17 @@ func TestHostWithoutAnEngine(t *testing.T) {
 	}
 }
 
+func TestReloadWhileSuspendedKeepsOptionsWithoutStarting(t *testing.T) {
+	host := &fakeHost{applied: []*controlpb.StartRequest{{}}}
+	dispatcher := New(Options{Engine: core, Host: host, HostMethods: true})
+	defer dispatcher.Close()
+	options := &controlpb.RunOptions{MixedPort: 9431, Selections: map[string]string{"OUT": "B"}, Mode: controlpb.Mode_MODE_DIRECT}
+	expectOK(t, call(t, dispatcher, request(1, reloadRequest("rules: ['MATCH,DIRECT']\n", options))))
+	if dispatcher.Running() || !proto.Equal(host.RecoveryProfile().GetOptions(), options) {
+		t.Fatal(host.applied)
+	}
+}
+
 func TestHostKeepsWhatTheCoreRuns(t *testing.T) {
 	host := &fakeHost{owner: "S-1-5-21-1"}
 	dispatcher := New(Options{Engine: core, HostMethods: true, Host: host})
@@ -220,10 +242,10 @@ func TestHostKeepsWhatTheCoreRuns(t *testing.T) {
 	if err := dispatcher.SuspendContext(ctx); err != nil || host.suspended != 1 || dispatcher.Running() {
 		t.Fatalf("suspend: %v, %d suspended", err, host.suspended)
 	}
-	if err := dispatcher.ResumeContext(ctx, host.applied[0]); err != nil || !dispatcher.Running() || len(host.applied) != 3 {
+	if err := dispatcher.ResumeContext(ctx); err != nil || !dispatcher.Running() || len(host.applied) != 3 {
 		t.Fatalf("resume: %v, applied %d", err, len(host.applied))
 	}
-	if err := dispatcher.ResumeContext(ctx, host.applied[0]); err != nil || len(host.applied) != 3 {
+	if err := dispatcher.ResumeContext(ctx); err != nil || len(host.applied) != 3 {
 		t.Fatalf("second resume: %v, applied %d", err, len(host.applied))
 	}
 	expectOK(t, callAs(t, dispatcher, ctx, owner, request(6, stopRequest)))

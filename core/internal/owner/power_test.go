@@ -40,7 +40,7 @@ type powerCore struct {
 
 func (c *powerCore) Running() bool { return c.running.Load() }
 
-func (c *powerCore) ResumeContext(ctx context.Context, profile *controlpb.StartRequest) error {
+func (c *powerCore) ResumeContext(ctx context.Context) error {
 	if err := c.gate.Lock(ctx); err != nil {
 		return err
 	}
@@ -51,6 +51,7 @@ func (c *powerCore) ResumeContext(ctx context.Context, profile *controlpb.StartR
 	if c.running.Load() {
 		return nil
 	}
+	profile := c.host.RecoveryProfile()
 	c.resumes.Add(1)
 	if c.entered != nil {
 		select {
@@ -145,6 +146,40 @@ func TestSleepAndWakeRestoreTheSameProfileOnce(t *testing.T) {
 	defer core.mu.Unlock()
 	if len(core.profiles) != 1 || !proto.Equal(core.profiles[0], profile(true)) {
 		t.Fatal("wake changed the profile")
+	}
+}
+
+func TestChangesWhileSleepingSurviveWakeAndRestart(t *testing.T) {
+	s, core, _, home := powered(t, true)
+	s.Sleep(true)
+	changed := profile(false)
+	changed.Options.TunEnabled = false
+	changed.Options.MixedPort = 9431
+	if err := s.KeepReload(changed); err != nil {
+		t.Fatal(err)
+	}
+	s.ModeChanged(controlpb.Mode_MODE_DIRECT)
+	s.SelectionChanged("OUT", "B")
+	if err := s.SetSystemProxy(true); err != nil {
+		t.Fatal(err)
+	}
+	if s.SystemProxyEnabled() {
+		t.Fatal("proxy active during sleep")
+	}
+	saved, err := (kept{home}).profile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := saved.GetOptions()
+	if options.GetTunEnabled() || !options.GetSystemProxyEnabled() || options.GetMixedPort() != 9431 || options.GetMode() != controlpb.Mode_MODE_DIRECT || options.GetSelections()["OUT"] != "B" {
+		t.Fatal(saved)
+	}
+	s.Sleep(false)
+	eventually(t, func() bool { return core.Running() && s.SystemProxyEnabled() })
+	core.mu.Lock()
+	defer core.mu.Unlock()
+	if len(core.profiles) != 1 || !proto.Equal(core.profiles[0], saved) {
+		t.Fatal(core.profiles)
 	}
 }
 
@@ -325,7 +360,7 @@ func TestResumeGuardSurvivesUntilOSProxyApplicationFinishes(t *testing.T) {
 	release := func() { once.Do(func() { close(platform.release) }) }
 	defer release()
 	done := make(chan error, 1)
-	go func() { done <- s.resume(context.Background(), profile(true)) }()
+	go func() { done <- s.resume(context.Background()) }()
 	select {
 	case <-platform.entered:
 	case <-time.After(time.Second):

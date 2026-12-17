@@ -166,7 +166,13 @@ impl Profiles {
             state.list.active = Some(profile.id.clone());
             core.save(state.clone())?;
         }
-        if core.deps.backend.get_status().await?.state == RunState::Running {
+        if core
+            .deps
+            .backend
+            .get_status()
+            .await?
+            .running_or_recovering()
+        {
             core.reload_if_running(&mut core.current_config(&state)?)
                 .await?;
         }

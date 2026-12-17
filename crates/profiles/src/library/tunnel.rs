@@ -128,7 +128,7 @@ impl Tunnel {
             .get::<BTreeMap<String, String>>(key)?
             .unwrap_or_default();
         let backend = &self.core.deps.backend;
-        if backend.core_available() && backend.get_status().await?.state == RunState::Running {
+        if backend.core_available() && backend.get_status().await?.running_or_recovering() {
             backend.select_proxy(group, member).await?;
         }
         choices.insert(group.into(), member.into());
@@ -208,7 +208,7 @@ impl Tunnel {
     pub async fn set_system_proxy(&self, on: bool) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
         let backend = &self.core.deps.backend;
-        if backend.get_status().await?.state == RunState::Running {
+        if backend.get_status().await?.running_or_recovering() {
             backend
                 .set_system_proxy(on)
                 .await
@@ -236,7 +236,7 @@ impl Tunnel {
         let core = &self.core;
         let _guard = core.lock.lock().await;
         let status = core.deps.backend.get_status().await?;
-        if status.state != RunState::Running {
+        if !status.running_or_recovering() {
             return Ok(());
         }
         let mut config = core.current_config(&core.state.borrow())?;
@@ -247,8 +247,13 @@ impl Tunnel {
             selections: config.options.selections,
             ..run_options(settings)
         };
-        config.options.tun_enabled = tun.unwrap_or(status.tun_enabled);
-        config.options.system_proxy_enabled = status.system_proxy_enabled;
+        if status.state == RunState::Running {
+            config.options.tun_enabled = status.tun_enabled;
+            config.options.system_proxy_enabled = status.system_proxy_enabled;
+        }
+        if let Some(on) = tun {
+            config.options.tun_enabled = on;
+        }
         let report = core.deps.backend.reload(&config).await.map_err(|error| {
             self.switch_error(
                 error,

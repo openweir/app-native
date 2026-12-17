@@ -94,16 +94,26 @@ rules: ["MATCH,OUT"]
 	send(&controlpb.Request{Id: 2, Method: &controlpb.Request_SetMode{SetMode: &controlpb.SetModeRequest{Mode: controlpb.Mode_MODE_GLOBAL}}})
 	host.PowerChanged(power.Event{Cycle: 1, Sleeping: true})
 	eventually(t, func() bool { return !dispatcher.Running() && !host.SystemProxyEnabled() })
+	send(&controlpb.Request{Id: 4, Method: &controlpb.Request_Reload{Reload: &controlpb.ReloadRequest{
+		Source:  &controlpb.ReloadRequest_ConfigYaml{ConfigYaml: config},
+		Options: &controlpb.RunOptions{MixedPort: uint32(port)},
+	}}})
+	send(&controlpb.Request{Id: 5, Method: &controlpb.Request_SelectProxy{SelectProxy: &controlpb.SelectProxyRequest{Group: "OUT", Proxy: "direct-a"}}})
+	send(&controlpb.Request{Id: 6, Method: &controlpb.Request_SetMode{SetMode: &controlpb.SetModeRequest{Mode: controlpb.Mode_MODE_DIRECT}}})
+	send(&controlpb.Request{Id: 7, Method: &controlpb.Request_SetSystemProxy{SetSystemProxy: &controlpb.SetSystemProxyRequest{Enabled: true}}})
+	if host.SystemProxyEnabled() {
+		t.Fatal("enabled the proxy before wake")
+	}
 	host.PowerChanged(power.Event{Cycle: 1})
 	eventually(t, func() bool {
 		state, _ := host.RecoveryStatus()
 		return dispatcher.Running() && state == controlpb.RecoveryState_RECOVERY_STATE_NONE && host.SystemProxyEnabled()
 	})
 	group, err := core.GetGroup("OUT", controlpb.GroupSort_GROUP_SORT_UNSPECIFIED)
-	if err != nil || group.GetNow() != "direct-b" {
+	if err != nil || group.GetNow() != "direct-a" {
 		t.Fatalf("selection after wake: %v, %v", group, err)
 	}
-	if mode := core.Status().GetMode(); mode != controlpb.Mode_MODE_GLOBAL {
+	if mode := core.Status().GetMode(); mode != controlpb.Mode_MODE_DIRECT {
 		t.Fatalf("mode after wake: %v", mode)
 	}
 	if (kept{home}).resumeInterrupted() {
