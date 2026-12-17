@@ -13,7 +13,7 @@ import { say } from "../strings/feedback";
 import { zh } from "../zh";
 import { OTHER_REGION, type LiveGroup, type LiveRegion } from "./business";
 import { nodeLabel } from "./label";
-import { groupLayout, isAutomatic, kindName, leadRegion } from "./layout";
+import { groupLayout, isAutomatic, kindName, leadRegion, lone } from "./layout";
 import { hasProfile } from "./profiles";
 import { nodeSummary, planName } from "./summary";
 
@@ -163,12 +163,11 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
   const matches = (row: LiveRegion, server: Node) => `${row.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text());
   const shown = () => layout().regions.map(row => ({ row, nodes: text() ? row.nodes.filter(server => matches(row, server)) : row.nodes }))
     .filter(item => item.nodes.length > 0);
-  const loose = () => { const item = layout().loose; return item && (!text() || matches(item.row, item.node)) ? item : null; };
-  const isOpen = (row: LiveRegion) => !!text() || (opened()[row.region.code] ?? (layout().regions.length === 1 || row.region.code === lead));
+  const isOpen = (row: LiveRegion) => row.own && (!!text() || (opened()[row.region.code] ?? row.region.code === lead));
   const toggle = (row: LiveRegion) => { feel.select(); opened.update(previous => ({ ...previous, [row.region.code]: !isOpen(row) })); };
   effect(() => {
     if (text()) return;
-    for (const row of layout().regions) if (isOpen(row)) untracked(() => void home.testRegion(row));
+    for (const row of layout().regions) if (lone(row) || isOpen(row)) untracked(() => void home.testRegion(row));
   });
   const settled = () => group()?.follow == null;
   const applying = () => home.stillApplying(props.name);
@@ -186,19 +185,27 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
     failed.set("");
     home.chooseRegionIn(current, row).catch(error => failed.set(errorText(error)));
   };
+  const chooseLone = (row: LiveRegion) => {
+    const current = group();
+    if (!current?.selectable || home.loneChosenIn(current, row)) return;
+    feel.select();
+    failed.set("");
+    home.chooseLoneIn(current, row).catch(error => failed.set(errorText(error)));
+  };
   const member = (name: string) => home.groups().find(item => item.name === name);
   const latency = (value: number | null | undefined) => <Latency value={value ?? null} timeout={zh.timeout} size={12} />;
   const nodeRow = (row: LiveRegion, server: Node, divider: boolean) => {
-    const chosen = () => row.own && settled() && group()?.now === server.name;
-    return <CardRow flat check title={nodeLabel(server.name)} divider={divider} dim={!row.own}
+    const alone = lone(row);
+    const chosen = () => alone ? !!group() && home.loneChosenIn(group()!, row) : settled() && group()?.now === server.name;
+    return <CardRow flat check title={nodeLabel(server.name)} divider={divider}
       detail={home.measuring(server.name) ? `${zh.measuring}…` : chosen() && applying() ? zh.applying : server.protocol}
       leading={<NodeMark code={row.region.code} />}
-      chosen={chosen()} disabled={!group()?.selectable || !row.own}
-      onPress={row.own ? () => choose(server.name) : undefined} trailing={latency(server.latency)} />;
+      chosen={chosen()} disabled={!group()?.selectable}
+      onPress={() => alone ? chooseLone(row) : choose(server.name)} trailing={latency(server.latency)} />;
   };
   const regionDetail = (row: LiveRegion, count: number) => text() ? zh.results(count)
     : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : chosenRow(row) && applying() ? zh.applying : zh.count(count);
-  const nothing = () => !text() ? layout().members.length + layout().exits.length + shown().length === 0 && !loose() : shown().length === 0 && !loose();
+  const nothing = () => (!text() ? layout().members.length + layout().exits.length : 0) + shown().length === 0;
   return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={nodeLabel(props.name)} back={props.back} bottom={props.bottom}>
       <SearchField value={query()} onChange={query.set} />
@@ -220,19 +227,18 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
         </If>
         <Each of={shown()} key={item => item.row.region.code}>{item =>
           <Group card>
-            <CardRow flat check title={item().row.region.name} detail={regionDetail(item().row, item().nodes.length)}
-              label={`${item().row.region.name}，${regionDetail(item().row, item().nodes.length)}`}
-              leading={<Disclose open={isOpen(item().row)} name={item().row.region.name} onPress={() => toggle(item().row)} />}
-              chosen={chosenRow(item().row)} disabled={!group()?.selectable} onPress={() => chooseRegion(item().row)}
-              trailing={latency(best(item().nodes))} />
-            <If when={isOpen(item().row)}>
-              <Each of={item().nodes} key={server => server.name}>{server => nodeRow(item().row, server(), true)}</Each>
+            <If when={!lone(item().row)} else={nodeRow(item().row, item().nodes[0], false)}>
+              <CardRow flat check title={item().row.region.name} detail={regionDetail(item().row, item().nodes.length)}
+                label={`${item().row.region.name}，${regionDetail(item().row, item().nodes.length)}`}
+                leading={item().row.own ? <Disclose open={isOpen(item().row)} name={item().row.region.name} onPress={() => toggle(item().row)} /> : <Icon path={glyphs.gauge} />}
+                chosen={chosenRow(item().row)} disabled={!group()?.selectable} onPress={() => chooseRegion(item().row)}
+                trailing={latency(best(item().nodes))} />
+              <If when={isOpen(item().row)}>
+                <Each of={item().nodes} key={server => server.name}>{server => nodeRow(item().row, server(), true)}</Each>
+              </If>
             </If>
           </Group>
         }</Each>
-        <If when={loose()}>
-          <Group card>{nodeRow(loose()!.row, loose()!.node, false)}</Group>
-        </If>
         <If when={!text()}>
           <Each of={layout().exits}>{name => {
             const chosen = () => settled() && group()?.now === name();

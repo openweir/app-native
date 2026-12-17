@@ -149,21 +149,27 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
                   </Switch>
                 </If>
                 <Each of={regions}>{region => {
+                  const all = () => nodes.filter(server => server.region === region() && (group() !== 3 || server.region.index === 4));
                   const rows = () => options().filter(server => server.region === region());
                   const key = () => (group() + 1) * 10 + region().index;
                   const open = () => filtered() ? !collapsed().includes(key()) : expanded() === region().index;
                   const inset = () => smart() ? 18 : 0;
+                  const nodeRow = (server: Node, alone: boolean) => <NodeRow skin={skin} chosenLabel={tag} name={server.name} detail={server.protocol} inset={inset()}
+                    flag={alone ? server.region.code : undefined} stacked disabled={group() === 1} timeout={zh.timeout} latency={server.latency}
+                    selected={alone && home.chosenRegion(group()) === region().index
+                      || selected() === server && home.chosenRegion(group()) === null && (!global() || home.globalVia() === "node")}
+                    onPress={() => choose(server, group())} onContextMenu={at => nodeMenu(server, at)} />;
                   return <If when={rows().length > 0}>
-                    <NodeRow skin={skin} chosenLabel={tag} name={region().name} inset={inset()} flag={region().code} latency={rows()[0]?.latency}
-                      detail={zh.count(rows().length)}
-                      timeout={zh.timeout} expanded={open()} disabled={group() === 1} selected={home.chosenRegion(group()) === region().index}
-                      onPress={() => { home.chooseRegion(region().index, group()); props.close?.(); }}
-                      onToggle={() => filtered() ? toggle(key()) : expanded.set(open() ? -1 : region().index)}
-                      toggleLabel={open() ? zh.hideNodes(region().name) : zh.showNodes(region().name)} />
-                    <If when={open()}>
-                      <Each of={rows()}>{server => <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={inset()} stacked disabled={group() === 1}
-                        selected={selected() === server() && home.chosenRegion(group()) === null && (!global() || home.globalVia() === "node")} timeout={zh.timeout} latency={server().latency}
-                        onPress={() => choose(server(), group())} onContextMenu={at => nodeMenu(server(), at)} />}</Each>
+                    <If when={all().length > 1} else={nodeRow(rows()[0], true)}>
+                      <NodeRow skin={skin} chosenLabel={tag} name={region().name} inset={inset()} flag={region().code} latency={rows()[0]?.latency}
+                        detail={zh.count(rows().length)}
+                        timeout={zh.timeout} expanded={open()} disabled={group() === 1} selected={home.chosenRegion(group()) === region().index}
+                        onPress={() => { home.chooseRegion(region().index, group()); props.close?.(); }}
+                        onToggle={() => filtered() ? toggle(key()) : expanded.set(open() ? -1 : region().index)}
+                        toggleLabel={open() ? zh.hideNodes(region().name) : zh.showNodes(region().name)} />
+                      <If when={open()}>
+                        <Each of={rows()}>{server => nodeRow(server(), false)}</Each>
+                      </If>
                     </If>
                   </If>;
                 }}</Each>

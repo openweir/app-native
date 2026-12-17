@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, platform, reduceMotion, Scroll, signal, Text, token, View } from "nsh";
+import { createMotion, effect, platform, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
@@ -166,13 +166,9 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
   const global = props.group === 9;
   const group = global ? 0 : props.group;
   const readOnly = props.group === 1;
-  let leaving: ReturnType<typeof setTimeout> | undefined;
-  cleanup(() => clearTimeout(leaving));
   const pick = (change: () => void) => () => {
     feel.select();
     change();
-    clearTimeout(leaving);
-    leaving = setTimeout(props.back, reduceMotion() ? 0 : 180);
   };
   const query = () => home.query().trim().toLowerCase();
   const filtered = () => home.region() !== -1 || !!query();
@@ -221,20 +217,25 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
         </Group>
       </If>
       <Each of={ordered}>{region => {
-        const rows = () => membersOf(group).filter(server => server.region === region() && matches(server));
+        const all = () => membersOf(group).filter(server => server.region === region());
+        const rows = () => all().filter(matches);
         const chosen = () => home.chosenRegion(group) === region().index;
+        const nodeRow = (server: Node, alone: boolean) => {
+          const detail = () => [server.protocol, usedProfiles().length > 1 ? sourceOf.get(server) : ""].filter(Boolean).join(" · ");
+          return <CardRow flat title={nodeLabel(server.name)} detail={detail()} divider={!alone}
+            leading={alone ? <Flag code={server.region.code} size={22} ring={token("flag-ring")} /> : undefined}
+            chosen={route.selected(server, group) || alone && chosen()} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => route.choose(server, group))}
+            trailing={<Latency value={server.latency} timeout={zh.timeout} measuring={pending(server) ? zh.measuring : undefined} size={12} />} />;
+        };
         return <If when={rows().length > 0}>
           <Group class="mb-3">
-            <CardRow flat title={region().name} leading={<Flag code={region().code} size={22} ring={token("flag-ring")} />}
-              detail={zh.count(rows().length)}
-              chosen={chosen()} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => home.chooseRegion(region().index, group))}
-              trailing={<Latency value={best(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
-            <Each of={rows()}>{server => {
-              const detail = () => [server().protocol, usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
-              return <CardRow flat title={nodeLabel(server().name)} detail={detail()} divider
-                chosen={route.selected(server(), group)} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => route.choose(server(), group))}
-                trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={pending(server()) ? zh.measuring : undefined} size={12} />} />;
-            }}</Each>
+            <If when={all().length > 1} else={nodeRow(rows()[0], true)}>
+              <CardRow flat title={region().name} leading={<Flag code={region().code} size={22} ring={token("flag-ring")} />}
+                detail={zh.count(rows().length)}
+                chosen={chosen()} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => home.chooseRegion(region().index, group))}
+                trailing={<Latency value={best(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
+              <Each of={rows()}>{server => nodeRow(server(), false)}</Each>
+            </If>
           </Group>
         </If>;
       }}</Each>
