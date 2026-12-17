@@ -587,7 +587,6 @@ export function CardRow(props: {
   onPress?: () => void; disabled?: boolean; divider?: boolean; trailing?: JSX.Element;
   flat?: boolean;
   check?: boolean;
-  dim?: boolean;
   label?: string;
 }) {
   const textAt = () => (props.flat ? 16 : cardLayout.text) + (props.leading ? 32 : 0);
@@ -608,13 +607,13 @@ export function CardRow(props: {
       <If when={props.leading}><View class="w-[22px] mr-2.5 items-center justify-center">{props.leading}</View></If>
       <View class="flex-1 gap-0.5">
         <View class="min-h-5 flex-row items-center gap-2">
-          <Text class="text-[16px] line-clamp-1 shrink" classList={{ "text-foreground": !props.dim, "text-faint": !!props.dim }}>{props.title}</Text>
+          <Text class="text-[16px] line-clamp-1 shrink text-foreground">{props.title}</Text>
           <If when={props.chosen && props.chosenLabel && !props.check}><Chip label={props.chosenLabel!} tone="ok" small /></If>
         </View>
-        <If when={props.detail}><Text class="line-clamp-1" classList={{ "text-muted-foreground": !props.dim, "text-faint": !!props.dim }} style={{ fontSize: android ? 12 : 10 }}>{props.detail!}</Text></If>
+        <If when={props.detail}><Text class="line-clamp-1 text-muted-foreground" style={{ fontSize: android ? 12 : 10 }}>{props.detail!}</Text></If>
       </View>
     </View>
-    <View class="flex-row items-center ml-2" style={{ opacity: props.dim ? 0.5 : 1 }}>{props.trailing}</View>
+    <View class="flex-row items-center ml-2">{props.trailing}</View>
     <If when={props.check}>
       <View class="w-5 ml-2 items-center justify-center">
         <If when={props.chosen}><Glyph path={glyphs.check} size={18} weight={2.4} color={token("primary")} /></If>

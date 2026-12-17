@@ -134,6 +134,8 @@ export function createHome() {
     selectIn: live.selectIn,
     chooseRegionIn: live.chooseRegion,
     regionChosenIn: live.regionChosen,
+    chooseLoneIn: live.chooseLone,
+    loneChosenIn: live.loneChosen,
     testRegion: live.testRegion,
     measuring: (name: string) => live.measuring(name),
     stillApplying: (group: string) => live.stillApplying(group),

@@ -286,6 +286,8 @@ export function createBusinessHome() {
     if (group.selectable && !group.node) untracked(() => void chooseFastestGlobal());
   });
   const regionChosen = (group: LiveGroup, row: LiveRegion) => row.via !== null ? group.now === row.via : group.follow === row.region.code;
+  const loneChosen = (group: LiveGroup, row: LiveRegion) => regionChosen(group, row) || row.own && group.follow == null && group.now === row.nodes[0]?.name;
+  const chooseLone = (group: LiveGroup, row: LiveRegion) => row.own ? select(group.name, row.nodes[0].name) : chooseRegion(group, row);
   const regionsChosen = (only?: string) => groups().filter(group => only === undefined || group.name === only)
     .flatMap(group => group.regions.filter(row => regionChosen(group, row)).map(row => row.region));
 
@@ -311,7 +313,7 @@ export function createBusinessHome() {
 
   const source = () => panel().source;
   return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, delayProgress, lastTest,
-    selectIn: select, chooseRegion, regionChosen, regionsChosen, traffic, source, regionOf, globalAuto, listedGroups, testRegion, measuring, stillApplying };
+    selectIn: select, chooseRegion, regionChosen, chooseLone, loneChosen, regionsChosen, traffic, source, regionOf, globalAuto, listedGroups, testRegion, measuring, stillApplying };
 }
 
 export type BusinessHome = ReturnType<typeof createBusinessHome>;

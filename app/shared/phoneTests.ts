@@ -60,6 +60,23 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.texts().some(text => text.includes(zh.noReply))).toBe(true);
   });
 
+  test("a region of one node is listed as that node, a region of more keeps its row, and the node's row picks it in place", async () => {
+    const app = await launch();
+    await app.press("id:nodes");
+    await app.clock!.runFor(500);
+    await app.press(`text:${zh.groups[0]}`);
+    await app.clock!.runFor(500);
+    expect(app.count(`text:${zh.count(3)}`)).toBe(1);
+    expect(app.count(`text:${zh.count(2)}`)).toBe(1);
+    expect(app.count(`text:${zh.count(1)}`)).toBe(0);
+    const singapore = `label:${nodes[5].name}，${nodes[5].protocol}`;
+    expect(app.accessibility(singapore)?.selected).toBe(false);
+    await app.press(singapore);
+    await app.clock!.runFor(500);
+    expect(app.accessibility(singapore)?.selected).toBe(true);
+    expect(app.texts()).toContain(zh.count(3));
+  });
+
   test("the nodes page heads its list with mode, state, plan, groups and nodes, in Chinese and English", async () => {
     const app = await launch();
     await app.press("id:nodes");

@@ -9,7 +9,7 @@ import { feedback, type Skin } from "../../ui/skin";
 import type { Node } from "../fixtures/home";
 import { OTHER_REGION, type LiveGroup, type LiveRegion } from "../home/business";
 import { nodeLabel } from "../home/label";
-import { groupLayout, isAutomatic, kindName, leadRegion } from "../home/layout";
+import { groupLayout, isAutomatic, kindName, leadRegion, lone } from "../home/layout";
 import { hasProfile } from "../home/profiles";
 import { codeOf } from "../live";
 import type { HomeState } from "../state";
@@ -39,7 +39,7 @@ function NodeMark(props: { code: string }) {
 }
 
 function PanelRow(props: {
-  skin: Skin; title: string; detail?: string; latency?: number | null; chosen?: boolean; dim?: boolean; disabled?: boolean;
+  skin: Skin; title: string; detail?: string; latency?: number | null; chosen?: boolean; disabled?: boolean;
   onPress?: () => void; lead: JSX.Element; inset: number; divider?: boolean; label?: string; expanded?: boolean; strong?: boolean;
 }) {
   const delay = () => props.latency === null ? zh.timeout : props.latency === undefined ? "" : `${props.latency} ms`;
@@ -51,11 +51,10 @@ function PanelRow(props: {
     <If when={props.divider}><View class="absolute top-0 right-3 h-px bg-foreground/10" style={{ left: props.inset }} /></If>
     <View class="items-center justify-center" style={{ width: ICON }}>{props.lead}</View>
     <View class="flex-1 gap-0.5 py-1">
-      <Text class="shrink line-clamp-1" classList={{ "text-foreground": !props.dim, "text-muted-foreground": !!props.dim, "font-semibold": !!props.strong }}
-        style={{ fontSize: size(), opacity: props.dim ? 0.6 : 1 }}>{props.title}</Text>
-      <If when={props.detail}><Text class="text-muted-foreground line-clamp-1" style={{ fontSize: props.skin.header ? 12 : 11, opacity: props.dim ? 0.6 : 1 }}>{props.detail!}</Text></If>
+      <Text class="shrink line-clamp-1 text-foreground" classList={{ "font-semibold": !!props.strong }} style={{ fontSize: size() }}>{props.title}</Text>
+      <If when={props.detail}><Text class="text-muted-foreground line-clamp-1" style={{ fontSize: props.skin.header ? 12 : 11 }}>{props.detail!}</Text></If>
     </View>
-    <Text class={`${tone()} font-medium`} style={{ fontSize: props.skin.header ? 13 : 12, opacity: props.dim ? 0.5 : 1 }}>{delay()}</Text>
+    <Text class={`${tone()} font-medium`} style={{ fontSize: props.skin.header ? 13 : 12 }}>{delay()}</Text>
     <View class="items-center justify-center" style={{ width: 14 }}>
       <If when={props.chosen}><Glyph size={14} path={paths.check} color={token("primary")} weight={2.6} /></If>
     </View>
@@ -107,6 +106,11 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
     home.chooseRegionIn(group, row).catch(error => console.error(`region choice: ${codeOf(error)}`));
     props.close?.();
   }
+  function chooseLone(group: LiveGroup, row: LiveRegion) {
+    if (!group.selectable || home.loneChosenIn(group, row)) return;
+    home.chooseLoneIn(group, row).catch(error => console.error(`node choice: ${codeOf(error)}`));
+    props.close?.();
+  }
   const glassPanel = !!skin.mobile && !!skin.glass;
   return <View class="flex-1" classList={{ "bg-background": !!skin.mobile && !glassPanel }}>
     {props.header}
@@ -150,7 +154,8 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
             </>}>
             <Each of={listedGroups()} key={group => group.name}>{group => <GroupBox skin={skin} home={home} group={group()} text={text()}
               open={!!text() || !!open()[group().name]} toggle={() => open.update(previous => ({ ...previous, [group().name]: !previous[group().name] }))}
-              matches={matches} choose={name => choose(group(), name)} chooseRegion={row => chooseRegion(group(), row)} nodeDetail={nodeDetail} />
+              matches={matches} choose={name => choose(group(), name)} chooseRegion={row => chooseRegion(group(), row)} chooseLone={row => chooseLone(group(), row)}
+              nodeDetail={nodeDetail} />
             }</Each>
             <If when={!!text() && !listedGroups().some(group => group.regions.some(row => row.nodes.some(server => matches(row, server))))}>
               <Label tone="muted" class="p-3">{zh.empty}</Label>
@@ -170,7 +175,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
 function GroupBox(props: {
   skin: Skin; home: HomeState; group: LiveGroup; text: string; open: boolean; toggle: () => void;
   matches: (row: LiveRegion, server: Node) => boolean; choose: (name: string) => void; chooseRegion: (row: LiveRegion) => void;
-  nodeDetail: (group: string, name: string, chosen: boolean, protocol: string) => string;
+  chooseLone: (row: LiveRegion) => void; nodeDetail: (group: string, name: string, chosen: boolean, protocol: string) => string;
 }) {
   const home = props.home;
   const skin = props.skin;
@@ -184,11 +189,10 @@ function GroupBox(props: {
   const opened = signal<Record<string, boolean>>({});
   const shown = () => layout().regions.map(row => ({ row, nodes: props.text ? row.nodes.filter(server => props.matches(row, server)) : row.nodes }))
     .filter(item => item.nodes.length > 0);
-  const loose = () => { const item = layout().loose; return item && (!props.text || props.matches(item.row, item.node)) ? item : null; };
-  const isOpen = (row: LiveRegion) => !!props.text || (opened()[row.region.code] ?? (layout().regions.length === 1 || row.region.code === lead()));
+  const isOpen = (row: LiveRegion) => row.own && (!!props.text || (opened()[row.region.code] ?? row.region.code === lead()));
   effect(() => {
     if (!props.open || props.text) return;
-    for (const row of layout().regions) if (isOpen(row)) untracked(() => void home.testRegion(row));
+    for (const row of layout().regions) if (lone(row) || isOpen(row)) untracked(() => void home.testRegion(row));
   });
   const settled = () => props.group.follow == null;
   const applying = () => home.stillApplying(props.group.name);
@@ -196,12 +200,14 @@ function GroupBox(props: {
   const regionDetail = (row: LiveRegion, count: number) => props.text ? zh.results(count)
     : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : chosenRow(row) && applying() ? zh.applying : zh.count(count);
   const nodeRow = (row: LiveRegion, server: Node, divider: boolean) => {
-    const chosen = () => row.own && settled() && props.group.now === server.name;
-    return <PanelRow skin={skin} inset={INSET} divider={divider} title={nodeLabel(server.name)} lead={<NodeMark code={row.region.code} />} dim={!row.own}
+    const alone = lone(row);
+    const chosen = () => alone ? home.loneChosenIn(props.group, row) : settled() && props.group.now === server.name;
+    return <PanelRow skin={skin} inset={INSET} divider={divider} title={nodeLabel(server.name)} lead={<NodeMark code={row.region.code} />}
       detail={props.nodeDetail(props.group.name, server.name, chosen(), server.protocol)} latency={server.latency}
-      chosen={chosen()} disabled={!props.group.selectable || !row.own} onPress={row.own ? () => props.choose(server.name) : undefined} />;
+      chosen={chosen()} disabled={!props.group.selectable}
+      onPress={() => alone ? props.chooseLone(row) : props.choose(server.name)} />;
   };
-  return <If when={!props.text || shown().length > 0 || !!loose()}>
+  return <If when={!props.text || shown().length > 0}>
     <Box skin={skin}>
       <PanelRow skin={skin} inset={FRONT} strong title={nodeLabel(props.group.name)} detail={uses(props.group)} latency={props.group.node?.latency}
         lead={<Mark path={props.open ? paths.chevronDown : paths.chevronRight} />} expanded={props.open} onPress={props.toggle} />
@@ -215,16 +221,17 @@ function GroupBox(props: {
               chosen={chosen()} disabled={!props.group.selectable} onPress={() => props.choose(name())} />;
           }}</Each>
         </If>
-        <Each of={shown()} key={item => item.row.region.code}>{item => <>
-          <PanelRow skin={skin} inset={INSET} divider title={item().row.region.name} detail={regionDetail(item().row, item().nodes.length)} latency={best(item().nodes)}
-            lead={<Disclose open={isOpen(item().row)} name={item().row.region.name}
-              onPress={() => opened.update(previous => ({ ...previous, [item().row.region.code]: !isOpen(item().row) }))} />}
-            chosen={chosenRow(item().row)} disabled={!props.group.selectable} onPress={() => props.chooseRegion(item().row)} />
-          <If when={isOpen(item().row)}>
-            <Each of={item().nodes} key={server => server.name}>{server => nodeRow(item().row, server(), false)}</Each>
+        <Each of={shown()} key={item => item.row.region.code}>{item =>
+          <If when={!lone(item().row)} else={nodeRow(item().row, item().nodes[0], true)}>
+            <PanelRow skin={skin} inset={INSET} divider title={item().row.region.name} detail={regionDetail(item().row, item().nodes.length)} latency={best(item().nodes)}
+              lead={item().row.own ? <Disclose open={isOpen(item().row)} name={item().row.region.name}
+                onPress={() => opened.update(previous => ({ ...previous, [item().row.region.code]: !isOpen(item().row) }))} /> : <Mark path={paths.gauge} />}
+              chosen={chosenRow(item().row)} disabled={!props.group.selectable} onPress={() => props.chooseRegion(item().row)} />
+            <If when={isOpen(item().row)}>
+              <Each of={item().nodes} key={server => server.name}>{server => nodeRow(item().row, server(), false)}</Each>
+            </If>
           </If>
-        </>}</Each>
-        <If when={loose()}>{nodeRow(loose()!.row, loose()!.node, true)}</If>
+        }</Each>
         <If when={!props.text}>
           <Each of={layout().exits}>{name => {
             const chosen = () => settled() && props.group.now === name();
