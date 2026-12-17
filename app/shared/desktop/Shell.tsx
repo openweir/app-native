@@ -19,6 +19,7 @@ import { shell } from "./strings";
 import { desktopName } from "../../ui/look";
 import { openTrayFlyout } from "./TrayFlyout";
 import { SubscriptionsTab } from "./subscriptions";
+import { nodeLabel } from "../home/label";
 
 export function Content(props: { app: DesktopApp; skin: Skin }) {
   const tab = () => props.app.home.tab();
@@ -60,7 +61,7 @@ export function useSystem(app: DesktopApp) {
   const show = () => { window.show(); window.focus(); };
   const busy = () => home.phase() === "connecting" || home.phase() === "disconnecting";
   const toggleLabel = computed(() => home.phase() === "on" ? shell.disconnect : home.phase() === "connecting" ? shell.cancel : home.phase() === "failed" ? shell.retry : shell.connect);
-  const detail = computed(() => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${home.node().name}`);
+  const detail = computed(() => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${nodeLabel(home.node().name)}`);
   const status = computed(() => home.phase() === "on" && home.mode() === "direct" ? zh.modes.direct : zh.title[home.phase()]);
   const modes = (): MenuItem[] => (Object.keys(zh.modes) as (keyof typeof zh.modes)[]).map(mode => ({
     label: zh.modes[mode], checked: home.mode() === mode, onSelect: () => home.mode.set(mode),
@@ -133,7 +134,7 @@ export function useSystem(app: DesktopApp) {
     if (now !== "failed" || !app.settings.prefs().notifications || window.state()?.focused) return;
     void Notifications.requestPermission().then(permission => {
       if (permission !== "granted") return;
-      void Notifications.show({ id: "connection", title: zh.title.failed, body: `${zh.unreachable(home.node().name)} · ${zh.noReply}` });
+      void Notifications.show({ id: "connection", title: zh.title.failed, body: `${zh.unreachable(nodeLabel(home.node().name))} · ${zh.noReply}` });
     });
   });
   cleanup(Notifications.on("press", show));

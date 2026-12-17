@@ -9,6 +9,7 @@ import { nodesOf, usedProfiles } from "./profiles";
 import { nodeSummary, planName } from "./summary";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
+import { nodeLabel } from "./label";
 
 const android = platform.os === "android";
 const best = (members: Node[]) => {
@@ -56,7 +57,7 @@ function routes(home: HomeState) {
   return {
     selectedIn,
     groupStats(group: number) {
-      if (group === 1) return zh.lowest(nodes[0].name);
+      if (group === 1) return zh.lowest(nodeLabel(nodes[0].name));
       if (group === 0 && home.automatic()) return `${zh.groups[1]} · ${nodes[0].name}`;
       const region = home.chosenRegion(group);
       return region === null ? selectedIn(group).name : `${regions[region].name} · ${selectedIn(group).name}`;
@@ -149,7 +150,7 @@ function GlobalNodes(props: { home: HomeState }) {
       <Group>
         <Each of={shown()}>{(server, index) => {
           const detail = () => [server().protocol, usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
-          return <CardRow flat title={server().name} detail={detail()} divider={index() > 0}
+          return <CardRow flat title={nodeLabel(server().name)} detail={detail()} divider={index() > 0}
             leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
             chosen={route.selected(server(), 0)} chosenLabel={zh.inUse} onPress={() => { feel.select(); route.choose(server(), 0); }}
             trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={pending(server()) ? zh.measuring : undefined} size={12} />} />;
@@ -207,12 +208,12 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
       <If when={!filtered() && (global || props.group === 0)}>
         <Group class="mb-3">
           <If when={global} else={
-            <Way path={glyphs.bolt} title={zh.groups[1]} detail={zh.lowest(nodes[0].name)} chosen={home.automatic()}
+            <Way path={glyphs.bolt} title={zh.groups[1]} detail={zh.lowest(nodeLabel(nodes[0].name))} chosen={home.automatic()}
               choose={() => home.automatic.set(true)} latency={nodes[0]} />
           }>
-            <Way path={glyphs.bolt} title={zh.groups[1]} detail={zh.lowest(nodes[0].name)} chosen={home.globalVia() === "auto"}
+            <Way path={glyphs.bolt} title={zh.groups[1]} detail={zh.lowest(nodeLabel(nodes[0].name))} chosen={home.globalVia() === "auto"}
               choose={() => home.chooseGlobal("auto")} latency={nodes[0]} />
-            <Way path={glyphs.branch} title={zh.groups[0]} detail={zh.groupCurrent(home.selections()[0].name)} chosen={home.globalVia() === "group"}
+            <Way path={glyphs.branch} title={zh.groups[0]} detail={zh.groupCurrent(nodeLabel(home.selections()[0].name))} chosen={home.globalVia() === "group"}
               choose={() => home.chooseGlobal("group")} latency={home.selections()[0]} divider />
             <Way path={glyphs.direct} title="DIRECT" detail={zh.modes.direct} chosen={home.globalVia() === "direct"}
               choose={() => home.chooseGlobal("direct")} divider />
@@ -230,7 +231,7 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
               trailing={<Latency value={best(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
             <Each of={rows()}>{server => {
               const detail = () => [server().protocol, usedProfiles().length > 1 ? sourceOf.get(server()) : ""].filter(Boolean).join(" · ");
-              return <CardRow flat title={server().name} detail={detail()} divider
+              return <CardRow flat title={nodeLabel(server().name)} detail={detail()} divider
                 chosen={route.selected(server(), group)} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => route.choose(server(), group))}
                 trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={pending(server()) ? zh.measuring : undefined} size={12} />} />;
             }}</Each>

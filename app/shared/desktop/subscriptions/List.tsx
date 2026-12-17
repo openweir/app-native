@@ -18,6 +18,7 @@ import { trafficLine } from "../../traffic";
 import { zh as home } from "../../zh";
 import { nodeRoute, planKey, planName, sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
 import { s } from "./strings";
+import { nodeLabel } from "../../home/label";
 
 const t = bilingual(phoneSubscriptionStrings);
 const w = bilingual(accountStrings);
@@ -47,9 +48,9 @@ export function Latency(props: { value: number | null | undefined }) {
 
 export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; count: number }) {
   return <Each of={nodesOf(props.subscription, props.count)}>{(node, index) =>
-    <ItemRow nested lane strong={false} title={node().name} lines={[{ text: node().protocol }]} id={`node-${props.subscription}-${index()}`}
+    <ItemRow nested lane strong={false} title={nodeLabel(node().name)} lines={[{ text: node().protocol }]} id={`node-${props.subscription}-${index()}`}
       badges={<If when={node().edited}><Badge label={home.editedNode} tone="info" /></If>}
-      describe={s.join([node().name, node().edited ? home.editedNode : "", node().region.name, node().protocol, node().latency === undefined ? "" : node().latency === null ? home.timeout : s.latency(node().latency!)])}
+      describe={s.join([nodeLabel(node().name), node().edited ? home.editedNode : "", node().region.name, node().protocol, node().latency === undefined ? "" : node().latency === null ? home.timeout : s.latency(node().latency!)])}
       leading={<Flag code={node().region.code} size={18} />} trailing={<Latency value={node().latency} />} chevron={node().editable !== false}
       onPress={node().editable === false ? undefined : () => props.ui.nav.push("node", nodeRoute(props.subscription, node().name))} />
   }</Each>;

@@ -12,6 +12,7 @@ import { hasProfile } from "./profiles";
 import { nodeSummary, planName } from "./summary";
 import { latencyStore } from "../state/latency";
 import { zh } from "../zh";
+import { nodeLabel } from "./label";
 
 const best = (members: Node[]) => {
   const known = members.map(server => server.latency).filter((value): value is number => value !== null);
@@ -80,7 +81,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
           <If when={global()} else={
             <Group>
               <Each of={groups()} key={group => group.name}>{(group, index) =>
-                <Cell title={group().name} note={uses(group())} divider={index() > 0} chevron onPress={() => props.openGroup(group().name)}
+                <Cell title={nodeLabel(group().name)} note={uses(group())} divider={index() > 0} chevron onPress={() => props.openGroup(group().name)}
                   trailing={group().node ? <Latency value={group().node!.latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} /> : undefined} />
               }</Each>
             </Group>
@@ -96,7 +97,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
             <If when={shown().length > 0} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
               <Group>
                 <Each of={shown()} key={server => server.name}>{(server, index) =>
-                  <CardRow flat title={server().name} detail={server().protocol} divider={index() > 0}
+                  <CardRow flat title={nodeLabel(server().name)} detail={server().protocol} divider={index() > 0}
                     leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
                     chosen={globalGroup()?.now === server().name} chosenLabel={zh.inUse} disabled={!globalGroup()?.selectable}
                     onPress={() => choose(server().name)}
@@ -150,7 +151,8 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
     }, error => failed.set(errorText(error)));
   };
   const regionOn = (row: LiveRegion) => !!group() && home.regionChosenIn(group()!, row);
-  const using = (row: LiveRegion, name: string) => row.own && !regionOn(row) && group()?.now === name;
+  const single = () => (group()?.regions.length ?? 0) === 1;
+  const using = (row: LiveRegion, name: string) => row.own && (single() || !regionOn(row)) && group()?.now === name;
   const text = () => query().trim().toLowerCase();
   const filtered = () => region() !== "" || !!text();
   const rows = () => [...group()?.regions ?? []].sort((a, b) => (best(a.nodes) ?? Infinity) - (best(b.nodes) ?? Infinity));
@@ -164,13 +166,13 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
       node: home.groups().find(item => item.name === name)?.node ?? null }));
   };
   return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
-    <CollapsingPage title={props.name} back={props.back} bottom={props.bottom}>
+    <CollapsingPage title={nodeLabel(props.name)} back={props.back} bottom={props.bottom}>
       <View class="mx-4 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
         <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
         <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
           value={query()} onChange={({ value }) => query.set(value)} />
       </View>
-      <Scroll horizontal class="mt-2.5 mb-4 grow-0" contentClass="px-4 gap-1.5 flex-row">
+      <If when={!single()} else={<View class="h-4" />}><Scroll horizontal class="mt-2.5 mb-4 grow-0" contentClass="px-4 gap-1.5 flex-row">
         <Each of={["", ...rows().map(row => row.region.code)]}>{code => {
           const on = () => region() === code();
           const name = () => code() === "" ? zh.all : rows().find(row => row.region.code === code())?.region.name ?? code();
@@ -180,14 +182,14 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
             <Text class={on() ? "text-accent-foreground text-[14px] font-semibold" : "text-foreground text-[14px] font-medium"}>{name()}</Text>
           </Button>;
         }}</Each>
-      </Scroll>
+      </Scroll></If>
       <If when={failed()}>
         <Text class="text-destructive text-[13px] px-8 pb-2" accessibilityLiveRegion="assertive">{failed()}</Text>
       </If>
       <If when={!filtered() && ways().length > 0}>
         <Group class="mb-3">
           <Each of={ways()} key={way => way.name}>{(way, index) =>
-            <CardRow flat title={way().name} detail={way().node ? way().node!.name : undefined} divider={index() > 0}
+            <CardRow flat title={nodeLabel(way().name)} detail={way().node ? nodeLabel(way().node!.name) : undefined} divider={index() > 0}
               chosen={group()?.now === way().name} chosenLabel={zh.inUse} disabled={!group()?.selectable} onPress={() => choose(way().name)}
               leading={<Glyph path={way().path} size={22} weight={1.5} color={token("accent-foreground")} />}
               trailing={way().node ? <Latency value={way().node!.latency} timeout={zh.timeout} size={12} /> : undefined} />
@@ -196,12 +198,12 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
       </If>
       <Each of={rows()} key={row => row.region.code}>{row => <If when={shown(row()).length > 0}>
         <Group class="mb-3">
-          <CardRow flat title={row().region.name} leading={<Flag code={row().region.code} size={22} ring={token("flag-ring")} />}
+          <If when={!single()}><CardRow flat title={row().region.name} leading={<Flag code={row().region.code} size={22} ring={token("flag-ring")} />}
             detail={zh.count(shown(row()).length)}
             chosen={regionOn(row())} chosenLabel={zh.inUse} onPress={group()?.selectable ? () => chooseRegion(row()) : undefined}
-            trailing={<Latency value={best(shown(row()))} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
-          <Each of={shown(row())} key={server => server.name}>{server =>
-            <CardRow flat title={server().name} detail={server().protocol} divider
+            trailing={<Latency value={best(shown(row()))} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} /></If>
+          <Each of={shown(row())} key={server => server.name}>{(server, index) =>
+            <CardRow flat title={nodeLabel(server().name)} detail={server().protocol} divider={!single() || index() > 0}
               chosen={using(row(), server().name)} chosenLabel={zh.inUse} disabled={!group()?.selectable}
               onPress={row().own ? () => choose(server().name) : undefined}
               trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />

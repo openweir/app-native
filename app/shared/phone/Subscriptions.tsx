@@ -19,6 +19,7 @@ import { bilingual, common, say } from "../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
 import { ProviderAccounts, ProviderLogo } from "./Account";
 import { ago, BusinessError } from "../live";
+import { nodeLabel } from "../home/label";
 
 const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
@@ -72,12 +73,12 @@ export function PhoneSubscriptions(props: {
 
   function Nodes(props: { key: string; count: number }) {
     return <Each of={nodesOf(props.key, props.count)}>{server =>
-      <ListRow title={server().name} detail={server().edited ? `${server().protocol} · ${home.editedNode}` : server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={server().editable === false ? undefined : () => inspect(server(), props.key)}
+      <ListRow title={nodeLabel(server().name)} detail={server().edited ? `${server().protocol} · ${home.editedNode}` : server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={server().editable === false ? undefined : () => inspect(server(), props.key)}
         leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
         trailing={<View class="flex-row items-center gap-1">
           <Latency value={server().latency} timeout={home.timeout} size={12} />
           <If when={server().editable !== false}>
-            <InfoButton label={`${server().name} ${home.details}`} onPress={() => inspect(server(), props.key)} />
+            <InfoButton label={`${nodeLabel(server().name)} ${home.details}`} onPress={() => inspect(server(), props.key)} />
           </If>
         </View>} />
     }</Each>;

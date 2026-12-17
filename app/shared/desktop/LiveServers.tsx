@@ -13,6 +13,7 @@ import { latencyStore } from "../state/latency";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
 import type { DesktopApp } from "./app";
+import { nodeLabel } from "../home/label";
 
 function uses(group: LiveGroup) {
   if (!group.node) return group.now;
@@ -83,7 +84,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
           <Scroll class="flex-1 px-2">
             <If when={!global()} else={<>
               <Each of={globalNodes().filter(named)} key={server => server.name}>{server =>
-                <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} flag={server().region.code} stacked timeout={zh.timeout}
+                <NodeRow skin={skin} chosenLabel={tag} name={nodeLabel(server().name)} detail={server().protocol} flag={server().region.code} stacked timeout={zh.timeout}
                   latency={server().latency} selected={globalGroup()?.now === server().name} disabled={!globalGroup()?.selectable}
                   onPress={() => choose(globalGroup()!, server().name)} />
               }</Each>
@@ -92,29 +93,30 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
             <Each of={groups()} key={group => group.name}>{group => {
               const expanded = () => filtered() || open() === group().name;
               const rows = () => group().regions.map(row => ({ whole: row, region: row.region, nodes: row.nodes.filter(matches) })).filter(row => row.nodes.length);
+              const single = () => group().regions.length === 1;
               return <If when={!filtered() || rows().length > 0}>
-                <NodeRow skin={skin} chosenLabel={tag} name={group().name} trailing={uses(group())} flag={group().node?.region.code} latency={group().node ? group().node!.latency : undefined}
+                <NodeRow skin={skin} chosenLabel={tag} name={nodeLabel(group().name)} trailing={uses(group())} flag={group().node?.region.code} latency={group().node ? group().node!.latency : undefined}
                   timeout={zh.timeout} expanded={expanded()} onPress={() => open.set(open() === group().name ? "" : group().name)} />
                 <If when={expanded()}>
                   <If when={group().auto && !filtered()}>
-                    <NodeRow skin={skin} chosenLabel={tag} name={group().auto!} detail={zh.auto} glyph={paths.zap} inset={18} stacked timeout={zh.timeout}
+                    <NodeRow skin={skin} chosenLabel={tag} name={nodeLabel(group().auto!)} detail={zh.auto} glyph={paths.zap} inset={18} stacked timeout={zh.timeout}
                       selected={group().now === group().auto} disabled={!group().selectable} onPress={() => choose(group(), group().auto!)} />
                   </If>
                   <Each of={rows()} key={row => row.region.code}>{row => {
                     const key = () => `${group().name}/${row().region.code}`;
-                    const regionOpen = () => filtered() || openRegion() === key();
+                    const regionOpen = () => filtered() || single() || openRegion() === key();
                     const toggle = () => openRegion.set(regionOpen() ? null : key());
                     const chosen = () => home.regionChosenIn(group(), row().whole);
-                    const using = (name: string) => row().whole.own && !chosen() && group().now === name;
+                    const using = (name: string) => row().whole.own && (single() || !chosen()) && group().now === name;
                     return <>
-                      <NodeRow skin={skin} chosenLabel={tag} name={row().region.name} inset={18} flag={row().region.code} latency={best(row().nodes)}
+                      <If when={!single()}><NodeRow skin={skin} chosenLabel={tag} name={row().region.name} inset={18} flag={row().region.code} latency={best(row().nodes)}
                         detail={zh.count(row().nodes.length)}
                         timeout={zh.timeout} expanded={regionOpen()} selected={chosen()}
                         onPress={() => group().selectable ? chooseRegion(group(), row().whole) : toggle()}
-                        onToggle={group().selectable ? toggle : undefined} toggleLabel={regionOpen() ? zh.hideNodes(row().region.name) : zh.showNodes(row().region.name)} />
+                        onToggle={group().selectable ? toggle : undefined} toggleLabel={regionOpen() ? zh.hideNodes(row().region.name) : zh.showNodes(row().region.name)} /></If>
                       <If when={regionOpen()}>
                         <Each of={row().nodes} key={server => server.name}>{server =>
-                          <NodeRow skin={skin} chosenLabel={tag} name={server().name} detail={server().protocol} inset={18} stacked timeout={zh.timeout} latency={server().latency}
+                          <NodeRow skin={skin} chosenLabel={tag} name={nodeLabel(server().name)} detail={server().protocol} inset={18} stacked timeout={zh.timeout} latency={server().latency}
                             selected={using(server().name)} disabled={!group().selectable || !row().whole.own} onPress={() => choose(group(), server().name)} />
                         }</Each>
                       </If>
@@ -122,7 +124,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                   }}</Each>
                   <If when={!filtered()}>
                     <Each of={group().others.filter(name => name !== group().auto)}>{name =>
-                      <NodeRow skin={skin} chosenLabel={tag} name={name()} detail={name() === "DIRECT" ? zh.modes.direct : undefined} glyph={name() === "DIRECT" ? paths.arrows : paths.layers}
+                      <NodeRow skin={skin} chosenLabel={tag} name={nodeLabel(name())} detail={name() === "DIRECT" ? zh.modes.direct : undefined} glyph={name() === "DIRECT" ? paths.arrows : paths.layers}
                         inset={18} stacked timeout={zh.timeout} selected={group().now === name()} disabled={!group().selectable} onPress={() => choose(group(), name())} />
                     }</Each>
                   </If>

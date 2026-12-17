@@ -14,6 +14,7 @@ import { zh } from "../zh";
 import { mapFocus, standing } from "../geo";
 import { project, StripMap, tile, wrap } from "./StripMap";
 import { contentEdges, firstRow } from "../../ui/span";
+import { nodeLabel } from "./label";
 
 export interface MobileHomeProps {
   home: HomeState;
@@ -40,9 +41,9 @@ export function RoutingButton(props: { home: HomeState; onPress: () => void }) {
       <Glyph path={glyphs.globe} size={22} weight={2} color={token("foreground")} />
     </GlassButton>
   }>
-    <GlassButton testID="nodes" label={`${zh.routing}, ${props.home.node().name}`} class="pl-2 pr-3 gap-2 max-w-[180px]" onPress={props.onPress}>
+    <GlassButton testID="nodes" label={`${zh.routing}, ${nodeLabel(props.home.node().name)}`} class="pl-2 pr-3 gap-2 max-w-[180px]" onPress={props.onPress}>
       <Flag code={props.home.node().region.code} size={28} ring={token("flag-ring")} />
-      <Text class="text-foreground text-[15px] font-semibold line-clamp-1 shrink">{props.home.node().name}</Text>
+      <Text class="text-foreground text-[15px] font-semibold line-clamp-1 shrink">{nodeLabel(props.home.node().name)}</Text>
       <Glyph path={glyphs.forward} size={12} weight={2.6} color={token("muted-foreground")} />
     </GlassButton>
   </If>;
@@ -149,8 +150,8 @@ export function MobileHome(props: MobileHomeProps) {
     if (phase() === "failed" && home.problem()) return home.problem()!;
     if (home.notice()) return home.notice()!;
     if (phase() === "failed") return smart()
-      ? `${zh.groups[0]} → ${zh.unreachableIn(node.name)} · ${zh.noReply}`
-      : `${zh.unreachable(node.name)} · ${zh.noReply}`;
+      ? `${zh.groups[0]} → ${zh.unreachableIn(nodeLabel(node.name))} · ${zh.noReply}`
+      : `${zh.unreachable(nodeLabel(node.name))} · ${zh.noReply}`;
     if (phase() === "off") return zh.local;
     if (phase() === "disconnecting") return zh.disconnecting;
     if (home.isLive()) {
@@ -199,7 +200,7 @@ export function MobileHome(props: MobileHomeProps) {
             <Text class="text-foreground text-[13px] font-semibold">{region().name}</Text>
             <Text class="text-muted-foreground text-[13px]">{zh.count(regionCount(region()))}</Text>
           </>}>
-            <Text class="text-foreground text-[13px] font-semibold">{fixedNode(region())!.name}</Text>
+            <Text class="text-foreground text-[13px] font-semibold">{nodeLabel(fixedNode(region())!.name)}</Text>
           </If>
         </Button>;
       }}</Each>
@@ -237,7 +238,7 @@ export function MobileHome(props: MobileHomeProps) {
         <ConnectionCard {...props} fallback={fallback()} row={row()} iconOnly={row() && cardWidth() < 460} />
         <If when={fold() !== null}>
           <View class="rounded-[20px] overflow-hidden bg-list">
-            <Cell testID="routing" title={smart() || !home.node().name ? zh.routing : home.node().name}
+            <Cell testID="routing" title={smart() || !home.node().name ? zh.routing : nodeLabel(home.node().name)}
               note={smart() ? zh.smart : direct() ? zh.modes.direct : `${zh.modes.global} · ${home.node().protocol}`}
               tile={smart() || !home.node().name ? <View class="size-7 items-center justify-center"><Glyph path={glyphs.globe} size={22} weight={2} color={token("muted-foreground")} /></View>
                 : <Flag code={home.node().region.code} size={28} ring={token("flag-ring")} />}

@@ -7,6 +7,7 @@ import type { Mode } from "../state";
 import { zh } from "../zh";
 import type { DesktopApp } from "./app";
 import { shell } from "./strings";
+import { nodeLabel } from "../home/label";
 
 const size = { width: 320, height: 214 };
 
@@ -25,7 +26,7 @@ function Flyout(props: { app: DesktopApp; show: () => void }) {
   const on = () => phase() === "on";
   const busy = () => phase() === "connecting" || phase() === "disconnecting";
   const tone = () => token(on() ? "success" : busy() ? "info" : "destructive").slice(0, 7);
-  const detail = () => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${home.node().name}`;
+  const detail = () => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${nodeLabel(home.node().name)}`;
   const open = () => { Window.get("tray-flyout")?.close(); props.show(); };
   return <View class="flex-1 bg-card/80 p-4 gap-3">
     <View class="flex-row items-center gap-2">

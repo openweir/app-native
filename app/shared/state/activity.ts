@@ -6,6 +6,7 @@ import { activityFixtures, levels, type Connection, type LogEntry, type Scenario
 import type * as Api from "../api/types";
 import { business, call } from "../live";
 import { businessHome } from "../home/business";
+import { nodeLabel } from "../home/label";
 import { mkdir, writeFile } from "fs/promises";
 import { homedir } from "os";
 
@@ -30,7 +31,7 @@ export function businessActivity(api: Api.OpenWeir) {
   };
   const connection = (row: Api.ConnectionRow): Connection => ({
     id: number(row.id), host: row.host, protocol: row.network.toLowerCase() === "udp" ? "UDP" : "TCP", process: row.process, rule: row.rule,
-    route: row.chains.join(" → "), source: row.source, target: row.destination,
+    route: row.chains.map(nodeLabel).join(" → "), source: row.source, target: row.destination,
     rate: Math.round(row.down / 1000), volume: Math.round(row.download / 1000), up: Math.round(row.upload / 1000),
     duration: Math.max(0, Math.floor((Date.now() - row.startedAtMs) / 1000)), started: time(row.startedAtMs),
   });
