@@ -78,15 +78,18 @@ fn protocol(value: &str) -> Result<WarpProtocol, ProfileError> {
     }
 }
 
+/// The group an exit or network goes through: the plan's group of that name or id, a region's, or
+/// the proxy group when the plan no longer has it.
 fn via(plan: &Plan, name: &str) -> String {
     match name {
         "" | "🚀 Proxy" | "Proxy" | "节点选择" => "proxy".into(),
         "♻️ Auto" | "Auto" | "自动选择" => "auto".into(),
+        _ if name.starts_with("region:") && name != "region:*" => name.into(),
         _ => plan
             .groups
             .iter()
             .find(|group| group.name == name || group.id == name)
-            .map_or_else(|| name.into(), |group| group.id.clone()),
+            .map_or_else(|| "proxy".into(), |group| group.id.clone()),
     }
 }
 
@@ -132,13 +135,14 @@ impl Core {
         }
         let plan = self.current_plan(&state.routing)?;
         let id = via(&plan, name);
-        Ok(match id.as_str() {
-            "proxy" | "auto" => plans::builtin_name((self.deps.plan_locale)(), &id),
-            _ => plan
-                .groups
-                .iter()
-                .find(|group| group.id == id)
-                .map_or_else(|| name.into(), |group| group.name.clone()),
+        let named = plan
+            .groups
+            .iter()
+            .find(|group| group.id == id && !group.name.is_empty());
+        Ok(match (named, id.as_str()) {
+            (Some(group), _) => group.name.clone(),
+            (None, "proxy" | "auto") => plans::builtin_name((self.deps.plan_locale)(), &id),
+            (None, _) => name.into(),
         })
     }
 
@@ -300,4 +304,38 @@ impl Tunnel {
 
 fn exits_unavailable() -> ProfileError {
     ProfileError::new(ProfileCode::UnsupportedMethod, "exit calls unavailable")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use store::PlanGroup;
+
+    #[test]
+    fn an_exit_through_a_group_the_plan_lost_goes_through_the_proxy_group() {
+        let group = |id: &str, name: &str| PlanGroup {
+            id: id.into(),
+            kind: "custom".into(),
+            group_type: "select".into(),
+            name: name.into(),
+            conditions: json!({}),
+            options: json!({}),
+            hidden: false,
+        };
+        let plan = Plan {
+            id: "default".into(),
+            name: "Default".into(),
+            fallback: "proxy".into(),
+            groups: vec![group("proxy", "Proxy"), group("ai", "AI Suite")],
+            rules: vec![],
+            egress: json!({}),
+            source_id: None,
+            rule_providers: Default::default(),
+        };
+        assert_eq!(via(&plan, "AI Suite"), "ai");
+        assert_eq!(via(&plan, "ai"), "ai");
+        assert_eq!(via(&plan, "region:JP"), "region:JP");
+        assert_eq!(via(&plan, "🤖 AI Suite"), "proxy");
+        assert_eq!(via(&plan, "region:*"), "proxy");
+    }
 }
