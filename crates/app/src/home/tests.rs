@@ -88,7 +88,7 @@ async fn switching_plans_while_connected_applies_each_plans_saved_member() {
     let original = library.state().borrow().routing.plan_id.clone().unwrap();
     let copy = library
         .profiles
-        .create_plan("Copy", &original)
+        .create_plan("Copy", &original, "")
         .await
         .unwrap();
     let tunnel = &library.tunnel;

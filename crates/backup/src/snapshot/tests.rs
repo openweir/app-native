@@ -587,19 +587,21 @@ fn a_sign_out_elsewhere_takes_the_providers_profiles_with_it() {
 #[test]
 fn plan_sources_and_providers_survive_restore_and_older_snapshots_still_load() {
     let source = Machine::populated();
-    source.run(r#"UPDATE plans SET source_id='a',rule_providers='{"news":{"behavior":"domain"}}'"#);
+    source.run(r#"UPDATE plans SET source_id='a',rule_providers='{"news":{"behavior":"domain"}}',icon='pin'"#);
     let target = Machine::new();
     target.take(&source, Replace);
     let plan = store::Routing(&target.db).plans().unwrap().remove(0);
     assert_eq!(plan.source_id.as_deref(), Some("a"));
     assert_eq!(plan.rule_providers["news"]["behavior"], "domain");
+    assert_eq!(plan.icon.as_deref(), Some("pin"));
     let mut old = source.snapshot().document;
     let row = old.content.plans[0].as_object_mut().unwrap();
     row.remove("source_id");
     row.remove("rule_providers");
+    row.remove("icon");
     restore(&target.db, &Snapshot::new(old).unwrap(), Replace).unwrap();
     let plan = store::Routing(&target.db).plans().unwrap().remove(0);
-    assert!(plan.source_id.is_none() && plan.rule_providers.is_empty());
+    assert!(plan.source_id.is_none() && plan.rule_providers.is_empty() && plan.icon.is_none());
 }
 
 #[test]

@@ -331,6 +331,7 @@ mod tests {
             egress: json!({}),
             source_id: None,
             rule_providers: Default::default(),
+            icon: None,
         };
         assert_eq!(via(&plan, "AI Suite"), "ai");
         assert_eq!(via(&plan, "ai"), "ai");

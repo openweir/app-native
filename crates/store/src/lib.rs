@@ -133,6 +133,7 @@ pub struct Plan {
     pub egress: serde_json::Value,
     pub source_id: Option<String>,
     pub rule_providers: serde_json::Map<String, serde_json::Value>,
+    pub icon: Option<String>,
 }
 
 #[derive(Clone)]

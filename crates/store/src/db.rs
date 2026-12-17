@@ -11,7 +11,11 @@ use std::{
 };
 
 const NAME: &str = "openweir-native.db";
-const MIGRATIONS: &[&str] = &[include_str!("schema_v1.sql"), include_str!("schema_v2.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("schema_v1.sql"),
+    include_str!("schema_v2.sql"),
+    include_str!("schema_v3.sql"),
+];
 const RETENTION: f64 = 90.0 * 86_400.0;
 const SOFT_DELETED: &[&str] = &[
     "profiles",

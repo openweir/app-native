@@ -232,10 +232,16 @@ impl Plans {
     pub async fn get(id: String) -> Result<String, String> {
         run(move |host| async move { Ok(host.library.profiles.get_plan(&id).await?) }).await
     }
-    /// Create from the template with an empty source, use ":blank" for just the catch-all, or copy a plan by id.
-    pub async fn create(name: String, source: String) -> Result<String, String> {
-        run(move |host| async move { Ok(host.library.profiles.create_plan(&name, &source).await?) })
-            .await
+    /// Create from the template with an empty source, use ":blank" for just the catch-all, or copy a plan by id; an empty icon keeps the copied plan's.
+    pub async fn create(name: String, source: String, icon: String) -> Result<String, String> {
+        run(move |host| async move {
+            Ok(host
+                .library
+                .profiles
+                .create_plan(&name, &source, &icon)
+                .await?)
+        })
+        .await
     }
     /// Save plan edits.
     pub async fn update(id: String, document: String) -> Result<(), String> {

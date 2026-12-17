@@ -55,7 +55,7 @@ async fn removing_a_source_detaches_only_the_selected_plan() {
     assert_eq!(view["readOnly"], true);
     assert!(profiles.update_plan(&plan.id, &doc).await.is_err());
     assert!(profiles.delete_plan(&plan.id).await.is_err());
-    let copy = profiles.create_plan("Mine", &plan.id).await.unwrap();
+    let copy = profiles.create_plan("Mine", &plan.id, "").await.unwrap();
     profiles.update_plan(&copy, &doc).await.unwrap();
     profiles.use_plan(&plan.id, &[]).await.unwrap();
     profiles.remove(&second).await.unwrap();
@@ -98,7 +98,7 @@ async fn explicit_plan_choice_survives_an_empty_pool() {
     scene.fallback().await;
     let selected = scene
         .profiles()
-        .create_plan("Saved", "default")
+        .create_plan("Saved", "default", "")
         .await
         .unwrap();
     scene.profiles().use_plan(&selected, &[]).await.unwrap();

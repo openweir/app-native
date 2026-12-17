@@ -362,19 +362,31 @@ impl Profiles {
         self.core.migrate().await?;
         Ok(self.core.editor(&self.core.find_plan(id)?)?.to_string())
     }
-    pub async fn create_plan(&self, name: &str, source: &str) -> Result<String, ProfileError> {
+    pub async fn create_plan(
+        &self,
+        name: &str,
+        source: &str,
+        icon: &str,
+    ) -> Result<String, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
         core.migrate().await?;
         if name.trim().is_empty() {
             return Err(invalid());
         }
+        let icon = match icon {
+            "" => None,
+            icon => Some(plans::icon_name(icon).ok_or_else(invalid)?),
+        };
         let seed = match source {
             "" => core.base_plan()?,
             ":blank" => plans::blank(core.base_plan()?),
             _ => core.find_plan(source)?,
         };
-        let plan = plans::copy_plan(seed, name);
+        let mut plan = plans::copy_plan(seed, name);
+        if icon.is_some() {
+            plan.icon = icon;
+        }
         let id = plan.id.clone();
         core.write_plan(plan, false).await?;
         Ok(id)
@@ -396,13 +408,20 @@ impl Profiles {
                 .filter(|name| !name.trim().is_empty())
                 .ok_or_else(invalid)?
         };
+        let icon = match data.get("icon") {
+            _ if id == "default" => old.icon.clone(),
+            None => old.icon.clone(),
+            Some(Value::Null) => None,
+            Some(icon) => Some(icon.as_str().and_then(plans::icon_name).ok_or_else(invalid)?),
+        };
         let previous = plans::view(&old);
         if previous["groups"] == data["groups"] && previous["rules"] == data["rules"] {
             let name = name.to_owned();
-            return core.write_plan(Plan { name, ..old }, false).await;
+            return core.write_plan(Plan { name, icon, ..old }, false).await;
         }
         let mut plan = plans::from_view(id, name, &data, old.egress, old.rule_providers)
             .ok_or_else(invalid)?;
+        plan.icon = icon;
         for (entry, previous) in plan.rules.iter_mut().zip(old.rules) {
             entry.id = previous.id;
         }
