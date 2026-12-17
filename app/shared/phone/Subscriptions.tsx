@@ -68,8 +68,8 @@ function Expander(props: { open: boolean; label: string; onPress: () => void; te
   </Button>;
 }
 
-function ToggleRow(props: { title: string; note: string; path: string; tint: Parameters<typeof token>[0]; checked: boolean; onChange: (on: boolean) => void; divider?: boolean }) {
-  return <Cell title={props.title} note={props.note} divider={props.divider} tile={<IconTile path={props.path} tint={String(token(props.tint))} size={tile} />}
+function ToggleRow(props: { testID: string; title: string; note: string; path: string; tint: Parameters<typeof token>[0]; checked: boolean; onChange: (on: boolean) => void; divider?: boolean }) {
+  return <Cell testID={props.testID} title={props.title} note={props.note} divider={props.divider} tile={<IconTile path={props.path} tint={String(token(props.tint))} size={tile} />}
     onPress={() => { feel.select(); props.onChange(!props.checked); }}
     trailing={<Toggle checked={props.checked} label={props.title} onChange={props.onChange} />} />;
 }
@@ -263,9 +263,9 @@ export function PhoneSubscriptions(props: {
       <If when={!updateQueue.progress() && count() > 0}>
         <Group card class="mb-5">
           <If when={count() > 1}>
-            <ToggleRow title={t.combine} note={words.mergeNote} path={marks.merge} tint="tile-indigo" checked={combine()} onChange={setCombine} />
+            <ToggleRow testID="combine" title={t.combine} note={words.mergeNote} path={marks.merge} tint="tile-indigo" checked={combine()} onChange={setCombine} />
           </If>
-          <ToggleRow title={words.sort} note={words.sortNote} path={glyphs.sort} tint="tile-blue" checked={sortByLatency()} onChange={setSortByLatency} divider={count() > 1} />
+          <ToggleRow testID="sort-by-latency" title={words.sort} note={words.sortNote} path={glyphs.sort} tint="tile-blue" checked={sortByLatency()} onChange={setSortByLatency} divider={count() > 1} />
         </Group>
       </If>
       <Each of={accounts()} key={account => account.provider.host}>{account => <AccountGroup account={account()} />}</Each>
