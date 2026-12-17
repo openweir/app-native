@@ -18,19 +18,23 @@ pub enum TrayAction {
     Quit,
 }
 impl TrayModel {
-    pub fn new(connected: bool, toggle: Option<TrayAction>, zh: bool) -> Self {
-        let item = |id: &str, en: &str, chinese: &str, enabled, checked| TrayItem {
+    /// The menu, its labels from `label` by name: show, connect, disconnect, quit.
+    pub fn new(
+        connected: bool,
+        toggle: Option<TrayAction>,
+        label: impl Fn(&str) -> String,
+    ) -> Self {
+        let item = |id: &str, name: &str, enabled, checked| TrayItem {
             id: id.into(),
-            label: if zh { chinese } else { en }.into(),
+            label: label(name),
             enabled,
             checked,
         };
         let toggle = match toggle {
-            Some(TrayAction::Disconnect) => item("toggle", "Disconnect", "断开连接", true, true),
+            Some(TrayAction::Disconnect) => item("toggle", "disconnect", true, true),
             _ => item(
                 "toggle",
-                "Connect",
-                "连接",
+                "connect",
                 toggle == Some(TrayAction::Connect),
                 false,
             ),
@@ -38,9 +42,9 @@ impl TrayModel {
         Self {
             connected,
             items: vec![
-                item("show", "Open main window", "打开主窗口", true, false),
+                item("show", "show", true, false),
                 toggle,
-                item("quit", "Quit", "退出", true, false),
+                item("quit", "quit", true, false),
             ],
         }
     }
@@ -78,9 +82,12 @@ fn the_session_bus_is_where_libdbus_looks() {
 }
 #[test]
 fn disabled_actions_are_not_dispatched() {
-    assert_eq!(TrayModel::new(false, None, false).action("toggle"), None);
     assert_eq!(
-        TrayModel::new(false, Some(TrayAction::Disconnect), true).action("toggle"),
+        TrayModel::new(false, None, str::to_owned).action("toggle"),
+        None
+    );
+    assert_eq!(
+        TrayModel::new(false, Some(TrayAction::Disconnect), str::to_owned).action("toggle"),
         Some(TrayAction::Disconnect)
     )
 }

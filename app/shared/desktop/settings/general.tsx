@@ -1,7 +1,7 @@
 import { Button, os, Row, Section, SegmentRow, SelectRow, SwitchRow, ActionRow, type Option } from "../../../ui/Desktop";
 import { Expander, StatusDot, Swatches } from "../../../ui/DesktopForm";
 import { tunnelStore } from "../../state/tunnel";
-import type { Language } from "../../strings/feedback";
+import { languages as languageList, type Language } from "../../strings/feedback";
 import type { DesktopApp } from "../app";
 import { card, glyph, kernel, rowButton } from "./shared";
 import { t } from "./strings";
@@ -19,7 +19,7 @@ export function General(props: { app: DesktopApp }) {
   const nav = props.app.navs[5];
   const prefs = () => s.prefs();
   const appearances = (): Option<Appearance>[] => [{ value: "system", label: t.system }, { value: "light", label: t.light }, { value: "dark", label: t.dark }];
-  const languages = (): Option<Language>[] => [{ value: "system", label: t.system }, { value: "zh", label: "简体中文" }, { value: "en", label: "English" }];
+  const languages = (): Option<Language>[] => [{ value: "system", label: t.system }, ...languageList.map(language => ({ value: language.id, label: language.name }))];
   const setAppearance = (appearance: Appearance) => s.save({ appearance });
   const setLanguage = (language: Language) => s.save({ language });
   const reports = () => s.snapshot().reports;

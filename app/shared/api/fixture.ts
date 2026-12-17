@@ -355,7 +355,7 @@ export function createFixture(): Api.OpenWeir {
       async exportDiagnostics() {}, async crashReports() { return []; },
     },
     I18n: {
-      async language() { return computed(() => preferences().language === "zh" ? "zh" : "en"); },
+      async language() { return computed(() => { const value = preferences().language; return value === "system" ? "en-US" : value; }); },
       t: (key, args) => key.replace(/\{(\w+)\}/g, (match, name) => args?.[name] ?? match),
       errorText: error => error.message || error.code,
       format: {

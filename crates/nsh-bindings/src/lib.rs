@@ -102,17 +102,82 @@ pub enum RestoreMode {
 /// Supported language values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy, PropEnum)]
 pub enum Language {
+    #[prop(rename = "zh-CN")]
     Zh,
+    #[prop(rename = "zh-TW")]
+    ZhTw,
+    #[prop(rename = "en-US")]
     En,
+    #[prop(rename = "ja-JP")]
+    Ja,
+    #[prop(rename = "ko-KR")]
+    Ko,
+    #[prop(rename = "de-DE")]
+    De,
+    #[prop(rename = "fr-FR")]
+    Fr,
+    #[prop(rename = "es-ES")]
+    Es,
+    #[prop(rename = "it-IT")]
+    It,
+    #[prop(rename = "pt-BR")]
+    Pt,
 }
 
 /// Supported language pref values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy, PropEnum)]
 pub enum LanguagePref {
     System,
+    #[prop(rename = "zh-CN")]
     Zh,
+    #[prop(rename = "zh-TW")]
+    ZhTw,
+    #[prop(rename = "en-US")]
     En,
+    #[prop(rename = "ja-JP")]
+    Ja,
+    #[prop(rename = "ko-KR")]
+    Ko,
+    #[prop(rename = "de-DE")]
+    De,
+    #[prop(rename = "fr-FR")]
+    Fr,
+    #[prop(rename = "es-ES")]
+    Es,
+    #[prop(rename = "it-IT")]
+    It,
+    #[prop(rename = "pt-BR")]
+    Pt,
 }
+
+macro_rules! languages {
+    ($($variant:ident),+) => {
+        impl From<app::Language> for Language {
+            fn from(value: app::Language) -> Self {
+                match value {
+                    $(app::Language::$variant => Self::$variant),+
+                }
+            }
+        }
+        impl From<app::LanguagePref> for LanguagePref {
+            fn from(value: app::LanguagePref) -> Self {
+                match value {
+                    app::LanguagePref::System => Self::System,
+                    $(app::LanguagePref::Fixed(app::Language::$variant) => Self::$variant),+
+                }
+            }
+        }
+        impl From<LanguagePref> for app::LanguagePref {
+            fn from(value: LanguagePref) -> Self {
+                match value {
+                    LanguagePref::System => Self::System,
+                    $(LanguagePref::$variant => Self::Fixed(app::Language::$variant)),+
+                }
+            }
+        }
+    };
+}
+languages!(Zh, ZhTw, En, Ja, Ko, De, Fr, Es, It, Pt);
 
 /// Supported appearance values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy, PropEnum)]
@@ -1721,10 +1786,7 @@ pub struct I18n;
 impl I18n {
     /// Watch the resolved language.
     pub async fn language() -> Signal<Language> {
-        let language = |value: &app::Language| match value {
-            app::Language::Zh => Language::Zh,
-            app::Language::En => Language::En,
-        };
+        let language = |value: &app::Language| Language::from(*value);
         match app::App::try_global() {
             Some(app) => bridge(app.i18n.language(), language),
             None => signal(Language::En),

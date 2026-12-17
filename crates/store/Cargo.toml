@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 product.workspace = true
+i18n.workspace = true
 rusqlite.workspace = true
 tokio.workspace = true
 serde.workspace = true

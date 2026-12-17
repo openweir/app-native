@@ -148,7 +148,7 @@ impl KernelBackend for Host {
 }
 
 async fn setup(body: &str, available: bool, development: bool) -> (Scene, Arc<Host>) {
-    let mut scene = Scene::new(body, "en");
+    let mut scene = Scene::new(body, "en-US");
     scene.kernel.set_core_available(available);
     let host = Host::attach(&mut scene, development);
     scene.import().await;
@@ -318,7 +318,7 @@ async fn start_tunnel_uses_the_active_profile() {
         (options.mixed_port, options.tun_stack),
         (7897, TunStack::Mips)
     );
-    let empty = Scene::new(RULES, "en");
+    let empty = Scene::new(RULES, "en-US");
     assert_eq!(
         empty.library.tunnel.start().await.unwrap_err().code,
         ProfileCode::NoProfile

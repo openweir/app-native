@@ -18,7 +18,7 @@ const PANEL: &str = r#"{"name":"test","currency":{"code":"CNY","symbol":"¥","di
 const LOGIN: &str = r#"{"token":"session-token","user":{"id":"user-1"}}"#;
 
 fn client() -> HttpProviderApi {
-    let mut api = HttpProviderApi::new(net::HttpClient::new(), Linux, Arc::new(|| "zh".into()));
+    let mut api = HttpProviderApi::new(net::HttpClient::new(), Linux, Arc::new(|| "zh-CN".into()));
     api.now = || NOW;
     api
 }
@@ -184,10 +184,10 @@ async fn every_api_call_names_the_client() {
 #[tokio::test]
 async fn accept_language_follows_the_ui_language() {
     let mut api = client();
-    let languages = Mutex::new(["zh", "en"].into_iter().rev());
+    let languages = Mutex::new(["en-US", "zh-CN", "zh-TW", "pt-BR"].into_iter());
     api.locale = Arc::new(move || languages.lock().unwrap().next().unwrap().into());
-    let (base, mut requests) = script([PANEL.into_response(), PANEL.into_response()]).await;
-    for language in ["en-US", "zh-CN"] {
+    let (base, mut requests) = script([0; 4].map(|_| PANEL.into_response())).await;
+    for language in ["en-US", "zh-CN", "zh-TW", "pt-BR"] {
         api.site(&base).await.unwrap();
         assert_eq!(
             requests.try_recv().unwrap().0.headers["accept-language"],

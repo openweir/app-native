@@ -10,10 +10,7 @@ pub fn country_name(lang: Lang, code: &str) -> &str {
     match cldr::COUNTRIES.binary_search_by_key(&key.as_str(), |row| row.0) {
         Ok(i) => {
             let (_, en, zh) = cldr::COUNTRIES[i];
-            match lang {
-                Lang::Zh => zh,
-                Lang::En => en,
-            }
+            if lang == Lang::Zh { zh } else { en }
         }
         Err(_) => code,
     }

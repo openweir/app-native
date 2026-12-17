@@ -267,11 +267,11 @@ impl Core {
         {
             return Ok(plan);
         }
-        Ok(plans::default_plan(if (self.deps.plan_locale)() == "en" {
-            "Everyday"
-        } else {
-            "日常"
-        }))
+        Ok(plans::default_plan(&i18n::t(
+            (self.deps.plan_locale)(),
+            "plan-everyday",
+            &i18n::Args::new(),
+        )))
     }
 
     fn plan_config(

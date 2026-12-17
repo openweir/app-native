@@ -15,8 +15,8 @@ import (
 const PlanVersion = 1
 
 const (
-	localeZH = "zh"
-	localeEN = "en"
+	localeZH = "zh-CN"
+	localeEN = "en-US"
 
 	kindBuiltin = "builtin"
 	kindRegion  = "region"
@@ -46,6 +46,8 @@ type Plan struct {
 	Providers map[string]any `json:"rule_providers,omitempty"`
 	Version   int            `json:"version"`
 	Locale    string         `json:"locale"`
+	// Names are what the client calls the built-in groups and exits (proxy, auto, warp, vpngate) in its language.
+	Names map[string]string `json:"names,omitempty"`
 	TestURL   string         `json:"test_url,omitempty"`
 	Groups    []PlanGroup    `json:"groups,omitempty"`
 	Rules     []RuleEntry    `json:"rules,omitempty"`
@@ -184,7 +186,7 @@ func ParsePlan(data []byte) (*Plan, error) {
 	switch plan.Locale {
 	case "":
 		plan.Locale = localeZH
-	case localeZH, localeEN:
+	case localeZH, localeEN, "zh-TW", "ja-JP", "ko-KR", "de-DE", "fr-FR", "es-ES", "it-IT", "pt-BR":
 	default:
 		return nil, fmt.Errorf("unknown locale %q", plan.Locale)
 	}

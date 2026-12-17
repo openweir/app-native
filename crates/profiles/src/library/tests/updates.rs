@@ -96,7 +96,7 @@ fn hours(value: i32, enabled: bool) -> ProfileEdit {
 
 #[tokio::test]
 async fn custom_update_interval_is_persisted_and_controls_when_updates_are_due() {
-    let mut scene = Scene::new(RULES, "en");
+    let mut scene = Scene::new(RULES, "en-US");
     let id = scene
         .profiles()
         .import_url(UrlImport {
@@ -136,7 +136,7 @@ async fn custom_update_interval_is_persisted_and_controls_when_updates_are_due()
 
 #[tokio::test]
 async fn turning_automatic_updates_off_and_on_keeps_the_interval() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     scene.profiles().edit(&id, hours(6, true)).await.unwrap();
     scene.profiles().set_auto_update(&id, false).await.unwrap();
@@ -152,7 +152,7 @@ async fn turning_automatic_updates_off_and_on_keeps_the_interval() {
 
 #[tokio::test]
 async fn an_interval_turned_off_before_it_was_kept_comes_back_at_the_default() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let list = scene
         .profiles()
         .import_url(UrlImport {
@@ -173,7 +173,7 @@ async fn an_interval_turned_off_before_it_was_kept_comes_back_at_the_default() {
 
 #[tokio::test]
 async fn invalid_update_interval_neither_downloads_nor_changes_metadata() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     for value in [0, -1, i32::MIN] {
         let input = UrlImport {
@@ -201,7 +201,7 @@ async fn invalid_update_interval_neither_downloads_nor_changes_metadata() {
 
 #[tokio::test]
 async fn edit_preserves_profile_content_identity_and_references() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     scene
         .core()
@@ -241,7 +241,7 @@ async fn edit_preserves_profile_content_identity_and_references() {
 
 #[tokio::test]
 async fn invalid_profile_edit_keeps_saved_metadata() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     for (name, url) in [(" ", NEXT), ("Mine", "file:///bad")] {
         assert!(
@@ -266,7 +266,7 @@ async fn invalid_profile_edit_keeps_saved_metadata() {
 async fn edited_address_rejects_old_inflight_results_even_after_changing_back() {
     for automatic in [true, false] {
         for fails in [true, false] {
-            let scene = Scene::new(RULES, "en");
+            let scene = Scene::new(RULES, "en-US");
             let id = scene.import().await;
             scene.fetch.body(OTHER);
             if fails {
@@ -308,7 +308,7 @@ async fn edited_address_rejects_old_inflight_results_even_after_changing_back() 
 
 #[tokio::test]
 async fn updating_the_active_subscription_reloads_in_place() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     scene.start().await;
     scene.fetch.body(OTHER);
@@ -323,7 +323,7 @@ async fn updating_the_active_subscription_reloads_in_place() {
 
 #[tokio::test]
 async fn an_update_with_the_text_stored_already_only_dates_it() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     scene.start().await;
     scene.clock.advance(60.0);
@@ -347,7 +347,7 @@ async fn an_update_with_the_text_stored_already_only_dates_it() {
 
 #[tokio::test]
 async fn a_text_the_tunnel_refused_reloads_at_the_next_update() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     scene.start().await;
     scene.fetch.body(NODES);
@@ -376,7 +376,7 @@ async fn a_text_the_tunnel_refused_reloads_at_the_next_update() {
 
 #[tokio::test]
 async fn updating_any_pooled_profile_reloads() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     scene.import().await;
     scene.start().await;
     let other = scene.import().await;
@@ -395,7 +395,7 @@ async fn updating_any_pooled_profile_reloads() {
 
 #[tokio::test]
 async fn failed_update_is_marked_until_the_next_success() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     let saved = scene.fetch.response.lock().unwrap().clone();
     scene.fetch.fail();
@@ -417,7 +417,7 @@ async fn failed_update_is_marked_until_the_next_success() {
 
 #[tokio::test]
 async fn automatic_updates_follow_the_interval() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let first = scene.import().await;
     scene.start().await;
     let second = scene
@@ -463,7 +463,7 @@ async fn automatic_updates_follow_the_interval() {
 
 #[tokio::test]
 async fn automatic_updates_recheck_queued_profiles_after_downloads() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     scene.import().await;
     let second = scene.import().await;
     scene.clock.advance(43200.0);
@@ -487,7 +487,7 @@ async fn automatic_updates_recheck_queued_profiles_after_downloads() {
 
 #[tokio::test]
 async fn failed_automatic_update_waits_before_retrying() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     let saved = scene.fetch.response.lock().unwrap().clone();
     scene.fetch.fail();
@@ -523,7 +523,7 @@ rules: ['RULE-SET,own,East', 'DOMAIN,example.org,REJECT', 'MATCH,Choose']
 rule-providers:
   own: {type: inline, behavior: domain, payload: [example.com]}
 "#,
-        "en",
+        "en-US",
     );
     let source = scene.import().await;
     let plan = scene.core().linked(&source).unwrap().unwrap();
@@ -594,7 +594,7 @@ rule-providers:
 
 #[tokio::test]
 async fn subscription_edits_overlay_the_source_until_restored_or_removed() {
-    let mut scene = Scene::new(NODES, "zh");
+    let mut scene = Scene::new(NODES, "zh-CN");
     let id = scene.import().await;
     let name = "香港 01";
     let doc = serde_json::json!({"name":name,"type":"http","server":"local.test","port":443,"ip-version":"ipv4"});
@@ -696,7 +696,7 @@ async fn only_original_clash_names_are_editable() {
         LINK,
         "proxies: [{name: Tokyo, type: ss}, {name: Tokyo, type: http}]",
     ] {
-        let scene = Scene::new(source, "en");
+        let scene = Scene::new(source, "en-US");
         let id = scene.import().await;
         let profiles = scene.profiles();
         let nodes = profiles.nodes(&id).await.unwrap();
@@ -721,7 +721,7 @@ async fn only_original_clash_names_are_editable() {
 async fn provider_fields_and_saved_edits_survive_tolerant_updates() {
     let source =
         "proxies:\n  - {name: Tokyo, type: hysteria, up: '30 Mbps', port: '443', password: 123}\n";
-    let scene = Scene::new(source, "en");
+    let scene = Scene::new(source, "en-US");
     let id = scene.import().await;
     let profiles = scene.profiles();
     let original = profiles.node(&id, "Tokyo").await.unwrap();

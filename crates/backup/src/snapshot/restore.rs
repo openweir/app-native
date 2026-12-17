@@ -324,13 +324,16 @@ impl Writer<'_> {
 
     fn settings(&self, data: &Content) -> Result<(), StoreError> {
         let replace = self.mode == RestoreMode::Replace;
-        for &(key, choices) in SYNCED {
-            let incoming = data.settings.iter().find(|row| {
-                row["key"] == key
-                    && row["value"]
-                        .as_str()
-                        .is_some_and(|value| choices.contains(&value))
-            });
+        for &Synced {
+            key,
+            default,
+            valid,
+        } in SYNCED
+        {
+            let incoming = data
+                .settings
+                .iter()
+                .find(|row| row["key"] == key && row["value"].as_str().is_some_and(valid));
             if let Some(row) = incoming {
                 self.db.execute("INSERT INTO settings(key,value,updated_at) VALUES (?1,?2,?3) ON CONFLICT(key) DO UPDATE SET value=?2,
                     updated_at=CASE WHEN ?4 THEN ?5 ELSE ?3 END WHERE CASE WHEN ?4 THEN value<>?2 ELSE updated_at<?3 END",
@@ -339,7 +342,7 @@ impl Writer<'_> {
             } else if replace {
                 self.db.execute(
                     "UPDATE settings SET value=?2,updated_at=?3 WHERE key=?1 AND value<>?2",
-                    params![key, json!(choices[0]).to_string(), self.now],
+                    params![key, json!(default).to_string(), self.now],
                 )?;
             }
         }

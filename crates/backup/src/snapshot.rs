@@ -16,10 +16,30 @@ mod tests;
 const FORMAT: &str = "openweir-backup";
 const VERSION: u64 = 3;
 pub(crate) const LIMIT: usize = 64 * 1024 * 1024;
-const SYNCED: &[(&str, &[&str])] = &[
-    ("language", &["system", "zh", "en"]),
-    ("appearance", &["system", "light", "dark"]),
-    ("delay_test", &["http", "tcp"]),
+/// A setting a backup carries: its value when a replacing restore has none, and the values it
+/// may take.
+struct Synced {
+    key: &'static str,
+    default: &'static str,
+    valid: fn(&str) -> bool,
+}
+
+const SYNCED: &[Synced] = &[
+    Synced {
+        key: "language",
+        default: "system",
+        valid: store::language_setting,
+    },
+    Synced {
+        key: "appearance",
+        default: "system",
+        valid: |value| matches!(value, "system" | "light" | "dark"),
+    },
+    Synced {
+        key: "delay_test",
+        default: "http",
+        valid: |value| matches!(value, "http" | "tcp"),
+    },
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -489,7 +509,7 @@ pub fn export(db: &Database, device: &str, app_version: &str) -> Result<Snapshot
             let mut settings = Vec::new();
             let mut statement =
                 tx.prepare("SELECT key,value,updated_at FROM settings WHERE key=?")?;
-            for &(key, _) in SYNCED {
+            for &Synced { key, .. } in SYNCED {
                 if let Some(row) = statement.query(params![key])?.next()? {
                     settings.push(json!({
                         "key": key,

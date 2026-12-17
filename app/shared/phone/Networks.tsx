@@ -6,7 +6,7 @@ import { business, errorText } from "../live";
 import { planStore } from "../state/plans";
 import { blankNetwork, exitTargets, gateCountries, networkProblems, networkStore, supports, type GateAssign, type Network, type NetworkDraft, type NetworkKind,
   type NetworkStatus, type TailscaleOptions, type VpnGate, type Warp, type WarpProtocol } from "../state/networks";
-import { bilingual, common, say } from "../strings/feedback";
+import { bilingual, common, monthDay, say } from "../strings/feedback";
 
 const t = bilingual({
   zh: {
@@ -95,7 +95,7 @@ const t = bilingual({
     warpProtocols: { "masque-h2": "MASQUE (HTTP/2)", "masque-h3": "MASQUE (HTTP/3)", wireguard: "WireGuard" },
     warpProtocolNotes: { "masque-h2": "TCP only: any node can carry it", "masque-h3": "Needs a node that forwards UDP", wireguard: "Needs a node that forwards UDP" },
     account: "Account", registeredValue: "Registered", unregistered: "Not Registered",
-    registered: (date: string, device: string) => `Registered ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))} · device ${device}`,
+    registered: (date: string, device: string) => `Registered ${monthDay(date)} · device ${device}`,
     notRegistered: "A free account is registered when you enable it.",
     ready: "Ready", disabled: "Off", exitLine: (via: string, detail: string) => `Through ${via} · ${detail}`,
     gate: "VPN Gate Exit", gateWarnTitle: "Another IP, Not Privacy", gateWarn: "Volunteers run these servers; they see the websites you visit and keep logs for two weeks. Don't use them for large downloads or video.",

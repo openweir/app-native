@@ -140,15 +140,15 @@ export async function call<T>(work: () => Promise<T>): Promise<T> {
   catch (error) { throw new BusinessError(error); }
 }
 
-const agoWords = { now: ["刚刚", "Just now"], minutes: ["分钟前", "min ago"], hours: ["小时前", "h ago"] } as const;
 export function ago(seconds: number) {
   const api = business();
   if (api) return api.I18n.format.ago(seconds);
   const elapsed = Math.max(0, Date.now() / 1000 - seconds);
-  const gap = say(["", " "]);
-  if (elapsed < 60) return say(agoWords.now);
-  if (elapsed < 3600) return `${Math.floor(elapsed / 60)}${gap}${say(agoWords.minutes)}`;
-  if (elapsed < 86400) return `${Math.floor(elapsed / 3600)}${gap}${say(agoWords.hours)}`;
+  const minutes = Math.floor(elapsed / 60);
+  const hours = Math.floor(elapsed / 3600);
+  if (elapsed < 60) return say(["刚刚", "Just now"]);
+  if (elapsed < 3600) return say([`${minutes}分钟前`, `${minutes} min ago`]);
+  if (elapsed < 86400) return say([`${hours}小时前`, `${hours} h ago`]);
   return new Date(seconds * 1000).toISOString().slice(0, 10);
 }
 export function size(bytes: number) {

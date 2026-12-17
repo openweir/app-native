@@ -16,7 +16,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 pub use db::Database;
-pub use settings::{Settings, SettingsPatch, SettingsStore};
+pub use settings::{Settings, SettingsPatch, SettingsStore, language_setting};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProfileId(String);

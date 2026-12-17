@@ -1,4 +1,4 @@
-import { bilingual } from "../../strings/feedback";
+import { bilingual, monthDay } from "../../strings/feedback";
 
 export const t = bilingual({
   zh: {
@@ -157,7 +157,7 @@ export const t = bilingual({
     warp: "WARP Exit", warpIntro: "Cloudflare sees the websites you visit; the proxy node doesn’t.", enable: "Enable", protocol: "Protocol",
     warpProtocols: { "masque-h2": "MASQUE (HTTP/2)", "masque-h3": "MASQUE (HTTP/3)", wireguard: "WireGuard" } as Record<string, string>,
     warpProtocolNotes: { "masque-h2": "TCP only: any node can carry it", "masque-h3": "Needs a node that forwards UDP", wireguard: "Needs a node that forwards UDP" } as Record<string, string>,
-    account: "Account", registered: (date: string, device: string) => `Registered · ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))} · device ${device}`, notRegistered: "A free account is registered when you enable it",
+    account: "Account", registered: (date: string, device: string) => `Registered · ${monthDay(date)} · device ${device}`, notRegistered: "A free account is registered when you enable it",
     ready: "Ready", off: "Off", done: "Done",
     gate: "VPN Gate Exit", gateWarnTitle: "Another IP, not privacy", gateWarn: "Volunteers run these servers; they see the websites you visit and keep logs for two weeks. Don’t use them for large downloads or video.",
     serverCount: "Servers", servers: (n: number) => n === 1 ? "1 server" : `${n} servers`, countries: "Countries", countriesHelp: "When a server fails, its websites may move to a server in another country",

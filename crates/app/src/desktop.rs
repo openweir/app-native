@@ -5,14 +5,16 @@ pub struct DesktopService {
     available: watch::Sender<bool>,
 }
 
-fn menu(state: &TunnelState, zh: bool) -> TrayModel {
+fn menu(state: &TunnelState, lang: i18n::Lang) -> TrayModel {
     use platform::tray::TrayAction;
     let toggle = match state.phase {
         Phase::Connected | Phase::Recovering => Some(TrayAction::Disconnect),
         Phase::Idle | Phase::RecoveryFailed => Some(TrayAction::Connect),
         _ => None,
     };
-    TrayModel::new(state.phase == Phase::Connected, toggle, zh)
+    TrayModel::new(state.phase == Phase::Connected, toggle, |name| {
+        i18n::t(lang, &format!("tray-{name}"), &i18n::Args::new())
+    })
 }
 impl DesktopService {
     pub async fn service(&self, action: String) -> Result<bool, AppError> {
@@ -67,14 +69,10 @@ impl DesktopService {
         let shared = &self.tunnel._shared;
         let mut state = self.tunnel.state();
         let mut settings = shared._settings.subscribe();
-        let system_zh = i18n::resolve(
-            i18n::LanguagePref::System,
-            std::env::var("OPENWEIR_LANG").ok().as_deref(),
-            &shared.config.ui_languages,
-        ) == i18n::Lang::Zh;
-        let chinese = move |value: &str| value == "zh" || value == "system" && system_zh;
+        let ui_languages = shared.config.ui_languages.clone();
+        let lang = move |value: &str| crate::resolve_language(value, &ui_languages);
         let (sender, receiver) =
-            watch::channel(menu(&state.borrow(), chinese(&settings.borrow().language)));
+            watch::channel(menu(&state.borrow(), lang(&settings.borrow().language)));
         shared.handle.spawn(async move {
             loop {
                 let changed = tokio::select! {
@@ -85,7 +83,7 @@ impl DesktopService {
                 if changed.is_err() {
                     return;
                 }
-                let next = menu(&state.borrow(), chinese(&settings.borrow().language));
+                let next = menu(&state.borrow(), lang(&settings.borrow().language));
                 sender.send_if_modified(|current| std::mem::replace(current, next) != *current);
             }
         });

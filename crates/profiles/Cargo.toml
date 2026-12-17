@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 product.workspace = true
+i18n.workspace = true
 client = { workspace = true, features = ["composition-json"] }
 serde_yaml_ng = "0.10"
 ipnet = "2"

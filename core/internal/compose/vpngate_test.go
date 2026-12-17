@@ -99,7 +99,7 @@ func groupMembers(group map[string]any) string {
 }
 
 func TestVpnGateExitWithOneServerAtATime(t *testing.T) {
-	plan := vpnGatePlanWith(`, "locale": "en", "test_url": "https://cp.example/generate_204", "fallback": "egress:vpngate",
+	plan := vpnGatePlanWith(`, "locale": "en-US", "test_url": "https://cp.example/generate_204", "fallback": "egress:vpngate",
 		"egress": {"vpngate": {"mode": "single"}}`)
 	result, err := composeVpnGate(t, plan, vpnGateServers())
 	if err != nil {
@@ -206,7 +206,7 @@ func TestVpnGateNamesAreReserved(t *testing.T) {
 	if outbound(result, "VPN Gate JP vpn1")["type"] != "openvpn" {
 		t.Fatal("the server lost its name")
 	}
-	_, err = composeVpnGate(t, `{"version": 1, "groups": [{"id": "g", "kind": "custom", "name": "VPN Gate exit"}], "locale": "en"}`, nil)
+	_, err = composeVpnGate(t, `{"version": 1, "groups": [{"id": "g", "kind": "custom", "name": "VPN Gate exit"}], "locale": "en-US"}`, nil)
 	if err == nil || !strings.Contains(err.Error(), "taken") {
 		t.Fatalf("a group named as the exit: %v", err)
 	}

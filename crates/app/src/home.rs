@@ -213,22 +213,18 @@ impl HomeService {
 
     pub fn regions(&self) -> Vec<RegionInfo> {
         let shared = &self.tunnel._shared;
-        let tag = match shared._settings.current().language.as_str() {
-            "system" => shared
-                .config
-                .ui_languages
-                .first()
-                .cloned()
-                .unwrap_or_default(),
-            language => language.to_owned(),
-        };
+        let tag = crate::resolve_language(
+            &shared._settings.current().language,
+            &shared.config.ui_languages,
+        )
+        .id();
         let table = regions::current();
         table
             .codes()
             .filter_map(|code| table.get(code))
             .map(|region| RegionInfo {
                 code: region.code.clone(),
-                name: region.name(&tag).into(),
+                name: region.name(tag).into(),
                 lon: region.lon,
                 lat: region.lat,
             })

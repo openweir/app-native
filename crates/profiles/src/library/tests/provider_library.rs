@@ -257,7 +257,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let mut scene = Scene::new(RULES, "en");
+        let mut scene = Scene::new(RULES, "en-US");
         let api = Arc::new(Api::default());
         *api.subs.lock().unwrap() = vec![sub(7), sub(9)];
         let vault = Arc::new(Vault::default());

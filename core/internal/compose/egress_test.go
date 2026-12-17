@@ -83,7 +83,7 @@ func TestWarpExitOverMASQUE(t *testing.T) {
 		t.Fatalf("outbound = %s\nwant %s", got, want)
 	}
 
-	h3, err := composeWith(t, strings.Replace(warpPlan, "%s", `, "locale": "en"`, 1), warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H3))
+	h3, err := composeWith(t, strings.Replace(warpPlan, "%s", `, "locale": "en-US"`, 1), warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ proxies:
 func TestIOSStaticOutbounds(t *testing.T) {
 	result, err := ComposeIOS(Composition{
 		Sources: []Source{{ID: "m", Name: "Networks", YAML: []byte(meshSource)}},
-		Plan: []byte(`{"version":1,"locale":"en","rules":[
+		Plan: []byte(`{"version":1,"locale":"en-US","rules":[
 			{"id":"work","items":[{"type":"DOMAIN","value":"lab.example"}],"target":"mesh:m/实验室"}],
 			"fallback":"egress:warp"}`),
 		Warp: warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2),

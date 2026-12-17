@@ -200,12 +200,7 @@ impl HttpProviderApi {
         body: Option<Body<'_>>,
     ) -> Result<Response, ProviderError> {
         let download = matches!(endpoint, Endpoint::Config(_) | Endpoint::Link);
-        let language = (self.locale)();
-        let language = match language.as_str() {
-            "en" | "en-US" => "en-US",
-            _ => "zh-CN",
-        };
-        let mut headers = vec![(header::ACCEPT_LANGUAGE, language.to_owned())];
+        let mut headers = vec![(header::ACCEPT_LANGUAGE, (self.locale)())];
         let mut scrub = vec![url.to_string(), url.path().to_owned()];
         if let Some(query) = url.query() {
             scrub.push(query.to_owned());

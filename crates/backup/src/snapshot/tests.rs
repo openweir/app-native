@@ -55,7 +55,7 @@ impl Machine {
             INSERT INTO plan_rules VALUES ('rule','plan',0,0,'ip','{"items":["10.0.0.0/8"]}','work',10,NULL);
             INSERT INTO mesh_networks(id,kind,name,position,created_at,updated_at) VALUES ('mesh','tailscale','home',0,10,10);
             UPDATE routing_state SET mode='plan',profile_id='a',plan_id='plan',info_pattern='到期',updated_at=10;
-            INSERT INTO settings VALUES ('language','"en"',10),('mixed_port','1080',10);
+            INSERT INTO settings VALUES ('language','"en-US"',10),('mixed_port','1080',10);
             INSERT INTO state VALUES ('machine-only','1',10);
             INSERT INTO backup_targets(id,provider,created_at,updated_at) VALUES ('target-local','drive',10,10);"#);
         machine

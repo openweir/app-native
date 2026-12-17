@@ -6,10 +6,12 @@ import { samples } from "../samples";
 import { subscriptionGroups, subscriptionRules } from "../fixtures/rules";
 import { templateGroups, templateRules, templateVersion } from "../fixtures/template.generated";
 import type { TemplateGroup, TemplateRule } from "../fixtures/template.generated";
-import { shown } from "../strings/feedback";
+import { bilingual } from "../strings/feedback";
 import { subscriptionStrings } from "../strings/subscriptions";
 import { profileView } from "./subscriptions";
 import { blankOf, blankSource, templateSource } from "./planSources";
+
+const subscriptionWords = bilingual(subscriptionStrings);
 
 export type Group = TemplateGroup & {
   members?: { name?: { mode: string; pattern: string }; nodes?: { source: string; name: string }[]; node_order?: { name: string; after: number }[]; regions?: string[]; sources?: string[]; exclude?: { mode: string; pattern: string } };
@@ -26,7 +28,7 @@ export const outbounds = ["DIRECT", "REJECT"];
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 function sampleExtracted(): Plan {
-  const name = () => subscriptionStrings[shown()].names[0];
+  const name = () => subscriptionWords.names[0];
   return {
     id: "main-rules", get name() { return name(); }, builtin: false, readOnly: true, updated: Math.floor(Date.now() / 1000) - 2 * 3600,
     source: { id: "main", get name() { return name(); } },

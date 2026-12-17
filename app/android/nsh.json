@@ -8,6 +8,7 @@
     "clashmeta"
   ],
   "version": "0.1.0",
+  "locales": ["zh-CN", "zh-TW", "ja-JP", "ko-KR", "de-DE", "fr-FR", "es-ES", "it-IT", "pt-BR"],
   "icon": "../icons/android.png",
   "build": 1,
   "dependencies": {

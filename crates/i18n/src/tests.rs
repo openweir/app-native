@@ -4,25 +4,33 @@ const GB: u64 = 1024 * MB;
 
 #[test]
 fn language_choice() {
-    assert_eq!(resolve(LanguagePref::En, Some("zh"), &["zh".into()]), En);
-    assert_eq!(resolve(LanguagePref::Zh, Some("en"), &[]), Zh);
-    for (value, want) in [(" EN ", En), ("fr", Zh), ("zh", Zh)] {
-        assert_eq!(
-            resolve(LanguagePref::System, Some(value), &["zh-Hans".into()]),
-            want
-        )
+    assert_eq!(resolve(Some(En), Some("zh-CN"), &["zh-CN".into()]), En);
+    assert_eq!(resolve(Some(Ja), Some("en-US"), &[]), Ja);
+    for (value, want) in [
+        (" EN ", En),
+        ("fr", Fr),
+        ("fr-CA", Fr),
+        ("zh-TW", ZhTw),
+        ("xx", Zh),
+    ] {
+        assert_eq!(resolve(None, Some(value), &["zh-Hans".into()]), want)
+    }
+    for lang in Lang::ALL {
+        assert_eq!(Lang::of_tag(lang.id()), Some(lang));
     }
 }
 #[test]
 fn resolution_from_given_languages() {
-    for tag in ["zh-Hant-TW", "zh_CN", "zh-Hans-US", "zh"] {
-        assert_eq!(resolve(LanguagePref::System, None, &[tag.into()]), Zh)
+    for tag in ["zh_CN", "zh-Hans-US", "zh"] {
+        assert_eq!(resolve(None, None, &[tag.into()]), Zh)
     }
-    assert_eq!(
-        resolve(LanguagePref::System, None, &["ja-JP".into(), "zh".into()]),
-        En
-    );
-    assert_eq!(resolve(LanguagePref::System, None, &[]), En);
+    for tag in ["zh-Hant-TW", "zh-HK", "zh_TW"] {
+        assert_eq!(resolve(None, None, &[tag.into()]), ZhTw)
+    }
+    assert_eq!(resolve(None, None, &["ja-JP".into(), "zh".into()]), Ja);
+    assert_eq!(resolve(None, None, &["pt-BR".into()]), Pt);
+    assert_eq!(resolve(None, None, &["ru-RU".into(), "zh".into()]), En);
+    assert_eq!(resolve(None, None, &[]), En);
 }
 #[test]
 fn english_formats() {
@@ -82,7 +90,7 @@ fn catalogs_cover_the_sources() {
         assert!(keys().any(|key| key == format!("error-{code}")), "{code}");
     }
     for key in keys() {
-        for lang in [Zh, En] {
+        for lang in Lang::ALL {
             let value = t(lang, key, &Args::new());
             assert!(!value.is_empty());
             assert_ne!(key, value)

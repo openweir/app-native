@@ -240,7 +240,7 @@ fn errors_and_formats_read_in_the_chosen_language() {
     app.shared
         ._settings
         .update(store::SettingsPatch {
-            language: Some("zh".into()),
+            language: Some("zh-CN".into()),
             ..Default::default()
         })
         .unwrap();

@@ -2,13 +2,13 @@ use super::*;
 use std::collections::HashSet;
 
 fn document(plan: &Plan, locale: &str) -> Value {
-    serde_json::from_str(&plan_json(plan, locale)).unwrap()
+    serde_json::from_str(&plan_json(plan, i18n::Lang::of_tag(locale).unwrap())).unwrap()
 }
 
 #[test]
 fn the_default_template() {
     let plan = default_plan("日常");
-    let projected = document(&plan, "zh");
+    let projected = document(&plan, "zh-CN");
     assert!(
         projected["groups"]
             .as_array()
@@ -37,8 +37,8 @@ fn a_copy_gets_ids_of_its_own() {
     assert_eq!(copy.name, "日常 副本");
     assert_eq!(copy.fallback, plan.fallback);
     assert_eq!(
-        document(&copy, "zh")["groups"],
-        document(&plan, "zh")["groups"]
+        document(&copy, "zh-CN")["groups"],
+        document(&plan, "zh-CN")["groups"]
     );
     assert_eq!(copy.rules.len(), plan.rules.len());
     for (original, copied) in plan.rules.iter().zip(copy.rules) {
@@ -105,9 +105,9 @@ fn plan_json_expands_every_kind_of_entry() {
             "proxy",
         ),
     ];
-    let doc = document(&plan, "en");
+    let doc = document(&plan, "en-US");
     assert_eq!(doc["version"], 1);
-    assert_eq!(doc["locale"], "en");
+    assert_eq!(doc["locale"], "en-US");
     assert_eq!(doc["fallback"], "auto");
     assert_eq!(
         doc["groups"],
@@ -152,7 +152,7 @@ fn custom_groups_carry_their_name_and_members() {
         ..builtin("g", "url-test")
     }];
     assert_eq!(
-        document(&plan, "zh")["groups"],
+        document(&plan, "zh-CN")["groups"],
         json!([{"id":"g","kind":"custom","type":"url-test","name":"低倍率","members":{"regions":["HK"]},"options":{"interval":600}}])
     );
 }
@@ -171,7 +171,7 @@ fn restored_entries_preserve_raw_items_and_only_enabled_exits() {
             "proxy",
         ),
     ];
-    let doc = document(&plan, "en");
+    let doc = document(&plan, "en-US");
     assert_eq!(doc["rules"].as_array().unwrap().len(), 1);
     assert_eq!(doc["rules"][0]["items"], plan.rules[2].content["items"]);
     assert_eq!(

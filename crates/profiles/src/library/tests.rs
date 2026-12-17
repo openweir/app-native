@@ -181,7 +181,7 @@ impl Scene {
             fetcher: fetch.clone(),
             provider_api: Arc::new(Offline),
             credentials: Arc::new(MemoryCredentials::default()),
-            plan_locale: Arc::new(move || locale),
+            plan_locale: Arc::new(move || i18n::Lang::of_tag(locale).unwrap()),
         })
         .unwrap();
         Self {
@@ -250,7 +250,7 @@ impl Scene {
 
 #[tokio::test]
 async fn import_url_validates_and_stores() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     scene
         .fetch
         .response
@@ -301,7 +301,7 @@ async fn import_url_validates_and_stores() {
 
 #[tokio::test]
 async fn import_names_the_profile() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     let active = scene.import().await;
     let profiles = &scene.library.profiles;
     let list = profiles
@@ -324,7 +324,7 @@ async fn import_names_the_profile() {
 
 #[tokio::test]
 async fn rejected_config_is_not_stored() {
-    let scene = Scene::new("vmess://not-a-clash-config", "zh");
+    let scene = Scene::new("vmess://not-a-clash-config", "zh-CN");
     let error = scene
         .library
         .profiles
@@ -339,7 +339,7 @@ async fn rejected_config_is_not_stored() {
 
 #[tokio::test]
 async fn download_failure_is_reported() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     *scene.fetch.response.lock().unwrap() =
         Err(ProfileError::new(ProfileCode::HttpError, "HTTP 403"));
     for (url, code) in [
@@ -363,7 +363,7 @@ async fn download_failure_is_reported() {
 
 #[tokio::test]
 async fn import_file() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     let path = scene.dir.path().join("work.yaml");
     std::fs::write(&path, RULES).unwrap();
     let list = scene.library.profiles.import_file(&path).await.unwrap();
@@ -379,7 +379,7 @@ async fn import_file() {
 
 #[tokio::test]
 async fn node_import_refuses_partial_conversion_without_saving() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     let error = scene
         .library
         .profiles
@@ -393,7 +393,7 @@ async fn node_import_refuses_partial_conversion_without_saving() {
 
 #[tokio::test]
 async fn node_import_without_core_stores_original_links_for_later_validation() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     scene.kernel.set_core_available(false);
     scene
         .library
@@ -425,7 +425,7 @@ async fn node_import_without_core_stores_original_links_for_later_validation() {
 
 #[tokio::test]
 async fn switching_while_running_reloads_and_keeps_tun() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     scene.import().await;
     scene.start().await;
     scene
@@ -449,7 +449,7 @@ async fn switching_while_running_reloads_and_keeps_tun() {
 
 #[tokio::test]
 async fn switching_while_stopped_only_stores() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     scene.import().await;
     let next = scene.import().await;
     scene.library.profiles.activate(&next).await.unwrap();
@@ -460,7 +460,7 @@ async fn switching_while_stopped_only_stores() {
 
 #[tokio::test]
 async fn rejected_switch_keeps_the_old_profile() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     let old = scene.import().await;
     let next = scene.import().await;
     scene.start().await;
@@ -476,7 +476,7 @@ async fn rejected_switch_keeps_the_old_profile() {
 
 #[tokio::test]
 async fn activating_nodes_keeps_the_selected_plan() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     let first = scene.import().await;
     let profiles = &scene.library.profiles;
     profiles.use_plan("subscription", &[]).await.unwrap();
@@ -494,7 +494,7 @@ async fn activating_nodes_keeps_the_selected_plan() {
 async fn network_document_composes_with_vault_and_exit_results() {
     use client::MeshSettings;
     use serde_json::json;
-    let scene = Scene::new(NODES, "en");
+    let scene = Scene::new(NODES, "en-US");
     scene.import().await;
     scene.kernel.start(&scene.plan_config()).await.unwrap();
     let deps = scene.library.dependencies();
@@ -569,7 +569,7 @@ async fn network_document_composes_with_vault_and_exit_results() {
 
 #[tokio::test]
 async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
-    let scene = Scene::new(NODES, "zh");
+    let scene = Scene::new(NODES, "zh-CN");
     scene.import().await;
     let state = scene.state();
     assert_eq!(state.list.active.as_ref(), Some(&state.list.profiles[0].id));
@@ -591,7 +591,7 @@ async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
     assert_eq!(source.info_filter, INFO_PATTERN);
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&source.plan_json).unwrap()["locale"],
-        "zh"
+        "zh-CN"
     );
     let report = state.report.unwrap();
     assert_eq!(
@@ -607,7 +607,7 @@ async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
 
 #[tokio::test]
 async fn a_first_import_with_rules_still_uses_default() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     let active = scene.import().await;
     scene.start().await;
     scene.fetch.response.lock().unwrap().as_mut().unwrap().body = NODES.into();
@@ -622,7 +622,7 @@ async fn a_first_import_with_rules_still_uses_default() {
 async fn nodes_are_counted_without_info_nodes_and_mesh_outbounds() {
     let scene = Scene::new(
         &format!("{NODES}  - {{name: Home, type: tailscale}}\n"),
-        "zh",
+        "zh-CN",
     );
     scene.import().await;
     assert_eq!(scene.stored().profiles[0].proxy_count, Some(2));
@@ -631,7 +631,7 @@ async fn nodes_are_counted_without_info_nodes_and_mesh_outbounds() {
 
 #[tokio::test]
 async fn the_pool_follows_the_profiles() {
-    let scene = Scene::new(NODES, "zh");
+    let scene = Scene::new(NODES, "zh-CN");
     let first = scene.import().await;
     let second = scene.import().await;
     scene.kernel.start(&scene.plan_config()).await.unwrap();
@@ -662,7 +662,7 @@ async fn the_pool_follows_the_profiles() {
 
 #[tokio::test]
 async fn legacy_profile_mode_extracts_missing_routing_once() {
-    let mut scene = Scene::new(RULES, "zh");
+    let mut scene = Scene::new(RULES, "zh-CN");
     let first = scene.import().await;
     let store = Routing(&scene.core().deps.db);
     store
@@ -686,7 +686,7 @@ async fn legacy_profile_mode_extracts_missing_routing_once() {
 
 #[tokio::test]
 async fn refused_pool_change_preserves_report_and_membership() {
-    let scene = Scene::new(NODES, "zh");
+    let scene = Scene::new(NODES, "zh-CN");
     let id = scene.import().await;
     scene.kernel.fail_next(
         Op::Validate,
@@ -711,7 +711,7 @@ async fn refused_pool_change_preserves_report_and_membership() {
 
 #[tokio::test]
 async fn explicit_intervals_override_download_suggestions() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     {
         let mut response = scene.fetch.response.lock().unwrap();
         let download = response.as_mut().unwrap();
@@ -746,20 +746,20 @@ async fn explicit_intervals_override_download_suggestions() {
 
 #[tokio::test]
 async fn the_plan_uses_the_ui_locale() {
-    let scene = Scene::new(NODES, "en");
+    let scene = Scene::new(NODES, "en-US");
     scene.import().await;
     let ConfigSource::Composition(source) = scene.plan_config().source else {
         panic!()
     };
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&source.plan_json).unwrap()["locale"],
-        "en"
+        "en-US"
     );
 }
 
 #[tokio::test]
 async fn manual_nodes_validate_edit_and_remove() {
-    let mut scene = Scene::new(NODES, "zh");
+    let mut scene = Scene::new(NODES, "zh-CN");
     let node =
         r#"{"name":"Tokyo","type":"trojan","server":"example.org","port":443,"password":"secret"}"#;
     let profiles = &scene.library.profiles;
@@ -800,7 +800,7 @@ async fn manual_nodes_validate_edit_and_remove() {
 
 #[tokio::test]
 async fn toggling_sources_retains_one_and_composes_in_order() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     let first = scene.import().await;
     let second = scene.import().await;
     let profiles = &scene.library.profiles;
@@ -823,7 +823,7 @@ async fn template_checks_verify_before_installing() {
     entry["path"] = serde_json::json!("template.yaml");
     entry["kind"] = serde_json::json!("template");
     let mut manifest = serde_json::json!({"version":1800000001,"generated":"2027-01-15T08:00:01Z","files":[entry]});
-    let mut scene = Scene::new(&manifest.to_string(), "zh");
+    let mut scene = Scene::new(&manifest.to_string(), "zh-CN");
     let profiles = &scene.library.profiles;
     assert_eq!(
         profiles.check_template(false).await.unwrap(),
@@ -852,13 +852,13 @@ async fn template_checks_verify_before_installing() {
     scene.fetch.response.lock().unwrap().as_mut().unwrap().body = stale.to_string().into_bytes();
     assert!(scene.library.profiles.check_template(true).await.is_err());
     manifest["files"][0]["size"] = serde_json::json!(0);
-    let bad = Scene::new(&manifest.to_string(), "zh");
+    let bad = Scene::new(&manifest.to_string(), "zh-CN");
     assert!(bad.library.profiles.check_template(true).await.is_err());
 }
 
 #[tokio::test]
 async fn edited_plan_routes_a_pool_and_restores() {
-    let scene = Scene::new(RULES, "zh");
+    let scene = Scene::new(RULES, "zh-CN");
     let first = scene.import().await;
     let second = scene.import().await;
     scene.start().await;
@@ -897,7 +897,7 @@ async fn saved_nodes_match_the_inspection_after_reopening_without_a_core() {
         &format!(
             "{NODES}  - {{name: Home, type: tailscale}}\n  - {{name: Mesh, type: zerotier}}\n  - {{name: VPN, type: easytier}}\n"
         ),
-        "zh",
+        "zh-CN",
     );
     let id = scene.import().await;
     assert!(scene.state().inspections.contains_key(&id));
@@ -923,7 +923,7 @@ async fn saved_nodes_match_the_inspection_after_reopening_without_a_core() {
 async fn node_reads_all_fields_and_reports_missing_names() {
     let scene = Scene::new(
         "defaults: &base {server: a.test, port: 8080}\nproxies: [{<<: *base, name: A, type: http, headers: {Host: b.test}, tls: true}]",
-        "en",
+        "en-US",
     );
     let id = scene.import().await;
     let profiles = &scene.library.profiles;
@@ -954,7 +954,7 @@ async fn node_reads_all_fields_and_reports_missing_names() {
 
 #[tokio::test]
 async fn blank_plan_keeps_only_the_catch_all_and_reachable_groups() {
-    let scene = Scene::new(NODES, "en");
+    let scene = Scene::new(NODES, "en-US");
     let profiles = &scene.library.profiles;
     let id = profiles.create_plan("Empty", ":blank").await.unwrap();
     let copy = profiles.create_plan("Template", "").await.unwrap();

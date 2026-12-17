@@ -167,10 +167,10 @@ export interface KernelRule {
 }
 
 /** Supported language values. */
-export type Language = "zh" | "en";
+export type Language = "zh-CN" | "zh-TW" | "en-US" | "ja-JP" | "ko-KR" | "de-DE" | "fr-FR" | "es-ES" | "it-IT" | "pt-BR";
 
 /** Supported language pref values. */
-export type LanguagePref = "system" | "zh" | "en";
+export type LanguagePref = "system" | "zh-CN" | "zh-TW" | "en-US" | "ja-JP" | "ko-KR" | "de-DE" | "fr-FR" | "es-ES" | "it-IT" | "pt-BR";
 
 /** Formatted delay and display category. */
 export interface Latency {

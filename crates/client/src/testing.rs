@@ -257,7 +257,7 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
         return Err(invalid("plan: rules must be a list"));
     }
     let filter = filter(&source.info_filter)?;
-    let english = plan["locale"] == "en";
+    let english = plan["locale"] == "en-US";
     let (proxy, auto) = if english {
         ("Proxy", "Auto")
     } else {

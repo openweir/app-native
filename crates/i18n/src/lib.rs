@@ -3,19 +3,58 @@ pub use place::{city_in_region_zh, city_name_zh, country_name, isp_name_zh};
 #[cfg(test)]
 mod tests;
 type Patterns = (&'static str, &'static str);
-const MESSAGES: &[(&str, Patterns, Patterns)] = include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
+const MESSAGES: &[(&str, [Patterns; 10])] = include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
 pub type Args = std::collections::BTreeMap<String, String>;
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum Lang {
     Zh,
+    ZhTw,
     En,
+    Ja,
+    Ko,
+    De,
+    Fr,
+    Es,
+    It,
+    Pt,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Copy)]
-pub enum LanguagePref {
-    System,
-    Zh,
-    En,
+impl Lang {
+    pub const ALL: [Lang; 10] = [
+        Lang::Zh,
+        Lang::ZhTw,
+        Lang::En,
+        Lang::Ja,
+        Lang::Ko,
+        Lang::De,
+        Lang::Fr,
+        Lang::Es,
+        Lang::It,
+        Lang::Pt,
+    ];
+
+    /// The id settings store and the interface uses.
+    pub fn id(self) -> &'static str {
+        [
+            "zh-CN", "zh-TW", "en-US", "ja-JP", "ko-KR", "de-DE", "fr-FR", "es-ES", "it-IT",
+            "pt-BR",
+        ][self as usize]
+    }
+
+    /// The language for a BCP 47 tag: Traditional Chinese for zh-Hant and its places, the others
+    /// by their language, none when the app has no such language.
+    pub fn of_tag(tag: &str) -> Option<Lang> {
+        let tag = tag.trim().to_ascii_lowercase().replace('_', "-");
+        let mut parts = tag.split('-');
+        match parts.next()? {
+            "zh" if parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo")) => {
+                Some(Lang::ZhTw)
+            }
+            language => Lang::ALL
+                .into_iter()
+                .find(|lang| lang.id().split('-').next() == Some(language)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
@@ -26,31 +65,19 @@ pub enum LatencyLevel {
     Poor,
 }
 
-pub fn resolve(pref: LanguagePref, env_override: Option<&str>, ui_languages: &[String]) -> Lang {
-    match pref {
-        LanguagePref::Zh => Lang::Zh,
-        LanguagePref::En => Lang::En,
-        LanguagePref::System => match env_override.map(str::trim) {
-            Some(value) if value.eq_ignore_ascii_case("zh") => Lang::Zh,
-            Some(value) if value.eq_ignore_ascii_case("en") => Lang::En,
-            _ if ui_languages
-                .first()
-                .and_then(|tag| tag.split(['-', '_']).next())
-                .is_some_and(|tag| tag.eq_ignore_ascii_case("zh")) =>
-            {
-                Lang::Zh
-            }
-            _ => Lang::En,
-        },
-    }
+/// The chosen language, else the one OPENWEIR_LANG names, else the system's first, else English.
+pub fn resolve(chosen: Option<Lang>, env_override: Option<&str>, ui_languages: &[String]) -> Lang {
+    chosen
+        .or_else(|| env_override.and_then(Lang::of_tag))
+        .or_else(|| ui_languages.first().and_then(|tag| Lang::of_tag(tag)))
+        .unwrap_or(Lang::En)
 }
 
 pub fn t(lang: Lang, key: &str, args: &Args) -> String {
     let Ok(index) = MESSAGES.binary_search_by_key(&key, |entry| entry.0) else {
         return key.into();
     };
-    let (_, zh, en) = MESSAGES[index];
-    let (one, other) = if lang == Lang::Zh { zh } else { en };
+    let (one, other) = MESSAGES[index].1[lang as usize];
     let mut pattern = if args.get("count").is_some_and(|count| count == "1") {
         one
     } else {
@@ -256,10 +283,11 @@ pub mod format {
         local(ts, tz).map_or_else(
             || "—".into(),
             |time| {
-                time.strftime(if lang == Lang::En {
-                    "%b %-d, %Y"
-                } else {
-                    "%Y-%m-%d"
+                time.strftime(match lang {
+                    Lang::En => "%b %-d, %Y",
+                    Lang::De => "%d.%m.%Y",
+                    Lang::Fr | Lang::Es | Lang::It | Lang::Pt => "%d/%m/%Y",
+                    Lang::Zh | Lang::ZhTw | Lang::Ja | Lang::Ko => "%Y-%m-%d",
                 })
                 .to_string()
             },
@@ -292,10 +320,13 @@ pub mod format {
                     && then.year() == today.year()
                 {
                     return then
-                        .strftime(if lang == Lang::En {
-                            "%b %-d"
-                        } else {
-                            "%-m 月 %-d 日"
+                        .strftime(match lang {
+                            Lang::En => "%b %-d",
+                            Lang::Zh | Lang::ZhTw => "%-m 月 %-d 日",
+                            Lang::Ja => "%-m月%-d日",
+                            Lang::Ko => "%-m월 %-d일",
+                            Lang::De => "%-d.%-m.",
+                            Lang::Fr | Lang::Es | Lang::It | Lang::Pt => "%-d/%-m",
                         })
                         .to_string();
                 }

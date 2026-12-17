@@ -19,7 +19,7 @@ import { networkStore } from "../state/networks";
 import { subscriptionStore } from "../state/subscriptions";
 import { type LatencyMethod, latencyStore } from "../state/latency";
 import { ruleIntervals, subscriptionIntervals, type UpdateSchedule, updateStore } from "../state/updates";
-import { bilingual, chooseLanguage, language, type Language, say } from "../strings/feedback";
+import { bilingual, chooseLanguage, language, languages as languageList, type Language, say, shown } from "../strings/feedback";
 import { ipStackStrings, noteTitle, settings } from "../strings/settings";
 import { ago } from "../live";
 
@@ -156,7 +156,7 @@ const droid = bilingual({
 const android = platform.os === "android";
 
 const appearanceNames = () => ({ system: text("system"), light: text("light"), dark: text("dark") });
-const languageNames = (): Record<string, string> => ({ system: text("system"), zh: "简体中文", en: "English" });
+const languageNames = (): Record<string, string> => ({ system: text("system"), ...Object.fromEntries(languageList.map(language => [language.id, language.name])) });
 
 export function PhoneSettings(props: {
   skin: Skin; state: SettingsState; back?: () => void; bottom: number; choose: (request: Choice) => void;
@@ -390,7 +390,7 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
       </Group>
     </ConfirmSheet>
     <PageFoot bottom={props.bottom}>
-      <Feedback skin={props.skin} state={state.feedback} language="zh" />
+      <Feedback skin={props.skin} state={state.feedback} language={shown()} />
     </PageFoot>
   </View>;
 }
@@ -417,7 +417,7 @@ export function AboutPage(props: { state: SettingsState; skin: Skin; back: () =>
       <Text class="text-muted-foreground text-[13px] text-center mt-2">{more.copyright}</Text>
     </CollapsingPage>
     <PageFoot bottom={props.bottom}>
-      <Feedback skin={props.skin} state={state.feedback} language="zh" />
+      <Feedback skin={props.skin} state={state.feedback} language={shown()} />
     </PageFoot>
   </View>;
 }

@@ -49,17 +49,12 @@ pub enum QuitOutcome {
     Cancelled,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Copy)]
-pub enum Language {
-    Zh,
-    En,
-}
+pub use i18n::Lang as Language;
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
 pub enum LanguagePref {
     System,
-    Zh,
-    En,
+    Fixed(Language),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy)]
@@ -670,23 +665,11 @@ pub struct I18nService {
 }
 
 fn resolve_language(preference: &str, ui_languages: &[String]) -> i18n::Lang {
-    let preference = match preference {
-        "zh" => i18n::LanguagePref::Zh,
-        "en" => i18n::LanguagePref::En,
-        _ => i18n::LanguagePref::System,
-    };
     i18n::resolve(
-        preference,
+        i18n::Lang::of_tag(preference),
         std::env::var("OPENWEIR_LANG").ok().as_deref(),
         ui_languages,
     )
-}
-
-fn language_of(lang: i18n::Lang) -> Language {
-    match lang {
-        i18n::Lang::Zh => Language::Zh,
-        i18n::Lang::En => Language::En,
-    }
 }
 
 impl I18nService {
@@ -700,8 +683,7 @@ impl I18nService {
     pub fn language(&self) -> watch::Receiver<Language> {
         let mut settings = self.shared._settings.subscribe();
         let ui_languages = self.shared.config.ui_languages.clone();
-        let resolve =
-            move |preference: &str| language_of(resolve_language(preference, &ui_languages));
+        let resolve = move |preference: &str| resolve_language(preference, &ui_languages);
         let (sender, receiver) = watch::channel(resolve(&settings.borrow_and_update().language));
         self.shared.handle.spawn(async move {
             loop {

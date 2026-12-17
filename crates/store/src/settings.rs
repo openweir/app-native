@@ -61,7 +61,7 @@ macro_rules! preferences {
 }
 
 preferences! {
-    synced language: String = "system".into(), check |value: &str| matches!(value, "system" | "zh" | "en");
+    synced language: String = "system".into(), check language_setting;
     synced appearance: String = "system".into(), check |value: &str| matches!(value, "system" | "light" | "dark");
     local close_action: String = "tray".into(), check |value: &str| matches!(value, "tray" | "quit");
     local launch_at_login: bool = false;
@@ -80,6 +80,11 @@ preferences! {
     local tunnel_settings: String = "{}".into(), check document;
     local network_settings: String = "{}".into(), check document;
     local desktop_settings: String = "{}".into(), check document;
+}
+
+/// A language setting: "system", or a BCP 47 tag of one of the app's languages.
+pub fn language_setting(value: &str) -> bool {
+    value == "system" || i18n::Lang::of_tag(value).is_some()
 }
 
 fn document(value: &str) -> bool {

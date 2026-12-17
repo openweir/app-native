@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn conditional_refresh_across_restart_redirect_and_source_edit() {
-    let mut scene = Scene::new(RULES, "en");
+    let mut scene = Scene::new(RULES, "en-US");
     {
         let mut response = scene.fetch.response.lock().unwrap();
         let download = response.as_mut().unwrap();
@@ -128,7 +128,7 @@ async fn import_precedence_and_invalid_links() {
         ("plain", "2147483648", None, "plain"),
         ("ignored", "6", Some("Mine"), "Mine"),
     ] {
-        let scene = Scene::new(RULES, "en");
+        let scene = Scene::new(RULES, "en-US");
         let mut fields = vec![
             ("profile-title", title),
             ("profile-update-interval", interval),
@@ -157,7 +157,7 @@ async fn import_precedence_and_invalid_links() {
 
 #[tokio::test]
 async fn late_304_from_old_source_does_not_redate_new_address() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     let gate = scene.fetch.pause();
     scene.fetch.unchanged();
@@ -174,7 +174,7 @@ async fn late_304_from_old_source_does_not_redate_new_address() {
 
 #[tokio::test]
 async fn unsolicited_304_remains_a_download_error() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     scene.profiles().edit(&id, address(NEXT)).await.unwrap();
     *scene.fetch.response.lock().unwrap() =
@@ -189,7 +189,7 @@ async fn unsolicited_304_remains_a_download_error() {
 
 #[tokio::test]
 async fn cache_removed_during_a_304_is_fetched_unconditionally() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     let gate = scene.fetch.pause();
     scene.fetch.unchanged();
@@ -207,7 +207,7 @@ async fn cache_removed_during_a_304_is_fetched_unconditionally() {
 #[tokio::test]
 async fn import_form_honors_provider_defaults_and_exposes_links() {
     for typed in [None, Some(12)] {
-        let scene = Scene::new(RULES, "en");
+        let scene = Scene::new(RULES, "en-US");
         *scene.fetch.response.lock().unwrap() = Ok(download(&[
             ("profile-title", "测试订阅"),
             ("profile-update-interval", "6"),
@@ -232,7 +232,7 @@ async fn import_form_honors_provider_defaults_and_exposes_links() {
 
 #[tokio::test]
 async fn incomplete_body_does_not_replace_accepted_config_or_etag() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     for message in ["incomplete response", "partial subscription response"] {
         *scene.fetch.response.lock().unwrap() =
@@ -248,7 +248,7 @@ async fn incomplete_body_does_not_replace_accepted_config_or_etag() {
 
 #[tokio::test]
 async fn offline_import_needs_validation_before_etag_is_reusable() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     scene.kernel.set_core_available(false);
     let id = scene.import().await;
     assert!(scene.first().unread && scene.tag(&id).is_none());

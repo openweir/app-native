@@ -22,7 +22,18 @@ macro_rules! choice {
         }
     };
 }
-choice!(LanguagePref, System => "system", En => "en", Zh => "zh");
+impl LanguagePref {
+    fn stored(self) -> String {
+        match self {
+            Self::System => "system",
+            Self::Fixed(language) => language.id(),
+        }
+        .into()
+    }
+    fn read(value: &str) -> Self {
+        Language::of_tag(value).map_or(Self::System, Self::Fixed)
+    }
+}
 choice!(Appearance, System => "system", Light => "light", Dark => "dark");
 choice!(CloseAction, Hide => "tray", Quit => "quit");
 choice!(TunStack, Profile => "profile", System => "system", Mixed => "mixed", Mips => "mips", Gvisor => "gvisor");

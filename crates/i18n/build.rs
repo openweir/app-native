@@ -32,17 +32,46 @@ fn catalog(path: &str) -> BTreeMap<String, (String, String)> {
     messages
 }
 
+const LANGUAGES: [&str; 10] = [
+    "zh-CN", "zh-TW", "en-US", "ja-JP", "ko-KR", "de-DE", "fr-FR", "es-ES", "it-IT", "pt-BR",
+];
+
 fn main() {
-    let zh = catalog("zh.ftl");
-    let en = catalog("en.ftl");
-    assert!(zh.keys().eq(en.keys()));
-    let entries: Vec<_> = zh
+    let catalogs: Vec<_> = LANGUAGES
         .iter()
-        .map(|(key, value)| (key, value, &en[key]))
+        .map(|lang| catalog(&format!("{lang}.ftl")))
         .collect();
+    let en = &catalogs[2];
+    for (lang, catalog) in LANGUAGES.iter().zip(&catalogs) {
+        assert!(
+            catalog.keys().eq(en.keys()),
+            "{lang}.ftl has other keys than en-US.ftl"
+        );
+    }
+    let entries: Vec<_> = en
+        .keys()
+        .map(|key| {
+            (
+                key,
+                catalogs
+                    .iter()
+                    .map(|catalog| &catalog[key])
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    let mut out = String::from("&[");
+    for (key, patterns) in entries {
+        out.push_str(&format!("({key:?}, ["));
+        for (one, other) in patterns {
+            out.push_str(&format!("({one:?}, {other:?}), "));
+        }
+        out.push_str("]), ");
+    }
+    out.push(']');
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("catalog.rs"),
-        format!("&{entries:?}"),
+        out,
     )
     .unwrap();
 }

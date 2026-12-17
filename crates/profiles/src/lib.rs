@@ -161,7 +161,7 @@ pub struct LibraryDeps {
     pub credentials: Arc<dyn CredentialStore>,
     pub settings: SettingsStore,
     pub clock: Arc<dyn Clock>,
-    pub plan_locale: Arc<dyn Fn() -> &'static str + Send + Sync>,
+    pub plan_locale: Arc<dyn Fn() -> i18n::Lang + Send + Sync>,
 }
 pub struct Library {
     pub profiles: Profiles,

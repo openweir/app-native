@@ -59,8 +59,8 @@ error-provider_email_unverified = Verify your email in the user center first
 error-provider_code_invalid = The code is wrong or has expired
 error-provider_two_factor_invalid = The two-factor code is wrong
 error-provider_two_factor_expired = Two-factor verification timed out; sign in again
-error-provider_captcha_required = The provider asks for a captcha on the web. Copy the subscription link in the user center and add it with “Import from URL”
-error-provider_sign_in_unsupported = This provider takes sign-ins on the web only. Copy the subscription link in the user center and add it with “Import from URL”
+error-provider_captcha_required = The provider asks for a captcha on the web. Copy the subscription link in the user center and add it with “Import from Link”
+error-provider_sign_in_unsupported = This provider takes sign-ins on the web only. Copy the subscription link in the user center and add it with “Import from Link”
 error-provider_account_disabled = The account is disabled
 error-provider_account_conflict = Another account is signed in to this provider
 error-provider_sign_in_required = Sign in to the provider again
@@ -145,3 +145,12 @@ ago-day = { $count ->
     [one] { $count } day ago
    *[other] { $count } days ago
     }
+tray-show = Open main window
+tray-connect = Connect
+tray-disconnect = Disconnect
+tray-quit = Quit
+plan-everyday = Everyday
+builtin-proxy = Proxy
+builtin-auto = Auto
+builtin-warp = WARP exit
+builtin-vpngate = VPN Gate exit

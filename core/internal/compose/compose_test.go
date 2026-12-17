@@ -112,7 +112,7 @@ func TestRegionTable(t *testing.T) {
 
 func TestAPlanCarriesANewerRegionTable(t *testing.T) {
 	table := `[{"code":"KE","lon":36.8,"lat":-1.3,"names":{"en":"Kenya","zh-CN":"肯尼亚"},"words":["kenya","内罗毕"]}]`
-	plan, err := ParsePlan([]byte(`{"version": 1, "locale": "zh", "region_table": ` + table + `}`))
+	plan, err := ParsePlan([]byte(`{"version": 1, "locale": "zh-CN", "region_table": ` + table + `}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +127,25 @@ func TestAPlanCarriesANewerRegionTable(t *testing.T) {
 	}
 	if _, err := ParsePlan([]byte(`{"version": 1, "region_table": [{"code": "ke"}]}`)); err == nil {
 		t.Error("a broken region table passed")
+	}
+}
+
+func TestAPlanNamesItsGroupsInTheClientsLanguage(t *testing.T) {
+	plan, err := ParsePlan([]byte(`{"version": 1, "locale": "ja-JP", "names": {"proxy": "プロキシ", "warp": "WARP 出口"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plan.builtinName(GroupProxy); got != "プロキシ" {
+		t.Errorf("proxy is called %q", got)
+	}
+	if got := plan.builtinName(GroupAuto); got != "Auto" {
+		t.Errorf("auto without a name is called %q", got)
+	}
+	if region, err := plan.regions().get("JP"); err != nil || region.groupName(plan.Locale) != "🇯🇵 日本" {
+		t.Errorf("the Japan group is %v, %v", region, err)
+	}
+	if _, err := ParsePlan([]byte(`{"version": 1, "locale": "ru"}`)); err == nil {
+		t.Error("an unknown locale passed")
 	}
 }
 
@@ -185,7 +204,7 @@ func TestDefaultGroups(t *testing.T) {
 }
 
 func TestEnglishNamesAndRegionSettings(t *testing.T) {
-	result := composeOK(t, `{"version": 1, "locale": "en", "groups": [
+	result := composeOK(t, `{"version": 1, "locale": "en-US", "groups": [
 		{"id": "region:JP", "kind": "region", "type": "select", "hidden": true},
 		{"id": "proxy", "kind": "builtin", "name": "Main"}]}`)
 	jp := groupConfig(t, result, "🇯🇵 Japan")
@@ -374,7 +393,7 @@ func TestPlanErrors(t *testing.T) {
 	for plan, want := range map[string]string{
 		``:                                   "empty",
 		`{"version": 2}`:                     "version 2",
-		`{"version": 1, "locale": "fr"}`:     "locale",
+		`{"version": 1, "locale": "ru"}`:     "locale",
 		`{"version": 1, "fallback": "nope"}`: "unknown target",
 		`{"version": 1, "fallback": "region:XX"}`:                                                                                        `unknown region "XX"`,
 		`{"version": 1, "groups": [{"id": "g", "kind": "custom"}]}`:                                                                      "needs a name",

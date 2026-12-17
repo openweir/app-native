@@ -7,10 +7,13 @@ import { planStore } from "../state/plans";
 import { profileView, subscriptionStore } from "../state/subscriptions";
 import { business, call } from "../live";
 import { businessHome } from "./business";
-import { shown } from "../strings/feedback";
+import { bilingual } from "../strings/feedback";
 import { accountStrings } from "../strings/account";
 import { subscriptionStrings } from "../strings/subscriptions";
 import { zh } from "../zh";
+
+const subscriptionWords = bilingual(subscriptionStrings);
+const accountWords = bilingual(accountStrings);
 
 export interface Profile {
   key: string; title: string; detail: string;
@@ -19,7 +22,7 @@ export interface Profile {
 }
 
 function liveProfiles(): Profile[] {
-  const words = subscriptionStrings[shown()];
+  const words = subscriptionWords;
   const accounts = accountStore.listAccounts();
   return profileView().rows.map(row => {
     const nodes = row.proxyCount ?? 0;
@@ -36,8 +39,8 @@ export const idOf = (key: string) => key.slice(key.indexOf(":") + 1);
 
 export function profiles(): Profile[] {
   if (business()) return liveProfiles();
-  const words = subscriptionStrings[shown()];
-  const plans = accountStrings[shown()].names;
+  const words = subscriptionWords;
+  const plans = accountWords.names;
   return [
     ...accountStore.listAccounts().flatMap(account => account.subscriptions
       .filter(plan => plan.status !== "expired" && plan.status !== "disabled" && plan.nodes > 0)

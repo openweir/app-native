@@ -61,16 +61,9 @@ impl Shared {
         let settings = SettingsStore::new(db.clone())?;
         settings.seed_new_install(config.platform);
         let preferences = settings.subscribe();
-        let system_zh = config.ui_languages.first().is_some_and(|language| {
-            language
-                .split(['-', '_'])
-                .next()
-                .is_some_and(|tag| tag.eq_ignore_ascii_case("zh"))
-        });
-        let locale = Arc::new(move || match preferences.borrow().language.as_str() {
-            "zh" => "zh",
-            "system" if system_zh => "zh",
-            _ => "en",
+        let ui_languages = config.ui_languages.clone();
+        let locale = Arc::new(move || {
+            crate::resolve_language(&preferences.borrow().language, &ui_languages)
         });
         let library = profiles::Library::new(profiles::LibraryDeps {
             db: db.clone(),
@@ -84,7 +77,7 @@ impl Shared {
                 Arc::new(accounts::HttpProviderApi::new(
                     net::HttpClient::new(),
                     config.platform,
-                    Arc::new(move || locale().into()),
+                    Arc::new(move || locale().id().into()),
                 ))
             }),
         })?;

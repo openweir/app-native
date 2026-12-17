@@ -6,7 +6,7 @@ const zh = {
   errorTitle: "没能读取设置", errorBody: "设置暂时读不出来，订阅和连接不受影响。",
 
   ui: "界面", language: "语言", appearance: "外观", system: "跟随系统", light: "浅色", dark: "深色",
-  languageNote: "跟随系统时，中文系统用简体中文，其他用英文", appearanceNote: "默认跟随 Windows 的应用模式",
+  languageNote: "跟随系统时使用系统语言，列表里没有的语言显示英文", appearanceNote: "默认跟随 Windows 的应用模式",
   startup: { macos: "启动", windows: "启动与通知区域", linux: "启动与后台" },
   login: { macos: "登录时打开", windows: "登录 Windows 时打开", linux: "登录时启动" },
   loginNote: { macos: "", windows: "打开后用上次的订阅和节点自动连接", linux: "经后台门户申请自动启动，用上次的订阅和节点连接" },
@@ -123,7 +123,7 @@ const en: typeof zh = {
   errorTitle: "Couldn't read the settings", errorBody: "The settings can't be read right now. Subscriptions and the connection aren't affected.",
 
   ui: "Interface", language: "Language", appearance: "Appearance", system: "System", light: "Light", dark: "Dark",
-  languageNote: "With System, a Chinese system shows Simplified Chinese and any other shows English", appearanceNote: "Follows the Windows app mode by default",
+  languageNote: "With System, the app uses the system’s language, or English when it isn’t listed", appearanceNote: "Follows the Windows app mode by default",
   startup: { macos: "Startup", windows: "Startup and notification area", linux: "Startup and background" },
   login: { macos: "Open at login", windows: "Open when signing in to Windows", linux: "Start at login" },
   loginNote: { macos: "", windows: "Connects with the last subscription and node", linux: "Asks the Background portal to start it; connects with the last subscription and node" },

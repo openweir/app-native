@@ -432,11 +432,7 @@ pub(super) fn settings_patch(patch: SettingsPatch) -> Result<app::SettingsPatch,
         port => port.map(|value| value as u16),
     };
     Ok(app::SettingsPatch {
-        language: patch.language.map(|value| match value {
-            LanguagePref::System => app::LanguagePref::System,
-            LanguagePref::Zh => app::LanguagePref::Zh,
-            LanguagePref::En => app::LanguagePref::En,
-        }),
+        language: patch.language.map(Into::into),
         appearance: patch.appearance.map(|value| match value {
             Appearance::System => app::Appearance::System,
             Appearance::Light => app::Appearance::Light,

@@ -191,8 +191,18 @@ fn project_egress(stored: &Value) -> serde_json::Map<String, Value> {
     result
 }
 
-pub fn plan_json(plan: &Plan, locale: &str) -> String {
-    let mut document = json!({"version": 1, "locale": locale, "fallback": plan.fallback});
+/// The name the core gives a built-in group or exit (proxy, auto, warp, vpngate) in `lang`.
+pub fn builtin_name(lang: i18n::Lang, id: &str) -> String {
+    i18n::t(lang, &format!("builtin-{id}"), &i18n::Args::new())
+}
+
+pub fn plan_json(plan: &Plan, lang: i18n::Lang) -> String {
+    let names: serde_json::Map<String, Value> = ["proxy", "auto", "warp", "vpngate"]
+        .into_iter()
+        .map(|id| (id.into(), json!(builtin_name(lang, id))))
+        .collect();
+    let mut document =
+        json!({"version": 1, "locale": lang.id(), "names": names, "fallback": plan.fallback});
     document["groups"] = Value::Array(plan.groups.iter().map(group_entry).collect());
     document["rules"] = Value::Array(plan.rules.iter().filter_map(rule_entry).collect());
     let mut providers = serde_json::Map::new();

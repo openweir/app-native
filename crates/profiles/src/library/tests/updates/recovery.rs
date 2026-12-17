@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn removing_profiles() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let first = scene.import().await;
     let second = scene.import().await;
     let third = scene.import().await;
@@ -20,7 +20,7 @@ async fn removing_profiles() {
 
 #[tokio::test]
 async fn removal_states_what_removing_does() {
-    let mut scene = Scene::new(RULES, "en");
+    let mut scene = Scene::new(RULES, "en-US");
     let first = scene.import().await;
     let second = scene.import().await;
     scene.reopen();
@@ -43,7 +43,7 @@ async fn removal_states_what_removing_does() {
 
 #[tokio::test]
 async fn removing_a_source_detaches_only_the_selected_plan() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let first = scene.import().await;
     let second = scene.import().await;
     let profiles = scene.profiles();
@@ -73,7 +73,7 @@ async fn removing_a_source_detaches_only_the_selected_plan() {
 async fn reimport_preserves_the_plan_across_restarts() {
     for running in [true, false] {
         for restart in [true, false] {
-            let mut scene = Scene::new(RULES, "en");
+            let mut scene = Scene::new(RULES, "en-US");
             let first = scene.import().await;
             if running {
                 scene.start().await;
@@ -94,7 +94,7 @@ async fn reimport_preserves_the_plan_across_restarts() {
 
 #[tokio::test]
 async fn explicit_plan_choice_survives_an_empty_pool() {
-    let mut scene = Scene::new(RULES, "en");
+    let mut scene = Scene::new(RULES, "en-US");
     scene.fallback().await;
     let selected = scene
         .profiles()
@@ -115,7 +115,7 @@ async fn explicit_plan_choice_survives_an_empty_pool() {
 
 #[tokio::test]
 async fn an_existing_explicit_plan_is_not_reset_by_deletion() {
-    let scene = Scene::new(NODES, "en");
+    let scene = Scene::new(NODES, "en-US");
     scene.import().await;
     scene.fetch.body(RULES);
     let id = scene.import().await;
@@ -126,7 +126,7 @@ async fn an_existing_explicit_plan_is_not_reset_by_deletion() {
 
 #[tokio::test]
 async fn nodes_and_internal_recomposition_keep_the_default() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     scene.fallback().await;
     scene.fetch.body(NODES);
     let id = scene.import().await;
@@ -153,7 +153,7 @@ async fn nodes_and_internal_recomposition_keep_the_default() {
 
 #[tokio::test]
 async fn failed_import_keeps_the_running_config() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     scene.fallback().await;
     scene.kernel.start(&scene.plan_config()).await.unwrap();
     scene.fetch.body("not a profile");
@@ -167,7 +167,7 @@ async fn failed_import_keeps_the_running_config() {
 
 #[tokio::test]
 async fn deferred_import_keeps_the_plan_after_a_failed_start() {
-    let mut scene = Scene::new(RULES, "en");
+    let mut scene = Scene::new(RULES, "en-US");
     scene.fallback().await;
     scene.kernel.set_core_available(false);
     let id = scene.import().await;
@@ -198,7 +198,7 @@ async fn deferred_import_keeps_the_plan_after_a_failed_start() {
 
 #[tokio::test]
 async fn removal_changes_only_the_active_source() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let first = scene.import().await;
     let second = scene.import().await;
     scene.import().await;
@@ -209,7 +209,7 @@ async fn removal_changes_only_the_active_source() {
 
 #[tokio::test]
 async fn failed_profile_edit_keeps_the_original_name() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     scene.fallback().await;
     scene.fetch.body(NODES);
     let id = scene.import().await;
@@ -238,7 +238,7 @@ async fn failed_profile_edit_keeps_the_original_name() {
 
 #[tokio::test]
 async fn invalid_deferred_import_keeps_waiting_for_valid_rules() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     scene.fallback().await;
     scene.kernel.set_core_available(false);
     scene.fetch.body("subscription expired");
@@ -254,7 +254,7 @@ async fn invalid_deferred_import_keeps_waiting_for_valid_rules() {
 
 #[tokio::test]
 async fn rejected_successor_keeps_active_profile_and_content() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let first = scene.import().await;
     let second = scene.import().await;
     scene.start().await;
@@ -271,7 +271,7 @@ async fn rejected_successor_keeps_active_profile_and_content() {
 
 #[tokio::test]
 async fn restore_rechecks_cached_files_refetches_subscriptions_and_reloads_once() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let first = scene.import().await;
     scene.start().await;
     let path = scene.dir.path().join("local.yaml");
@@ -301,7 +301,7 @@ async fn restore_rechecks_cached_files_refetches_subscriptions_and_reloads_once(
 
 #[tokio::test]
 async fn restore_invalidates_inflight_updates_even_for_the_same_address() {
-    let scene = Scene::new(RULES, "en");
+    let scene = Scene::new(RULES, "en-US");
     let id = scene.import().await;
     let gate = scene.fetch.pause();
     scene.fetch.body(OTHER);

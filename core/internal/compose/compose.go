@@ -251,12 +251,17 @@ func checkSources(sources []Source) error {
 	return nil
 }
 
-func builtinName(id, locale string) string {
-	names := map[string][2]string{GroupProxy: {"节点选择", "Proxy"}, GroupAuto: {"自动选择", "Auto"}}
-	if locale == localeEN {
-		return names[id][1]
+// builtinName is the client's name for a built-in group or exit, else the Chinese or English one.
+func (p *Plan) builtinName(id string) string {
+	if name := strings.TrimSpace(p.Names[id]); name != "" {
+		return name
 	}
-	return names[id][0]
+	names := map[string][2]string{GroupProxy: {"节点选择", "Proxy"}, GroupAuto: {"自动选择", "Auto"},
+		"warp": {"WARP 出口", "WARP exit"}, "vpngate": {"VPN Gate 出口", "VPN Gate exit"}}
+	if p.Locale == localeZH {
+		return names[id][0]
+	}
+	return names[id][1]
 }
 
 func regionCode(id string) string { return strings.TrimPrefix(id, regionPrefix) }
@@ -266,8 +271,8 @@ func (c *composer) groupNames() (map[string]bool, error) {
 	for _, name := range reservedNames {
 		taken[name] = true
 	}
-	taken[warpName(c.plan.Locale)] = true
-	taken[vpnGateName(c.plan.Locale)] = true
+	taken[c.plan.builtinName("warp")] = true
+	taken[c.plan.builtinName("vpngate")] = true
 	for _, server := range c.vpnGate {
 		taken[vpnGateServerName(server)] = true
 	}
@@ -310,7 +315,7 @@ func (c *composer) name(id string) string {
 		region, _ := c.plan.regions().get(regionCode(id))
 		return region.groupName(c.plan.Locale)
 	}
-	return builtinName(id, c.plan.Locale)
+	return c.plan.builtinName(id)
 }
 
 func (c *composer) layOutGroups() {
@@ -567,7 +572,7 @@ func (c *composer) target(entryID, target string, report *controlpb.CompositionR
 		default:
 			c.warpUsed = true
 		}
-		return warpName(c.plan.Locale)
+		return c.plan.builtinName("warp")
 	}
 	if target == EgressVpnGate {
 		switch {
@@ -577,7 +582,7 @@ func (c *composer) target(entryID, target string, report *controlpb.CompositionR
 		default:
 			c.vpnGateUsed = true
 		}
-		return vpnGateName(c.plan.Locale)
+		return c.plan.builtinName("vpngate")
 	}
 	if strings.HasPrefix(target, meshPrefix) {
 		n, ok := c.meshByID[target]

@@ -131,11 +131,9 @@ impl Core {
             return Ok(name.into());
         }
         let plan = self.current_plan(&state.routing)?;
-        let english = (self.deps.plan_locale)() == "en";
         let id = via(&plan, name);
         Ok(match id.as_str() {
-            "proxy" => if english { "Proxy" } else { "节点选择" }.into(),
-            "auto" => if english { "Auto" } else { "自动选择" }.into(),
+            "proxy" | "auto" => plans::builtin_name((self.deps.plan_locale)(), &id),
             _ => plan
                 .groups
                 .iter()

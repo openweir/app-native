@@ -12,13 +12,6 @@ import (
 
 var warpDNS = []any{"1.1.1.1", "2606:4700:4700::1111"}
 
-func warpName(locale string) string {
-	if locale == localeEN {
-		return "WARP exit"
-	}
-	return "WARP 出口"
-}
-
 func (c *composer) warpOutbound(report *controlpb.CompositionReport) (map[string]any, error) {
 	account := c.warp
 	server, port, err := warp.SplitEndpoint(account.GetEndpoint())
@@ -32,7 +25,7 @@ func (c *composer) warpOutbound(report *controlpb.CompositionReport) (map[string
 		return nil, errors.New("the device has no addresses")
 	}
 	outbound := map[string]any{
-		"name":               warpName(c.plan.Locale),
+		"name":               c.plan.builtinName("warp"),
 		"type":               "masque",
 		"server":             server,
 		"port":               port,
@@ -94,13 +87,6 @@ const (
 	vpnGatePing             = 10
 	vpnGatePingRestart      = 60
 )
-
-func vpnGateName(locale string) string {
-	if locale == localeEN {
-		return "VPN Gate exit"
-	}
-	return "VPN Gate 出口"
-}
 
 func vpnGateServerName(server *controlpb.VpnGateServer) string {
 	return "VPN Gate " + server.GetCountry() + " " + server.GetHostName()
@@ -169,7 +155,7 @@ func (c *composer) vpnGateExit(report *controlpb.CompositionReport) ([]any, map[
 		names = append(names, outbound["name"])
 	}
 	group := map[string]any{
-		"name":             vpnGateName(c.plan.Locale),
+		"name":             c.plan.builtinName("vpngate"),
 		"type":             "load-balance",
 		"strategy":         "consistent-hashing",
 		"proxies":          names,

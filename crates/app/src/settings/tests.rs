@@ -187,7 +187,7 @@ async fn choices_are_stored() {
     let (dir, _host, app) = tunnel::tests::fixture().await;
     let mut settings = app.settings.settings();
     let patch = SettingsPatch {
-        language: Some(LanguagePref::En),
+        language: Some(LanguagePref::Fixed(Language::En)),
         appearance: Some(Appearance::Dark),
         close_action: Some(CloseAction::Quit),
         delay_test: Some(DelayTest::Tcp),
@@ -214,7 +214,7 @@ async fn choices_are_stored() {
             stored.close_action.as_str(),
             stored.delay_test.as_str()
         ),
-        ("en", "dark", "quit", "tcp")
+        ("en-US", "dark", "quit", "tcp")
     );
 }
 #[tokio::test]
@@ -226,7 +226,7 @@ async fn the_page_follows_changes_made_elsewhere() {
     app.shared
         ._settings
         .update(store::SettingsPatch {
-            language: Some("en".into()),
+            language: Some("en-US".into()),
             mixed_port: Some(7897),
             close_action: Some("quit".into()),
             ..Default::default()
@@ -236,7 +236,10 @@ async fn the_page_follows_changes_made_elsewhere() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(settings.borrow().language, LanguagePref::En);
+    assert_eq!(
+        settings.borrow().language,
+        LanguagePref::Fixed(Language::En)
+    );
     assert_eq!(settings.borrow().close_action, CloseAction::Quit);
     assert_eq!(app.desktop.close_requested(), CloseAction::Quit);
 }
@@ -256,7 +259,7 @@ async fn unwritable_settings_are_reported() {
     let error = app
         .settings
         .update(SettingsPatch {
-            language: Some(LanguagePref::En),
+            language: Some(LanguagePref::Fixed(Language::En)),
             ..Default::default()
         })
         .await

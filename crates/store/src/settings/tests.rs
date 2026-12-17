@@ -142,12 +142,12 @@ fn update_writes_and_notifies() {
     drop(receiver);
     store
         .update(SettingsPatch {
-            language: Some("zh".into()),
+            language: Some("ja-JP".into()),
             ..Default::default()
         })
         .unwrap();
-    assert_eq!(store.current().language, "zh");
-    assert_eq!(rows(&store)["language"], ("\"zh\"".into(), 1000.0));
+    assert_eq!(store.current().language, "ja-JP");
+    assert_eq!(rows(&store)["language"], ("\"ja-JP\"".into(), 1000.0));
     assert_eq!(rows(&store)["mixed_port"].1, 2000.0);
 }
 
@@ -206,7 +206,7 @@ fn update_refuses_invalid_values() {
             ));
         };
     }
-    reject!(language, "fr".into());
+    reject!(language, "ru-RU".into());
     reject!(appearance, "sepia".into());
     reject!(close_action, "minimize".into());
     reject!(mixed_port, 80);

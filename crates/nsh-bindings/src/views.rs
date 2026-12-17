@@ -116,11 +116,7 @@ impl From<&app::ProfilesView> for ProfilesView {
 impl From<&app::SettingsView> for SettingsView {
     fn from(value: &app::SettingsView) -> Self {
         Self {
-            language: match value.language {
-                app::LanguagePref::System => LanguagePref::System,
-                app::LanguagePref::Zh => LanguagePref::Zh,
-                app::LanguagePref::En => LanguagePref::En,
-            },
+            language: value.language.into(),
             appearance: match value.appearance {
                 app::Appearance::System => Appearance::System,
                 app::Appearance::Light => Appearance::Light,
