@@ -124,7 +124,7 @@ func (c *fakeCore) Suspend() error {
 	return c.host.Suspended()
 }
 
-func (c *fakeCore) ResumeContext(ctx context.Context, start *controlpb.StartRequest) error {
+func (c *fakeCore) ResumeContext(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (c *fakeCore) ResumeContext(ctx context.Context, start *controlpb.StartRequ
 		c.failedResumes++
 		return c.resumeErr
 	}
-	return c.Resume(start)
+	return c.Resume(c.host.RecoveryProfile())
 }
 
 func (c *fakeCore) SuspendContext(ctx context.Context) error {

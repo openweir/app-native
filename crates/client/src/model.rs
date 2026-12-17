@@ -375,6 +375,12 @@ pub struct HostStatus {
     pub recovery_error: String,
 }
 
+impl HostStatus {
+    pub fn running_or_recovering(&self) -> bool {
+        self.state == RunState::Running || self.recovery_state != RecoveryState::None
+    }
+}
+
 pub fn adapter(kind: &str) -> &str {
     match kind {
         "ss" => "Shadowsocks",

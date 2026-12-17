@@ -349,13 +349,15 @@ impl Core {
 
     async fn reload_if_running(&self, config: &mut TunnelConfig) -> Result<bool, ProfileError> {
         let status = self.deps.backend.get_status().await?;
-        if status.state != RunState::Running {
+        if !status.running_or_recovering() {
             return Ok(false);
         }
         let settings = self.deps.settings.current();
         apply_ip_stack(config, &settings);
-        config.options.tun_enabled = status.tun_enabled;
-        config.options.system_proxy_enabled = status.system_proxy_enabled;
+        if status.state == RunState::Running {
+            config.options.tun_enabled = status.tun_enabled;
+            config.options.system_proxy_enabled = status.system_proxy_enabled;
+        }
         let report = self.deps.backend.reload(config).await?;
         if matches!(config.source, ConfigSource::Composition(_)) {
             self.state.send_modify(|state| state.report = report);

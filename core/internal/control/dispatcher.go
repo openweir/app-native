@@ -99,6 +99,8 @@ type Host interface {
 	Applied(start *controlpb.StartRequest, current func() bool) error
 	StopRequested(caller peer.Identity, supersede func()) error
 	ResumeAllowed() bool
+	RecoveryProfile() *controlpb.StartRequest
+	KeepReload(*controlpb.StartRequest) error
 	RecoveryStatus() (controlpb.RecoveryState, string)
 	Stopped() error
 	ModeChanged(controlpb.Mode)
@@ -338,6 +340,15 @@ func (d *Dispatcher) reload(ctx context.Context, reload *controlpb.ReloadRequest
 	if response != nil {
 		return response
 	}
+	if d.recovering() {
+		report, err := d.engine.Validate(profile)
+		if err == nil && d.currentIntent(ctx) {
+			err = d.host.KeepReload(asStart(reload))
+		} else if err == nil {
+			err = context.Canceled
+		}
+		return d.applied(report, err)
+	}
 	report, err := d.engine.Reload(profile)
 	if err := d.operationActive(ctx); err != nil {
 		return engineFailure(err)
@@ -370,15 +381,20 @@ func (d *Dispatcher) Running() bool {
 	return true
 }
 
-func (d *Dispatcher) ResumeContext(ctx context.Context, start *controlpb.StartRequest) error {
-	return d.runLifecycle(ctx, "start", func(work context.Context) error { return d.resume(work, start) })
+func (d *Dispatcher) recovering() bool {
+	return d.host != nil && !d.Running() && d.host.RecoveryProfile() != nil
 }
 
-func (d *Dispatcher) resume(ctx context.Context, start *controlpb.StartRequest) error {
+func (d *Dispatcher) ResumeContext(ctx context.Context) error {
+	return d.runLifecycle(ctx, "start", d.resume)
+}
+
+func (d *Dispatcher) resume(ctx context.Context) error {
 	if !d.currentIntent(ctx) || d.host == nil || !d.host.ResumeAllowed() {
 		return nil
 	}
-	if d.Running() {
+	start := d.host.RecoveryProfile()
+	if start == nil || d.Running() {
 		return nil
 	}
 	profile, response := d.profile(start.GetConfigYaml(), start.GetComposition(), start.GetOverrides(), start.GetOptions())
@@ -516,7 +532,7 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		return &controlpb.Response{Result: &controlpb.Response_GetStatus{GetStatus: status}}
 	case *controlpb.Request_SetMode:
 		mode := method.SetMode.GetMode()
-		if err := d.engine.SetMode(mode); err != nil {
+		if err := d.engine.SetMode(mode); err != nil && !(errors.Is(err, engine.ErrNotRunning) && d.recovering()) {
 			return d.result(err)
 		}
 		if d.host != nil {
@@ -549,7 +565,7 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 			return failure(CodeInvalidRequest, "select_proxy needs a group and a proxy")
 		}
 		group, member := selectProxy.GetGroup(), selectProxy.GetProxy()
-		if err := d.engine.SelectProxy(group, member); err != nil {
+		if err := d.engine.SelectProxy(group, member); err != nil && !(errors.Is(err, engine.ErrNotRunning) && d.recovering()) {
 			return d.result(err)
 		}
 		if d.host != nil {

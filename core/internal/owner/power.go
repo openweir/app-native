@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/openweir/app-native/core/internal/controlpb"
 	"github.com/openweir/app-native/core/internal/engine"
 	"github.com/openweir/app-native/core/internal/operation"
@@ -38,7 +36,7 @@ func (s *Service) resumeAllowedLocked() bool {
 		s.owner != nil && s.profile != nil && len(s.platform.SignedIn(s.owner.SID)) > 0
 }
 
-func (s *Service) resume(ctx context.Context, profile *controlpb.StartRequest) error {
+func (s *Service) resume(ctx context.Context) error {
 	s.mu.Lock()
 	if !s.resumeAllowedLocked() {
 		s.mu.Unlock()
@@ -51,7 +49,7 @@ func (s *Service) resume(ctx context.Context, profile *controlpb.StartRequest) e
 	s.resumeToken++
 	token := s.resumeToken
 	s.mu.Unlock()
-	err := s.core.ResumeContext(ctx, profile)
+	err := s.core.ResumeContext(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.resumeToken == token {
@@ -219,11 +217,8 @@ func (s *Service) recoverPower(ctx context.Context, generation uint64, sid strin
 			reason = "network_unavailable"
 			continue
 		}
-		s.mu.Lock()
-		profile := proto.Clone(s.profile).(*controlpb.StartRequest)
-		s.mu.Unlock()
 		s.powerStatus(generation, controlpb.RecoveryState_RECOVERY_STATE_CONNECTING, "")
-		err := s.resume(ctx, profile)
+		err := s.resume(ctx)
 		if !s.powerCurrent(ctx, generation, sid, true) {
 			return
 		}

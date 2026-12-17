@@ -10,6 +10,7 @@ const REFUSED: &str = "Your subscription has expired\n";
 struct Host {
     kernel: Arc<FakeKernel>,
     config: SyncMutex<Option<TunnelConfig>>,
+    recovering: SyncMutex<bool>,
     development: bool,
     reject: SyncMutex<Option<ErrorCode>>,
     started: tokio::sync::Notify,
@@ -29,6 +30,7 @@ impl Host {
         let host = Arc::new(Self {
             kernel: scene.kernel.clone(),
             config: Default::default(),
+            recovering: Default::default(),
             development,
             reject: Default::default(),
             started: Default::default(),
@@ -74,7 +76,14 @@ impl KernelBackend for Host {
         self.kernel.get_info().await
     }
     async fn get_status(&self) -> Result<HostStatus, KernelError> {
-        self.kernel.get_status().await
+        let mut status = self.kernel.get_status().await?;
+        if *self.recovering.lock().unwrap() {
+            status.state = RunState::Stopped;
+            status.recovery_state = client::RecoveryState::WaitingNetwork;
+            status.tun_enabled = false;
+            status.system_proxy_enabled = false;
+        }
+        Ok(status)
     }
     async fn prepare_start(&self, options: &RunOptions) -> Result<(), KernelError> {
         self.kernel.prepare_start(options).await
@@ -364,6 +373,49 @@ async fn ip_stack_follows_start_and_pending_settings() {
             .unwrap();
         check(expected);
     }
+}
+
+#[tokio::test]
+async fn recovery_reloads_keep_the_users_switches_and_choices() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let tunnel = &scene.library.tunnel;
+    tunnel.start().await.unwrap();
+    *host.recovering.lock().unwrap() = true;
+    switches(&scene, true, true);
+    tunnel.set_tun(true).await.unwrap();
+    assert!(host.config().options.system_proxy_enabled);
+    let group = host
+        .kernel
+        .list_groups()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|g| g.selectable())
+        .unwrap();
+    let member = &group.proxies[0].name;
+    tunnel
+        .choose(&tunnel.choice_key().unwrap(), &group.name, member)
+        .await
+        .unwrap();
+    assert!(
+        scene
+            .kernel
+            .recorder()
+            .calls()
+            .iter()
+            .any(|call| call == "select_proxy")
+    );
+    tunnel
+        .apply_settings(&Settings {
+            mixed_port: 9431,
+            ..scene.core().deps.settings.current()
+        })
+        .await
+        .unwrap();
+    let options = host.config().options;
+    assert_eq!(options.selections[&group.name], *member);
+    assert!(options.tun_enabled && options.system_proxy_enabled);
+    assert_eq!(options.mixed_port, 9431);
 }
 
 #[tokio::test]

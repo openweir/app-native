@@ -444,11 +444,7 @@ impl TunnelService {
         }
         let previous = session.state.borrow().clone();
         if let Action::Mode(mode) = action {
-            let running = session
-                .backend
-                .get_status()
-                .await
-                .is_ok_and(|status| status.state == RunState::Running);
+            let running = session.backend.get_status().await?.running_or_recovering();
             let backend = running.then_some(session.backend.as_ref());
             change_mode(&session.settings, backend, mode).await?;
             session.state.send_modify(|state| state.mode = mode);
