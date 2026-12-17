@@ -34,6 +34,23 @@ fn names_place_nodes_as_subconv_does() {
         ("Netflix NF", OTHER),
         ("内蒙古", OTHER),
         ("Mars 1", OTHER),
+        ("HongKong", "HK"),
+        ("🇺🇲 US 01", "US"),
+        ("🇺🇲 USA-LA", "US"),
+        ("🇺🇲 美西 02", "US"),
+        ("🇨🇳 TW 01", "TW"),
+        ("🇨🇳 台湾 01", "TW"),
+        ("🇨🇳 Node", "CN"),
+        ("🇺🇸 US Atlanta Georgia", "US"),
+        ("US Atlanta Georgia", "US"),
+        ("Jersey City US", "US"),
+        ("Georgia 01", "GE"),
+        ("Jersey", "JE"),
+        ("上海 地区", OTHER),
+        ("🇭🇰 HK | To Go", "HK"),
+        ("HK | To Go", "HK"),
+        ("Togo 01", "TG"),
+        ("İstanbul", "TR"),
     ] {
         assert_eq!(region_of(name), want, "{name}");
     }
@@ -54,10 +71,19 @@ fn every_region_has_a_place_and_a_name_in_each_language() {
         assert!(place(code).is_some());
     }
     let tw = table.get("TW").unwrap();
-    assert_eq!(
-        (tw.name("zh-Hant-HK"), tw.name("zh"), tw.name("nl")),
-        ("台灣", "台湾", "Taiwan")
-    );
+    for (tag, want) in [
+        ("zh-Hant-HK", "台灣"),
+        ("zh", "台湾"),
+        ("nl", "Taiwan"),
+        ("zh-Hans-TW", "台湾"),
+        ("zh_Hans_HK", "台湾"),
+        ("zh-Hant-CN", "台灣"),
+        ("zh-TW", "台灣"),
+        ("zh-MO", "台灣"),
+        ("zh-SG", "台湾"),
+    ] {
+        assert_eq!(tw.name(tag), want, "{tag}");
+    }
     assert_eq!(table.get("JP").unwrap().name("ko-KR"), "일본");
     assert!(known(OTHER) && known("KE") && !known("XX"));
 }
@@ -77,5 +103,7 @@ fn a_downloaded_table_replaces_the_bundled_one() {
         (table.of("内罗毕 01"), table.of("KE-02"), table.of("Tokyo")),
         ("KE", "KE", OTHER)
     );
-    assert!(current().downloaded().is_none());
+    let blank = parse(r#"[{"code":"KE","lon":0,"lat":0,"names":{"en":"Kenya"},"words":["kenya"," "],"codes":[""]}]"#).unwrap();
+    assert_eq!(blank.of("Nairobi"), OTHER);
+    assert!(install(BUNDLED) && current().downloaded().is_none());
 }

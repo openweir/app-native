@@ -33,7 +33,10 @@ impl Core {
         };
         let state = State(&self.deps.db);
         let saved = state.get::<Value>(REGIONS)?.unwrap_or_default();
-        let floor = saved["version"].as_u64().unwrap_or_default();
+        let floor = saved["version"]
+            .as_u64()
+            .max(bundled()["version"].as_u64())
+            .unwrap_or_default();
         let floors = branch::Floors::new(&self.template()?, self.deps.clock.now());
         if saved["sha256"] == digest || snapshot.version <= floor || !snapshot.acceptable(&floors) {
             return Ok(());

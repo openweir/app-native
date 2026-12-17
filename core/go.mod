@@ -19,7 +19,7 @@ require (
 	github.com/metacubex/tls v0.1.9
 	github.com/metacubex/zerotier-go v0.0.0-20260813124750-13fa6f45da5f
 	github.com/openweir/cronet-go v0.0.0-20261120115440-78366bd1e919
-	github.com/openweir/subconv v1.0.0
+	github.com/openweir/subconv v1.0.1
 	github.com/sagernet/netlink v0.0.0-20240612041022-b9a21c07ac6a
 	github.com/sirupsen/logrus v1.10.2
 	go.yaml.in/yaml/v3 v3.0.5

@@ -25,13 +25,19 @@ pub struct Region {
 }
 
 impl Region {
-    /// The name in the language of a BCP 47 tag, in English when the table has none in it.
+    /// The name in the language of a BCP 47 tag, in English when the table has none in it; Chinese
+    /// in the tag's script, else traditional for a place that writes it, else simplified.
     pub fn name(&self, tag: &str) -> &str {
         let tag = tag.to_ascii_lowercase().replace('_', "-");
         let mut parts = tag.split('-');
         let language = parts.next().unwrap_or_default();
         let key = if language == "zh" {
-            if parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo")) {
+            let parts: Vec<&str> = parts.collect();
+            if !parts.contains(&"hans")
+                && parts
+                    .iter()
+                    .any(|part| matches!(*part, "hant" | "tw" | "hk" | "mo"))
+            {
                 "zh-TW"
             } else {
                 "zh-CN"
@@ -67,7 +73,7 @@ pub fn parse(raw: &str) -> Option<Table> {
                 && region
                     .words
                     .iter()
-                    .all(|word| !word.is_empty() && *word == word.to_lowercase())
+                    .all(|word| !word.is_empty() && *word == lower(word))
                 && (-180.0..=180.0).contains(&region.lon)
                 && (-90.0..=90.0).contains(&region.lat)
         });
@@ -79,7 +85,13 @@ pub fn parse(raw: &str) -> Option<Table> {
 
 static CURRENT: LazyLock<RwLock<Arc<Table>>> =
     LazyLock::new(|| RwLock::new(Arc::new(parse(BUNDLED).expect("bundled region table"))));
-static CACHE: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+
+#[derive(Default)]
+struct Cache {
+    generation: u64,
+    codes: HashMap<String, String>,
+}
 
 /// The table in use: the newest one installed, else the bundled one.
 pub fn current() -> Arc<Table> {
@@ -89,17 +101,17 @@ pub fn current() -> Arc<Table> {
         .clone()
 }
 
-/// Uses a downloaded table from now on; false if it does not parse.
+/// Uses a downloaded table from now on; false if it does not parse. One the same as the bundled
+/// table is the bundled one, which the core carries too.
 pub fn install(raw: &str) -> bool {
     let Some(mut table) = parse(raw) else {
         return false;
     };
-    table.downloaded = Some(raw.into());
+    table.downloaded = (raw != BUNDLED).then(|| raw.into());
     *CURRENT.write().unwrap_or_else(|error| error.into_inner()) = Arc::new(table);
-    CACHE
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .clear();
+    let mut cache = CACHE.lock().unwrap_or_else(|error| error.into_inner());
+    cache.generation += 1;
+    cache.codes.clear();
     true
 }
 
@@ -122,13 +134,13 @@ impl Table {
         self.downloaded.as_deref()
     }
 
-    /// The code of the region a node's name places it in, the way subconv's `Of` does: the longest
-    /// place name of any region but the last ones, then a flag, then a code standing as a word,
-    /// then the place names of the last regions.
+    /// The code of the region a node's name places it in, the way subconv's `Of` does: a flag of
+    /// any region but the last ones, then the longest place name of those regions, then a code
+    /// standing as a word, then the place names of the last regions, and last their flags.
     pub fn of(&self, name: &str) -> &str {
-        let text = name.to_lowercase();
-        self.longest(&text, false)
-            .or_else(|| self.flag(name))
+        let text = lower(name).split_whitespace().collect::<Vec<_>>().join(" ");
+        self.flag(name, false)
+            .or_else(|| self.longest(&text, false))
             .or_else(|| {
                 self.regions.iter().find_map(|region| {
                     region
@@ -139,17 +151,17 @@ impl Table {
                 })
             })
             .or_else(|| self.longest(&text, true))
+            .or_else(|| self.flag(name, true))
             .unwrap_or(OTHER)
     }
 
     fn longest(&self, text: &str, last: bool) -> Option<&str> {
-        let compact: String = text.split_whitespace().collect();
         let mut best = None;
         let mut size = 0;
         for region in self.regions.iter().filter(|region| region.last == last) {
             for word in &region.words {
                 let count = word.chars().count();
-                if count > size && says(text, &compact, word) {
+                if count > size && says(text, word) {
                     best = Some(region.code.as_str());
                     size = count;
                 }
@@ -158,7 +170,7 @@ impl Table {
         best
     }
 
-    fn flag(&self, name: &str) -> Option<&str> {
+    fn flag(&self, name: &str, last: bool) -> Option<&str> {
         let chars: Vec<char> = name.chars().collect();
         let mut index = 0;
         while index + 1 < chars.len() {
@@ -168,7 +180,7 @@ impl Table {
                     .iter()
                     .map(|&char| char::from(b'A' + (char as u32 - 0x1F1E6) as u8))
                     .collect();
-                if let Some(region) = self.get(&code) {
+                if let Some(region) = self.flagged(&code).filter(|region| region.last == last) {
                     return Some(&region.code);
                 }
                 index += 1;
@@ -177,17 +189,32 @@ impl Table {
         }
         None
     }
+
+    fn flagged(&self, code: &str) -> Option<&Region> {
+        self.get(code).or_else(|| {
+            self.regions
+                .iter()
+                .find(|region| region.codes.iter().any(|other| other == code))
+        })
+    }
 }
 
-fn says(text: &str, compact: &str, word: &str) -> bool {
+/// Lowercase as Go's `strings.ToLower`, one character for each.
+fn lower(text: &str) -> String {
+    text.chars()
+        .flat_map(|char| char.to_lowercase().take(1))
+        .collect()
+}
+
+fn says(text: &str, word: &str) -> bool {
     let joined: String = word.split_whitespace().collect();
     if !word
         .bytes()
         .all(|byte| byte.is_ascii_alphabetic() || byte == b' ')
     {
-        return compact.contains(&joined);
+        return text.contains(word) || text.contains(&joined);
     }
-    stands_alone(text, word, false) || stands_alone(compact, &joined, false)
+    stands_alone(text, word, false) || stands_alone(text, &joined, false)
 }
 
 fn indicator(char: char) -> bool {
@@ -212,16 +239,22 @@ fn stands_alone(name: &str, code: &str, strict: bool) -> bool {
 
 /// The code of the region a node's name places it in, [`OTHER`] when it names none.
 pub fn region_of(name: &str) -> String {
-    let cache = || CACHE.lock().unwrap_or_else(|error| error.into_inner());
-    if let Some(code) = cache().get(name) {
-        return code.clone();
-    }
+    let lock = || CACHE.lock().unwrap_or_else(|error| error.into_inner());
+    let generation = {
+        let cache = lock();
+        if let Some(code) = cache.codes.get(name) {
+            return code.clone();
+        }
+        cache.generation
+    };
     let code = current().of(name).to_owned();
-    let mut entries = cache();
-    if entries.len() >= 8192 {
-        entries.clear();
+    let mut cache = lock();
+    if cache.generation == generation {
+        if cache.codes.len() >= 8192 {
+            cache.codes.clear();
+        }
+        cache.codes.insert(name.into(), code.clone());
     }
-    entries.insert(name.into(), code.clone());
     code
 }
 
