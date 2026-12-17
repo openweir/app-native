@@ -359,7 +359,7 @@ export function SourcePage(props: { id: string; back: () => void; bottom: number
         </Group>
         <If when={detail()!.setPool}>
           <Group card class="mb-3">
-            <ToggleRow title={t.pool} note={words.poolNote} path={marks.pool} tint="tile-indigo" checked={!!detail()!.pool} onChange={on => detail()!.setPool!(on)} />
+            <ToggleRow testID="pool" title={t.pool} note={words.poolNote} path={marks.pool} tint="tile-indigo" checked={!!detail()!.pool} onChange={on => detail()!.setPool!(on)} />
           </Group>
         </If>
         <If when={props.openOverride || (row() && row()!.id !== "manual" && !detail()!.failed && !detail()!.broken)}>
