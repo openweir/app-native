@@ -1,9 +1,12 @@
 package org.openweir.app
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
+import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.*
 import android.system.Os
@@ -115,6 +118,7 @@ internal object Business {
     var activity: MainActivity? = null
     private var permission: CompletableFuture<Boolean>? = null
     private external fun start(directory: String, languages: String)
+    external fun setConstrained(constrained: Boolean)
     external fun setForeground(visible: Boolean)
     external fun setConnected(connect: Boolean)
 
@@ -123,6 +127,24 @@ internal object Business {
             context = owner.applicationContext
             channel = ControlChannel(context)
             vault = Vault(context)
+            val powerManager = context.getSystemService(PowerManager::class.java)!!
+            val connectivityManager = context.getSystemService(ConnectivityManager::class.java)!!
+            fun updateConstrained() = setConstrained(
+                powerManager.isPowerSaveMode ||
+                    connectivityManager.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+            )
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = updateConstrained()
+            }
+            val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED).apply {
+                addAction(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(receiver, filter)
+            }
+            updateConstrained()
         }
         start(context.filesDir.path, android.os.LocaleList.getDefault().toLanguageTags())
     }

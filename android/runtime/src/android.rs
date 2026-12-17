@@ -198,6 +198,16 @@ pub extern "system" fn Java_org_openweir_app_Business_start(
     }
 }
 
+/// Updates the host's battery and data saver signal.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_openweir_app_Business_setConstrained(
+    _: JNIEnv,
+    _: JObject,
+    constrained: bool,
+) {
+    platform::constrained::set(constrained);
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_openweir_app_Business_setForeground(
     _: JNIEnv,

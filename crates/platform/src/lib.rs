@@ -60,6 +60,8 @@ pub enum QuitReason {
     Update,
 }
 
+/// OS requests to save battery or data.
+pub mod constrained;
 pub mod credentials;
 pub mod autostart {
     use super::*;
