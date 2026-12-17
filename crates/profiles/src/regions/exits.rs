@@ -102,9 +102,9 @@ impl Exits {
 
     /// Whether a node's exit was learned less than `seconds` before `now`.
     pub fn within(&self, key: &str, now: i64, seconds: i64) -> bool {
-        self.nodes.get(key).is_some_and(|exit| {
-            placeable(&exit.country) && (0..seconds).contains(&(now - exit.at))
-        })
+        self.nodes
+            .get(key)
+            .is_some_and(|exit| placeable(&exit.country) && (0..seconds).contains(&(now - exit.at)))
     }
 
     /// Whether a node needs probing after a subscription update: its name places it nowhere and
@@ -121,7 +121,10 @@ impl Exits {
     }
 
     pub fn place(&self, key: &str) -> Option<ExitPlace> {
-        let exit = self.nodes.get(key).filter(|exit| placeable(&exit.country))?;
+        let exit = self
+            .nodes
+            .get(key)
+            .filter(|exit| placeable(&exit.country))?;
         let city = self
             .cities
             .get(&exit.ip)

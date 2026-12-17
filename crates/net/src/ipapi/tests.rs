@@ -26,9 +26,20 @@ fn answers_read_as_every_client_reads_them() {
         .iter()
         .map(|ip| ip.as_str().unwrap().parse().unwrap())
         .collect();
-    assert_eq!(batch_body(&ips), batch["request"].as_str().unwrap().as_bytes());
-    let want: Vec<City> = batch["cities"].as_array().unwrap().iter().filter_map(city).collect();
-    assert_eq!(parse_batch(batch["body"].as_str().unwrap().as_bytes()), want);
+    assert_eq!(
+        batch_body(&ips),
+        batch["request"].as_str().unwrap().as_bytes()
+    );
+    let want: Vec<City> = batch["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(city)
+        .collect();
+    assert_eq!(
+        parse_batch(batch["body"].as_str().unwrap().as_bytes()),
+        want
+    );
     assert!(parse_batch(b"<html>").is_empty());
 }
 

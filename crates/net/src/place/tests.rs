@@ -7,7 +7,11 @@ use tokio::{
 
 async fn server(replies: Vec<(u16, &'static str)>) -> Url {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = Url::parse(&format!("http://{}/cdn-cgi/trace", listener.local_addr().unwrap())).unwrap();
+    let url = Url::parse(&format!(
+        "http://{}/cdn-cgi/trace",
+        listener.local_addr().unwrap()
+    ))
+    .unwrap();
     tokio::spawn(async move {
         for (status, body) in replies {
             let (mut stream, _) = listener.accept().await.unwrap();
@@ -46,7 +50,9 @@ async fn bypasses_configured_proxy() {
         .await
         .unwrap();
     assert_eq!(
-        trace::parse(response.status, &response.body).unwrap().country,
+        trace::parse(response.status, &response.body)
+            .unwrap()
+            .country,
         "CN"
     );
 }
@@ -80,7 +86,8 @@ fn scripted(local: &mut LocalPlace, replies: Vec<(&'static str, u16, &'static st
     replies
 }
 
-const CITY: &str = "http://ip-api.com/json/?fields=status,countryCode,city,lat,lon,query&lang=zh-CN";
+const CITY: &str =
+    "http://ip-api.com/json/?fields=status,countryCode,city,lat,lon,query&lang=zh-CN";
 
 #[tokio::test(start_paused = true)]
 async fn the_trace_gives_the_country_and_ip_api_the_city() {

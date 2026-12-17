@@ -973,18 +973,35 @@ async fn a_plan_keeps_its_icon_through_copies_and_edits() {
     assert_eq!(plan["icon"], "pin");
     let copy = profiles.create_plan("Work Copy", &id, "").await.unwrap();
     assert_eq!(read(profiles.get_plan(&copy).await.unwrap())["icon"], "pin");
-    let other = profiles.create_plan("Trips", &id, "airplane").await.unwrap();
-    assert_eq!(read(profiles.get_plan(&other).await.unwrap())["icon"], "airplane");
+    let other = profiles
+        .create_plan("Trips", &id, "airplane")
+        .await
+        .unwrap();
+    assert_eq!(
+        read(profiles.get_plan(&other).await.unwrap())["icon"],
+        "airplane"
+    );
     assert!(profiles.create_plan("Bad", "", "Pin!").await.is_err());
     plan["name"] = serde_json::json!("Office");
     plan["icon"] = serde_json::json!("briefcase");
     profiles.update_plan(&id, &plan.to_string()).await.unwrap();
     let list = read(profiles.list_plans().await.unwrap());
-    let listed = list["plans"].as_array().unwrap().iter().find(|item| item["id"] == id).unwrap();
-    assert_eq!((listed["name"].as_str(), listed["icon"].as_str()), (Some("Office"), Some("briefcase")));
+    let listed = list["plans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == id)
+        .unwrap();
+    assert_eq!(
+        (listed["name"].as_str(), listed["icon"].as_str()),
+        (Some("Office"), Some("briefcase"))
+    );
     plan.as_object_mut().unwrap().remove("icon");
     profiles.update_plan(&id, &plan.to_string()).await.unwrap();
-    assert_eq!(read(profiles.get_plan(&id).await.unwrap())["icon"], "briefcase");
+    assert_eq!(
+        read(profiles.get_plan(&id).await.unwrap())["icon"],
+        "briefcase"
+    );
     plan["icon"] = serde_json::json!("x y");
     assert!(profiles.update_plan(&id, &plan.to_string()).await.is_err());
     assert!(read(profiles.get_plan("default").await.unwrap())["icon"].is_null());

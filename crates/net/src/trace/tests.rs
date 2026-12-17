@@ -18,7 +18,9 @@ fn trace_answers_read_as_every_client_reads_them() {
     }
 }
 
-fn client(answer: impl Fn(&str) -> Option<(u64, &'static str)> + Send + Sync + 'static) -> (HttpClient, Arc<Mutex<Vec<String>>>) {
+fn client(
+    answer: impl Fn(&str) -> Option<(u64, &'static str)> + Send + Sync + 'static,
+) -> (HttpClient, Arc<Mutex<Vec<String>>>) {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let seen = asked.clone();
     let client = HttpClient {
@@ -46,7 +48,9 @@ async fn the_race_adds_an_endpoint_every_quarter_second_until_one_answers() {
         _ => Some((60_000, "")),
     });
     let start = Instant::now();
-    let trace = direct(&client, "test", Duration::from_secs(5)).await.unwrap();
+    let trace = direct(&client, "test", Duration::from_secs(5))
+        .await
+        .unwrap();
     assert_eq!(trace.ip.to_string(), "198.51.100.23");
     assert_eq!(trace.country, "CN");
     assert_eq!(start.elapsed(), STAGGER + Duration::from_millis(10));
@@ -61,7 +65,9 @@ async fn a_failed_endpoint_brings_the_next_one_at_once() {
         _ => Some((60_000, "")),
     });
     let start = Instant::now();
-    let trace = direct(&client, "test", Duration::from_secs(5)).await.unwrap();
+    let trace = direct(&client, "test", Duration::from_secs(5))
+        .await
+        .unwrap();
     assert_eq!(trace.country, "US");
     assert_eq!(start.elapsed(), Duration::ZERO);
     assert_eq!(*asked.lock().unwrap(), DIRECT[..3]);
