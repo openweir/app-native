@@ -119,6 +119,7 @@ pub enum Method {
     SelectProxy,
     HealthCheck,
     TestDelay,
+    Fetch,
     ListProviders,
     UpdateProvider,
     ListRules,
@@ -157,6 +158,7 @@ pub fn method_of(request: &pb::Request) -> Option<Method> {
         Wire::SelectProxy(_) => Method::SelectProxy,
         Wire::HealthCheck(_) => Method::HealthCheck,
         Wire::TestDelay(_) => Method::TestDelay,
+        Wire::Fetch(_) => Method::Fetch,
         Wire::ListProviders(_) => Method::ListProviders,
         Wire::UpdateProvider(_) => Method::UpdateProvider,
         Wire::ListRules(_) => Method::ListRules,
@@ -199,7 +201,7 @@ pub mod budget {
             GetInfo | GetStatus | SetMode | ListGroups | GetGroup | SelectProxy | ListProviders
             | ListRules | CloseConnection | CloseAllConnections | FlushFakeIp | FlushDnsCache
             | SubscribeLogs | SubscribeTraffic | SubscribeConnections | PollEvents
-            | Unsubscribe | GetMeshStatus => 15,
+            | Unsubscribe | GetMeshStatus | Fetch => 15,
         })
     }
 

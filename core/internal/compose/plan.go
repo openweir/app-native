@@ -55,6 +55,8 @@ type Plan struct {
 	Egress   Egress            `json:"egress,omitzero"`
 	// RegionTable is a newer region table than the built-in one, which the client downloaded.
 	RegionTable json.RawMessage `json:"region_table,omitempty"`
+	// NodeRegions are the exit countries the client learned, by nodeKey; they win over names.
+	NodeRegions map[string]string `json:"node_regions,omitempty"`
 
 	regionSet *regionSet
 }

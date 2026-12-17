@@ -363,3 +363,21 @@ fn known_and_unknown_errors_preserve_identifiers() {
         assert!(error.retryable);
     }
 }
+
+#[test]
+fn server_and_port_survive_node_mapping() {
+    let source = SourceNode::from(pb::SourceNode {
+        server: "2001:db8::1".into(),
+        port: 443,
+        ..Default::default()
+    });
+    assert_eq!(source.server, "2001:db8::1");
+    assert_eq!(source.port, 443);
+    let pool = PoolNode::from(pb::PoolNode {
+        server: "node.example".into(),
+        port: 65536,
+        ..Default::default()
+    });
+    assert_eq!(pool.server, "node.example");
+    assert_eq!(pool.port, 0);
+}

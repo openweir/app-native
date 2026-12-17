@@ -15,7 +15,7 @@ fn budget_table_per_method() {
     check! {
         GetInfo: 15, Claim: 30, Validate: 60, Start: 60, Reload: 60, Stop: 30,
         SetSystemProxy: 30, GetStatus: 15, SetMode: 15, ListGroups: 15, GetGroup: 15,
-        SelectProxy: 15, HealthCheck: 120, TestDelay: 120, ListProviders: 15,
+        SelectProxy: 15, HealthCheck: 120, TestDelay: 120, Fetch: 15, ListProviders: 15,
         UpdateProvider: 120, ListRules: 15, CloseConnection: 15, CloseAllConnections: 15,
         FlushFakeIp: 15, FlushDnsCache: 15, SubscribeLogs: 15, SubscribeTraffic: 15,
         SubscribeConnections: 15, PollEvents: 15, Unsubscribe: 15, InspectSource: 60,

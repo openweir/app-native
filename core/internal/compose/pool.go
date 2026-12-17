@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"strconv"
+	"strings"
 
 	"github.com/dlclark/regexp2"
 	"github.com/openweir/subconv/rules"
@@ -28,6 +30,28 @@ type node struct {
 	mapping  map[string]any
 	id       string
 	via      string
+}
+
+// endpoint is the server and port a node's mapping connects to; port 0 when it gives none.
+func endpoint(mapping map[string]any) (string, uint32) {
+	server, _ := mapping["server"].(string)
+	port, err := strconv.ParseUint(fmt.Sprint(mapping["port"]), 10, 16)
+	if err != nil {
+		port = 0
+	}
+	return server, uint32(port)
+}
+
+// nodeKey is how the apps key what they learned about a node: its type, host and port, as in
+// ss://203.0.113.7:8388 or vmess://[2001:db8::1]:443; empty when the mapping gives no address.
+func nodeKey(mapping map[string]any) string {
+	server, port := endpoint(mapping)
+	server = strings.ToLower(strings.TrimSuffix(server, "."))
+	kind, _ := mapping["type"].(string)
+	if server == "" || port == 0 || kind == "" {
+		return ""
+	}
+	return strings.ToLower(kind) + "://" + net.JoinHostPort(server, strconv.Itoa(int(port)))
 }
 
 type subscription struct {
@@ -179,12 +203,15 @@ func Inspect(data []byte, infoPattern string, template *rules.Client, regionTabl
 	}
 	for name, mapping := range parsed.named {
 		mesh := isMesh(mapping)
+		server, port := endpoint(mapping)
 		out.Nodes = append(out.Nodes, &controlpb.SourceNode{
 			Name:   name,
 			Type:   adapterType(mapping),
 			Region: set.of(name),
 			Info:   !mesh && filter.matches(name),
 			Mesh:   mesh,
+			Server: server,
+			Port:   port,
 		})
 	}
 	if filter != nil && filter.timedOut {
@@ -194,7 +221,7 @@ func Inspect(data []byte, infoPattern string, template *rules.Client, regionTabl
 }
 
 // readPool reads the sources' nodes, but those the info filter matches, and places each in a region.
-func readPool(sources []Source, filter *nameMatcher, set *regionSet) ([]*node, error) {
+func readPool(sources []Source, filter *nameMatcher, set *regionSet, nodeRegions map[string]string) ([]*node, error) {
 	var regions map[string]string
 	if len(sources) > 1 {
 		regions = make(map[string]string)
@@ -216,6 +243,9 @@ func readPool(sources []Source, filter *nameMatcher, set *regionSet) ([]*node, e
 				if regions != nil {
 					regions[original] = region
 				}
+			}
+			if code, ok := nodeRegions[nodeKey(mapping)]; ok && code != OtherRegion && set.byCode[code] != nil {
+				region = code
 			}
 			n := &node{
 				original: original,

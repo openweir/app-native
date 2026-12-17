@@ -121,7 +121,7 @@ func newComposer(composition Composition) (*composer, error) {
 		warp:     composition.Warp,
 		vpnGate:  composition.VpnGate,
 	}
-	nodes, err := readPool(composition.Sources, filter, plan.regions())
+	nodes, err := readPool(composition.Sources, filter, plan.regions(), plan.NodeRegions)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +234,10 @@ func assemble(composition Composition, static bool) (*Result, error) {
 }
 
 func (c *composer) poolNode(n *node) *controlpb.PoolNode {
+	server, port := endpoint(n.mapping)
 	return &controlpb.PoolNode{
+		Server:       server,
+		Port:         port,
 		Name:         n.name,
 		OriginalName: n.original,
 		SourceId:     c.sources[n.source].ID,
