@@ -152,12 +152,12 @@ export function rulesTests(platform: Platform) {
     await app.clock!.runFor(400);
     expect(app.count("id:group-游戏")).toBe(1);
     expect(label(app, "id:group-游戏")).toContain("自动测速");
-    await app.press("id:group-menu-🚀 Proxy");
+    await app.press("id:group-menu-Proxy");
     const remove = app.menu()?.find(item => item.label.startsWith("删除"));
     expect(remove?.disabled).toBe(true);
     expect(remove?.label).toMatch(/^删除（\d+ 处在用）$/);
     await app.closeMenu();
-    await app.press("id:group-🚀 Proxy");
+    await app.press("id:group-Proxy");
     await app.waitFor("id:group-dialog");
     expect(app.enabled("id:delete-group")).toBe(false);
     expect(app.texts().some(text => text.includes("先改掉它们才能删除"))).toBe(true);

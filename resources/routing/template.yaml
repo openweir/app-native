@@ -3,131 +3,131 @@
 # Groups reach nodes through include-all and filter; {rules} is the URL of the rules branch.
 # Schema: https://github.com/openweir/subconv/blob/main/docs/rules.md
 proxy-groups:
-  - name: "🚀 Proxy"
+  - name: Proxy
     type: select
-    proxies: [♻️ Auto, DIRECT]
+    proxies: [Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🎯 Domestic"
+  - name: Domestic
     type: select
-    proxies: [DIRECT, "🚀 Proxy"]
-  - name: "🐟 Others"
+    proxies: [DIRECT, Proxy]
+  - name: Others
     type: select
-    proxies: ["🚀 Proxy", "🎯 Domestic"]
-  - name: "🛑 AdBlock"
+    proxies: [Proxy, Domestic]
+  - name: AdBlock
     type: select
-    proxies: [REJECT, DIRECT, "🚀 Proxy"]
-  - name: "🎥 Netflix"
+    proxies: [REJECT, DIRECT, Proxy]
+  - name: Netflix
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🏰 Disney Plus"
+  - name: Disney Plus
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "📹 YouTube"
+  - name: YouTube
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🎬 Max"
+  - name: Max
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🎧 Spotify"
+  - name: Spotify
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🏮 CN Mainland TV"
+  - name: CN Mainland TV
     type: select
-    proxies: [DIRECT, "🚀 Proxy", ♻️ Auto]
+    proxies: [DIRECT, Proxy, Auto]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🌍 Streaming"
+  - name: Streaming
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🔔 Apple Push"
+  - name: Apple Push
     type: select
-    proxies: [DIRECT, "🚀 Proxy", ♻️ Auto]
+    proxies: [DIRECT, Proxy, Auto]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🍎 Apple Services"
+  - name: Apple Services
     type: select
-    proxies: [DIRECT, "🚀 Proxy", ♻️ Auto]
+    proxies: [DIRECT, Proxy, Auto]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "📺 Apple TV"
+  - name: Apple TV
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: ✈️ Telegram
+  - name: Telegram
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "📢 Google FCM"
+  - name: Google FCM
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "💰 Crypto"
+  - name: Crypto
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "💬 Discord"
+  - name: Discord
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: Ⓜ️ Microsoft
+  - name: Microsoft
     type: select
-    proxies: [DIRECT, "🚀 Proxy", ♻️ Auto]
+    proxies: [DIRECT, Proxy, Auto]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🤖 AI Suite"
+  - name: AI Suite
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "💳 PayPal"
+  - name: PayPal
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🎓 Scholar"
+  - name: Scholar
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "📶 Speedtest"
+  - name: Speedtest
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🎮 Steam"
+  - name: Steam
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🎵 TikTok"
+  - name: TikTok
     type: select
-    proxies: ["🚀 Proxy", ♻️ Auto, DIRECT]
+    proxies: [Proxy, Auto, DIRECT]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: "🕹️ miHoYo"
+  - name: miHoYo
     type: select
-    proxies: [DIRECT, "🚀 Proxy", ♻️ Auto]
+    proxies: [DIRECT, Proxy, Auto]
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
-  - name: ♻️ Auto
+  - name: Auto
     type: url-test
     include-all: true
     exclude-filter: (?i)expire|remaining|traffic|website|剩余|到期|过期|流量|官网|套餐|重置
@@ -151,10 +151,24 @@ rule-providers:
     interval: 86400
   Special:
     type: http
+    behavior: domain
+    format: mrs
+    url: "{rules}/providers/dler/special.domain.mrs"
+    path: ./rules/openweir/dler/special.domain.mrs
+    interval: 86400
+  Special (classical):
+    type: http
     behavior: classical
     format: text
     url: "{rules}/providers/dler/special.classical.txt"
     path: ./rules/openweir/dler/special.classical.txt
+    interval: 86400
+  Special (IP):
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "{rules}/providers/dler/special.ipcidr.mrs"
+    path: ./rules/openweir/dler/special.ipcidr.mrs
     interval: 86400
   Netflix:
     type: http
@@ -620,74 +634,76 @@ rule-providers:
     interval: 86400
 rules:
   - DST-PORT,22,DIRECT
-  - "RULE-SET,AdBlock,🛑 AdBlock"
-  - "RULE-SET,AdBlock (IP),🛑 AdBlock,no-resolve"
+  - RULE-SET,AdBlock,AdBlock
+  - RULE-SET,AdBlock (IP),AdBlock,no-resolve
   - RULE-SET,Special,DIRECT
-  - "RULE-SET,Netflix,🎥 Netflix"
-  - "RULE-SET,Disney Plus,🏰 Disney Plus"
-  - "RULE-SET,YouTube,📹 YouTube"
-  - "RULE-SET,YouTube (classical),📹 YouTube"
-  - "RULE-SET,Max,🎬 Max"
-  - "RULE-SET,Spotify,🎧 Spotify"
-  - "RULE-SET,Abema TV,🌍 Streaming"
-  - "RULE-SET,Bahamut,🌍 Streaming"
-  - "RULE-SET,DMM,🌍 Streaming"
-  - "RULE-SET,Fox+,🌍 Streaming"
-  - "RULE-SET,Hulu Japan,🌍 Streaming"
-  - "RULE-SET,IQ,🌍 Streaming"
-  - "RULE-SET,Japonx,🌍 Streaming"
-  - "RULE-SET,JOOX,🌍 Streaming"
-  - "RULE-SET,KKBOX,🌍 Streaming"
-  - "RULE-SET,KKTV,🌍 Streaming"
-  - "RULE-SET,Line TV,🌍 Streaming"
-  - "RULE-SET,myTV SUPER,🌍 Streaming"
-  - "RULE-SET,Niconico,🌍 Streaming"
-  - "RULE-SET,ViuTV,🌍 Streaming"
-  - "RULE-SET,ABC,🌍 Streaming"
-  - "RULE-SET,Amazon,🌍 Streaming"
-  - "RULE-SET,BBC iPlayer,🌍 Streaming"
-  - "RULE-SET,DAZN,🌍 Streaming"
-  - "RULE-SET,Discovery Plus,🌍 Streaming"
-  - "RULE-SET,encoreTVB,🌍 Streaming"
-  - "RULE-SET,F1 TV,🌍 Streaming"
-  - "RULE-SET,Fox Now,🌍 Streaming"
-  - "RULE-SET,Hulu,🌍 Streaming"
-  - "RULE-SET,Pandora,🌍 Streaming"
-  - "RULE-SET,PBS,🌍 Streaming"
-  - "RULE-SET,Pornhub,🌍 Streaming"
-  - "RULE-SET,Soundcloud,🌍 Streaming"
-  - "RULE-SET,Bilibili,🏮 CN Mainland TV"
-  - "RULE-SET,IQIYI,🏮 CN Mainland TV"
-  - "RULE-SET,Letv,🏮 CN Mainland TV"
-  - "RULE-SET,Netease Music,🏮 CN Mainland TV"
-  - "RULE-SET,Tencent Video,🏮 CN Mainland TV"
-  - "RULE-SET,WeTV,🏮 CN Mainland TV"
-  - "RULE-SET,Youku,🏮 CN Mainland TV"
-  - RULE-SET,Telegram,✈️ Telegram
-  - "RULE-SET,Crypto,💰 Crypto"
-  - "RULE-SET,Crypto (classical),💰 Crypto"
-  - "RULE-SET,Discord,💬 Discord"
-  - "RULE-SET,Google FCM,📢 Google FCM"
-  - "RULE-SET,AI Suite,🤖 AI Suite"
-  - "RULE-SET,AI Suite (classical),🤖 AI Suite"
-  - "RULE-SET,AI Suite (IP),🤖 AI Suite,no-resolve"
-  - RULE-SET,Microsoft,Ⓜ️ Microsoft
-  - "RULE-SET,PayPal,💳 PayPal"
-  - "RULE-SET,Scholar,🎓 Scholar"
-  - "RULE-SET,Speedtest,📶 Speedtest"
-  - "RULE-SET,Steam,🎮 Steam"
-  - "RULE-SET,TikTok,🎵 TikTok"
-  - "RULE-SET,Apple Music,📺 Apple TV"
-  - "RULE-SET,Apple News,📺 Apple TV"
-  - "RULE-SET,Apple TV,📺 Apple TV"
-  - "RULE-SET,Apple Push,🔔 Apple Push"
-  - "RULE-SET,Apple,🍎 Apple Services"
-  - "RULE-SET,miHoYo,🕹️ miHoYo"
-  - "RULE-SET,PROXY,🚀 Proxy"
-  - "RULE-SET,PROXY (IP),🚀 Proxy,no-resolve"
-  - "RULE-SET,Domestic,🎯 Domestic"
-  - "RULE-SET,Domestic (IP),🎯 Domestic,no-resolve"
-  - "RULE-SET,Domestic IPs,🎯 Domestic,no-resolve"
+  - RULE-SET,Special (classical),DIRECT
+  - RULE-SET,Special (IP),DIRECT,no-resolve
+  - RULE-SET,Netflix,Netflix
+  - RULE-SET,Disney Plus,Disney Plus
+  - RULE-SET,YouTube,YouTube
+  - RULE-SET,YouTube (classical),YouTube
+  - RULE-SET,Max,Max
+  - RULE-SET,Spotify,Spotify
+  - RULE-SET,Abema TV,Streaming
+  - RULE-SET,Bahamut,Streaming
+  - RULE-SET,DMM,Streaming
+  - RULE-SET,Fox+,Streaming
+  - RULE-SET,Hulu Japan,Streaming
+  - RULE-SET,IQ,Streaming
+  - RULE-SET,Japonx,Streaming
+  - RULE-SET,JOOX,Streaming
+  - RULE-SET,KKBOX,Streaming
+  - RULE-SET,KKTV,Streaming
+  - RULE-SET,Line TV,Streaming
+  - RULE-SET,myTV SUPER,Streaming
+  - RULE-SET,Niconico,Streaming
+  - RULE-SET,ViuTV,Streaming
+  - RULE-SET,ABC,Streaming
+  - RULE-SET,Amazon,Streaming
+  - RULE-SET,BBC iPlayer,Streaming
+  - RULE-SET,DAZN,Streaming
+  - RULE-SET,Discovery Plus,Streaming
+  - RULE-SET,encoreTVB,Streaming
+  - RULE-SET,F1 TV,Streaming
+  - RULE-SET,Fox Now,Streaming
+  - RULE-SET,Hulu,Streaming
+  - RULE-SET,Pandora,Streaming
+  - RULE-SET,PBS,Streaming
+  - RULE-SET,Pornhub,Streaming
+  - RULE-SET,Soundcloud,Streaming
+  - RULE-SET,Bilibili,CN Mainland TV
+  - RULE-SET,IQIYI,CN Mainland TV
+  - RULE-SET,Letv,CN Mainland TV
+  - RULE-SET,Netease Music,CN Mainland TV
+  - RULE-SET,Tencent Video,CN Mainland TV
+  - RULE-SET,WeTV,CN Mainland TV
+  - RULE-SET,Youku,CN Mainland TV
+  - RULE-SET,Telegram,Telegram
+  - RULE-SET,Crypto,Crypto
+  - RULE-SET,Crypto (classical),Crypto
+  - RULE-SET,Discord,Discord
+  - RULE-SET,Google FCM,Google FCM
+  - RULE-SET,AI Suite,AI Suite
+  - RULE-SET,AI Suite (classical),AI Suite
+  - RULE-SET,AI Suite (IP),AI Suite,no-resolve
+  - RULE-SET,Microsoft,Microsoft
+  - RULE-SET,PayPal,PayPal
+  - RULE-SET,Scholar,Scholar
+  - RULE-SET,Speedtest,Speedtest
+  - RULE-SET,Steam,Steam
+  - RULE-SET,TikTok,TikTok
+  - RULE-SET,Apple Music,Apple TV
+  - RULE-SET,Apple News,Apple TV
+  - RULE-SET,Apple TV,Apple TV
+  - RULE-SET,Apple Push,Apple Push
+  - RULE-SET,Apple,Apple Services
+  - RULE-SET,miHoYo,miHoYo
+  - RULE-SET,PROXY,Proxy
+  - RULE-SET,PROXY (IP),Proxy,no-resolve
+  - RULE-SET,Domestic,Domestic
+  - RULE-SET,Domestic (IP),Domestic,no-resolve
+  - RULE-SET,Domestic IPs,Domestic,no-resolve
   - RULE-SET,LAN,DIRECT
-  - "GEOIP,CN,🎯 Domestic"
-  - "MATCH,🐟 Others"
+  - GEOIP,CN,Domestic
+  - MATCH,Others

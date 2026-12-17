@@ -80,7 +80,7 @@ const sampleNetworks: Network[] = [
   { id: "home", kind: "tailscale", name: "家里", device: "macbook", login: "key", secret: "tskey-auth-k3x9", control: "", network: "", peers: "", via: "DIRECT",
     enabled: true, tailscale: { ...tailscaleDefaults }, status: "online", address: "100.101.12.4", devices: 4 },
   { id: "office", kind: "zerotier", name: "办公室", device: "macbook", login: "browser", secret: "", control: "", network: "8f2a91c3d04e5b17", peers: "",
-    via: "🚀 Proxy", enabled: true, tailscale: { ...tailscaleDefaults }, status: "waiting", address: "a1c93e70b2" },
+    via: "Proxy", enabled: true, tailscale: { ...tailscaleDefaults }, status: "waiting", address: "a1c93e70b2" },
 ];
 
 const serverPool: Record<string, { name: string; latency: number }[]> = {
@@ -95,8 +95,8 @@ function pick(countries: string[], count: number) {
   return list.sort((a, b) => a.latency - b.latency).slice(0, count);
 }
 
-const warpOff: Warp = { enabled: false, via: "🚀 Proxy", protocol: "masque-h2" };
-const gateOff: VpnGate = { enabled: false, via: "🚀 Proxy", count: 3, countries: ["JP", "KR"], assign: "site", servers: [] };
+const warpOff: Warp = { enabled: false, via: "Proxy", protocol: "masque-h2" };
+const gateOff: VpnGate = { enabled: false, via: "Proxy", count: 3, countries: ["JP", "KR"], assign: "site", servers: [] };
 
 type KeptNetwork = Omit<Network, "status" | "address" | "devices">;
 const kinds: NetworkKind[] = ["tailscale", "zerotier", "easytier"];

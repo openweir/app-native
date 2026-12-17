@@ -500,11 +500,11 @@ async fn network_document_composes_with_vault_and_exit_results() {
     let deps = scene.library.dependencies();
     let document = json!({"future":true,"networks":[
         {"id":"home","name":"Home","kind":"tailscale","device":"mac","enabled":true,"via":"DIRECT","control":"https://example.org","tailscale":{"acceptRoutes":false,"alwaysDerp":true,"exitNode":"exit"}},
-        {"id":"office","name":"Office","kind":"zerotier","enabled":true,"network":"0123456789abcdef","via":"🚀 Proxy"},
+        {"id":"office","name":"Office","kind":"zerotier","enabled":true,"network":"0123456789abcdef","via":"Proxy"},
         {"id":"lab","name":"Lab","kind":"easytier","enabled":true,"network":"lab","peers":"tcp://a, tcp://b, "},
         {"id":"off","kind":"tailscale","enabled":false}],
-        "warp":{"enabled":true,"via":"🚀 Proxy","protocol":"masque-h3"},
-        "gate":{"enabled":true,"via":"♻️ Auto","assign":"rotate","countries":["JP","US"],"count":1}});
+        "warp":{"enabled":true,"via":"Proxy","protocol":"masque-h3"},
+        "gate":{"enabled":true,"via":"Auto","assign":"rotate","countries":["JP","US"],"count":1}});
     deps.settings
         .update(store::SettingsPatch {
             network_settings: Some(document.to_string()),
@@ -520,7 +520,7 @@ async fn network_document_composes_with_vault_and_exit_results() {
     let tunnel = &scene.library.tunnel;
     for reset in [false, false, true] {
         tunnel
-            .register_warp("🚀 Proxy", "masque-h3", reset)
+            .register_warp("Proxy", "masque-h3", reset)
             .await
             .unwrap();
     }
@@ -536,7 +536,7 @@ async fn network_document_composes_with_vault_and_exit_results() {
     );
     assert_eq!(
         tunnel
-            .list_vpn_gate("♻️ Auto", &["JP".into()], 1)
+            .list_vpn_gate("Auto", &["JP".into()], 1)
             .await
             .unwrap(),
         vec![("vpn-JP".into(), "JP".into(), 42)]
@@ -580,7 +580,7 @@ async fn a_first_import_with_nodes_only_routes_with_the_default_plan() {
     assert_eq!(plans.len(), 1);
     assert_eq!(state.routing.plan_id.as_ref(), Some(&plans[0].id));
     assert_eq!(plans[0].name, "日常");
-    assert_eq!(plans[0].fallback, "🐟 Others");
+    assert_eq!(plans[0].fallback, "Others");
     let config = scene.plan_config();
     scene.kernel.start(&config).await.unwrap();
     let ConfigSource::Composition(source) = config.source else {
@@ -973,7 +973,7 @@ async fn blank_plan_keeps_only_the_catch_all_and_reachable_groups() {
             .iter()
             .map(|g| g["name"].as_str().unwrap())
             .collect::<std::collections::BTreeSet<_>>(),
-        std::collections::BTreeSet::from(["🚀 Proxy", "🎯 Domestic", "🐟 Others", "♻️ Auto"])
+        std::collections::BTreeSet::from(["Proxy", "Domestic", "Others", "Auto"])
     );
     blank["rules"][0]["target"] = serde_json::json!("DIRECT");
     profiles.update_plan(&id, &blank.to_string()).await.unwrap();

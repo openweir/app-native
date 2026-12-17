@@ -17,7 +17,7 @@ fn the_default_template() {
             .all(|group| { group["members"].get("node_order").is_none() })
     );
     assert_eq!(plan.id, "default");
-    assert_eq!(plan.fallback, "🐟 Others");
+    assert_eq!(plan.fallback, "Others");
     assert_eq!(projected["rule_providers"]["AdBlock"]["behavior"], "domain");
     assert_eq!(
         plan.rules
