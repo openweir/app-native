@@ -48,7 +48,7 @@ async fn exits_place_nodes_in_the_core_and_the_lists() {
         server: "relay.example".into(),
         port: 20002,
     }));
-    let mut changes = profiles.watch_node_exits();
+    let changes = profiles.watch_node_exits();
     let moved = profiles
         .record_exits(|exits| {
             exits.nodes.insert(

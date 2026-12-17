@@ -50,7 +50,7 @@ fn answer(body: &str) -> Fetched {
 }
 
 /// A connected app with the pool imported, and the exit each node's trace gives.
-async fn connected(exits: &[(&str, &str)]) -> (TempDir, Arc<Host>, App) {
+async fn connected(exits: &[(&str, &str)]) -> (TempDir, Arc<Host>, Arc<App>) {
     let dir = TempDir::new();
     let host = Arc::new(Host::default());
     let app = App::open(config(&dir, host.clone())).unwrap();
