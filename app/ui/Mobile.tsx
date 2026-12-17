@@ -274,12 +274,12 @@ export function ListRow(props: {
 
 export const Surface = context<"page" | "sheet" | "glass">("page");
 
-export function Group(props: { title?: string; note?: string; children: JSX.Element; class?: string }) {
+export function Group(props: { title?: string; note?: string; children: JSX.Element; class?: string; card?: boolean }) {
   if (android) return MaterialGroup(props);
   const rows = { page: "bg-list", sheet: "bg-list-inset", glass: "bg-glass-fill" }[Surface()];
   const height = signal(0);
-  const radius = () => platform.os !== "ios" ? 16 : height() > 0 && height() <= 72 ? height() / 2 : 22;
-  return <View class={`mx-4 mb-7 ${props.class ?? ""}`}>
+  const radius = () => platform.os !== "ios" && !props.card ? 16 : height() > 0 && height() <= 72 ? height() / 2 : props.card ? 28 : 22;
+  return <View class={`mx-4 ${props.card ? "mb-2" : "mb-7"} ${props.class ?? ""}`}>
     <If when={props.title}><Text class="text-muted-foreground text-[13px] px-4 mb-1.5">{props.title!}</Text></If>
     <View class={`overflow-hidden ${rows}`} style={{ borderRadius: radius() }}
       onLayout={({ bounds }) => height.set(Math.round(bounds.size.height))}>{props.children}</View>
@@ -586,9 +586,12 @@ export function CardRow(props: {
   opened?: boolean; toggle?: () => void; chosen?: boolean; chosenLabel?: string;
   onPress?: () => void; disabled?: boolean; divider?: boolean; trailing?: JSX.Element;
   flat?: boolean;
+  check?: boolean;
+  dim?: boolean;
+  label?: string;
 }) {
   const textAt = () => (props.flat ? 16 : cardLayout.text) + (props.leading ? 32 : 0);
-  return <Button accessibilityLabel={spoken(...[props.title, props.detail].filter((part): part is string => !!part))} selected={!!props.chosen}
+  return <Button accessibilityLabel={props.label ?? spoken(...[props.title, props.detail].filter((part): part is string => !!part))} selected={!!props.chosen}
     expanded={props.toggle ? !!props.opened : undefined} disabled={props.disabled || !props.onPress} onPress={() => props.onPress?.()} android={ripple}
     class={`${android ? "min-h-14" : "min-h-12"} py-1 flex-row items-center ${android ? "" : "active:bg-foreground/5 "}transition-colors duration-150 motion-reduce:transition-none ${rowSurface()}`}
     style={{ paddingLeft: props.flat ? 16 : cardLayout.front, paddingRight: 16 }}>
@@ -605,13 +608,18 @@ export function CardRow(props: {
       <If when={props.leading}><View class="w-[22px] mr-2.5 items-center justify-center">{props.leading}</View></If>
       <View class="flex-1 gap-0.5">
         <View class="min-h-5 flex-row items-center gap-2">
-          <Text class="text-foreground text-[16px] line-clamp-1 shrink">{props.title}</Text>
-          <If when={props.chosen && props.chosenLabel}><Chip label={props.chosenLabel!} tone="ok" small /></If>
+          <Text class="text-[16px] line-clamp-1 shrink" classList={{ "text-foreground": !props.dim, "text-faint": !!props.dim }}>{props.title}</Text>
+          <If when={props.chosen && props.chosenLabel && !props.check}><Chip label={props.chosenLabel!} tone="ok" small /></If>
         </View>
-        <If when={props.detail}><Text class="text-muted-foreground line-clamp-1" style={{ fontSize: android ? 12 : 10 }}>{props.detail!}</Text></If>
+        <If when={props.detail}><Text class="line-clamp-1" classList={{ "text-muted-foreground": !props.dim, "text-faint": !!props.dim }} style={{ fontSize: android ? 12 : 10 }}>{props.detail!}</Text></If>
       </View>
     </View>
-    <View class="flex-row items-center ml-2">{props.trailing}</View>
+    <View class="flex-row items-center ml-2" style={{ opacity: props.dim ? 0.5 : 1 }}>{props.trailing}</View>
+    <If when={props.check}>
+      <View class="w-5 ml-2 items-center justify-center">
+        <If when={props.chosen}><Glyph path={glyphs.check} size={18} weight={2.4} color={token("primary")} /></If>
+      </View>
+    </If>
   </Button>;
 }
 
@@ -757,7 +765,7 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
 export function FieldCell(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
   keyboardType?: "default" | "url" | "number-pad"; mono?: boolean;
-  masked?: boolean;
+  masked?: boolean; unit?: string; onCommit?: () => void;
 }) {
   if (android) return MaterialField(props);
   const shown = signal(false);
@@ -766,7 +774,9 @@ export function FieldCell(props: {
     <Text class="text-foreground text-[17px]">{props.label}</Text>
     <Input class={`flex-1 h-11 text-foreground text-[17px] text-right ${props.mono ? "font-mono" : ""}`} style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label}
       value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
-      masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)} />
+      masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)}
+      onBlur={() => props.onCommit?.()} onSubmit={() => props.onCommit?.()} />
+    <If when={props.unit}><Text class="text-muted-foreground text-[17px]">{props.unit!}</Text></If>
     <If when={props.masked}>
       <Button accessibilityLabel={shown() ? say(words.hide) : say(words.show)} onPress={() => shown.update(on => !on)}
         class="size-9 -mr-2 items-center justify-center active:opacity-60">

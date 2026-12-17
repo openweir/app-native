@@ -4,7 +4,6 @@ import type { Node, Region } from "../fixtures/home";
 import { mapPoint } from "../geo";
 import { business, codeOf, errorText, size, watched } from "../live";
 import { say, shown } from "../strings/feedback";
-import { latencyStore } from "../state/latency";
 
 export type Phase = "off" | "connecting" | "on" | "disconnecting" | "failed";
 export type Mode = "smart" | "global" | "direct";
@@ -17,12 +16,16 @@ export interface LiveRegion {
 
 export interface LiveGroup {
   name: string; kind: string; now: string; selectable: boolean;
-  auto: string | null;
   regions: LiveRegion[];
   others: string[];
   node: Node | null;
+  follow: string | null;
+  applying: boolean;
 }
-const automatic = new Set(["URLTest", "Fallback", "LoadBalance"]);
+
+type Pick = { member: string } | { region: string; member: string | null };
+export const automatic = new Set(["URLTest", "Fallback", "LoadBalance"]);
+export const OTHER_REGION = "ZZ";
 const GLOBAL = "GLOBAL";
 
 export interface TrafficView {
@@ -39,7 +42,7 @@ const idle: Api.TunnelState = {
   history: { up: [], down: [] }, lastError: null,
 };
 const stopped = new Set<Api.Phase>(["recoveryFailed", "needsApproval", "needsReboot", "otherUser"]);
-const other: readonly [string, string] = ["其他地区", "Other"];
+const other: readonly [string, string] = ["其他", "Other"];
 
 const clock = (ms: number) => {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -66,16 +69,21 @@ export function createBusinessHome() {
     return region;
   }
 
+  const choosing = signal<Record<string, Pick>>({});
   const groups = computed<LiveGroup[]>(() => {
     const raw = panel().groups;
+    const pending = choosing();
     const views = raw.map(group => {
       const regions = group.regions.map(row => {
         const region = regionOf(row.code);
         const nodes = row.nodes.map(item => ({ region, name: item.name, protocol: item.kind, latency: item.delayMs ?? null }));
         return { region, nodes, via: null as string | null, own: true };
       });
-      return { name: group.name, kind: group.kind, now: group.now, selectable: group.selectable, auto: group.autoMember ?? null,
-        others: group.others, regions, node: null as Node | null };
+      const others = group.autoMember ? [group.autoMember, ...group.others] : group.others;
+      const pick = pending[group.name];
+      return { name: group.name, kind: group.kind, now: pick?.member ?? group.now, selectable: group.selectable,
+        others, regions, node: null as Node | null, follow: pick ? "region" in pick ? pick.region : null : group.follow ?? null,
+        applying: group.applying ?? false };
     });
     for (const view of views) {
       let at: typeof view | undefined = view;
@@ -90,9 +98,8 @@ export function createBusinessHome() {
       const member = views.find(item => item.name === name);
       return member && automatic.has(member.kind) && member.regions.length === 1 && member.others.length === 0 ? member.regions[0] : null;
     };
-    const order = (region: Region) => { const at = info().findIndex(item => item.code === region.code); return at < 0 ? Infinity : at; };
     for (const view of views) {
-      const standing = view.others.filter(name => name !== view.auto && regionIn(name));
+      const standing = view.others.filter(name => regionIn(name));
       for (const name of standing) {
         const row = regionIn(name)!;
         const mine = view.regions.find(item => item.region === row.region);
@@ -101,7 +108,7 @@ export function createBusinessHome() {
         else view.regions.push({ region: row.region, nodes: row.nodes, via: name, own: false });
         view.others = view.others.filter(other => other !== name);
       }
-      if (standing.length) view.regions.sort((a, b) => order(a.region) - order(b.region));
+      if (standing.length) view.regions.sort((a, b) => Number(a.region.code === OTHER_REGION) - Number(b.region.code === OTHER_REGION));
     }
     return views;
   });
@@ -186,63 +193,90 @@ export function createBusinessHome() {
   const testing = signal(false);
   const lastTest = signal<Api.DelayResult | null>(null);
   const delayProgress = watched(async api => api.Home.delayProgress(), { done: 0, total: 0 } satisfies Api.DelayProgress);
+  const testedAt = new Map<string, number>();
+  const stale = (name: string) => Date.now() - (testedAt.get(name) ?? 0) > 5 * 60_000;
+  const tested = (names: string[]) => { const at = Date.now(); for (const name of names) testedAt.set(name, at); };
   async function testDelays(group?: string) {
     const api = business();
     if (!api || testing()) return;
     testing.set(true);
     try {
-      const result = await api.Home.testDelays(group ?? null, latencyStore.value());
+      const result = await api.Home.testDelays(group ?? null);
       lastTest.set(result);
+      tested(groups().filter(item => group === undefined || item.name === group).flatMap(item => item.regions.flatMap(row => row.nodes.map(node => node.name))));
       return result;
     }
     catch (error) { console.error(`delay test: ${codeOf(error)}`); }
     finally { testing.set(false); }
   }
-  const switching = new Map<string, string>();
-  async function select(group: string, proxy: string) {
-    switching.set(group, proxy);
-    try { await business()?.Home.selectProxy(group, proxy); }
-    finally { if (switching.get(group) === proxy) switching.delete(group); }
+  const probing = signal<ReadonlySet<string>>(new Set());
+  async function testRegion(row: LiveRegion) {
+    const api = business();
+    if (!api || testing() || mode() === "direct") return;
+    const names = row.nodes.map(node => node.name).filter(name => !probing().has(name) && stale(name));
+    if (!names.length) return;
+    probing.update(previous => new Set([...previous, ...names]));
+    try { await api.Home.testNodes(names); }
+    catch (error) { console.error(`node test: ${codeOf(error)}`); }
+    finally {
+      tested(names);
+      probing.update(previous => new Set([...previous].filter(name => !names.includes(name))));
+    }
   }
+  const measuring = (name: string) => testing() || probing().has(name);
 
-  const picks = signal<Record<string, string>>({});
-  const release = (group: string) => {
-    if (picks()[group] !== undefined) picks.update(({ [group]: _, ...rest }) => rest);
+  const settle = (group: string, pick: Pick) => {
+    if (choosing()[group] === pick) choosing.update(({ [group]: _, ...rest }) => rest);
   };
-  const fastestOf = (members: Node[]) => members.reduce<Node | null>((found, item) =>
-    item.latency != null && (found?.latency == null || item.latency < found.latency) ? item : found, null) ?? members[0] ?? null;
-  const fastestIn = (row: LiveRegion) => fastestOf(row.nodes);
   effect(() => {
-    for (const [name, code] of Object.entries(picks())) {
-      const group = groups().find(item => item.name === name);
-      const row = group?.regions.find(item => item.region.code === code);
-      const fastest = row && fastestIn(row);
-      if (group?.selectable && fastest && fastest.name !== group.now && switching.get(name) !== fastest.name) {
-        void select(name, fastest.name).catch(() => release(name));
-      }
+    const pending = choosing();
+    for (const [name, pick] of Object.entries(pending)) {
+      const group = panel().groups.find(item => item.name === name);
+      const done = !group ? true : "region" in pick
+        ? group.follow === pick.region || !group.regions.some(row => row.code === pick.region)
+        : group.follow == null && group.now === pick.member || !(group.autoMember === pick.member || group.others.includes(pick.member)
+          || group.regions.some(row => row.nodes.some(item => item.name === pick.member)));
+      if (done) untracked(() => settle(name, pick));
     }
   });
-  const forgetRegionPicks = () => { if (Object.keys(picks()).length) picks.set({}); };
-  async function selectIn(group: string, proxy: string) {
-    release(group);
-    await select(group, proxy);
+  async function pickFor(group: string, pick: Pick, call: () => Promise<void> | undefined) {
+    choosing.update(previous => ({ ...previous, [group]: pick }));
+    try { await call(); }
+    catch (error) { settle(group, pick); throw error; }
   }
+  const select = (group: string, proxy: string) => pickFor(group, { member: proxy }, () => business()?.Home.selectProxy(group, proxy));
+  const fastestOf = (members: Node[]) => members.reduce<Node | null>((found, item) =>
+    item.latency != null && (found?.latency == null || item.latency < found.latency) ? item : found, null) ?? members[0] ?? null;
   async function chooseRegion(group: LiveGroup, row: LiveRegion) {
-    if (row.via) return selectIn(group.name, row.via);
-    const fastest = fastestIn(row);
-    if (!fastest) return;
-    picks.update(previous => ({ ...previous, [group.name]: row.region.code }));
-    try { if (fastest.name !== group.now) await select(group.name, fastest.name); }
-    catch (error) { release(group.name); throw error; }
+    if (row.via) return select(group.name, row.via);
+    const code = row.region.code;
+    await pickFor(group.name, { region: code, member: fastestOf(row.nodes)?.name ?? null }, () => business()?.Home.chooseRegion(group.name, code));
   }
+
+  const slow = signal<Record<string, true>>({});
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  effect(() => {
+    const busy = new Set(panel().groups.filter(group => group.applying).map(group => group.name));
+    untracked(() => {
+      for (const [name, timer] of timers) if (!busy.has(name)) { clearTimeout(timer); timers.delete(name); }
+      if (Object.keys(slow()).some(name => !busy.has(name))) slow.set(Object.fromEntries(Object.keys(slow()).filter(name => busy.has(name)).map(name => [name, true as const])));
+      for (const name of busy) if (!timers.has(name) && !slow()[name])
+        timers.set(name, setTimeout(() => { timers.delete(name); slow.update(previous => ({ ...previous, [name]: true })); }, 1000));
+    });
+  });
+  const stillApplying = (group: string) => !!slow()[group];
   const globalGroup = () => groups().find(item => item.name === GLOBAL);
   const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
+  const regionGroups = computed(() => new Set(groups().flatMap(group => group.regions.flatMap(row => row.via ? [row.via] : []))));
+  const regionGroup = (name: string) => regionGroups().has(name);
+  const listedGroups = computed(() => groups().filter(group => !regionGroups().has(group.name)));
+  const globalAuto = () => globalGroup()?.others.find(name => automatic.has(groups().find(item => item.name === name)?.kind ?? "") && !regionGroup(name)) ?? null;
   async function chooseFastestGlobal() {
     if (!globalNodes().some(item => item.latency != null)) await testDelays(GLOBAL);
     const group = globalGroup();
     const fastest = fastestOf(globalNodes());
     if (mode() !== "global" || !group?.selectable || group.node || !fastest) return;
-    await selectIn(GLOBAL, fastest.name).catch(error => console.error(`global node: ${codeOf(error)}`));
+    await select(GLOBAL, fastest.name).catch(error => console.error(`global node: ${codeOf(error)}`));
   }
   effect(() => {
     if (!settleGlobal() || mode() !== "global" || testing()) return;
@@ -251,7 +285,7 @@ export function createBusinessHome() {
     settleGlobal.set(false);
     if (group.selectable && !group.node) untracked(() => void chooseFastestGlobal());
   });
-  const regionChosen = (group: LiveGroup, row: LiveRegion) => row.via !== null ? group.now === row.via : picks()[group.name] === row.region.code;
+  const regionChosen = (group: LiveGroup, row: LiveRegion) => row.via !== null ? group.now === row.via : group.follow === row.region.code;
   const regionsChosen = (only?: string) => groups().filter(group => only === undefined || group.name === only)
     .flatMap(group => group.regions.filter(row => regionChosen(group, row)).map(row => row.region));
 
@@ -276,8 +310,8 @@ export function createBusinessHome() {
   });
 
   const source = () => panel().source;
-  return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, delayProgress, lastTest, selectIn,
-    chooseRegion, regionChosen, regionsChosen, forgetRegionPicks, traffic, source, regionOf };
+  return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, delayProgress, lastTest,
+    selectIn: select, chooseRegion, regionChosen, regionsChosen, traffic, source, regionOf, globalAuto, listedGroups, testRegion, measuring, stillApplying };
 }
 
 export type BusinessHome = ReturnType<typeof createBusinessHome>;

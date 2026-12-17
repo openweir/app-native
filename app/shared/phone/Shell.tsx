@@ -21,7 +21,7 @@ import { ConnectionPage, type ConnectionDetail, PhoneActivity } from "./Activity
 import { PlanPage, RoutingTab } from "./Routing";
 import { GroupPage, RulePage } from "./PlanEditor";
 import { PlanNamePage, type PlanNaming } from "./Rules";
-import { AboutPage, SchemesPage, BackupPage, LatencyPage, LicencesPage, ResetPage, PhoneSettings, ReleaseNotesPage, UpdatesPage } from "./Settings";
+import { AboutPage, SchemesPage, BackupPage, LatencyPage, LicencesPage, ResetPage, PhoneSettings, ReleaseNotesPage, UpdatesPage, UrlTestPage } from "./Settings";
 import { DnsEntryPage, DnsPage } from "./Dns";
 import { DiagnosticsPage } from "./Diagnostics";
 import { FakeIpPage, FrontProxyPage, OnDemandPage, OnDemandRulePage, ProxyPage, ProxySharePage, TcpPage, TunnelOptionsPage, UdpPage } from "./Tunnel";
@@ -222,7 +222,8 @@ export function PhoneShell(props: {
       if (route === "exit-warp") return <NavPage headerVisible={false}><WarpPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "exit-gate") return <NavPage headerVisible={false}><GatePage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "settings-reset") return <NavPage headerVisible={false}><ResetPage state={settingsState} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
-      if (route === "settings-latency") return <NavPage headerVisible={false}><LatencyPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
+      if (route === "settings-latency") return <NavPage headerVisible={false}><LatencyPage back={() => nav.pop()} bottom={bottom()} open={route => nav.push(route)} /></NavPage>;
+      if (route === "settings-url-test") return <NavPage headerVisible={false}><UrlTestPage back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "settings-updates") return <NavPage headerVisible={false}><UpdatesPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "settings-backup") return <NavPage headerVisible={false}><BackupPage state={settingsState} skin={props.skin} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "settings-about") return <NavPage headerVisible={false}><AboutPage state={settingsState} skin={props.skin} back={() => nav.pop()} bottom={bottom()} open={next => nav.push(next)} /></NavPage>;

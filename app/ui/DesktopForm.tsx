@@ -1,7 +1,7 @@
 import { signal, Text, View, type JSX } from "nsh";
 import { Button as Pressable, Collapsible, NumberInput, Radio, RadioGroup } from "nsh/base";
 import { Mark } from "./Controls";
-import { Icon, metrics, os, Row, type Option } from "./Desktop";
+import { Icon, Label, metrics, os, Row, type Option } from "./Desktop";
 import type { IconName } from "./icons";
 
 const wash = "hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none";
@@ -81,10 +81,11 @@ export function NumberField(props: { label: string; value: number | null; onChan
 }
 
 export function NumberRow(props: { title: string; subtitle?: string; icon?: IconName; value: number | null; onChange: (value: number | null) => void;
-  onCommit: () => void; error?: string; min?: number; max?: number; step?: number; id?: string; width?: number; disabled?: boolean }) {
+  onCommit: () => void; error?: string; min?: number; max?: number; step?: number; id?: string; width?: number; disabled?: boolean; unit?: string }) {
   return <Row title={props.title} subtitle={props.error ?? props.subtitle} subtitleTone={props.error ? "destructive" : undefined} icon={props.icon} disabled={props.disabled}>
     <NumberField id={props.id} label={props.title} value={props.value} onChange={props.onChange} onCommit={props.onCommit} min={props.min} max={props.max}
       step={props.step} invalid={!!props.error} disabled={props.disabled} width={props.width} />
+    <If when={props.unit}><Label tone="muted" class="min-w-5">{props.unit!}</Label></If>
   </Row>;
 }
 

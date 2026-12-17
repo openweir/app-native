@@ -377,3 +377,17 @@ export function createFixture(): Api.OpenWeir {
     },
   };
 }
+
+export function withRegionGroups(api: Api.OpenWeir, applyAfterMs = 1500) {
+  const now = signal<Record<string, string>>({ Proxy: "Auto", Auto: "Singapore 01", "JP-Auto": "Tokyo 01", "SG-Auto": "Singapore 01" });
+  const tokyo = { code: "JP", nodes: [{ name: "Tokyo 01", kind: "Vless", selected: false, delayMs: 147 }] };
+  const singapore = { code: "SG", nodes: [{ name: "Singapore 01", kind: "Trojan", selected: false, delayMs: 64 }] };
+  const panel = computed<Api.HomePanel>(() => ({ source: "kernel", mode: "rule", groups: [
+    { name: "Proxy", kind: "Selector", now: now().Proxy, selectable: true, autoMember: "Auto", regions: [tokyo], others: ["JP-Auto", "SG-Auto", "DIRECT"], follow: null, applying: false },
+    { name: "Auto", kind: "URLTest", now: now().Auto, selectable: false, regions: [tokyo, singapore], others: [], follow: null, applying: false },
+    { name: "JP-Auto", kind: "URLTest", now: now()["JP-Auto"], selectable: false, regions: [tokyo], others: [], follow: null, applying: false },
+    { name: "SG-Auto", kind: "URLTest", now: now()["SG-Auto"], selectable: false, regions: [singapore], others: [], follow: null, applying: false },
+  ] }));
+  api.Home.panel = async () => panel;
+  api.Home.selectProxy = (group, proxy) => new Promise(resolve => setTimeout(() => { now.update(previous => ({ ...previous, [group]: proxy })); resolve(); }, applyAfterMs));
+}
