@@ -51,9 +51,10 @@ async fn exits_place_nodes_in_the_core_and_the_lists() {
     let mut changes = profiles.watch_node_exits();
     let moved = profiles
         .record_exits(|exits| {
-            exits
-                .nodes
-                .insert(key("ss", "relay.example", 20001), exit([203, 0, 113, 7], "JP"));
+            exits.nodes.insert(
+                key("ss", "relay.example", 20001),
+                exit([203, 0, 113, 7], "JP"),
+            );
             exits
                 .nodes
                 .insert(key("ss", "hk.example", 443), exit([203, 0, 113, 8], "US"));
@@ -93,7 +94,12 @@ async fn exits_place_nodes_in_the_core_and_the_lists() {
     assert_eq!(placed("IEPL 01").as_deref(), Some("JP"));
     assert_eq!(placed("香港 01").as_deref(), Some("US"));
     assert_eq!(placed("Spare").as_deref(), Some("ZZ"));
-    assert!(!profiles.node_exits().nodes.contains_key(&key("ss", "gone.example", 1)));
+    assert!(
+        !profiles
+            .node_exits()
+            .nodes
+            .contains_key(&key("ss", "gone.example", 1))
+    );
     let city = City {
         country: "JP".into(),
         city: "東京".into(),
@@ -105,7 +111,9 @@ async fn exits_place_nodes_in_the_core_and_the_lists() {
     assert!(
         !profiles
             .record_exits(|exits| {
-                exits.cities.insert(IpAddr::from([203, 0, 113, 7]), city.clone());
+                exits
+                    .cities
+                    .insert(IpAddr::from([203, 0, 113, 7]), city.clone());
             })
             .await
             .unwrap()

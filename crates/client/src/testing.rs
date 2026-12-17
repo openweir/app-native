@@ -33,12 +33,7 @@ const BUILTINS: [&str; 6] = [
     "GLOBAL",
 ];
 const REGIONS: [(&str, &str, &str, &str); 6] = [
-    (
-        "HK",
-        "香港",
-        "Hong Kong",
-        "🇭🇰|香港|hong kong|hongkong",
-    ),
+    ("HK", "香港", "Hong Kong", "🇭🇰|香港|hong kong|hongkong"),
     ("TW", "台湾", "Taiwan", "🇹🇼|台湾|臺灣|taiwan"),
     ("JP", "日本", "Japan", "🇯🇵|日本|东京|大阪|japan|tokyo"),
     ("SG", "新加坡", "Singapore", "🇸🇬|新加坡|singapore"),
@@ -1292,7 +1287,11 @@ async fn fetches_answer_as_scripted() {
         body: b"ip=203.0.113.7\nloc=US\n".to_vec(),
         ..Default::default()
     };
-    kernel.set_fetch("one", "http://cp.cloudflare.com/cdn-cgi/trace", reply.clone());
+    kernel.set_fetch(
+        "one",
+        "http://cp.cloudflare.com/cdn-cgi/trace",
+        reply.clone(),
+    );
     let request = |url: &str| Fetch {
         url: url.into(),
         ..Default::default()

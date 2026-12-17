@@ -754,14 +754,20 @@ fn a_plan_keeps_its_icon_until_it_changes() {
     assert_eq!(routing.plans().unwrap()[0].icon.as_deref(), Some("pin"));
     fixture.time(2000);
     routing.put_plan(&plan()).unwrap();
-    assert_eq!(fixture.scalar::<f64>("SELECT updated_at FROM plans"), 1000.0);
+    assert_eq!(
+        fixture.scalar::<f64>("SELECT updated_at FROM plans"),
+        1000.0
+    );
     let plain = Plan {
         icon: None,
         ..plan()
     };
     routing.put_plan(&plain).unwrap();
     assert!(routing.plans().unwrap()[0].icon.is_none());
-    assert_eq!(fixture.scalar::<f64>("SELECT updated_at FROM plans"), 2000.0);
+    assert_eq!(
+        fixture.scalar::<f64>("SELECT updated_at FROM plans"),
+        2000.0
+    );
 }
 
 #[test]

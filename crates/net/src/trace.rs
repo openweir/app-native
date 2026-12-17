@@ -80,7 +80,10 @@ pub async fn direct(client: &HttpClient, user_agent: &str, timeout: Duration) ->
         };
         let url = Url::parse(url).expect("static trace endpoint");
         pending.spawn(async move {
-            let response = client.send(Request::new(Method::GET, url), &policy).await.ok()?;
+            let response = client
+                .send(Request::new(Method::GET, url), &policy)
+                .await
+                .ok()?;
             parse(response.status, &response.body)
         });
         true

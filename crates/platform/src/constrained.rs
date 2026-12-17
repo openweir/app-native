@@ -40,8 +40,10 @@ pub fn set(constrained: bool) {
 pub fn refresh() {
     signal();
     #[cfg(target_os = "linux")]
-    set(std::fs::read_to_string("/sys/firmware/acpi/platform_profile")
-        .is_ok_and(|profile| power_saver(&profile)));
+    set(
+        std::fs::read_to_string("/sys/firmware/acpi/platform_profile")
+            .is_ok_and(|profile| power_saver(&profile)),
+    );
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -63,8 +65,7 @@ mod os {
         core::GUID,
     };
 
-    const GUID_POWER_SAVING_STATUS: GUID =
-        GUID::from_u128(0xe00958c0_c213_4ace_ac77_fecced2eeea5);
+    const GUID_POWER_SAVING_STATUS: GUID = GUID::from_u128(0xe00958c0_c213_4ace_ac77_fecced2eeea5);
 
     unsafe extern "system" fn changed(_: *const c_void, kind: u32, setting: *const c_void) -> u32 {
         if kind == PBT_POWERSETTINGCHANGE && !setting.is_null() {
@@ -199,7 +200,11 @@ mod os {
                 sel_registerName(c"processInfo".as_ptr()),
             );
             let selector = sel_registerName(c"isLowPowerModeEnabled".as_ptr());
-            responds(info, sel_registerName(c"respondsToSelector:".as_ptr()), selector) != 0
+            responds(
+                info,
+                sel_registerName(c"respondsToSelector:".as_ptr()),
+                selector,
+            ) != 0
                 && enabled(info, selector) != 0
         }
     }

@@ -90,6 +90,9 @@ mod tests {
         assert_eq!(place.ip.as_deref(), Some("198.51.100.23"));
         assert_eq!(place.country_code.as_deref(), Some("CN"));
         assert_eq!(place.city.as_deref(), Some("上海"));
-        assert_eq!((place.longitude, place.latitude), (Some(121.47), Some(31.23)));
+        assert_eq!(
+            (place.longitude, place.latitude),
+            (Some(121.47), Some(31.23))
+        );
     }
 }

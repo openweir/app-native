@@ -329,6 +329,6 @@ pub mod ipapi;
 pub mod mirror;
 pub mod place;
 pub mod svg;
-pub mod trace;
 #[cfg(test)]
 mod tests;
+pub mod trace;

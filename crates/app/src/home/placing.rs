@@ -6,7 +6,10 @@
 
 use super::*;
 use client::Fetch;
-use net::{ipapi, trace::{self, Trace}};
+use net::{
+    ipapi,
+    trace::{self, Trace},
+};
 use profiles::regions::{City, Exit, RECENT, key, placeable};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -135,7 +138,13 @@ impl Placing {
     /// outside the region table counts as no answer, so it is never kept.
     async fn trace(&self, name: &str) -> Option<Trace> {
         let _slot = self.slots.acquire().await.ok()?;
-        let timeout_ms = self.library.dependencies().settings.current().url_test_timeout * 1000;
+        let timeout_ms = self
+            .library
+            .dependencies()
+            .settings
+            .current()
+            .url_test_timeout
+            * 1000;
         let backend = self.library.dependencies().backend.clone();
         for url in trace::THROUGH_NODE {
             let request = Fetch {
@@ -159,11 +168,17 @@ impl Placing {
     /// runs.
     async fn probe(&self, node: &Pooled) -> Option<Trace> {
         let flight = {
-            let mut flights = self.flights.lock().unwrap_or_else(|error| error.into_inner());
+            let mut flights = self
+                .flights
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
             flights.entry(node.key.clone()).or_default().clone()
         };
         let result = flight.get_or_init(|| self.trace(&node.name)).await.clone();
-        let mut flights = self.flights.lock().unwrap_or_else(|error| error.into_inner());
+        let mut flights = self
+            .flights
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if flights
             .get(&node.key)
             .is_some_and(|current| Arc::ptr_eq(current, &flight))
@@ -244,7 +259,12 @@ impl Placing {
     /// Records what the probes after a latency test learned, then asks ip-api.com for the cities of
     /// new exits.
     pub async fn settle(&self) {
-        let learned = std::mem::take(&mut *self.learned.lock().unwrap_or_else(|error| error.into_inner()));
+        let learned = std::mem::take(
+            &mut *self
+                .learned
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        );
         self.learned_all(learned).await;
     }
 

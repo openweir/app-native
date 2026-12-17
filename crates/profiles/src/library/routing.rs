@@ -429,7 +429,11 @@ impl Profiles {
             _ if id == "default" => old.icon.clone(),
             None => old.icon.clone(),
             Some(Value::Null) => None,
-            Some(icon) => Some(icon.as_str().and_then(plans::icon_name).ok_or_else(invalid)?),
+            Some(icon) => Some(
+                icon.as_str()
+                    .and_then(plans::icon_name)
+                    .ok_or_else(invalid)?,
+            ),
         };
         let previous = plans::view(&old);
         if previous["groups"] == data["groups"] && previous["rules"] == data["rules"] {

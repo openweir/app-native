@@ -55,11 +55,17 @@ async fn connected(exits: &[(&str, &str)]) -> (TempDir, Arc<Host>, App) {
     let host = Arc::new(Host::default());
     let app = App::open(config(&dir, host.clone())).unwrap();
     let path = dir.file("pool.yaml", POOL);
-    app.shared._library.profiles.import_file(&path).await.unwrap();
+    app.shared
+        ._library
+        .profiles
+        .import_file(&path)
+        .await
+        .unwrap();
     app.set_foreground(true);
     app.tunnel.connect().await.unwrap();
     for (name, body) in exits {
-        host.inner.set_fetch(name, trace::THROUGH_NODE[0], answer(body));
+        host.inner
+            .set_fetch(name, trace::THROUGH_NODE[0], answer(body));
     }
     panel_where(&app, |panel| panel.source == PanelSource::Kernel).await;
     (dir, host, app)
@@ -139,9 +145,7 @@ async fn the_nodes_in_use_take_their_exit_over_their_name() {
             r#"{"status":"success","countryCode":"US","city":"Ashburn","lat":39.03,"lon":-77.5,"query":"203.0.113.8"}"#,
         ),
     );
-    placing
-        .follow(vec!["Tokyo".into(), "DIRECT".into()])
-        .await;
+    placing.follow(vec!["Tokyo".into(), "DIRECT".into()]).await;
     let panel = panel_where(&app, |panel| {
         region_of(panel, "Tokyo").as_deref() == Some("US")
     })

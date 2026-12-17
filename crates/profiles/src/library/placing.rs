@@ -14,7 +14,8 @@ impl Core {
 
     /// Notes that a subscription was fetched, whether or not it changed.
     pub(super) fn fetched(&self) {
-        self.fetched.send_modify(|count| *count = count.wrapping_add(1));
+        self.fetched
+            .send_modify(|count| *count = count.wrapping_add(1));
     }
 
     /// The exit countries of the pool's nodes, by [`regions::key`], for the core to place them by.
@@ -96,7 +97,10 @@ impl Profiles {
 
     /// Changes what is known of nodes' exits, forgetting nodes no subscription has any more; when
     /// that moves a node to another region, places the nodes again. True if it did.
-    pub async fn record_exits(&self, change: impl FnOnce(&mut Exits)) -> Result<bool, ProfileError> {
+    pub async fn record_exits(
+        &self,
+        change: impl FnOnce(&mut Exits),
+    ) -> Result<bool, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
         let state = core.state.borrow().clone();
