@@ -4,47 +4,64 @@
       {
         "name": "HK 01",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "HK 01 2",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk2.example.com",
+        "port": 8389
       },
       {
         "name": "VMess legacy",
         "type": "Vmess",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "vm.example.com",
+        "port": 443
       },
       {
         "name": "VLESS REALITY",
         "type": "Vless",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "2001:db8::1",
+        "port": 443
       },
       {
         "name": "Trojan",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t.example.com",
+        "port": 8443
       },
       {
         "name": "Hy2 hop",
         "type": "Hysteria2",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "h.example.com"
       },
       {
         "name": "SS none",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "none.example.com",
+        "port": 80
       },
       {
         "name": "DIRECT 2",
         "type": "Socks5",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "127.0.0.1",
+        "port": 1080
       },
       {
         "name": "http p.example.com",
         "type": "Http",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "p.example.com",
+        "port": 3128
       },
       {
         "name": "WG",
@@ -54,27 +71,37 @@
       {
         "name": "Naive",
         "type": "Naive",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "n.example.com",
+        "port": 443
       },
       {
         "name": "Exit",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "exit.example.com",
+        "port": 8388
       },
       {
         "name": "Client cert",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "c.example.com",
+        "port": 443
       },
       {
         "name": "Chain / VLESS REALITY",
         "type": "Vless",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "2001:db8::1",
+        "port": 443
       },
       {
         "name": "Chain",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t.example.com",
+        "port": 8443
       }
     ],
     "has_rules": true,
@@ -200,32 +227,44 @@
       {
         "name": "香港 01",
         "type": "Vless",
-        "region": "HK"
+        "region": "HK",
+        "server": "203.0.113.5",
+        "port": 443
       },
       {
         "name": "VLESS XHTTP",
         "type": "Vless",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "x.example.com",
+        "port": 443
       },
       {
         "name": "Trojan WS",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t.example.com",
+        "port": 443
       },
       {
         "name": "VMess WS",
         "type": "Vmess",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "vm.example.com",
+        "port": 443
       },
       {
         "name": "SS obfs",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "1.2.3.4",
+        "port": 8388
       },
       {
         "name": "SS 2022",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "hk.example.com",
+        "port": 8388
       }
     ]
   },
@@ -234,22 +273,30 @@
       {
         "name": "🇭🇰 HK 01",
         "type": "Vless",
-        "region": "HK"
+        "region": "HK",
+        "server": "203.0.113.5",
+        "port": 443
       },
       {
         "name": "🇯🇵 JP 01",
         "type": "Trojan",
-        "region": "JP"
+        "region": "JP",
+        "server": "t.example.com",
+        "port": 443
       },
       {
         "name": "🇭🇰 HK 01 2",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "Hy2",
         "type": "Hysteria2",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "h.example.com",
+        "port": 443
       }
     ],
     "warnings": [
@@ -272,102 +319,142 @@
       {
         "name": "香港 01",
         "type": "Vless",
-        "region": "HK"
+        "region": "HK",
+        "server": "203.0.113.5",
+        "port": 443
       },
       {
         "name": "VLESS XHTTP",
         "type": "Vless",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "x.example.com",
+        "port": 443
       },
       {
         "name": "Trojan WS",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t.example.com",
+        "port": 443
       },
       {
         "name": "VMess WS",
         "type": "Vmess",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "vm.example.com",
+        "port": 443
       },
       {
         "name": "SS obfs",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "1.2.3.4",
+        "port": 8388
       },
       {
         "name": "SS semicolons",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "1.2.3.5",
+        "port": 8388
       },
       {
         "name": "SS 2022",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "Legacy SS",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "legacy.example.com",
+        "port": 8389
       },
       {
         "name": "SSR 节点",
         "type": "ShadowsocksR",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "ssr.example.com",
+        "port": 8443
       },
       {
         "name": "Hy2",
         "type": "Hysteria2",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "h.example.com",
+        "port": 443
       },
       {
         "name": "TUIC",
         "type": "Tuic",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "u.example.com",
+        "port": 443
       },
       {
         "name": "AnyTLS REALITY",
         "type": "AnyTLS",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "a.example.com",
+        "port": 443
       },
       {
         "name": "Naive QUIC",
         "type": "Naive",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "n.example.com",
+        "port": 443
       },
       {
         "name": "SOCKS",
         "type": "Socks5",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "127.0.0.1",
+        "port": 1080
       },
       {
         "name": "HTTPS",
         "type": "Http",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "p.example.com",
+        "port": 443
       },
       {
         "name": "Mieru",
         "type": "Mieru",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "m.example.com",
+        "port": 2999
       },
       {
         "name": "Nowhere",
         "type": "Nowhere",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "nw.example.com",
+        "port": 2000
       },
       {
         "name": "Snell v5",
         "type": "Snell",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "sn.example.com",
+        "port": 6160
       },
       {
         "name": "WG",
         "type": "WireGuard",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "w.example.com",
+        "port": 51820
       },
       {
         "name": "Trojan WS 2",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t.example.com",
+        "port": 443
       }
     ],
     "warnings": [
@@ -390,47 +477,65 @@
       {
         "name": "HK SS",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "HK SS2022",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8389
       },
       {
         "name": "JP SSR",
         "type": "ShadowsocksR",
-        "region": "JP"
+        "region": "JP",
+        "server": "jp.example.com",
+        "port": 443
       },
       {
         "name": "US VMess",
         "type": "Vmess",
-        "region": "US"
+        "region": "US",
+        "server": "us.example.com",
+        "port": 443
       },
       {
         "name": "US VLESS",
         "type": "Vless",
-        "region": "US"
+        "region": "US",
+        "server": "us.example.com",
+        "port": 443
       },
       {
         "name": "SG Trojan",
         "type": "Trojan",
-        "region": "SG"
+        "region": "SG",
+        "server": "sg.example.com",
+        "port": 443
       },
       {
         "name": "TW Hy2",
         "type": "Hysteria2",
-        "region": "TW"
+        "region": "TW",
+        "server": "tw.example.com",
+        "port": 443
       },
       {
         "name": "WG",
         "type": "WireGuard",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "w.example.com",
+        "port": 51820
       },
       {
         "name": "Chain",
         "type": "Vmess",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "us.example.com",
+        "port": 443
       }
     ],
     "has_rules": true,
@@ -456,47 +561,65 @@
       {
         "name": "HK SS",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "HK SS WS",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8389
       },
       {
         "name": "SSR",
         "type": "ShadowsocksR",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "sr.example.com",
+        "port": 443
       },
       {
         "name": "JP VMess",
         "type": "Vmess",
-        "region": "JP"
+        "region": "JP",
+        "server": "jp.example.com",
+        "port": 443
       },
       {
         "name": "JP VMess TLS",
         "type": "Vmess",
-        "region": "JP"
+        "region": "JP",
+        "server": "jp.example.com",
+        "port": 8443
       },
       {
         "name": "US VLESS",
         "type": "Vless",
-        "region": "US"
+        "region": "US",
+        "server": "us.example.com",
+        "port": 443
       },
       {
         "name": "US Trojan",
         "type": "Trojan",
-        "region": "US"
+        "region": "US",
+        "server": "us.example.com",
+        "port": 443
       },
       {
         "name": "HTTPS",
         "type": "Http",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "p.example.com",
+        "port": 443
       },
       {
         "name": "SOCKS",
         "type": "Socks5",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "s.example.com",
+        "port": 1080
       }
     ],
     "has_rules": true,
@@ -534,12 +657,16 @@
       {
         "name": "HK",
         "type": "Trojan",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 443
       },
       {
         "name": "JP",
         "type": "Vmess",
-        "region": "JP"
+        "region": "JP",
+        "server": "jp.example.com",
+        "port": 443
       }
     ],
     "has_rules": true,
@@ -551,7 +678,9 @@
       {
         "name": "Node",
         "type": "Vmess",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "v.example.com",
+        "port": 80
       }
     ],
     "has_rules": true,
@@ -577,87 +706,121 @@
       {
         "name": "香港 01",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "SS obfs",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "1.2.3.4",
+        "port": 443
       },
       {
         "name": "VMess gRPC",
         "type": "Vmess",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "v.example.com",
+        "port": 443
       },
       {
         "name": "VLESS REALITY",
         "type": "Vless",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "203.0.113.5",
+        "port": 443
       },
       {
         "name": "VLESS XHTTP",
         "type": "Vless",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "x.example.com",
+        "port": 443
       },
       {
         "name": "Trojan WS",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t.example.com",
+        "port": 443
       },
       {
         "name": "Trojan upgrade",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t.example.com",
+        "port": 443
       },
       {
         "name": "Hy2",
         "type": "Hysteria2",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "h.example.com",
+        "port": 443
       },
       {
         "name": "TUIC",
         "type": "Tuic",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "u.example.com",
+        "port": 443
       },
       {
         "name": "AnyTLS REALITY",
         "type": "AnyTLS",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "a.example.com",
+        "port": 443
       },
       {
         "name": "Naive QUIC",
         "type": "Naive",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "n.example.com",
+        "port": 443
       },
       {
         "name": "HTTPS",
         "type": "Http",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "p.example.com",
+        "port": 443
       },
       {
         "name": "SOCKS",
         "type": "Socks5",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "127.0.0.1",
+        "port": 1080
       },
       {
         "name": "SSR",
         "type": "ShadowsocksR",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "r.example.com",
+        "port": 8389
       },
       {
         "name": "SSR auth",
         "type": "ShadowsocksR",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "r.example.com",
+        "port": 8390
       },
       {
         "name": "VMess ECH",
         "type": "Vmess",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "e.example.com",
+        "port": 443
       },
       {
         "name": "WG",
         "type": "WireGuard",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "w.example.com",
+        "port": 51820
       }
     ],
     "has_rules": true,
@@ -691,12 +854,16 @@
       {
         "name": "Server 1",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "ss1.example.com",
+        "port": 8388
       },
       {
         "name": "Server 2 obfs",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "ss2.example.com",
+        "port": 8389
       }
     ],
     "warnings": [
@@ -715,12 +882,16 @@
       {
         "name": "HK 01",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "JP 02",
         "type": "Shadowsocks",
-        "region": "JP"
+        "region": "JP",
+        "server": "jp.example.com",
+        "port": 8443
       }
     ],
     "warnings": [
@@ -735,12 +906,16 @@
       {
         "name": "HK",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "Hy1",
         "type": "Hysteria",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "h.example.com",
+        "port": 443
       }
     ],
     "has_rules": true,
@@ -762,72 +937,100 @@
       {
         "name": "🇭🇰 HK 01",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 8388
       },
       {
         "name": "🇯🇵 JP VMess",
         "type": "Vmess",
-        "region": "JP"
+        "region": "JP",
+        "server": "jp.example.com",
+        "port": 443
       },
       {
         "name": "🇺🇸 US Trojan",
         "type": "Trojan",
-        "region": "US"
+        "region": "US",
+        "server": "us.example.com",
+        "port": 443
       },
       {
         "name": "SG Snell",
         "type": "Snell",
-        "region": "SG"
+        "region": "SG",
+        "server": "sg.example.com",
+        "port": 443
       },
       {
         "name": "SG Snell ShadowTLS",
         "type": "Snell",
-        "region": "SG"
+        "region": "SG",
+        "server": "sg.example.com",
+        "port": 8443
       },
       {
         "name": "HK SS ShadowTLS",
         "type": "Shadowsocks",
-        "region": "HK"
+        "region": "HK",
+        "server": "hk.example.com",
+        "port": 443
       },
       {
         "name": "NL VMess ShadowTLS",
         "type": "Vmess",
-        "region": "NL"
+        "region": "NL",
+        "server": "nl.example.com",
+        "port": 443
       },
       {
         "name": "SG Snell v6",
         "type": "Snell",
-        "region": "SG"
+        "region": "SG",
+        "server": "sg.example.com",
+        "port": 9443
       },
       {
         "name": "TW Hy2",
         "type": "Hysteria2",
-        "region": "TW"
+        "region": "TW",
+        "server": "tw.example.com",
+        "port": 443
       },
       {
         "name": "KR TUIC",
         "type": "Tuic",
-        "region": "KR"
+        "region": "KR",
+        "server": "kr.example.com",
+        "port": 443
       },
       {
         "name": "HTTPS Proxy",
         "type": "Http",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "p.example.com",
+        "port": 443
       },
       {
         "name": "SOCKS",
         "type": "Socks5",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "127.0.0.1",
+        "port": 1080
       },
       {
         "name": "Chain",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "exit.example.com",
+        "port": 443
       },
       {
         "name": "WARP",
         "type": "WireGuard",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "engage.cloudflareclient.com",
+        "port": 2408
       }
     ],
     "has_rules": true,
@@ -877,42 +1080,58 @@
       {
         "name": "proxy",
         "type": "Vless",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "r.example.com",
+        "port": 443
       },
       {
         "name": "vmess-ws",
         "type": "Vmess",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "vm.example.com",
+        "port": 443
       },
       {
         "name": "trojan-grpc 1",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t1.example.com",
+        "port": 443
       },
       {
         "name": "trojan-grpc 2",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "t2.example.com",
+        "port": 443
       },
       {
         "name": "ss",
         "type": "Shadowsocks",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "ss.example.com",
+        "port": 8388
       },
       {
         "name": "wg",
         "type": "WireGuard",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "w.example.com",
+        "port": 51820
       },
       {
         "name": "chained",
         "type": "Socks5",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "s.example.com",
+        "port": 1080
       },
       {
         "name": "dialer",
         "type": "Trojan",
-        "region": "ZZ"
+        "region": "ZZ",
+        "server": "d.example.com",
+        "port": 443
       }
     ],
     "has_rules": true,

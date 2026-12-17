@@ -84,63 +84,81 @@
             "original_name": "香港 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "HK"
+            "region": "HK",
+            "server": "node0.example.net",
+            "port": 443
           },
           {
             "name": "香港 02",
             "original_name": "香港 02",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "HK"
+            "region": "HK",
+            "server": "node1.example.net",
+            "port": 443
           },
           {
             "name": "香港 03",
             "original_name": "香港 03",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "HK"
+            "region": "HK",
+            "server": "node2.example.net",
+            "port": 443
           },
           {
             "name": "日本 01",
             "original_name": "日本 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "node3.example.net",
+            "port": 443
           },
           {
             "name": "日本 02",
             "original_name": "日本 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "JP"
+            "region": "JP",
+            "server": "node4.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 01",
             "original_name": "新加坡 01",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "SG"
+            "region": "SG",
+            "server": "node5.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 02",
             "original_name": "新加坡 02",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "SG"
+            "region": "SG",
+            "server": "node6.example.net",
+            "port": 443
           },
           {
             "name": "美国 01",
             "original_name": "美国 01",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "US"
+            "region": "US",
+            "server": "node7.example.net",
+            "port": 443
           },
           {
             "name": "美国 02",
             "original_name": "美国 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "US"
+            "region": "US",
+            "server": "node8.example.net",
+            "port": 443
           }
         ]
       }
@@ -256,63 +274,81 @@
             "original_name": "香港 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "HK"
+            "region": "HK",
+            "server": "node0.example.net",
+            "port": 443
           },
           {
             "name": "香港 02",
             "original_name": "香港 02",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "HK"
+            "region": "HK",
+            "server": "node1.example.net",
+            "port": 443
           },
           {
             "name": "香港 03",
             "original_name": "香港 03",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "HK"
+            "region": "HK",
+            "server": "node2.example.net",
+            "port": 443
           },
           {
             "name": "日本 01",
             "original_name": "日本 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "node3.example.net",
+            "port": 443
           },
           {
             "name": "日本 02",
             "original_name": "日本 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "JP"
+            "region": "JP",
+            "server": "node4.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 01",
             "original_name": "新加坡 01",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "SG"
+            "region": "SG",
+            "server": "node5.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 02",
             "original_name": "新加坡 02",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "SG"
+            "region": "SG",
+            "server": "node6.example.net",
+            "port": 443
           },
           {
             "name": "美国 01",
             "original_name": "美国 01",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "US"
+            "region": "US",
+            "server": "node7.example.net",
+            "port": 443
           },
           {
             "name": "美国 02",
             "original_name": "美国 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "US"
+            "region": "US",
+            "server": "node8.example.net",
+            "port": 443
           }
         ]
       }
@@ -421,63 +457,81 @@
             "original_name": "香港 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "HK"
+            "region": "HK",
+            "server": "node0.example.net",
+            "port": 443
           },
           {
             "name": "香港 02",
             "original_name": "香港 02",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "HK"
+            "region": "HK",
+            "server": "node1.example.net",
+            "port": 443
           },
           {
             "name": "香港 03",
             "original_name": "香港 03",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "HK"
+            "region": "HK",
+            "server": "node2.example.net",
+            "port": 443
           },
           {
             "name": "日本 01",
             "original_name": "日本 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "node3.example.net",
+            "port": 443
           },
           {
             "name": "日本 02",
             "original_name": "日本 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "JP"
+            "region": "JP",
+            "server": "node4.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 01",
             "original_name": "新加坡 01",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "SG"
+            "region": "SG",
+            "server": "node5.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 02",
             "original_name": "新加坡 02",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "SG"
+            "region": "SG",
+            "server": "node6.example.net",
+            "port": 443
           },
           {
             "name": "美国 01",
             "original_name": "美国 01",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "US"
+            "region": "US",
+            "server": "node7.example.net",
+            "port": 443
           },
           {
             "name": "美国 02",
             "original_name": "美国 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "US"
+            "region": "US",
+            "server": "node8.example.net",
+            "port": 443
           }
         ],
         "mesh": [
@@ -613,63 +667,81 @@
             "original_name": "香港 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "HK"
+            "region": "HK",
+            "server": "node0.example.net",
+            "port": 443
           },
           {
             "name": "香港 02",
             "original_name": "香港 02",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "HK"
+            "region": "HK",
+            "server": "node1.example.net",
+            "port": 443
           },
           {
             "name": "香港 03",
             "original_name": "香港 03",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "HK"
+            "region": "HK",
+            "server": "node2.example.net",
+            "port": 443
           },
           {
             "name": "日本 01",
             "original_name": "日本 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "node3.example.net",
+            "port": 443
           },
           {
             "name": "日本 02",
             "original_name": "日本 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "JP"
+            "region": "JP",
+            "server": "node4.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 01",
             "original_name": "新加坡 01",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "SG"
+            "region": "SG",
+            "server": "node5.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 02",
             "original_name": "新加坡 02",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "SG"
+            "region": "SG",
+            "server": "node6.example.net",
+            "port": 443
           },
           {
             "name": "美国 01",
             "original_name": "美国 01",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "US"
+            "region": "US",
+            "server": "node7.example.net",
+            "port": 443
           },
           {
             "name": "美国 02",
             "original_name": "美国 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "US"
+            "region": "US",
+            "server": "node8.example.net",
+            "port": 443
           }
         ],
         "mesh": [
@@ -820,63 +892,81 @@
             "original_name": "香港 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "HK"
+            "region": "HK",
+            "server": "node0.example.net",
+            "port": 443
           },
           {
             "name": "香港 02",
             "original_name": "香港 02",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "HK"
+            "region": "HK",
+            "server": "node1.example.net",
+            "port": 443
           },
           {
             "name": "香港 03",
             "original_name": "香港 03",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "HK"
+            "region": "HK",
+            "server": "node2.example.net",
+            "port": 443
           },
           {
             "name": "日本 01",
             "original_name": "日本 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "node3.example.net",
+            "port": 443
           },
           {
             "name": "日本 02",
             "original_name": "日本 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "JP"
+            "region": "JP",
+            "server": "node4.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 01",
             "original_name": "新加坡 01",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "SG"
+            "region": "SG",
+            "server": "node5.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 02",
             "original_name": "新加坡 02",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "SG"
+            "region": "SG",
+            "server": "node6.example.net",
+            "port": 443
           },
           {
             "name": "美国 01",
             "original_name": "美国 01",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "US"
+            "region": "US",
+            "server": "node7.example.net",
+            "port": 443
           },
           {
             "name": "美国 02",
             "original_name": "美国 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "US"
+            "region": "US",
+            "server": "node8.example.net",
+            "port": 443
           }
         ]
       }
@@ -969,63 +1059,81 @@
             "original_name": "香港 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "HK"
+            "region": "HK",
+            "server": "node0.example.net",
+            "port": 443
           },
           {
             "name": "香港 02",
             "original_name": "香港 02",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "HK"
+            "region": "HK",
+            "server": "node1.example.net",
+            "port": 443
           },
           {
             "name": "香港 03",
             "original_name": "香港 03",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "HK"
+            "region": "HK",
+            "server": "node2.example.net",
+            "port": 443
           },
           {
             "name": "日本 01",
             "original_name": "日本 01",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "node3.example.net",
+            "port": 443
           },
           {
             "name": "日本 02",
             "original_name": "日本 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "JP"
+            "region": "JP",
+            "server": "node4.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 01",
             "original_name": "新加坡 01",
             "source_id": "sub-a",
             "type": "Trojan",
-            "region": "SG"
+            "region": "SG",
+            "server": "node5.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 02",
             "original_name": "新加坡 02",
             "source_id": "sub-a",
             "type": "Vless",
-            "region": "SG"
+            "region": "SG",
+            "server": "node6.example.net",
+            "port": 443
           },
           {
             "name": "美国 01",
             "original_name": "美国 01",
             "source_id": "sub-a",
             "type": "Hysteria2",
-            "region": "US"
+            "region": "US",
+            "server": "node7.example.net",
+            "port": 443
           },
           {
             "name": "美国 02",
             "original_name": "美国 02",
             "source_id": "sub-a",
             "type": "Shadowsocks",
-            "region": "US"
+            "region": "US",
+            "server": "node8.example.net",
+            "port": 443
           }
         ]
       }
@@ -1223,49 +1331,67 @@
             "name": "香港 01",
             "type": "Vless",
             "region": "HK",
-            "info": true
+            "info": true,
+            "server": "node0.example.net",
+            "port": 443
           },
           {
             "name": "香港 02",
             "type": "Hysteria2",
             "region": "HK",
-            "info": true
+            "info": true,
+            "server": "node1.example.net",
+            "port": 443
           },
           {
             "name": "香港 03",
             "type": "Trojan",
             "region": "HK",
-            "info": true
+            "info": true,
+            "server": "node2.example.net",
+            "port": 443
           },
           {
             "name": "日本 01",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "node3.example.net",
+            "port": 443
           },
           {
             "name": "日本 02",
             "type": "Shadowsocks",
-            "region": "JP"
+            "region": "JP",
+            "server": "node4.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 01",
             "type": "Trojan",
-            "region": "SG"
+            "region": "SG",
+            "server": "node5.example.net",
+            "port": 443
           },
           {
             "name": "新加坡 02",
             "type": "Vless",
-            "region": "SG"
+            "region": "SG",
+            "server": "node6.example.net",
+            "port": 443
           },
           {
             "name": "美国 01",
             "type": "Hysteria2",
-            "region": "US"
+            "region": "US",
+            "server": "node7.example.net",
+            "port": 443
           },
           {
             "name": "美国 02",
             "type": "Shadowsocks",
-            "region": "US"
+            "region": "US",
+            "server": "node8.example.net",
+            "port": 443
           }
         ],
         "has_rules": true,
@@ -1282,12 +1408,16 @@
           {
             "name": "🇸🇬 SG 01",
             "type": "Trojan",
-            "region": "SG"
+            "region": "SG",
+            "server": "t.example",
+            "port": 443
           },
           {
             "name": "日本 02",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "v.example",
+            "port": 443
           }
         ]
       }
@@ -1322,7 +1452,9 @@
           {
             "name": "Tokyo 01",
             "type": "Vless",
-            "region": "JP"
+            "region": "JP",
+            "server": "example.com",
+            "port": 443
           }
         ],
         "warnings": [
