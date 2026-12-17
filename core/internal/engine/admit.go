@@ -28,9 +28,15 @@ type admittedConfig struct {
 
 func (e *Engine) admit(profile admission.Profile) (*admittedConfig, error) {
 	homeInUse = e.home
-	return admitProfile(profile, admission.Host{
+	admitted, err := admitProfile(profile, admission.Host{
 		Tun: e.tunMode, IncludeAllNetworks: e.includeAllNetworks, Template: e.template.Client(), Pins: e.pins,
 	})
+	if err == nil && admitted.prepared.Composed != nil {
+		e.mu.Lock()
+		e.regionTable = admitted.prepared.Composed.RegionTable
+		e.mu.Unlock()
+	}
+	return admitted, err
 }
 
 func admitProfile(profile admission.Profile, host admission.Host) (*admittedConfig, error) {

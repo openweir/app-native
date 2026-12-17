@@ -47,12 +47,12 @@ type Plan struct {
 	Version   int            `json:"version"`
 	Locale    string         `json:"locale"`
 	// Names are what the client calls the built-in groups and exits (proxy, auto, warp, vpngate) in its language.
-	Names map[string]string `json:"names,omitempty"`
-	TestURL   string         `json:"test_url,omitempty"`
-	Groups    []PlanGroup    `json:"groups,omitempty"`
-	Rules     []RuleEntry    `json:"rules,omitempty"`
-	Fallback  string         `json:"fallback"`
-	Egress    Egress         `json:"egress,omitzero"`
+	Names    map[string]string `json:"names,omitempty"`
+	TestURL  string            `json:"test_url,omitempty"`
+	Groups   []PlanGroup       `json:"groups,omitempty"`
+	Rules    []RuleEntry       `json:"rules,omitempty"`
+	Fallback string            `json:"fallback"`
+	Egress   Egress            `json:"egress,omitzero"`
 	// RegionTable is a newer region table than the built-in one, which the client downloaded.
 	RegionTable json.RawMessage `json:"region_table,omitempty"`
 
@@ -64,6 +64,17 @@ func (p *Plan) regions() *regionSet {
 		return p.regionSet
 	}
 	return builtinRegions
+}
+
+func parseRegionTable(raw json.RawMessage) (*regionSet, error) {
+	if len(raw) == 0 {
+		return builtinRegions, nil
+	}
+	table, err := regions.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("region table: %w", err)
+	}
+	return newRegionSet(table), nil
 }
 
 type Egress struct {
@@ -173,13 +184,11 @@ func ParsePlan(data []byte) (*Plan, error) {
 	if err := json.Unmarshal(data, &plan); err != nil {
 		return nil, err
 	}
-	if len(plan.RegionTable) > 0 {
-		table, err := regions.Parse(plan.RegionTable)
-		if err != nil {
-			return nil, fmt.Errorf("region table: %w", err)
-		}
-		plan.regionSet = newRegionSet(table)
+	set, err := parseRegionTable(plan.RegionTable)
+	if err != nil {
+		return nil, err
 	}
+	plan.regionSet = set
 	if plan.Version != PlanVersion {
 		return nil, fmt.Errorf("plan version %d is not supported; this core reads version %d", plan.Version, PlanVersion)
 	}

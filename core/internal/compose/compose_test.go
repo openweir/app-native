@@ -2,6 +2,7 @@ package compose
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -126,6 +127,57 @@ func TestAPlanCarriesANewerRegionTable(t *testing.T) {
 		t.Errorf("the Kenya group is %v, %v", region, err)
 	}
 	if _, err := ParsePlan([]byte(`{"version": 1, "region_table": [{"code": "ke"}]}`)); err == nil {
+		t.Error("a broken region table passed")
+	}
+}
+
+func TestACustomGroupMayTakeTheNameOfARegionWithNoNodes(t *testing.T) {
+	for locale, name := range map[string]string{localeZH: "🇮🇹 意大利", localeEN: "🇮🇹 Italy"} {
+		if got := builtinRegions.byCode["IT"].groupName(locale); got != name {
+			t.Fatalf("the Italy group is %q in %s", got, locale)
+		}
+		result := composeOK(t, `{"version": 1, "locale": "`+locale+`", "groups": [{"id": "g", "kind": "custom", "name": "`+name+`"}]}`)
+		if reportGroup(result, "region:IT") != nil || reportGroup(result, "g").GetName() != name {
+			t.Errorf("%s: groups %v", locale, result.Report.Groups)
+		}
+	}
+	hongKong := builtinRegions.byCode["HK"].groupName(localeZH)
+	_, err := Compose(Composition{Sources: sources(), Plan: []byte(`{"version": 1, "groups": [{"id": "g", "kind": "custom", "name": "` + hongKong + `"}]}`)})
+	if err == nil || !strings.Contains(err.Error(), "taken") {
+		t.Fatalf("a group named as a region with nodes: %v", err)
+	}
+}
+
+func TestInspectPlacesNodesWithThePlansRegionTable(t *testing.T) {
+	const table = `[{"code":"KE","lon":36.8,"lat":-1.3,"names":{"en":"Kenya","zh-CN":"肯尼亚"},"words":["kenya","内罗毕"]}]`
+	const source = "proxies:\n  - {name: 内罗毕 01, type: http, server: k.example, port: 1}\n  - {name: 香港 01, type: http, server: h.example, port: 2}\n"
+	result, err := Compose(Composition{Sources: []Source{{ID: "s", Name: "S", YAML: []byte(source)}}, Plan: []byte(`{"version": 1, "region_table": ` + table + `}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	regions := func(table json.RawMessage) []string {
+		t.Helper()
+		inspection, err := Inspect([]byte(source), "", nil, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, n := range inspection.Nodes {
+			got = append(got, n.Region)
+		}
+		return got
+	}
+	var composed []string
+	for _, n := range result.Report.Nodes {
+		composed = append(composed, n.Region)
+	}
+	if got := regions(result.RegionTable); !slices.Equal(got, composed) || !slices.Equal(got, []string{"KE", OtherRegion}) {
+		t.Errorf("inspected in %v, composed in %v", got, composed)
+	}
+	if got := regions(nil); got[1] != "HK" {
+		t.Errorf("the built-in table places Hong Kong in %s", got[1])
+	}
+	if _, err := Inspect([]byte(source), "", nil, json.RawMessage(`[{"code": "ke"}]`)); err == nil {
 		t.Error("a broken region table passed")
 	}
 }
@@ -438,7 +490,7 @@ func TestSourceErrors(t *testing.T) {
 }
 
 func TestInspect(t *testing.T) {
-	inspection, err := Inspect([]byte(subscriptionA), testInfoFilter, nil)
+	inspection, err := Inspect([]byte(subscriptionA), testInfoFilter, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +503,7 @@ func TestInspect(t *testing.T) {
 	}
 	links := "trojan://secret@t.example:443#%F0%9F%87%B8%F0%9F%87%AC%20SG%2001\n" +
 		"ss://YWVzLTEyOC1nY206eA@s.example:8388#Tokyo\n"
-	inspection, err = Inspect([]byte(base64.StdEncoding.EncodeToString([]byte(links))), "", nil)
+	inspection, err = Inspect([]byte(base64.StdEncoding.EncodeToString([]byte(links))), "", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,7 +514,7 @@ func TestInspect(t *testing.T) {
 	if inspection.HasRules || !slices.Equal(got, []string{"🇸🇬 SG 01 Trojan SG", "Tokyo Shadowsocks JP"}) {
 		t.Fatalf("share links = %v (%v)", got, inspection)
 	}
-	if _, err := Inspect([]byte("   "), "", nil); err == nil {
+	if _, err := Inspect([]byte("   "), "", nil, nil); err == nil {
 		t.Fatal("an empty subscription inspected fine")
 	}
 }
@@ -485,7 +537,7 @@ func TestPastedVLESSLinksKeepCredentialsAndTransport(t *testing.T) {
 	if !ok || options["path"] != "/proxy" {
 		t.Fatalf("websocket options = %v", node["ws-opts"])
 	}
-	inspection, err := Inspect([]byte(link+"\ntrojan://secret@other.example:443#Singapore\n"), "", nil)
+	inspection, err := Inspect([]byte(link+"\ntrojan://secret@other.example:443#Singapore\n"), "", nil, nil)
 	if err != nil || len(inspection.GetNodes()) != 2 || inspection.GetHasRules() {
 		t.Fatalf("node import = %v, %v", inspection, err)
 	}
@@ -518,7 +570,7 @@ func TestPatternTimeouts(t *testing.T) {
 	if warnings != 2 {
 		t.Fatalf("warnings: %v", result.Report.Warnings)
 	}
-	inspection, err := Inspect(data, pattern, nil)
+	inspection, err := Inspect(data, pattern, nil, nil)
 	if err != nil || len(inspection.Nodes) != 1 || inspection.Nodes[0].Info || len(inspection.Warnings) == 0 {
 		t.Fatalf("inspection: %v, %v", inspection, err)
 	}

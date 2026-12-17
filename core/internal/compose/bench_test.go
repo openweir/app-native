@@ -53,7 +53,7 @@ func BenchmarkInspect(b *testing.B) {
 		b.Run(size.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := Inspect(data, "", nil); err != nil {
+				if _, err := Inspect(data, "", nil, nil); err != nil {
 					b.Fatal(err)
 				}
 			}

@@ -279,4 +279,26 @@ func TestInspectSource(t *testing.T) {
 	if _, err := engine.InspectSource([]byte("proxies: 3\n"), ""); !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("broken source: %v", err)
 	}
+	hongKong := func() string {
+		t.Helper()
+		inspection, err := engine.InspectSource([]byte(nodesSource), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inspection.GetNodes()[1].GetRegion()
+	}
+	for _, test := range []struct{ plan, region string }{
+		{"", "HK"},
+		{`{"version": 1, "region_table": [{"code":"KE","lon":36.8,"lat":-1.3,"names":{"en":"Kenya"},"words":["kenya"]}]}`, compose.OtherRegion},
+		{`{"version": 1}`, "HK"},
+	} {
+		if test.plan != "" {
+			if _, err := engine.Validate(admission.Profile{Composition: composition(test.plan)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := hongKong(); got != test.region {
+			t.Errorf("after plan %q, Hong Kong is in %s", test.plan, got)
+		}
+	}
 }

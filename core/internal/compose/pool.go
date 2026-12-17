@@ -142,7 +142,13 @@ func (f *nameMatcher) matches(name string) bool {
 	return err == nil && found
 }
 
-func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlpb.InspectSourceResponse, error) {
+// Inspect reads a subscription and places its nodes with regionTable, a plan's region_table, or
+// with the built-in table when it is empty.
+func Inspect(data []byte, infoPattern string, template *rules.Client, regionTable json.RawMessage) (*controlpb.InspectSourceResponse, error) {
+	set, err := parseRegionTable(regionTable)
+	if err != nil {
+		return nil, err
+	}
 	filter, err := newInfoFilter(infoPattern)
 	if err != nil {
 		return nil, err
@@ -176,7 +182,7 @@ func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlp
 		out.Nodes = append(out.Nodes, &controlpb.SourceNode{
 			Name:   name,
 			Type:   adapterType(mapping),
-			Region: RegionOf(name),
+			Region: set.of(name),
 			Info:   !mesh && filter.matches(name),
 			Mesh:   mesh,
 		})
@@ -187,34 +193,23 @@ func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlp
 	return out, nil
 }
 
-func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool, set *regionSet) (pool, mesh []*node, err error) {
+// readPool reads the sources' nodes, but those the info filter matches, and places each in a region.
+func readPool(sources []Source, filter *nameMatcher, set *regionSet) ([]*node, error) {
 	var regions map[string]string
 	if len(sources) > 1 {
 		regions = make(map[string]string)
 	}
+	var nodes []*node
 	for index, source := range sources {
 		parsed, err := parseSubscription(source.YAML)
 		if err != nil {
-			return nil, nil, fmt.Errorf("subscription %q: %w", source.Name, err)
+			return nil, fmt.Errorf("subscription %q: %w", source.Name, err)
 		}
 		for original, mapping := range parsed.named {
 			meshOutbound := isMesh(mapping)
 			if !meshOutbound && filter.matches(original) {
 				continue
 			}
-			name := original
-			if taken[name] {
-				name = original + " · " + source.Name
-				for n := 2; taken[name]; n++ {
-					name = original + " · " + source.Name + " " + strconv.Itoa(n)
-				}
-			}
-			taken[name] = true
-			renamed := make(map[string]any, len(mapping))
-			for key, value := range mapping {
-				renamed[key] = value
-			}
-			renamed["name"] = name
 			region, ok := regions[original]
 			if !ok {
 				region = set.of(original)
@@ -223,20 +218,45 @@ func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool, set
 				}
 			}
 			n := &node{
-				name:     name,
 				original: original,
 				source:   index,
 				kind:     adapterType(mapping),
 				region:   region,
-				mapping:  renamed,
+				mapping:  mapping,
 			}
 			if meshOutbound {
 				n.id = meshPrefix + source.ID + "/" + original
-				mesh = append(mesh, n)
-			} else {
-				pool = append(pool, n)
 			}
+			nodes = append(nodes, n)
 		}
 	}
-	return pool, mesh, nil
+	return nodes, nil
+}
+
+// namePool names the nodes readPool read, around the names taken, and splits off the mesh outbounds.
+func namePool(nodes []*node, sources []Source, taken map[string]bool) (pool, mesh []*node) {
+	for _, n := range nodes {
+		name := n.original
+		if taken[name] {
+			source := sources[n.source].Name
+			name = n.original + " · " + source
+			for i := 2; taken[name]; i++ {
+				name = n.original + " · " + source + " " + strconv.Itoa(i)
+			}
+		}
+		taken[name] = true
+		n.name = name
+		renamed := make(map[string]any, len(n.mapping))
+		for key, value := range n.mapping {
+			renamed[key] = value
+		}
+		renamed["name"] = name
+		n.mapping = renamed
+		if n.id != "" {
+			mesh = append(mesh, n)
+		} else {
+			pool = append(pool, n)
+		}
+	}
+	return pool, mesh
 }

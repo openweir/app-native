@@ -58,7 +58,7 @@ func TestVectors(t *testing.T) {
 	}
 	for i := range vectors.Inspect {
 		v := &vectors.Inspect[i]
-		inspection, err := Inspect([]byte(v.YAML), v.InfoFilter, nil)
+		inspection, err := Inspect([]byte(v.YAML), v.InfoFilter, nil, nil)
 		if inspection != nil {
 			inspection.RoutingJson = nil
 		}

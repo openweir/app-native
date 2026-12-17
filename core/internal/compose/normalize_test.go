@@ -78,7 +78,7 @@ rules:
 `
 
 func TestSomeItemsLeftOut(t *testing.T) {
-	inspection, err := Inspect([]byte(someItemsLeftOut), "", nil)
+	inspection, err := Inspect([]byte(someItemsLeftOut), "", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestProfilesThatOnlyRoute(t *testing.T) {
 		t.Fatalf("read %+v", read)
 	}
 	inspection, err := Inspect([]byte("proxies:\n  - {name: a, type: ss, server: s.example, port: 1, cipher: aes-128-gcm, password: p}\n"+
-		"proxy-groups:\n  - {name: P, type: select, proxies: [a]}\n"), "", nil)
+		"proxy-groups:\n  - {name: P, type: select, proxies: [a]}\n"), "", nil, nil)
 	if err != nil || inspection.GetHasRules() || inspection.GetRuleCount() != 1 {
 		t.Fatalf("inspection = %v, %v", inspection, err)
 	}
@@ -203,7 +203,7 @@ func TestFormats(t *testing.T) {
 		if read.Format != formats[name] {
 			t.Errorf("%s: read as %s, want %s", name, read.Format, formats[name])
 		}
-		inspection, err := Inspect(data, "", nil)
+		inspection, err := Inspect(data, "", nil, nil)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue

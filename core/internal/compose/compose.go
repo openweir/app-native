@@ -3,6 +3,7 @@ package compose
 import (
 	"cmp"
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -50,6 +51,8 @@ type Result struct {
 	Config map[string]any
 	Report *controlpb.CompositionReport
 	Lines  []string
+	// RegionTable is the plan's region table, for [Inspect] to place nodes as the composition does.
+	RegionTable json.RawMessage
 }
 
 const (
@@ -115,20 +118,21 @@ func newComposer(composition Composition) (*composer, error) {
 		warp:     composition.Warp,
 		vpnGate:  composition.VpnGate,
 	}
-	taken, err := c.groupNames()
-	if err != nil {
-		return nil, fmt.Errorf("plan: %w", err)
-	}
-	if c.mesh, err = networkNodes(composition.Mesh, taken); err != nil {
-		return nil, err
-	}
-	pool, mesh, err := buildPool(composition.Sources, filter, taken, plan.regions())
+	nodes, err := readPool(composition.Sources, filter, plan.regions())
 	if err != nil {
 		return nil, err
 	}
 	if filter != nil && filter.timedOut {
 		c.warnings = append(c.warnings, &controlpb.CompositionWarning{Reason: "info filter timed out"})
 	}
+	taken, err := c.groupNames(nodes)
+	if err != nil {
+		return nil, fmt.Errorf("plan: %w", err)
+	}
+	if c.mesh, err = networkNodes(composition.Mesh, taken); err != nil {
+		return nil, err
+	}
+	pool, mesh := namePool(nodes, composition.Sources, taken)
 	c.pool, c.mesh = pool, append(c.mesh, mesh...)
 	for _, n := range c.mesh {
 		c.meshByID[n.id] = n
@@ -160,7 +164,7 @@ func assemble(composition Composition, static bool) (*Result, error) {
 	if err := yaml.Unmarshal(baseYAML, &config); err != nil {
 		return nil, fmt.Errorf("base section: %w", err)
 	}
-	result := &Result{Config: config, Report: &controlpb.CompositionReport{Warnings: c.warnings}}
+	result := &Result{Config: config, Report: &controlpb.CompositionReport{Warnings: c.warnings}, RegionTable: c.plan.RegionTable}
 	if static {
 		c.mesh = slices.DeleteFunc(c.mesh, func(network *node) bool {
 			if network.kind == adapterTypes["tailscale"] {
@@ -266,7 +270,9 @@ func (p *Plan) builtinName(id string) string {
 
 func regionCode(id string) string { return strings.TrimPrefix(id, regionPrefix) }
 
-func (c *composer) groupNames() (map[string]bool, error) {
+// groupNames claims the names of the groups the composition emits: the built-in ones, the regions
+// the nodes are in and the custom ones.
+func (c *composer) groupNames(nodes []*node) (map[string]bool, error) {
 	taken := map[string]bool{}
 	for _, name := range reservedNames {
 		taken[name] = true
@@ -291,7 +297,16 @@ func (c *composer) groupNames() (map[string]bool, error) {
 			return nil, err
 		}
 	}
+	placed := map[string]bool{}
+	for _, n := range nodes {
+		if n.id == "" {
+			placed[n.region] = true
+		}
+	}
 	for _, region := range c.plan.regions().list {
+		if !placed[region.Code] {
+			continue
+		}
 		id := regionPrefix + region.Code
 		if err := claim(id, c.name(id)); err != nil {
 			return nil, err

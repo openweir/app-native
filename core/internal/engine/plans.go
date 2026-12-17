@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -19,11 +20,17 @@ import (
 
 func (e *Engine) InspectSource(source []byte, infoFilter string) (*controlpb.InspectSourceResponse, error) {
 	e.template.Refresh()
-	inspection, err := compose.Inspect(source, infoFilter, e.template.Client())
+	inspection, err := compose.Inspect(source, infoFilter, e.template.Client(), e.inspectTable())
 	if err != nil {
 		return nil, invalidConfig(err)
 	}
 	return inspection, nil
+}
+
+func (e *Engine) inspectTable() json.RawMessage {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.regionTable
 }
 
 func (e *Engine) draft(profile admission.Profile) (*admittedConfig, error) {
