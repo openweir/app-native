@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::atomic::AtomicU32;
 use testkit::DevService;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -14,6 +15,23 @@ rules: ['MATCH,Route']\n";
 
 async fn listener() -> TcpListener {
     TcpListener::bind(("127.0.0.1", 0)).await.unwrap()
+}
+
+/// A port for the core's mixed inbound, which opens it for TCP and UDP: free for both, and below
+/// the ephemeral range, where the tests' own connections and DNS lookups take theirs.
+fn free_port() -> u16 {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    loop {
+        let n = std::process::id()
+            .wrapping_mul(97)
+            .wrapping_add(NEXT.fetch_add(1, Ordering::Relaxed));
+        let port = 20_000 + (n % 12_000) as u16;
+        if std::net::TcpListener::bind(("0.0.0.0", port)).is_ok()
+            && std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok()
+        {
+            return port;
+        }
+    }
 }
 
 async fn subscription(yaml: String) -> String {
@@ -85,7 +103,7 @@ async fn development_mode_opens_the_mixed_port_only() {
     assert!(inspection.has_rules);
     let extra = listener().await;
     let other = extra.local_addr().unwrap();
-    let port = listener().await.local_addr().unwrap().port();
+    let port = free_port();
     let mut input = profile(
         format!(
             "external-controller: {other}\nallow-lan: true\ntun: {{enable: true, auto-route: true}}\n{PROFILE}"
@@ -113,14 +131,14 @@ async fn development_mode_opens_the_mixed_port_only() {
 async fn reloads_keep_connections() {
     let service = DevService::start().await.unwrap();
     let backend = service.backend();
-    let port = listener().await.local_addr().unwrap().port();
+    let port = free_port();
     let mut input = profile(PROFILE.into(), port);
     backend.start(&input).await.unwrap();
     let target = listener().await;
     timeout(Duration::from_secs(10), async {
         let (mut stream, mut peer) = proxy(port, &target).await;
         transfer(&mut stream, &mut peer).await;
-        input.options.mixed_port = listener().await.local_addr().unwrap().port();
+        input.options.mixed_port = free_port();
         input.options.allow_lan = true;
         backend.reload(&input).await.unwrap();
         transfer(&mut peer, &mut stream).await;
@@ -162,7 +180,7 @@ async fn connected() -> (DevService, TempDir, Arc<App>, u16) {
     options.launched_at_login = false;
     let app = App::open(options).unwrap();
     app.set_foreground(true);
-    let port = listener().await.local_addr().unwrap().port();
+    let port = free_port();
     app.settings
         .update(SettingsPatch {
             mixed_port: Some(port),
@@ -198,7 +216,7 @@ async fn mixed_port_and_lan() {
             .is_err()
     );
     assert_eq!(app.shared._settings.current().mixed_port, port);
-    let next = listener().await.local_addr().unwrap().port();
+    let next = free_port();
     app.settings
         .update(SettingsPatch {
             mixed_port: Some(next),
@@ -433,7 +451,7 @@ async fn plan_routes_a_nodes_only_subscription() {
     let service = DevService::start().await.unwrap();
     let dir = TempDir::new();
     let app = App::open(config(&dir, service.backend())).unwrap();
-    let port = listener().await.local_addr().unwrap().port();
+    let port = free_port();
     app.settings
         .update(SettingsPatch {
             mixed_port: Some(port),
