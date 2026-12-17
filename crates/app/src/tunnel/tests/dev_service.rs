@@ -319,7 +319,7 @@ async fn login_connection_with_real_core() {
     app.quit(QuitReason::Shutdown).await;
     drop(app);
     let mut login = config(&dir, service.backend());
-    login.login_item = Arc::new(Item(Some(true)));
+    login.login_item = Arc::new(Item(Some(true.into())));
     let app = App::open(login).unwrap();
     wait(&app, |state| state.phase == Phase::Connected).await;
     app.tunnel.disconnect().await.unwrap();

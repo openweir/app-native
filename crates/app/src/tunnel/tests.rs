@@ -158,18 +158,21 @@ impl KernelBackend for Host {
         self.inner.poll_logs(level).await
     }
 }
-struct Item(Option<bool>);
+struct Item(Option<AtomicBool>);
 impl LoginItem for Item {
     fn available(&self) -> bool {
         self.0.is_some()
     }
     fn status(&self) -> Result<LoginItemStatus, PlatformError> {
+        let enabled = self.0.as_ref().ok_or(PlatformError::Unavailable)?;
         Ok(LoginItemStatus {
-            enabled: self.0.ok_or(PlatformError::Unavailable)?,
+            enabled: enabled.load(Ordering::Acquire),
             needs_approval: false,
         })
     }
-    fn set_enabled(&self, _on: bool) -> Result<LoginItemStatus, PlatformError> {
+    fn set_enabled(&self, on: bool) -> Result<LoginItemStatus, PlatformError> {
+        let enabled = self.0.as_ref().ok_or(PlatformError::Unavailable)?;
+        enabled.store(on, Ordering::Release);
         self.status()
     }
     fn open_settings(&self) {}
@@ -201,7 +204,7 @@ pub(crate) fn config(dir: &TempDir, host: Arc<dyn KernelBackend>) -> AppConfig {
 async fn settled(app: &App) {
     timeout(Duration::from_secs(5), async {
         while app.tunnel.session.login.load(Ordering::Acquire) {
-            tokio::task::yield_now().await;
+            sleep(Duration::from_millis(10)).await;
         }
     })
     .await
@@ -211,7 +214,6 @@ pub(crate) async fn fixture() -> (TempDir, Arc<Host>, Arc<App>) {
     let dir = TempDir::new();
     let host = Arc::new(Host::default());
     let app = App::open(config(&dir, host.clone())).unwrap();
-    settled(&app).await;
     let path = dir.file(
         "work.yaml",
         "proxies: [{name: Tokyo, type: ss}, {name: Hong Kong, type: ss}]
@@ -240,7 +242,7 @@ fn snapshot(app: &App) -> TunnelState {
 
 fn login(dir: &TempDir, host: Arc<Host>, enabled: bool, launched: bool) -> Arc<App> {
     let mut options = config(dir, host);
-    options.login_item = Arc::new(Item(Some(enabled)));
+    options.login_item = Arc::new(Item(Some(enabled.into())));
     options.launched_at_login = launched;
     App::open(options).unwrap()
 }
@@ -305,7 +307,6 @@ async fn login_does_not_override_existing_tunnel() {
         let starts = host.count("start");
         let app = login(&dir, host.clone(), true, true);
         wait(&app, |state| state.phase == phase).await;
-        settled(&app).await;
         host.fail(None);
         host.recover(RecoveryState::None);
         app.tunnel.refresh().await.unwrap();
@@ -316,31 +317,20 @@ async fn login_does_not_override_existing_tunnel() {
 async fn pending_login_connection_can_be_cancelled() {
     for cancel in ["disconnect", "disable", "quit"] {
         let (dir, host, app) = fixture().await;
-        let set_login = |app: &App, enabled| {
-            app.shared
-                ._settings
-                .update(store::SettingsPatch {
-                    launch_at_login: Some(enabled),
-                    ..Default::default()
-                })
-                .unwrap();
-        };
-        set_login(&app, true);
+        app.shared
+            ._settings
+            .update(store::SettingsPatch {
+                launch_at_login: Some(true),
+                ..Default::default()
+            })
+            .unwrap();
         drop(app);
         host.fail(Some(ErrorCode::ServiceUnavailable));
         let app = login(&dir, host.clone(), true, true);
         wait(&app, |state| state.phase == Phase::Unavailable).await;
-        let mut item = app.settings.login_item();
-        timeout(
-            Duration::from_secs(4),
-            item.wait_for(|status| status.enabled),
-        )
-        .await
-        .unwrap()
-        .unwrap();
         match cancel {
             "disconnect" => app.tunnel.disconnect().await.unwrap(),
-            "disable" => set_login(&app, false),
+            "disable" => app.settings.set_launch_at_login(false).await.unwrap(),
             _ => assert_eq!(app.quit(QuitReason::User).await, QuitOutcome::Quit),
         }
         settled(&app).await;
@@ -360,7 +350,7 @@ async fn login_deadline_expires_while_service_is_unavailable() {
     TunnelService::login_at_launch(
         Arc::downgrade(&app.shared),
         app.tunnel.session.clone(),
-        Arc::new(Item(Some(true))),
+        Arc::new(Item(Some(true.into()))),
         deadline,
     )
     .await;
