@@ -330,6 +330,14 @@ async fn pending_login_connection_can_be_cancelled() {
         host.fail(Some(ErrorCode::ServiceUnavailable));
         let app = login(&dir, host.clone(), true, true);
         wait(&app, |state| state.phase == Phase::Unavailable).await;
+        let mut item = app.settings.login_item();
+        timeout(
+            Duration::from_secs(4),
+            item.wait_for(|status| status.enabled),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         match cancel {
             "disconnect" => app.tunnel.disconnect().await.unwrap(),
             "disable" => set_login(&app, false),
