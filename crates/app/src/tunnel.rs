@@ -273,9 +273,6 @@ impl Session {
                         let next = preferences.borrow_and_update().clone();
                         previous.mode.clone_from(&next.mode);
                         if previous == next { continue; }
-                        if previous.launch_at_login && !next.launch_at_login {
-                            self.login.store(false, Ordering::Release);
-                        }
                         previous = next;
                         ticks = 0;
                     }
@@ -422,6 +419,10 @@ impl TunnelService {
         self._shared
             .run(async move { session.refresh().await })
             .await
+    }
+
+    pub(super) fn cancel_login(&self) {
+        self.session.login.store(false, Ordering::Release);
     }
 
     pub(super) async fn quit(&self, reason: QuitReason) -> QuitOutcome {

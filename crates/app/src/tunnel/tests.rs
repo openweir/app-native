@@ -315,12 +315,17 @@ async fn login_does_not_override_existing_tunnel() {
 }
 #[tokio::test]
 async fn pending_login_connection_can_be_cancelled() {
-    for cancel in ["disconnect", "disable", "quit"] {
+    for (cancel, saved) in [
+        ("disconnect", true),
+        ("disable", true),
+        ("disable", false),
+        ("quit", true),
+    ] {
         let (dir, host, app) = fixture().await;
         app.shared
             ._settings
             .update(store::SettingsPatch {
-                launch_at_login: Some(true),
+                launch_at_login: Some(saved),
                 ..Default::default()
             })
             .unwrap();
@@ -333,7 +338,7 @@ async fn pending_login_connection_can_be_cancelled() {
             "disable" => app.settings.set_launch_at_login(false).await.unwrap(),
             _ => assert_eq!(app.quit(QuitReason::User).await, QuitOutcome::Quit),
         }
-        settled(&app).await;
+        assert!(!app.tunnel.session.login.load(Ordering::Acquire));
         host.fail(None);
         if cancel != "quit" {
             app.tunnel.refresh().await.unwrap();

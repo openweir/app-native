@@ -267,6 +267,7 @@ impl SettingsService {
         let item = shared.config.login_item.clone();
         let login = self.login.clone();
         let store = shared._settings.clone();
+        let tunnel = self.tunnel.clone();
         tokio::task::spawn_blocking(move || {
             let result = match on {
                 Some(value) => item.set_enabled(value),
@@ -282,6 +283,9 @@ impl SettingsService {
                     false,
                 )
             })?;
+            if !state.enabled {
+                tunnel.cancel_login();
+            }
             let saved = store.update(store::SettingsPatch {
                 launch_at_login: Some(state.enabled),
                 ..Default::default()
