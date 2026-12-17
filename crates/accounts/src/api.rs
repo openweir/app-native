@@ -8,6 +8,15 @@ use std::{
 };
 use wire::Body;
 
+/// The UI language, then the ones a provider that lacks it should answer in instead.
+fn accept_language(tag: String) -> String {
+    match tag.as_str() {
+        "en-US" | "zh-CN" => tag,
+        "zh-TW" => "zh-TW, zh-CN;q=0.9, en-US;q=0.8".into(),
+        _ => format!("{tag}, en-US;q=0.8"),
+    }
+}
+
 #[cfg(test)]
 mod tests;
 mod wire;
@@ -200,7 +209,7 @@ impl HttpProviderApi {
         body: Option<Body<'_>>,
     ) -> Result<Response, ProviderError> {
         let download = matches!(endpoint, Endpoint::Config(_) | Endpoint::Link);
-        let mut headers = vec![(header::ACCEPT_LANGUAGE, (self.locale)())];
+        let mut headers = vec![(header::ACCEPT_LANGUAGE, accept_language((self.locale)()))];
         let mut scrub = vec![url.to_string(), url.path().to_owned()];
         if let Some(query) = url.query() {
             scrub.push(query.to_owned());

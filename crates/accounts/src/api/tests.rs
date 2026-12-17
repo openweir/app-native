@@ -187,7 +187,12 @@ async fn accept_language_follows_the_ui_language() {
     let languages = Mutex::new(["en-US", "zh-CN", "zh-TW", "pt-BR"].into_iter());
     api.locale = Arc::new(move || languages.lock().unwrap().next().unwrap().into());
     let (base, mut requests) = script([0; 4].map(|_| PANEL.into_response())).await;
-    for language in ["en-US", "zh-CN", "zh-TW", "pt-BR"] {
+    for language in [
+        "en-US",
+        "zh-CN",
+        "zh-TW, zh-CN;q=0.9, en-US;q=0.8",
+        "pt-BR, en-US;q=0.8",
+    ] {
         api.site(&base).await.unwrap();
         assert_eq!(
             requests.try_recv().unwrap().0.headers["accept-language"],
