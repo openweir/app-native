@@ -85,7 +85,7 @@ jobs:
       - if: matrix.app != 'android'
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
       - if: matrix.app != 'android'
         working-directory: core
         run: |
