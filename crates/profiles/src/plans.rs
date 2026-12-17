@@ -47,7 +47,20 @@ pub(crate) fn blank(mut plan: Plan) -> Plan {
     plan
 }
 
+fn remove_test_defaults(options: &mut Value) {
+    if let Some(options) = options.as_object_mut() {
+        for key in ["url", "interval", "timeout", "tolerance"] {
+            options.remove(key);
+        }
+    }
+}
+
 pub(crate) fn copy_plan(mut plan: Plan, name: &str) -> Plan {
+    if plan.source_id.is_some() {
+        for group in &mut plan.groups {
+            remove_test_defaults(&mut group.options);
+        }
+    }
     plan.id = new_id("p");
     plan.source_id = None;
     plan.name = name.into();
@@ -203,7 +216,20 @@ pub fn plan_json(plan: &Plan, lang: i18n::Lang) -> String {
         .collect();
     let mut document =
         json!({"version": 1, "locale": lang.id(), "names": names, "fallback": plan.fallback});
-    document["groups"] = Value::Array(plan.groups.iter().map(group_entry).collect());
+    document["groups"] = Value::Array(
+        plan.groups
+            .iter()
+            .map(|group| {
+                let mut entry = group_entry(group);
+                if plan.source_id.is_some()
+                    && let Some(options) = entry.get_mut("options")
+                {
+                    remove_test_defaults(options);
+                }
+                entry
+            })
+            .collect(),
+    );
     document["rules"] = Value::Array(plan.rules.iter().filter_map(rule_entry).collect());
     let mut providers = serde_json::Map::new();
     for entry in document["rules"].as_array().unwrap() {

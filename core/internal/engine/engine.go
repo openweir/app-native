@@ -73,8 +73,8 @@ type Engine struct {
 	// regionTable is the region table the last admitted composition's plan carried.
 	regionTable json.RawMessage
 
-	tcpMu     sync.Mutex
-	tcpDelays map[string]tcpResult
+	probeMu      sync.Mutex
+	probeResults map[probeKey]probeResult
 
 	meshMu     sync.Mutex
 	mesh       map[string]*meshOutbound

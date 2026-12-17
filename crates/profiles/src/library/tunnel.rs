@@ -155,6 +155,7 @@ impl Tunnel {
         let backend = self.core.deps.backend.clone();
         let mut changes = self.core.state.subscribe();
         let lock = self.core.lock.clone();
+        let events = self.choice_events.clone();
         let (key, group, member) = (key.to_owned(), group.to_owned(), member.to_owned());
         tokio::spawn(async move {
             tokio::select! {
@@ -166,10 +167,13 @@ impl Tunnel {
                     apply_choice(backend.as_ref(), &group, &member).await;
                 } => (),
             }
+            events.send_replace(());
         });
         Ok(true)
     }
-
+    pub fn choice_events(&self) -> watch::Receiver<()> {
+        self.choice_events.subscribe()
+    }
     pub fn pending_choices(&self, key: &str) -> BTreeMap<String, String> {
         let mut pending = self.pending.lock().unwrap();
         pending.retain(|_, choice| !choice.cancel.is_closed());
@@ -298,6 +302,9 @@ impl Tunnel {
         let mut config = core.current_config(&core.state.borrow())?;
         let current = core.deps.settings.current();
         let settings = settings.unwrap_or(&current);
+        if let ConfigSource::Composition(input) = &mut config.source {
+            input.url_test = Some(url_test(settings));
+        }
         apply_ip_stack(&mut config, settings);
         config.options = RunOptions {
             selections: config.options.selections,

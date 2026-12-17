@@ -1,7 +1,7 @@
 use super::*;
 mod configuration;
 mod policy;
-pub use policy::{DelayOptions, DelayResult, PolicyPanel};
+pub use policy::{DelayResult, PolicyPanel};
 mod local;
 pub use local::PlaceNamesZh;
 #[cfg(test)]
@@ -11,10 +11,10 @@ use profiles::regions::{self, region_of};
 use std::collections::HashMap;
 
 pub(super) fn delay_test(settings: &store::Settings) -> client::DelayTest {
-    if settings.delay_test == "tcp" {
-        client::DelayTest::Tcp
-    } else {
-        client::DelayTest::Http
+    match settings.delay_test.as_str() {
+        "tcp" => client::DelayTest::Tcp,
+        "icmp" => client::DelayTest::Icmp,
+        _ => client::DelayTest::Connect,
     }
 }
 
@@ -64,6 +64,8 @@ fn group_view(
         kind: group.kind.clone(),
         now: group.now.clone(),
         selectable: group.selectable(),
+        follow: None,
+        applying: false,
         auto_member,
         regions,
         others,
@@ -199,15 +201,27 @@ impl HomeService {
         self.measure(group, None).await
     }
 
-    pub async fn measure(
+    pub async fn choose_region(&self, group: String, region: String) -> Result<(), AppError> {
+        let session = self.tunnel.session.clone();
+        self.tunnel
+            ._shared
+            .run(async move { session.panel.choose_region(&group, &region).await })
+            .await
+    }
+
+    pub async fn test_nodes(&self, names: Vec<String>) -> Result<DelayResult, AppError> {
+        self.measure(None, Some(names)).await
+    }
+
+    async fn measure(
         &self,
         group: Option<String>,
-        options: Option<DelayOptions>,
+        names: Option<Vec<String>>,
     ) -> Result<DelayResult, AppError> {
         let shared = &self.tunnel._shared;
         let session = self.tunnel.session.clone();
         shared
-            .run(async move { session.panel.measure(group, options).await })
+            .run(async move { session.panel.measure(group, names).await })
             .await
     }
 

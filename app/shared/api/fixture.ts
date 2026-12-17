@@ -21,7 +21,9 @@ export function createFixture(): Api.OpenWeir {
   const preferences = signal<Api.SettingsView>({
     language: "system", appearance: "system", closeAction: "hide", launchAtLogin: false,
     tun: false, systemProxy: true, mixedPort: 7890, allowLan: false, tunStack: "profile",
-    includeAllNetworks: false, warpProtocol: "auto", delayTest: "http", perAppMode: "off",
+    includeAllNetworks: false, warpProtocol: "auto", delayTest: "connect",
+    urlTestInterval: 600, urlTestTimeout: 3, urlTestTolerance: 0,
+    urlTestUrl: "http://www.gstatic.com/generate_204", perAppMode: "off",
     perAppPackages: [], notifications: true, tunnelSettings: "{}", networkSettings: "{}", desktopSettings: "{}",
   });
   const secrets = new Map<string, string>();
@@ -303,7 +305,7 @@ export function createFixture(): Api.OpenWeir {
           const global = mode() === "global";
           const now = global ? globalSelected() : selected();
           return { source: started() ? "kernel" : "configuration", mode: mode(), groups: mode() === "direct" ? [] : [{
-            name: global ? "GLOBAL" : "Proxy", kind: "Selector", now, selectable: true, others: global ? ["DIRECT"] : [],
+            name: global ? "GLOBAL" : "Proxy", kind: "Selector", now, follow: null, applying: false, selectable: true, others: global ? ["DIRECT"] : [],
             regions: regions.map(({ code, name }, index) => ({ code, nodes: [{ name, kind: "Proxy",
               selected: name === now, delayMs: measured() ? [147, 64][index] : null }] })),
           }] };
@@ -311,9 +313,14 @@ export function createFixture(): Api.OpenWeir {
       },
       async selectProxy(group, proxy) { (group === "GLOBAL" ? globalSelected : selected).set(proxy); },
       async delayProgress() { return () => ({ done: 0, total: 0 }); },
-      async testDelays(_group, options) {
+      async chooseRegion(group, region) {
+        const node = regions.find(item => item.code === region);
+        if (node) (group === "GLOBAL" ? globalSelected : selected).set(node.name);
+      },
+      async testNodes() { return this.testDelays(); },
+      async testDelays() {
         measured.set(true);
-        const method = options?.method ?? "url";
+        const method = preferences().delayTest;
         return { method: started() ? method : "tcp", fallback: !started() && method !== "tcp" };
       },
       regions: () => regions, async flag() { return null; },

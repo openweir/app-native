@@ -297,6 +297,7 @@ fn group(name: &str, kind: &str, now: &str, members: &[(&str, &str)]) -> ProxyGr
                 kind: kind.into(),
                 delay_ms: Some(68),
                 tcp_delay_ms: None,
+                icmp_delay_ms: None,
             })
             .collect(),
     }
@@ -325,7 +326,7 @@ fn groups() -> Vec<ProxyGroup> {
     ]
 }
 fn smart() -> HomePanel {
-    panel(Mode::Rule, &groups(), DelayTest::Http)
+    panel(Mode::Rule, &groups(), DelayTest::Connect)
 }
 #[test]
 fn nested_groups_resolve_to_the_final_proxy() {
@@ -404,11 +405,11 @@ async fn the_automatic_member_is_a_switch_in_its_group() {
 #[test]
 fn the_panel_follows_the_mode() {
     assert!(
-        panel(Mode::Direct, &groups(), DelayTest::Http)
+        panel(Mode::Direct, &groups(), DelayTest::Connect)
             .groups
             .is_empty()
     );
-    let global = panel(Mode::Global, &groups(), DelayTest::Http);
+    let global = panel(Mode::Global, &groups(), DelayTest::Connect);
     assert_eq!(global.groups.len(), 1);
     assert_eq!(global.groups[0].name, "GLOBAL");
     assert_eq!(smart().groups.len(), 3);
@@ -451,10 +452,10 @@ async fn tcp_delay_tests() {
         })
         .unwrap();
     app.home.test_delays(Some("Pick".into())).await.unwrap();
-    assert_eq!(host.count("health_check"), 1);
+    assert!(host.count("test_delay") > 0);
     let raw = host.list_groups().await.unwrap();
     let pick = raw.iter().find(|group| group.name == "Pick").unwrap();
-    assert!(pick.proxies[0].tcp_delay_ms.is_some());
+    assert!(pick.proxies.iter().any(|p| p.tcp_delay_ms.is_some()));
     assert_eq!(
         *app.home.panel().borrow(),
         panel(Mode::Rule, &raw, DelayTest::Tcp)
@@ -578,6 +579,17 @@ async fn a_saved_choice_survives_a_stale_refresh_and_retries() {
     pending_pick(&app, &host).await;
     app.tunnel.refresh().await.unwrap();
     assert_eq!(app.home.panel().borrow().groups[0].now, "Hong Kong");
+    assert!(app.home.panel().borrow().groups[0].applying);
+    let mut updates = app.home.panel();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(4),
+        updates.wait_for(|p| !p.groups[0].applying),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    app.tunnel.refresh().await.unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "Hong Kong");
     wait_for_member(&host, "Hong Kong").await;
     assert_eq!(host.count("select_proxy"), 2);
 }
@@ -666,4 +678,147 @@ async fn a_kernel_report_retires_the_overlay_before_the_next_retry() {
     host.select_proxy("Pick", "Tokyo").await.unwrap();
     app.tunnel.refresh().await.unwrap();
     assert_eq!(app.home.panel().borrow().groups[0].now, "Tokyo");
+}
+
+#[tokio::test]
+async fn region_follow_reopens_and_manual_selection_clears_it() {
+    let (dir, host, app) = fixture().await;
+    offline_group(&app, |n| n == "Pick").await;
+    app.home
+        .choose_region("Pick".into(), "HK".into())
+        .await
+        .unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "Hong Kong");
+    drop(app);
+    let app = App::open(config(&dir, host.clone())).unwrap();
+    assert_eq!(offline(&app).await.groups[0].follow.as_deref(), Some("HK"));
+    app.home
+        .select_proxy("Pick".into(), "Tokyo".into())
+        .await
+        .unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].follow, None);
+    app.home
+        .choose_region("Pick".into(), "HK".into())
+        .await
+        .unwrap();
+    let mut view = app.home.panel();
+    store::Profiles(&app.shared._library.dependencies().db)
+        .write_override(
+            None,
+            "proxy-groups: [{name: Pick, type: select, proxies: [Tokyo]}]",
+        )
+        .unwrap();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        view.wait_for(|p| {
+            p.groups
+                .first()
+                .is_some_and(|g| g.follow.is_none() && g.now == "Tokyo")
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+}
+
+#[tokio::test]
+async fn targeted_kernel_probes_do_not_report_progress() {
+    let (_dir, host, app) = fixture().await;
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    app.shared
+        ._settings
+        .update(store::SettingsPatch {
+            delay_test: Some("icmp".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let progress = app.home.delay_progress();
+    app.home.test_nodes(vec!["Tokyo".into()]).await.unwrap();
+    assert!(!progress.has_changed().unwrap());
+    assert_eq!(host.count("test_delay"), 1);
+    let view = app.home.panel().borrow().clone();
+    for node in view.groups[0].regions.iter().flat_map(|r| &r.nodes) {
+        assert_eq!(node.delay_ms.is_some(), node.name == "Tokyo");
+    }
+}
+
+#[tokio::test]
+async fn follow_switches_to_the_only_measured_node() {
+    let dir = TempDir::new();
+    let host = Arc::new(Host::default());
+    let app = App::open(config(&dir, host.clone())).unwrap();
+    let path = dir.file(
+        "region.yaml",
+        "proxies: [{name: Tokyo A, type: ss}, {name: Tokyo B, type: ss}]
+proxy-groups: [{name: Pick, type: select, proxies: [Tokyo A, Tokyo B]}]
+rules: ['MATCH,Pick']\n",
+    );
+    app.shared
+        ._library
+        .profiles
+        .import_file(&path)
+        .await
+        .unwrap();
+    app.shared
+        ._library
+        .profiles
+        .use_plan("subscription", &[])
+        .await
+        .unwrap();
+    app.shared
+        ._settings
+        .update(store::SettingsPatch {
+            delay_test: Some("tcp".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    app.home
+        .choose_region("Pick".into(), "JP".into())
+        .await
+        .unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "Tokyo A");
+    app.home.test_nodes(vec!["Tokyo B".into()]).await.unwrap();
+    let view = app.home.panel().borrow().clone();
+    assert_eq!(view.groups[0].now, "Tokyo B");
+    assert_eq!(view.groups[0].follow.as_deref(), Some("JP"));
+    wait_for_member(&host, "Tokyo B").await;
+}
+
+#[tokio::test]
+async fn offline_targeted_icmp_uses_the_saved_method_or_tcp_fallback() {
+    let dir = TempDir::new();
+    let app = App::open(config(&dir, Arc::new(Host::default()))).unwrap();
+    let path = dir.file(
+        "offline.yaml",
+        "proxies:
+  - {name: Tokyo A, type: ss, server: 127.0.0.1, port: 1}
+  - {name: Tokyo B, type: ss, server: 127.0.0.1, port: 2}
+",
+    );
+    app.shared
+        ._library
+        .profiles
+        .import_file(&path)
+        .await
+        .unwrap();
+    offline(&app).await;
+    app.shared
+        ._settings
+        .update(store::SettingsPatch {
+            delay_test: Some("icmp".into()),
+            url_test_timeout: Some(1),
+            ..Default::default()
+        })
+        .unwrap();
+    let progress = app.home.delay_progress();
+    let result = app.home.test_nodes(vec!["Tokyo A".into()]).await.unwrap();
+    assert_eq!(result.method, if result.fallback { "tcp" } else { "icmp" });
+    assert!(!progress.has_changed().unwrap());
+    let panel = app.home.panel().borrow().clone();
+    let nodes = &panel.groups[0].regions[0].nodes;
+    assert!(nodes[0].delay_ms.is_some());
+    assert!(nodes[1].delay_ms.is_none());
 }

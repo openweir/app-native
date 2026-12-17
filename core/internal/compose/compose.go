@@ -18,6 +18,7 @@ import (
 var baseYAML []byte
 
 type Composition struct {
+	UrlTest    *controlpb.UrlTestSettings
 	Sources    []Source
 	InfoFilter string
 	Plan       []byte
@@ -31,11 +32,11 @@ func FromMessage(request *controlpb.Composition) *Composition {
 		return nil
 	}
 	out := &Composition{
-		InfoFilter: request.GetInfoFilter(),
-		Plan:       []byte(request.GetPlanJson()),
-		Warp:       request.GetEgress().GetWarp(),
-		VpnGate:    request.GetEgress().GetVpnGate(),
-		Mesh:       request.GetMesh(),
+		UrlTest: request.GetUrlTest(), InfoFilter: request.GetInfoFilter(),
+		Plan:    []byte(request.GetPlanJson()),
+		Warp:    request.GetEgress().GetWarp(),
+		VpnGate: request.GetEgress().GetVpnGate(),
+		Mesh:    request.GetMesh(),
 	}
 	for _, source := range request.GetSources() {
 		out.Sources = append(out.Sources, Source{
@@ -80,6 +81,7 @@ type group struct {
 func (g *group) empty() bool { return len(g.nodes) == 0 && len(g.others) == 0 }
 
 type composer struct {
+	urlTest     *controlpb.UrlTestSettings
 	warnings    []*controlpb.CompositionWarning
 	plan        *Plan
 	sources     []Source
@@ -111,6 +113,7 @@ func newComposer(composition Composition) (*composer, error) {
 		return nil, fmt.Errorf("vpngate: %w", err)
 	}
 	c := &composer{
+		urlTest:  composition.UrlTest,
 		plan:     plan,
 		sources:  composition.Sources,
 		byID:     map[string]*group{},
@@ -547,17 +550,29 @@ func (c *composer) groupConfigs(report *controlpb.CompositionReport, static bool
 
 func (c *composer) applyOptions(config map[string]any, planned *PlanGroup) {
 	options := planned.Options
-	if url := cmp.Or(options.URL, c.plan.TestURL); url != "" {
-		config["url"] = url
+	if planned.Type == "select" {
+		if url := cmp.Or(options.URL, c.plan.TestURL); url != "" {
+			config["url"] = url
+		}
 	}
-	if options.Interval > 0 {
-		config["interval"] = options.Interval
-	}
-	if options.Tolerance > 0 && planned.Type == "url-test" {
-		config["tolerance"] = options.Tolerance
-	}
-	if options.Timeout > 0 {
-		config["timeout"] = options.Timeout
+	if planned.Type == "url-test" || planned.Type == "fallback" || planned.Type == "load-balance" {
+		s := c.urlTest
+		if url := cmp.Or(options.URL, s.GetUrl(), c.plan.TestURL); url != "" {
+			config["url"] = url
+		}
+		if interval := cmp.Or(options.Interval, int(s.GetInterval())); interval > 0 {
+			config["interval"] = interval
+		}
+		if timeout := cmp.Or(options.Timeout, int(s.GetTimeoutMs())); timeout > 0 {
+			config["timeout"] = timeout
+		}
+		if planned.Type == "url-test" {
+			if options.Tolerance != nil {
+				config["tolerance"] = *options.Tolerance
+			} else if s != nil {
+				config["tolerance"] = int(s.GetTolerance())
+			}
+		}
 	}
 	if options.Lazy != nil {
 		config["lazy"] = *options.Lazy

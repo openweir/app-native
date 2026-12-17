@@ -558,7 +558,8 @@ rule-providers:
             "node_order":[{"name":"HK-1","after":1}]})
     );
     assert_eq!(east["type"], "url-test");
-    assert_eq!(east["options"]["interval"], 120);
+    assert!(east["options"].get("interval").is_none());
+    assert_eq!(config.url_test.as_ref().unwrap().interval, 600);
     assert_eq!(east["options"]["lazy"], false);
     assert_eq!(data["groups"][1]["members"]["all"], true);
     assert_eq!(

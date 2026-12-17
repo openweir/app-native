@@ -25,6 +25,8 @@ impl From<&app::HomePanel> for HomePanel {
                     kind: group.kind.clone(),
                     now: group.now.clone(),
                     selectable: group.selectable,
+                    follow: group.follow.clone(),
+                    applying: group.applying,
                     auto_member: group.auto_member.clone(),
                     others: group.others.clone(),
                     regions: group
@@ -140,8 +142,13 @@ impl From<&app::SettingsView> for SettingsView {
             },
             include_all_networks: value.include_all_networks,
             warp_protocol: value.warp_protocol.clone(),
+            url_test_interval: value.url_test_interval.into(),
+            url_test_timeout: value.url_test_timeout.into(),
+            url_test_tolerance: value.url_test_tolerance.into(),
+            url_test_url: value.url_test_url.clone(),
             delay_test: match value.delay_test {
-                app::DelayTest::Http => DelayTest::Http,
+                app::DelayTest::Connect => DelayTest::Connect,
+                app::DelayTest::Icmp => DelayTest::Icmp,
                 app::DelayTest::Tcp => DelayTest::Tcp,
             },
             per_app_mode: match value.per_app_mode {

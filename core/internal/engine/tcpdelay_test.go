@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -179,5 +180,44 @@ func TestTCPTestDelay(t *testing.T) {
 	}
 	if err := engine.HealthCheck(ctx, "PROXY", unknown); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("HealthCheck with an unknown test = %v", err)
+	}
+}
+
+func TestICMPLoopback(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if echo(ctx, netip.MustParseAddr("127.0.0.1"), "", 0) == 0 {
+		t.Skip("loopback ping unavailable")
+	}
+	engine := openEngine(t, admission.TunNone)
+	startTCPProfile(t, engine)
+	const test = controlpb.DelayTest_DELAY_TEST_ICMP
+	if delay, err := engine.TestDelay(t.Context(), "inner", "", time.Second, test); err != nil || delay == 0 {
+		t.Fatalf("echo %d: %v", delay, err)
+	}
+	if err := engine.HealthCheck(t.Context(), "PROXY", test); err != nil {
+		t.Fatal(err)
+	}
+	g, err := engine.GetGroup("PROXY", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range g.Proxies {
+		switch p.Name {
+		case "live", "dead":
+			if p.GetIcmpDelayMs() == 0 || p.TcpDelayMs != nil {
+				t.Errorf("echo: %v", p)
+			}
+		case "DIRECT", "chained":
+			if p.IcmpDelayMs != nil {
+				t.Errorf("unexpected result: %v", p)
+			}
+		}
+	}
+}
+
+func TestProbeInterface(t *testing.T) {
+	if probeInterface(netip.MustParseAddr("192.0.2.1"), "physical") != "physical" || probeInterface(netip.MustParseAddr("::1"), "physical") != "" {
+		t.Fatal("incorrect interface")
 	}
 }

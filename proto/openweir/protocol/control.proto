@@ -164,6 +164,13 @@ message Composition {
   string plan_json = 3;
   Egress egress = 4;
   repeated MeshNetwork mesh = 5;
+  UrlTestSettings url_test = 6;
+}
+message UrlTestSettings {
+  string url = 1;
+  uint32 interval = 2;
+  uint32 timeout_ms = 3;
+  uint32 tolerance = 4;
 }
 message MeshNetwork {
   string id = 1;
@@ -302,12 +309,14 @@ enum GroupSort {
 enum DelayTest {
   DELAY_TEST_UNSPECIFIED = 0;
   DELAY_TEST_TCP = 1;
+  DELAY_TEST_ICMP = 2;
 }
 message Proxy {
   string name = 1;
   string type = 2;
   optional uint32 delay_ms = 3;
   optional uint32 tcp_delay_ms = 4;
+  optional uint32 icmp_delay_ms = 5;
 }
 message ProxyGroup {
   string name = 1;

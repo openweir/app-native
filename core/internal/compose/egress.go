@@ -168,8 +168,6 @@ func (c *composer) vpnGateExit(report *controlpb.CompositionReport) ([]any, map[
 		group["type"] = "fallback"
 		delete(group, "strategy")
 	}
-	if c.plan.TestURL != "" {
-		group["url"] = c.plan.TestURL
-	}
+	c.applyOptions(group, &PlanGroup{Type: group["type"].(string)})
 	return outbounds, group
 }

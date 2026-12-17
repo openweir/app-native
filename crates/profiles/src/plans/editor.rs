@@ -52,14 +52,7 @@ fn parse_routing(name: &str, data: &Value, nodes: &[client::SourceNode]) -> Opti
         .iter()
         .map(|group| {
             let mut settings = json!({});
-            for key in [
-                "interval",
-                "url",
-                "tolerance",
-                "timeout",
-                "lazy",
-                "strategy",
-            ] {
+            for key in ["lazy", "strategy"] {
                 if let Some(value) = group.get(key) {
                     settings[key] = value.clone();
                 }

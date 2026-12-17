@@ -451,6 +451,7 @@ type DelayTest int32
 const (
 	DelayTest_DELAY_TEST_UNSPECIFIED DelayTest = 0
 	DelayTest_DELAY_TEST_TCP         DelayTest = 1
+	DelayTest_DELAY_TEST_ICMP        DelayTest = 2
 )
 
 // Enum value maps for DelayTest.
@@ -458,10 +459,12 @@ var (
 	DelayTest_name = map[int32]string{
 		0: "DELAY_TEST_UNSPECIFIED",
 		1: "DELAY_TEST_TCP",
+		2: "DELAY_TEST_ICMP",
 	}
 	DelayTest_value = map[string]int32{
 		"DELAY_TEST_UNSPECIFIED": 0,
 		"DELAY_TEST_TCP":         1,
+		"DELAY_TEST_ICMP":        2,
 	}
 )
 
@@ -2239,6 +2242,7 @@ type Composition struct {
 	PlanJson      string                 `protobuf:"bytes,3,opt,name=plan_json,json=planJson,proto3" json:"plan_json,omitempty"`
 	Egress        *Egress                `protobuf:"bytes,4,opt,name=egress,proto3" json:"egress,omitempty"`
 	Mesh          []*MeshNetwork         `protobuf:"bytes,5,rep,name=mesh,proto3" json:"mesh,omitempty"`
+	UrlTest       *UrlTestSettings       `protobuf:"bytes,6,opt,name=url_test,json=urlTest,proto3" json:"url_test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2308,6 +2312,81 @@ func (x *Composition) GetMesh() []*MeshNetwork {
 	return nil
 }
 
+func (x *Composition) GetUrlTest() *UrlTestSettings {
+	if x != nil {
+		return x.UrlTest
+	}
+	return nil
+}
+
+type UrlTestSettings struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	Interval      uint32                 `protobuf:"varint,2,opt,name=interval,proto3" json:"interval,omitempty"`
+	TimeoutMs     uint32                 `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	Tolerance     uint32                 `protobuf:"varint,4,opt,name=tolerance,proto3" json:"tolerance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UrlTestSettings) Reset() {
+	*x = UrlTestSettings{}
+	mi := &file_openweir_protocol_control_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UrlTestSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UrlTestSettings) ProtoMessage() {}
+
+func (x *UrlTestSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_openweir_protocol_control_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UrlTestSettings.ProtoReflect.Descriptor instead.
+func (*UrlTestSettings) Descriptor() ([]byte, []int) {
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *UrlTestSettings) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *UrlTestSettings) GetInterval() uint32 {
+	if x != nil {
+		return x.Interval
+	}
+	return 0
+}
+
+func (x *UrlTestSettings) GetTimeoutMs() uint32 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
+}
+
+func (x *UrlTestSettings) GetTolerance() uint32 {
+	if x != nil {
+		return x.Tolerance
+	}
+	return 0
+}
+
 type MeshNetwork struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2325,7 +2404,7 @@ type MeshNetwork struct {
 
 func (x *MeshNetwork) Reset() {
 	*x = MeshNetwork{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[12]
+	mi := &file_openweir_protocol_control_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2337,7 +2416,7 @@ func (x *MeshNetwork) String() string {
 func (*MeshNetwork) ProtoMessage() {}
 
 func (x *MeshNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[12]
+	mi := &file_openweir_protocol_control_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2350,7 +2429,7 @@ func (x *MeshNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshNetwork.ProtoReflect.Descriptor instead.
 func (*MeshNetwork) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{12}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MeshNetwork) GetId() string {
@@ -2445,7 +2524,7 @@ type TailscaleNetwork struct {
 
 func (x *TailscaleNetwork) Reset() {
 	*x = TailscaleNetwork{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[13]
+	mi := &file_openweir_protocol_control_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2457,7 +2536,7 @@ func (x *TailscaleNetwork) String() string {
 func (*TailscaleNetwork) ProtoMessage() {}
 
 func (x *TailscaleNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[13]
+	mi := &file_openweir_protocol_control_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2470,7 +2549,7 @@ func (x *TailscaleNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailscaleNetwork.ProtoReflect.Descriptor instead.
 func (*TailscaleNetwork) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{13}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *TailscaleNetwork) GetAuthKey() string {
@@ -2532,7 +2611,7 @@ type ZeroTierNetwork struct {
 
 func (x *ZeroTierNetwork) Reset() {
 	*x = ZeroTierNetwork{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[14]
+	mi := &file_openweir_protocol_control_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2544,7 +2623,7 @@ func (x *ZeroTierNetwork) String() string {
 func (*ZeroTierNetwork) ProtoMessage() {}
 
 func (x *ZeroTierNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[14]
+	mi := &file_openweir_protocol_control_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2557,7 +2636,7 @@ func (x *ZeroTierNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZeroTierNetwork.ProtoReflect.Descriptor instead.
 func (*ZeroTierNetwork) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{14}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ZeroTierNetwork) GetNetworkId() string {
@@ -2587,7 +2666,7 @@ type EasyTierNetwork struct {
 
 func (x *EasyTierNetwork) Reset() {
 	*x = EasyTierNetwork{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[15]
+	mi := &file_openweir_protocol_control_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2599,7 +2678,7 @@ func (x *EasyTierNetwork) String() string {
 func (*EasyTierNetwork) ProtoMessage() {}
 
 func (x *EasyTierNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[15]
+	mi := &file_openweir_protocol_control_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2612,7 +2691,7 @@ func (x *EasyTierNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EasyTierNetwork.ProtoReflect.Descriptor instead.
 func (*EasyTierNetwork) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{15}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *EasyTierNetwork) GetNetworkName() string {
@@ -2660,7 +2739,7 @@ type Egress struct {
 
 func (x *Egress) Reset() {
 	*x = Egress{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[16]
+	mi := &file_openweir_protocol_control_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2672,7 +2751,7 @@ func (x *Egress) String() string {
 func (*Egress) ProtoMessage() {}
 
 func (x *Egress) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[16]
+	mi := &file_openweir_protocol_control_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2685,7 +2764,7 @@ func (x *Egress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Egress.ProtoReflect.Descriptor instead.
 func (*Egress) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{16}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Egress) GetWarp() *WarpAccount {
@@ -2720,7 +2799,7 @@ type WarpAccount struct {
 
 func (x *WarpAccount) Reset() {
 	*x = WarpAccount{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[17]
+	mi := &file_openweir_protocol_control_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2732,7 +2811,7 @@ func (x *WarpAccount) String() string {
 func (*WarpAccount) ProtoMessage() {}
 
 func (x *WarpAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[17]
+	mi := &file_openweir_protocol_control_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2745,7 +2824,7 @@ func (x *WarpAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WarpAccount.ProtoReflect.Descriptor instead.
 func (*WarpAccount) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{17}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *WarpAccount) GetDeviceId() string {
@@ -2829,7 +2908,7 @@ type CompositionSource struct {
 
 func (x *CompositionSource) Reset() {
 	*x = CompositionSource{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[18]
+	mi := &file_openweir_protocol_control_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2841,7 +2920,7 @@ func (x *CompositionSource) String() string {
 func (*CompositionSource) ProtoMessage() {}
 
 func (x *CompositionSource) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[18]
+	mi := &file_openweir_protocol_control_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2854,7 +2933,7 @@ func (x *CompositionSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompositionSource.ProtoReflect.Descriptor instead.
 func (*CompositionSource) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{18}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CompositionSource) GetId() string {
@@ -2891,7 +2970,7 @@ type CompositionReport struct {
 
 func (x *CompositionReport) Reset() {
 	*x = CompositionReport{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[19]
+	mi := &file_openweir_protocol_control_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2903,7 +2982,7 @@ func (x *CompositionReport) String() string {
 func (*CompositionReport) ProtoMessage() {}
 
 func (x *CompositionReport) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[19]
+	mi := &file_openweir_protocol_control_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2916,7 +2995,7 @@ func (x *CompositionReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompositionReport.ProtoReflect.Descriptor instead.
 func (*CompositionReport) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{19}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CompositionReport) GetWarnings() []*CompositionWarning {
@@ -2966,7 +3045,7 @@ type MeshOutbound struct {
 
 func (x *MeshOutbound) Reset() {
 	*x = MeshOutbound{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[20]
+	mi := &file_openweir_protocol_control_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2978,7 +3057,7 @@ func (x *MeshOutbound) String() string {
 func (*MeshOutbound) ProtoMessage() {}
 
 func (x *MeshOutbound) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[20]
+	mi := &file_openweir_protocol_control_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2991,7 +3070,7 @@ func (x *MeshOutbound) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshOutbound.ProtoReflect.Descriptor instead.
 func (*MeshOutbound) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{20}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *MeshOutbound) GetId() string {
@@ -3033,7 +3112,7 @@ type CompositionWarning struct {
 
 func (x *CompositionWarning) Reset() {
 	*x = CompositionWarning{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[21]
+	mi := &file_openweir_protocol_control_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3045,7 +3124,7 @@ func (x *CompositionWarning) String() string {
 func (*CompositionWarning) ProtoMessage() {}
 
 func (x *CompositionWarning) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[21]
+	mi := &file_openweir_protocol_control_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3058,7 +3137,7 @@ func (x *CompositionWarning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompositionWarning.ProtoReflect.Descriptor instead.
 func (*CompositionWarning) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{21}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CompositionWarning) GetEntryId() string {
@@ -3095,7 +3174,7 @@ type ComposedGroup struct {
 
 func (x *ComposedGroup) Reset() {
 	*x = ComposedGroup{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[22]
+	mi := &file_openweir_protocol_control_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3107,7 +3186,7 @@ func (x *ComposedGroup) String() string {
 func (*ComposedGroup) ProtoMessage() {}
 
 func (x *ComposedGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[22]
+	mi := &file_openweir_protocol_control_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3120,7 +3199,7 @@ func (x *ComposedGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComposedGroup.ProtoReflect.Descriptor instead.
 func (*ComposedGroup) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{22}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ComposedGroup) GetId() string {
@@ -3171,7 +3250,7 @@ type PoolNode struct {
 
 func (x *PoolNode) Reset() {
 	*x = PoolNode{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[23]
+	mi := &file_openweir_protocol_control_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3183,7 +3262,7 @@ func (x *PoolNode) String() string {
 func (*PoolNode) ProtoMessage() {}
 
 func (x *PoolNode) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[23]
+	mi := &file_openweir_protocol_control_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3196,7 +3275,7 @@ func (x *PoolNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PoolNode.ProtoReflect.Descriptor instead.
 func (*PoolNode) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{23}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PoolNode) GetName() string {
@@ -3242,7 +3321,7 @@ type StopRequest struct {
 
 func (x *StopRequest) Reset() {
 	*x = StopRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[24]
+	mi := &file_openweir_protocol_control_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3254,7 +3333,7 @@ func (x *StopRequest) String() string {
 func (*StopRequest) ProtoMessage() {}
 
 func (x *StopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[24]
+	mi := &file_openweir_protocol_control_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3267,7 +3346,7 @@ func (x *StopRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopRequest.ProtoReflect.Descriptor instead.
 func (*StopRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{24}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{25}
 }
 
 type SetSystemProxyRequest struct {
@@ -3279,7 +3358,7 @@ type SetSystemProxyRequest struct {
 
 func (x *SetSystemProxyRequest) Reset() {
 	*x = SetSystemProxyRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[25]
+	mi := &file_openweir_protocol_control_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3291,7 +3370,7 @@ func (x *SetSystemProxyRequest) String() string {
 func (*SetSystemProxyRequest) ProtoMessage() {}
 
 func (x *SetSystemProxyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[25]
+	mi := &file_openweir_protocol_control_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3304,7 +3383,7 @@ func (x *SetSystemProxyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSystemProxyRequest.ProtoReflect.Descriptor instead.
 func (*SetSystemProxyRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{25}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SetSystemProxyRequest) GetEnabled() bool {
@@ -3322,7 +3401,7 @@ type GetStatusRequest struct {
 
 func (x *GetStatusRequest) Reset() {
 	*x = GetStatusRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[26]
+	mi := &file_openweir_protocol_control_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3334,7 +3413,7 @@ func (x *GetStatusRequest) String() string {
 func (*GetStatusRequest) ProtoMessage() {}
 
 func (x *GetStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[26]
+	mi := &file_openweir_protocol_control_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3347,7 +3426,7 @@ func (x *GetStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetStatusRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{26}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{27}
 }
 
 type GetStatusResponse struct {
@@ -3368,7 +3447,7 @@ type GetStatusResponse struct {
 
 func (x *GetStatusResponse) Reset() {
 	*x = GetStatusResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[27]
+	mi := &file_openweir_protocol_control_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3380,7 +3459,7 @@ func (x *GetStatusResponse) String() string {
 func (*GetStatusResponse) ProtoMessage() {}
 
 func (x *GetStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[27]
+	mi := &file_openweir_protocol_control_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3393,7 +3472,7 @@ func (x *GetStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetStatusResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{27}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GetStatusResponse) GetState() RunState {
@@ -3475,7 +3554,7 @@ type SetModeRequest struct {
 
 func (x *SetModeRequest) Reset() {
 	*x = SetModeRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[28]
+	mi := &file_openweir_protocol_control_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3487,7 +3566,7 @@ func (x *SetModeRequest) String() string {
 func (*SetModeRequest) ProtoMessage() {}
 
 func (x *SetModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[28]
+	mi := &file_openweir_protocol_control_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3500,7 +3579,7 @@ func (x *SetModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetModeRequest.ProtoReflect.Descriptor instead.
 func (*SetModeRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{28}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SetModeRequest) GetMode() Mode {
@@ -3516,13 +3595,14 @@ type Proxy struct {
 	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
 	DelayMs       *uint32                `protobuf:"varint,3,opt,name=delay_ms,json=delayMs,proto3,oneof" json:"delay_ms,omitempty"`
 	TcpDelayMs    *uint32                `protobuf:"varint,4,opt,name=tcp_delay_ms,json=tcpDelayMs,proto3,oneof" json:"tcp_delay_ms,omitempty"`
+	IcmpDelayMs   *uint32                `protobuf:"varint,5,opt,name=icmp_delay_ms,json=icmpDelayMs,proto3,oneof" json:"icmp_delay_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Proxy) Reset() {
 	*x = Proxy{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[29]
+	mi := &file_openweir_protocol_control_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3534,7 +3614,7 @@ func (x *Proxy) String() string {
 func (*Proxy) ProtoMessage() {}
 
 func (x *Proxy) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[29]
+	mi := &file_openweir_protocol_control_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3547,7 +3627,7 @@ func (x *Proxy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Proxy.ProtoReflect.Descriptor instead.
 func (*Proxy) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{29}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Proxy) GetName() string {
@@ -3578,6 +3658,13 @@ func (x *Proxy) GetTcpDelayMs() uint32 {
 	return 0
 }
 
+func (x *Proxy) GetIcmpDelayMs() uint32 {
+	if x != nil && x.IcmpDelayMs != nil {
+		return *x.IcmpDelayMs
+	}
+	return 0
+}
+
 type ProxyGroup struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -3591,7 +3678,7 @@ type ProxyGroup struct {
 
 func (x *ProxyGroup) Reset() {
 	*x = ProxyGroup{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[30]
+	mi := &file_openweir_protocol_control_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3603,7 +3690,7 @@ func (x *ProxyGroup) String() string {
 func (*ProxyGroup) ProtoMessage() {}
 
 func (x *ProxyGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[30]
+	mi := &file_openweir_protocol_control_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3616,7 +3703,7 @@ func (x *ProxyGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGroup.ProtoReflect.Descriptor instead.
 func (*ProxyGroup) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{30}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ProxyGroup) GetName() string {
@@ -3664,7 +3751,7 @@ type ListGroupsRequest struct {
 
 func (x *ListGroupsRequest) Reset() {
 	*x = ListGroupsRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[31]
+	mi := &file_openweir_protocol_control_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3676,7 +3763,7 @@ func (x *ListGroupsRequest) String() string {
 func (*ListGroupsRequest) ProtoMessage() {}
 
 func (x *ListGroupsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[31]
+	mi := &file_openweir_protocol_control_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3689,7 +3776,7 @@ func (x *ListGroupsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGroupsRequest.ProtoReflect.Descriptor instead.
 func (*ListGroupsRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{31}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListGroupsRequest) GetSort() GroupSort {
@@ -3715,7 +3802,7 @@ type ListGroupsResponse struct {
 
 func (x *ListGroupsResponse) Reset() {
 	*x = ListGroupsResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[32]
+	mi := &file_openweir_protocol_control_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3727,7 +3814,7 @@ func (x *ListGroupsResponse) String() string {
 func (*ListGroupsResponse) ProtoMessage() {}
 
 func (x *ListGroupsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[32]
+	mi := &file_openweir_protocol_control_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3740,7 +3827,7 @@ func (x *ListGroupsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGroupsResponse.ProtoReflect.Descriptor instead.
 func (*ListGroupsResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{32}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListGroupsResponse) GetGroups() []*ProxyGroup {
@@ -3760,7 +3847,7 @@ type GetGroupRequest struct {
 
 func (x *GetGroupRequest) Reset() {
 	*x = GetGroupRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[33]
+	mi := &file_openweir_protocol_control_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3772,7 +3859,7 @@ func (x *GetGroupRequest) String() string {
 func (*GetGroupRequest) ProtoMessage() {}
 
 func (x *GetGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[33]
+	mi := &file_openweir_protocol_control_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3785,7 +3872,7 @@ func (x *GetGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupRequest.ProtoReflect.Descriptor instead.
 func (*GetGroupRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{33}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetGroupRequest) GetName() string {
@@ -3811,7 +3898,7 @@ type GetGroupResponse struct {
 
 func (x *GetGroupResponse) Reset() {
 	*x = GetGroupResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[34]
+	mi := &file_openweir_protocol_control_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3823,7 +3910,7 @@ func (x *GetGroupResponse) String() string {
 func (*GetGroupResponse) ProtoMessage() {}
 
 func (x *GetGroupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[34]
+	mi := &file_openweir_protocol_control_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3836,7 +3923,7 @@ func (x *GetGroupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupResponse.ProtoReflect.Descriptor instead.
 func (*GetGroupResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{34}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetGroupResponse) GetGroup() *ProxyGroup {
@@ -3856,7 +3943,7 @@ type SelectProxyRequest struct {
 
 func (x *SelectProxyRequest) Reset() {
 	*x = SelectProxyRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[35]
+	mi := &file_openweir_protocol_control_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3868,7 +3955,7 @@ func (x *SelectProxyRequest) String() string {
 func (*SelectProxyRequest) ProtoMessage() {}
 
 func (x *SelectProxyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[35]
+	mi := &file_openweir_protocol_control_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3881,7 +3968,7 @@ func (x *SelectProxyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SelectProxyRequest.ProtoReflect.Descriptor instead.
 func (*SelectProxyRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{35}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SelectProxyRequest) GetGroup() string {
@@ -3908,7 +3995,7 @@ type HealthCheckRequest struct {
 
 func (x *HealthCheckRequest) Reset() {
 	*x = HealthCheckRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[36]
+	mi := &file_openweir_protocol_control_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3920,7 +4007,7 @@ func (x *HealthCheckRequest) String() string {
 func (*HealthCheckRequest) ProtoMessage() {}
 
 func (x *HealthCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[36]
+	mi := &file_openweir_protocol_control_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3933,7 +4020,7 @@ func (x *HealthCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthCheckRequest.ProtoReflect.Descriptor instead.
 func (*HealthCheckRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{36}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *HealthCheckRequest) GetGroup() string {
@@ -3962,7 +4049,7 @@ type TestDelayRequest struct {
 
 func (x *TestDelayRequest) Reset() {
 	*x = TestDelayRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[37]
+	mi := &file_openweir_protocol_control_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3974,7 +4061,7 @@ func (x *TestDelayRequest) String() string {
 func (*TestDelayRequest) ProtoMessage() {}
 
 func (x *TestDelayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[37]
+	mi := &file_openweir_protocol_control_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3987,7 +4074,7 @@ func (x *TestDelayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestDelayRequest.ProtoReflect.Descriptor instead.
 func (*TestDelayRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{37}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *TestDelayRequest) GetProxy() string {
@@ -4027,7 +4114,7 @@ type TestDelayResponse struct {
 
 func (x *TestDelayResponse) Reset() {
 	*x = TestDelayResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[38]
+	mi := &file_openweir_protocol_control_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4039,7 +4126,7 @@ func (x *TestDelayResponse) String() string {
 func (*TestDelayResponse) ProtoMessage() {}
 
 func (x *TestDelayResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[38]
+	mi := &file_openweir_protocol_control_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4052,7 +4139,7 @@ func (x *TestDelayResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestDelayResponse.ProtoReflect.Descriptor instead.
 func (*TestDelayResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{38}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *TestDelayResponse) GetDelayMs() uint32 {
@@ -4074,7 +4161,7 @@ type Provider struct {
 
 func (x *Provider) Reset() {
 	*x = Provider{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[39]
+	mi := &file_openweir_protocol_control_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4086,7 +4173,7 @@ func (x *Provider) String() string {
 func (*Provider) ProtoMessage() {}
 
 func (x *Provider) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[39]
+	mi := &file_openweir_protocol_control_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4099,7 +4186,7 @@ func (x *Provider) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Provider.ProtoReflect.Descriptor instead.
 func (*Provider) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{39}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *Provider) GetName() string {
@@ -4138,7 +4225,7 @@ type ListProvidersRequest struct {
 
 func (x *ListProvidersRequest) Reset() {
 	*x = ListProvidersRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[40]
+	mi := &file_openweir_protocol_control_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4150,7 +4237,7 @@ func (x *ListProvidersRequest) String() string {
 func (*ListProvidersRequest) ProtoMessage() {}
 
 func (x *ListProvidersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[40]
+	mi := &file_openweir_protocol_control_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4163,7 +4250,7 @@ func (x *ListProvidersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProvidersRequest.ProtoReflect.Descriptor instead.
 func (*ListProvidersRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{40}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{41}
 }
 
 type ListProvidersResponse struct {
@@ -4175,7 +4262,7 @@ type ListProvidersResponse struct {
 
 func (x *ListProvidersResponse) Reset() {
 	*x = ListProvidersResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[41]
+	mi := &file_openweir_protocol_control_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4187,7 +4274,7 @@ func (x *ListProvidersResponse) String() string {
 func (*ListProvidersResponse) ProtoMessage() {}
 
 func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[41]
+	mi := &file_openweir_protocol_control_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4200,7 +4287,7 @@ func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProvidersResponse.ProtoReflect.Descriptor instead.
 func (*ListProvidersResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{41}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListProvidersResponse) GetProviders() []*Provider {
@@ -4220,7 +4307,7 @@ type UpdateProviderRequest struct {
 
 func (x *UpdateProviderRequest) Reset() {
 	*x = UpdateProviderRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[42]
+	mi := &file_openweir_protocol_control_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4232,7 +4319,7 @@ func (x *UpdateProviderRequest) String() string {
 func (*UpdateProviderRequest) ProtoMessage() {}
 
 func (x *UpdateProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[42]
+	mi := &file_openweir_protocol_control_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4245,7 +4332,7 @@ func (x *UpdateProviderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProviderRequest.ProtoReflect.Descriptor instead.
 func (*UpdateProviderRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{42}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *UpdateProviderRequest) GetKind() ProviderKind {
@@ -4274,7 +4361,7 @@ type Rule struct {
 
 func (x *Rule) Reset() {
 	*x = Rule{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[43]
+	mi := &file_openweir_protocol_control_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4286,7 +4373,7 @@ func (x *Rule) String() string {
 func (*Rule) ProtoMessage() {}
 
 func (x *Rule) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[43]
+	mi := &file_openweir_protocol_control_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4299,7 +4386,7 @@ func (x *Rule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rule.ProtoReflect.Descriptor instead.
 func (*Rule) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{43}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *Rule) GetType() string {
@@ -4338,7 +4425,7 @@ type ListRulesRequest struct {
 
 func (x *ListRulesRequest) Reset() {
 	*x = ListRulesRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[44]
+	mi := &file_openweir_protocol_control_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4350,7 +4437,7 @@ func (x *ListRulesRequest) String() string {
 func (*ListRulesRequest) ProtoMessage() {}
 
 func (x *ListRulesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[44]
+	mi := &file_openweir_protocol_control_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4363,7 +4450,7 @@ func (x *ListRulesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRulesRequest.ProtoReflect.Descriptor instead.
 func (*ListRulesRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{44}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{45}
 }
 
 type ListRulesResponse struct {
@@ -4375,7 +4462,7 @@ type ListRulesResponse struct {
 
 func (x *ListRulesResponse) Reset() {
 	*x = ListRulesResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[45]
+	mi := &file_openweir_protocol_control_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4387,7 +4474,7 @@ func (x *ListRulesResponse) String() string {
 func (*ListRulesResponse) ProtoMessage() {}
 
 func (x *ListRulesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[45]
+	mi := &file_openweir_protocol_control_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4400,7 +4487,7 @@ func (x *ListRulesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRulesResponse.ProtoReflect.Descriptor instead.
 func (*ListRulesResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{45}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListRulesResponse) GetRules() []*Rule {
@@ -4419,7 +4506,7 @@ type CloseConnectionRequest struct {
 
 func (x *CloseConnectionRequest) Reset() {
 	*x = CloseConnectionRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[46]
+	mi := &file_openweir_protocol_control_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4431,7 +4518,7 @@ func (x *CloseConnectionRequest) String() string {
 func (*CloseConnectionRequest) ProtoMessage() {}
 
 func (x *CloseConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[46]
+	mi := &file_openweir_protocol_control_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4444,7 +4531,7 @@ func (x *CloseConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseConnectionRequest.ProtoReflect.Descriptor instead.
 func (*CloseConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{46}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *CloseConnectionRequest) GetId() string {
@@ -4462,7 +4549,7 @@ type CloseAllConnectionsRequest struct {
 
 func (x *CloseAllConnectionsRequest) Reset() {
 	*x = CloseAllConnectionsRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[47]
+	mi := &file_openweir_protocol_control_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4474,7 +4561,7 @@ func (x *CloseAllConnectionsRequest) String() string {
 func (*CloseAllConnectionsRequest) ProtoMessage() {}
 
 func (x *CloseAllConnectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[47]
+	mi := &file_openweir_protocol_control_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4487,7 +4574,7 @@ func (x *CloseAllConnectionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseAllConnectionsRequest.ProtoReflect.Descriptor instead.
 func (*CloseAllConnectionsRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{47}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{48}
 }
 
 type FlushFakeIPRequest struct {
@@ -4498,7 +4585,7 @@ type FlushFakeIPRequest struct {
 
 func (x *FlushFakeIPRequest) Reset() {
 	*x = FlushFakeIPRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[48]
+	mi := &file_openweir_protocol_control_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4510,7 +4597,7 @@ func (x *FlushFakeIPRequest) String() string {
 func (*FlushFakeIPRequest) ProtoMessage() {}
 
 func (x *FlushFakeIPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[48]
+	mi := &file_openweir_protocol_control_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4523,7 +4610,7 @@ func (x *FlushFakeIPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlushFakeIPRequest.ProtoReflect.Descriptor instead.
 func (*FlushFakeIPRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{48}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{49}
 }
 
 type FlushDNSCacheRequest struct {
@@ -4534,7 +4621,7 @@ type FlushDNSCacheRequest struct {
 
 func (x *FlushDNSCacheRequest) Reset() {
 	*x = FlushDNSCacheRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[49]
+	mi := &file_openweir_protocol_control_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4546,7 +4633,7 @@ func (x *FlushDNSCacheRequest) String() string {
 func (*FlushDNSCacheRequest) ProtoMessage() {}
 
 func (x *FlushDNSCacheRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[49]
+	mi := &file_openweir_protocol_control_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4559,7 +4646,7 @@ func (x *FlushDNSCacheRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlushDNSCacheRequest.ProtoReflect.Descriptor instead.
 func (*FlushDNSCacheRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{49}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{50}
 }
 
 type SubscribeLogsRequest struct {
@@ -4571,7 +4658,7 @@ type SubscribeLogsRequest struct {
 
 func (x *SubscribeLogsRequest) Reset() {
 	*x = SubscribeLogsRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[50]
+	mi := &file_openweir_protocol_control_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4583,7 +4670,7 @@ func (x *SubscribeLogsRequest) String() string {
 func (*SubscribeLogsRequest) ProtoMessage() {}
 
 func (x *SubscribeLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[50]
+	mi := &file_openweir_protocol_control_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4596,7 +4683,7 @@ func (x *SubscribeLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeLogsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeLogsRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{50}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *SubscribeLogsRequest) GetLevel() LogLevel {
@@ -4614,7 +4701,7 @@ type SubscribeTrafficRequest struct {
 
 func (x *SubscribeTrafficRequest) Reset() {
 	*x = SubscribeTrafficRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[51]
+	mi := &file_openweir_protocol_control_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4626,7 +4713,7 @@ func (x *SubscribeTrafficRequest) String() string {
 func (*SubscribeTrafficRequest) ProtoMessage() {}
 
 func (x *SubscribeTrafficRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[51]
+	mi := &file_openweir_protocol_control_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4639,7 +4726,7 @@ func (x *SubscribeTrafficRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeTrafficRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeTrafficRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{51}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{52}
 }
 
 type SubscribeConnectionsRequest struct {
@@ -4650,7 +4737,7 @@ type SubscribeConnectionsRequest struct {
 
 func (x *SubscribeConnectionsRequest) Reset() {
 	*x = SubscribeConnectionsRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[52]
+	mi := &file_openweir_protocol_control_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4662,7 +4749,7 @@ func (x *SubscribeConnectionsRequest) String() string {
 func (*SubscribeConnectionsRequest) ProtoMessage() {}
 
 func (x *SubscribeConnectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[52]
+	mi := &file_openweir_protocol_control_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4675,7 +4762,7 @@ func (x *SubscribeConnectionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeConnectionsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeConnectionsRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{52}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{53}
 }
 
 type SubscribeResponse struct {
@@ -4687,7 +4774,7 @@ type SubscribeResponse struct {
 
 func (x *SubscribeResponse) Reset() {
 	*x = SubscribeResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[53]
+	mi := &file_openweir_protocol_control_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4699,7 +4786,7 @@ func (x *SubscribeResponse) String() string {
 func (*SubscribeResponse) ProtoMessage() {}
 
 func (x *SubscribeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[53]
+	mi := &file_openweir_protocol_control_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4712,7 +4799,7 @@ func (x *SubscribeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeResponse.ProtoReflect.Descriptor instead.
 func (*SubscribeResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{53}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *SubscribeResponse) GetSubscriptionId() uint64 {
@@ -4732,7 +4819,7 @@ type PollEventsRequest struct {
 
 func (x *PollEventsRequest) Reset() {
 	*x = PollEventsRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[54]
+	mi := &file_openweir_protocol_control_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4744,7 +4831,7 @@ func (x *PollEventsRequest) String() string {
 func (*PollEventsRequest) ProtoMessage() {}
 
 func (x *PollEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[54]
+	mi := &file_openweir_protocol_control_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4757,7 +4844,7 @@ func (x *PollEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollEventsRequest.ProtoReflect.Descriptor instead.
 func (*PollEventsRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{54}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *PollEventsRequest) GetSubscriptionId() uint64 {
@@ -4784,7 +4871,7 @@ type PollEventsResponse struct {
 
 func (x *PollEventsResponse) Reset() {
 	*x = PollEventsResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[55]
+	mi := &file_openweir_protocol_control_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4796,7 +4883,7 @@ func (x *PollEventsResponse) String() string {
 func (*PollEventsResponse) ProtoMessage() {}
 
 func (x *PollEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[55]
+	mi := &file_openweir_protocol_control_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4809,7 +4896,7 @@ func (x *PollEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollEventsResponse.ProtoReflect.Descriptor instead.
 func (*PollEventsResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{55}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *PollEventsResponse) GetEvents() []*Event {
@@ -4835,7 +4922,7 @@ type UnsubscribeRequest struct {
 
 func (x *UnsubscribeRequest) Reset() {
 	*x = UnsubscribeRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[56]
+	mi := &file_openweir_protocol_control_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4847,7 +4934,7 @@ func (x *UnsubscribeRequest) String() string {
 func (*UnsubscribeRequest) ProtoMessage() {}
 
 func (x *UnsubscribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[56]
+	mi := &file_openweir_protocol_control_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4860,7 +4947,7 @@ func (x *UnsubscribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsubscribeRequest.ProtoReflect.Descriptor instead.
 func (*UnsubscribeRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{56}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *UnsubscribeRequest) GetSubscriptionId() uint64 {
@@ -4884,7 +4971,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[57]
+	mi := &file_openweir_protocol_control_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4896,7 +4983,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[57]
+	mi := &file_openweir_protocol_control_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4909,7 +4996,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{57}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *Event) GetPayload() isEvent_Payload {
@@ -4979,7 +5066,7 @@ type LogEntry struct {
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[58]
+	mi := &file_openweir_protocol_control_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4991,7 +5078,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[58]
+	mi := &file_openweir_protocol_control_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5004,7 +5091,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{58}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *LogEntry) GetLevel() LogLevel {
@@ -5040,7 +5127,7 @@ type TrafficSample struct {
 
 func (x *TrafficSample) Reset() {
 	*x = TrafficSample{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[59]
+	mi := &file_openweir_protocol_control_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5052,7 +5139,7 @@ func (x *TrafficSample) String() string {
 func (*TrafficSample) ProtoMessage() {}
 
 func (x *TrafficSample) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[59]
+	mi := &file_openweir_protocol_control_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5065,7 +5152,7 @@ func (x *TrafficSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficSample.ProtoReflect.Descriptor instead.
 func (*TrafficSample) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{59}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *TrafficSample) GetUpBytesPerSecond() uint64 {
@@ -5117,7 +5204,7 @@ type Connection struct {
 
 func (x *Connection) Reset() {
 	*x = Connection{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[60]
+	mi := &file_openweir_protocol_control_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5129,7 +5216,7 @@ func (x *Connection) String() string {
 func (*Connection) ProtoMessage() {}
 
 func (x *Connection) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[60]
+	mi := &file_openweir_protocol_control_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5142,7 +5229,7 @@ func (x *Connection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Connection.ProtoReflect.Descriptor instead.
 func (*Connection) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{60}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *Connection) GetId() string {
@@ -5245,7 +5332,7 @@ type ConnectionSnapshot struct {
 
 func (x *ConnectionSnapshot) Reset() {
 	*x = ConnectionSnapshot{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[61]
+	mi := &file_openweir_protocol_control_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5257,7 +5344,7 @@ func (x *ConnectionSnapshot) String() string {
 func (*ConnectionSnapshot) ProtoMessage() {}
 
 func (x *ConnectionSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[61]
+	mi := &file_openweir_protocol_control_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5270,7 +5357,7 @@ func (x *ConnectionSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionSnapshot.ProtoReflect.Descriptor instead.
 func (*ConnectionSnapshot) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{61}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ConnectionSnapshot) GetConnections() []*Connection {
@@ -5290,7 +5377,7 @@ type InspectSourceRequest struct {
 
 func (x *InspectSourceRequest) Reset() {
 	*x = InspectSourceRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[62]
+	mi := &file_openweir_protocol_control_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5302,7 +5389,7 @@ func (x *InspectSourceRequest) String() string {
 func (*InspectSourceRequest) ProtoMessage() {}
 
 func (x *InspectSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[62]
+	mi := &file_openweir_protocol_control_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5315,7 +5402,7 @@ func (x *InspectSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectSourceRequest.ProtoReflect.Descriptor instead.
 func (*InspectSourceRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{62}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *InspectSourceRequest) GetYaml() string {
@@ -5346,7 +5433,7 @@ type InspectSourceResponse struct {
 
 func (x *InspectSourceResponse) Reset() {
 	*x = InspectSourceResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[63]
+	mi := &file_openweir_protocol_control_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5358,7 +5445,7 @@ func (x *InspectSourceResponse) String() string {
 func (*InspectSourceResponse) ProtoMessage() {}
 
 func (x *InspectSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[63]
+	mi := &file_openweir_protocol_control_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5371,7 +5458,7 @@ func (x *InspectSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectSourceResponse.ProtoReflect.Descriptor instead.
 func (*InspectSourceResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{63}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *InspectSourceResponse) GetNodes() []*SourceNode {
@@ -5429,7 +5516,7 @@ type SourceNode struct {
 
 func (x *SourceNode) Reset() {
 	*x = SourceNode{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[64]
+	mi := &file_openweir_protocol_control_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5441,7 +5528,7 @@ func (x *SourceNode) String() string {
 func (*SourceNode) ProtoMessage() {}
 
 func (x *SourceNode) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[64]
+	mi := &file_openweir_protocol_control_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5454,7 +5541,7 @@ func (x *SourceNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceNode.ProtoReflect.Descriptor instead.
 func (*SourceNode) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{64}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *SourceNode) GetName() string {
@@ -5502,7 +5589,7 @@ type SourceWarning struct {
 
 func (x *SourceWarning) Reset() {
 	*x = SourceWarning{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[65]
+	mi := &file_openweir_protocol_control_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5514,7 +5601,7 @@ func (x *SourceWarning) String() string {
 func (*SourceWarning) ProtoMessage() {}
 
 func (x *SourceWarning) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[65]
+	mi := &file_openweir_protocol_control_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5527,7 +5614,7 @@ func (x *SourceWarning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceWarning.ProtoReflect.Descriptor instead.
 func (*SourceWarning) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{65}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *SourceWarning) GetCode() string {
@@ -5556,7 +5643,7 @@ type RegisterWarpRequest struct {
 
 func (x *RegisterWarpRequest) Reset() {
 	*x = RegisterWarpRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[66]
+	mi := &file_openweir_protocol_control_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5568,7 +5655,7 @@ func (x *RegisterWarpRequest) String() string {
 func (*RegisterWarpRequest) ProtoMessage() {}
 
 func (x *RegisterWarpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[66]
+	mi := &file_openweir_protocol_control_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5581,7 +5668,7 @@ func (x *RegisterWarpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWarpRequest.ProtoReflect.Descriptor instead.
 func (*RegisterWarpRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{66}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *RegisterWarpRequest) GetVia() string {
@@ -5621,7 +5708,7 @@ type RegisterWarpResponse struct {
 
 func (x *RegisterWarpResponse) Reset() {
 	*x = RegisterWarpResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[67]
+	mi := &file_openweir_protocol_control_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5633,7 +5720,7 @@ func (x *RegisterWarpResponse) String() string {
 func (*RegisterWarpResponse) ProtoMessage() {}
 
 func (x *RegisterWarpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[67]
+	mi := &file_openweir_protocol_control_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5646,7 +5733,7 @@ func (x *RegisterWarpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWarpResponse.ProtoReflect.Descriptor instead.
 func (*RegisterWarpResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{67}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *RegisterWarpResponse) GetAccount() *WarpAccount {
@@ -5665,7 +5752,7 @@ type ListVpnGateRequest struct {
 
 func (x *ListVpnGateRequest) Reset() {
 	*x = ListVpnGateRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[68]
+	mi := &file_openweir_protocol_control_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5677,7 +5764,7 @@ func (x *ListVpnGateRequest) String() string {
 func (*ListVpnGateRequest) ProtoMessage() {}
 
 func (x *ListVpnGateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[68]
+	mi := &file_openweir_protocol_control_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5690,7 +5777,7 @@ func (x *ListVpnGateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListVpnGateRequest.ProtoReflect.Descriptor instead.
 func (*ListVpnGateRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{68}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ListVpnGateRequest) GetVia() string {
@@ -5709,7 +5796,7 @@ type ListVpnGateResponse struct {
 
 func (x *ListVpnGateResponse) Reset() {
 	*x = ListVpnGateResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[69]
+	mi := &file_openweir_protocol_control_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5721,7 +5808,7 @@ func (x *ListVpnGateResponse) String() string {
 func (*ListVpnGateResponse) ProtoMessage() {}
 
 func (x *ListVpnGateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[69]
+	mi := &file_openweir_protocol_control_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5734,7 +5821,7 @@ func (x *ListVpnGateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListVpnGateResponse.ProtoReflect.Descriptor instead.
 func (*ListVpnGateResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{69}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ListVpnGateResponse) GetServers() []*VpnGateServer {
@@ -5762,7 +5849,7 @@ type VpnGateServer struct {
 
 func (x *VpnGateServer) Reset() {
 	*x = VpnGateServer{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[70]
+	mi := &file_openweir_protocol_control_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5774,7 +5861,7 @@ func (x *VpnGateServer) String() string {
 func (*VpnGateServer) ProtoMessage() {}
 
 func (x *VpnGateServer) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[70]
+	mi := &file_openweir_protocol_control_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5787,7 +5874,7 @@ func (x *VpnGateServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VpnGateServer.ProtoReflect.Descriptor instead.
 func (*VpnGateServer) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{70}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *VpnGateServer) GetHostName() string {
@@ -5880,7 +5967,7 @@ type OpenVpnOptions struct {
 
 func (x *OpenVpnOptions) Reset() {
 	*x = OpenVpnOptions{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[71]
+	mi := &file_openweir_protocol_control_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5892,7 +5979,7 @@ func (x *OpenVpnOptions) String() string {
 func (*OpenVpnOptions) ProtoMessage() {}
 
 func (x *OpenVpnOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[71]
+	mi := &file_openweir_protocol_control_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5905,7 +5992,7 @@ func (x *OpenVpnOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenVpnOptions.ProtoReflect.Descriptor instead.
 func (*OpenVpnOptions) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{71}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *OpenVpnOptions) GetServer() string {
@@ -6000,7 +6087,7 @@ type GetMeshStatusRequest struct {
 
 func (x *GetMeshStatusRequest) Reset() {
 	*x = GetMeshStatusRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[72]
+	mi := &file_openweir_protocol_control_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6012,7 +6099,7 @@ func (x *GetMeshStatusRequest) String() string {
 func (*GetMeshStatusRequest) ProtoMessage() {}
 
 func (x *GetMeshStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[72]
+	mi := &file_openweir_protocol_control_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6025,7 +6112,7 @@ func (x *GetMeshStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMeshStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetMeshStatusRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{72}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{73}
 }
 
 type GetMeshStatusResponse struct {
@@ -6037,7 +6124,7 @@ type GetMeshStatusResponse struct {
 
 func (x *GetMeshStatusResponse) Reset() {
 	*x = GetMeshStatusResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[73]
+	mi := &file_openweir_protocol_control_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6049,7 +6136,7 @@ func (x *GetMeshStatusResponse) String() string {
 func (*GetMeshStatusResponse) ProtoMessage() {}
 
 func (x *GetMeshStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[73]
+	mi := &file_openweir_protocol_control_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6062,7 +6149,7 @@ func (x *GetMeshStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMeshStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetMeshStatusResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{73}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *GetMeshStatusResponse) GetNetworks() []*MeshStatus {
@@ -6090,7 +6177,7 @@ type MeshStatus struct {
 
 func (x *MeshStatus) Reset() {
 	*x = MeshStatus{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[74]
+	mi := &file_openweir_protocol_control_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6102,7 +6189,7 @@ func (x *MeshStatus) String() string {
 func (*MeshStatus) ProtoMessage() {}
 
 func (x *MeshStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[74]
+	mi := &file_openweir_protocol_control_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6115,7 +6202,7 @@ func (x *MeshStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshStatus.ProtoReflect.Descriptor instead.
 func (*MeshStatus) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{74}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *MeshStatus) GetName() string {
@@ -6197,7 +6284,7 @@ type LoginMeshRequest struct {
 
 func (x *LoginMeshRequest) Reset() {
 	*x = LoginMeshRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[75]
+	mi := &file_openweir_protocol_control_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6209,7 +6296,7 @@ func (x *LoginMeshRequest) String() string {
 func (*LoginMeshRequest) ProtoMessage() {}
 
 func (x *LoginMeshRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[75]
+	mi := &file_openweir_protocol_control_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6222,7 +6309,7 @@ func (x *LoginMeshRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginMeshRequest.ProtoReflect.Descriptor instead.
 func (*LoginMeshRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{75}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *LoginMeshRequest) GetName() string {
@@ -6241,7 +6328,7 @@ type LoginMeshResponse struct {
 
 func (x *LoginMeshResponse) Reset() {
 	*x = LoginMeshResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[76]
+	mi := &file_openweir_protocol_control_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6253,7 +6340,7 @@ func (x *LoginMeshResponse) String() string {
 func (*LoginMeshResponse) ProtoMessage() {}
 
 func (x *LoginMeshResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[76]
+	mi := &file_openweir_protocol_control_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6266,7 +6353,7 @@ func (x *LoginMeshResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginMeshResponse.ProtoReflect.Descriptor instead.
 func (*LoginMeshResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{76}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *LoginMeshResponse) GetLoginUrl() string {
@@ -6293,7 +6380,7 @@ type MatchRuleRequest struct {
 
 func (x *MatchRuleRequest) Reset() {
 	*x = MatchRuleRequest{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[77]
+	mi := &file_openweir_protocol_control_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6305,7 +6392,7 @@ func (x *MatchRuleRequest) String() string {
 func (*MatchRuleRequest) ProtoMessage() {}
 
 func (x *MatchRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[77]
+	mi := &file_openweir_protocol_control_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6318,7 +6405,7 @@ func (x *MatchRuleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MatchRuleRequest.ProtoReflect.Descriptor instead.
 func (*MatchRuleRequest) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{77}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *MatchRuleRequest) GetSource() isMatchRuleRequest_Source {
@@ -6403,7 +6490,7 @@ type MatchRuleResponse struct {
 
 func (x *MatchRuleResponse) Reset() {
 	*x = MatchRuleResponse{}
-	mi := &file_openweir_protocol_control_proto_msgTypes[78]
+	mi := &file_openweir_protocol_control_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6415,7 +6502,7 @@ func (x *MatchRuleResponse) String() string {
 func (*MatchRuleResponse) ProtoMessage() {}
 
 func (x *MatchRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_openweir_protocol_control_proto_msgTypes[78]
+	mi := &file_openweir_protocol_control_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6428,7 +6515,7 @@ func (x *MatchRuleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MatchRuleResponse.ProtoReflect.Descriptor instead.
 func (*MatchRuleResponse) Descriptor() ([]byte, []int) {
-	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{78}
+	return file_openweir_protocol_control_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *MatchRuleResponse) GetMatched() bool {
@@ -6599,14 +6686,21 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	"\vcomposition\x18\x04 \x01(\v2 .openweir.control.v1.CompositionH\x00R\vcomposition\x12\x1c\n" +
 	"\toverrides\x18\x02 \x03(\tR\toverrides\x129\n" +
 	"\aoptions\x18\x03 \x01(\v2\x1f.openweir.control.v1.RunOptionsR\aoptionsB\b\n" +
-	"\x06source\"\xf8\x01\n" +
+	"\x06source\"\xb9\x02\n" +
 	"\vComposition\x12@\n" +
 	"\asources\x18\x01 \x03(\v2&.openweir.control.v1.CompositionSourceR\asources\x12\x1f\n" +
 	"\vinfo_filter\x18\x02 \x01(\tR\n" +
 	"infoFilter\x12\x1b\n" +
 	"\tplan_json\x18\x03 \x01(\tR\bplanJson\x123\n" +
 	"\x06egress\x18\x04 \x01(\v2\x1b.openweir.control.v1.EgressR\x06egress\x124\n" +
-	"\x04mesh\x18\x05 \x03(\v2 .openweir.control.v1.MeshNetworkR\x04mesh\"\x9d\x02\n" +
+	"\x04mesh\x18\x05 \x03(\v2 .openweir.control.v1.MeshNetworkR\x04mesh\x12?\n" +
+	"\burl_test\x18\x06 \x01(\v2$.openweir.control.v1.UrlTestSettingsR\aurlTest\"|\n" +
+	"\x0fUrlTestSettings\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
+	"\binterval\x18\x02 \x01(\rR\binterval\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x03 \x01(\rR\ttimeoutMs\x12\x1c\n" +
+	"\ttolerance\x18\x04 \x01(\rR\ttolerance\"\x9d\x02\n" +
 	"\vMeshNetwork\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +
@@ -6707,15 +6801,17 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	" \x01(\tR\rrecoveryErrorB\r\n" +
 	"\v_last_error\"?\n" +
 	"\x0eSetModeRequest\x12-\n" +
-	"\x04mode\x18\x01 \x01(\x0e2\x19.openweir.control.v1.ModeR\x04mode\"\x94\x01\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x19.openweir.control.v1.ModeR\x04mode\"\xcf\x01\n" +
 	"\x05Proxy\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x1e\n" +
 	"\bdelay_ms\x18\x03 \x01(\rH\x00R\adelayMs\x88\x01\x01\x12%\n" +
 	"\ftcp_delay_ms\x18\x04 \x01(\rH\x01R\n" +
-	"tcpDelayMs\x88\x01\x01B\v\n" +
+	"tcpDelayMs\x88\x01\x01\x12'\n" +
+	"\ricmp_delay_ms\x18\x05 \x01(\rH\x02R\vicmpDelayMs\x88\x01\x01B\v\n" +
 	"\t_delay_msB\x0f\n" +
-	"\r_tcp_delay_ms\"\x97\x01\n" +
+	"\r_tcp_delay_msB\x10\n" +
+	"\x0e_icmp_delay_ms\"\x97\x01\n" +
 	"\n" +
 	"ProxyGroup\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
@@ -6959,10 +7055,11 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	"\tGroupSort\x12\x1a\n" +
 	"\x16GROUP_SORT_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fGROUP_SORT_NAME\x10\x01\x12\x14\n" +
-	"\x10GROUP_SORT_DELAY\x10\x02*;\n" +
+	"\x10GROUP_SORT_DELAY\x10\x02*P\n" +
 	"\tDelayTest\x12\x1a\n" +
 	"\x16DELAY_TEST_UNSPECIFIED\x10\x00\x12\x12\n" +
-	"\x0eDELAY_TEST_TCP\x10\x01*^\n" +
+	"\x0eDELAY_TEST_TCP\x10\x01\x12\x13\n" +
+	"\x0fDELAY_TEST_ICMP\x10\x02*^\n" +
 	"\fProviderKind\x12\x1d\n" +
 	"\x19PROVIDER_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13PROVIDER_KIND_PROXY\x10\x01\x12\x16\n" +
@@ -6994,7 +7091,7 @@ func file_openweir_protocol_control_proto_rawDescGZIP() []byte {
 }
 
 var file_openweir_protocol_control_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_openweir_protocol_control_proto_msgTypes = make([]protoimpl.MessageInfo, 80)
+var file_openweir_protocol_control_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
 var file_openweir_protocol_control_proto_goTypes = []any{
 	(RunState)(0),                       // 0: openweir.control.v1.RunState
 	(Ownership)(0),                      // 1: openweir.control.v1.Ownership
@@ -7020,74 +7117,75 @@ var file_openweir_protocol_control_proto_goTypes = []any{
 	(*StartRequest)(nil),                // 21: openweir.control.v1.StartRequest
 	(*ReloadRequest)(nil),               // 22: openweir.control.v1.ReloadRequest
 	(*Composition)(nil),                 // 23: openweir.control.v1.Composition
-	(*MeshNetwork)(nil),                 // 24: openweir.control.v1.MeshNetwork
-	(*TailscaleNetwork)(nil),            // 25: openweir.control.v1.TailscaleNetwork
-	(*ZeroTierNetwork)(nil),             // 26: openweir.control.v1.ZeroTierNetwork
-	(*EasyTierNetwork)(nil),             // 27: openweir.control.v1.EasyTierNetwork
-	(*Egress)(nil),                      // 28: openweir.control.v1.Egress
-	(*WarpAccount)(nil),                 // 29: openweir.control.v1.WarpAccount
-	(*CompositionSource)(nil),           // 30: openweir.control.v1.CompositionSource
-	(*CompositionReport)(nil),           // 31: openweir.control.v1.CompositionReport
-	(*MeshOutbound)(nil),                // 32: openweir.control.v1.MeshOutbound
-	(*CompositionWarning)(nil),          // 33: openweir.control.v1.CompositionWarning
-	(*ComposedGroup)(nil),               // 34: openweir.control.v1.ComposedGroup
-	(*PoolNode)(nil),                    // 35: openweir.control.v1.PoolNode
-	(*StopRequest)(nil),                 // 36: openweir.control.v1.StopRequest
-	(*SetSystemProxyRequest)(nil),       // 37: openweir.control.v1.SetSystemProxyRequest
-	(*GetStatusRequest)(nil),            // 38: openweir.control.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),           // 39: openweir.control.v1.GetStatusResponse
-	(*SetModeRequest)(nil),              // 40: openweir.control.v1.SetModeRequest
-	(*Proxy)(nil),                       // 41: openweir.control.v1.Proxy
-	(*ProxyGroup)(nil),                  // 42: openweir.control.v1.ProxyGroup
-	(*ListGroupsRequest)(nil),           // 43: openweir.control.v1.ListGroupsRequest
-	(*ListGroupsResponse)(nil),          // 44: openweir.control.v1.ListGroupsResponse
-	(*GetGroupRequest)(nil),             // 45: openweir.control.v1.GetGroupRequest
-	(*GetGroupResponse)(nil),            // 46: openweir.control.v1.GetGroupResponse
-	(*SelectProxyRequest)(nil),          // 47: openweir.control.v1.SelectProxyRequest
-	(*HealthCheckRequest)(nil),          // 48: openweir.control.v1.HealthCheckRequest
-	(*TestDelayRequest)(nil),            // 49: openweir.control.v1.TestDelayRequest
-	(*TestDelayResponse)(nil),           // 50: openweir.control.v1.TestDelayResponse
-	(*Provider)(nil),                    // 51: openweir.control.v1.Provider
-	(*ListProvidersRequest)(nil),        // 52: openweir.control.v1.ListProvidersRequest
-	(*ListProvidersResponse)(nil),       // 53: openweir.control.v1.ListProvidersResponse
-	(*UpdateProviderRequest)(nil),       // 54: openweir.control.v1.UpdateProviderRequest
-	(*Rule)(nil),                        // 55: openweir.control.v1.Rule
-	(*ListRulesRequest)(nil),            // 56: openweir.control.v1.ListRulesRequest
-	(*ListRulesResponse)(nil),           // 57: openweir.control.v1.ListRulesResponse
-	(*CloseConnectionRequest)(nil),      // 58: openweir.control.v1.CloseConnectionRequest
-	(*CloseAllConnectionsRequest)(nil),  // 59: openweir.control.v1.CloseAllConnectionsRequest
-	(*FlushFakeIPRequest)(nil),          // 60: openweir.control.v1.FlushFakeIPRequest
-	(*FlushDNSCacheRequest)(nil),        // 61: openweir.control.v1.FlushDNSCacheRequest
-	(*SubscribeLogsRequest)(nil),        // 62: openweir.control.v1.SubscribeLogsRequest
-	(*SubscribeTrafficRequest)(nil),     // 63: openweir.control.v1.SubscribeTrafficRequest
-	(*SubscribeConnectionsRequest)(nil), // 64: openweir.control.v1.SubscribeConnectionsRequest
-	(*SubscribeResponse)(nil),           // 65: openweir.control.v1.SubscribeResponse
-	(*PollEventsRequest)(nil),           // 66: openweir.control.v1.PollEventsRequest
-	(*PollEventsResponse)(nil),          // 67: openweir.control.v1.PollEventsResponse
-	(*UnsubscribeRequest)(nil),          // 68: openweir.control.v1.UnsubscribeRequest
-	(*Event)(nil),                       // 69: openweir.control.v1.Event
-	(*LogEntry)(nil),                    // 70: openweir.control.v1.LogEntry
-	(*TrafficSample)(nil),               // 71: openweir.control.v1.TrafficSample
-	(*Connection)(nil),                  // 72: openweir.control.v1.Connection
-	(*ConnectionSnapshot)(nil),          // 73: openweir.control.v1.ConnectionSnapshot
-	(*InspectSourceRequest)(nil),        // 74: openweir.control.v1.InspectSourceRequest
-	(*InspectSourceResponse)(nil),       // 75: openweir.control.v1.InspectSourceResponse
-	(*SourceNode)(nil),                  // 76: openweir.control.v1.SourceNode
-	(*SourceWarning)(nil),               // 77: openweir.control.v1.SourceWarning
-	(*RegisterWarpRequest)(nil),         // 78: openweir.control.v1.RegisterWarpRequest
-	(*RegisterWarpResponse)(nil),        // 79: openweir.control.v1.RegisterWarpResponse
-	(*ListVpnGateRequest)(nil),          // 80: openweir.control.v1.ListVpnGateRequest
-	(*ListVpnGateResponse)(nil),         // 81: openweir.control.v1.ListVpnGateResponse
-	(*VpnGateServer)(nil),               // 82: openweir.control.v1.VpnGateServer
-	(*OpenVpnOptions)(nil),              // 83: openweir.control.v1.OpenVpnOptions
-	(*GetMeshStatusRequest)(nil),        // 84: openweir.control.v1.GetMeshStatusRequest
-	(*GetMeshStatusResponse)(nil),       // 85: openweir.control.v1.GetMeshStatusResponse
-	(*MeshStatus)(nil),                  // 86: openweir.control.v1.MeshStatus
-	(*LoginMeshRequest)(nil),            // 87: openweir.control.v1.LoginMeshRequest
-	(*LoginMeshResponse)(nil),           // 88: openweir.control.v1.LoginMeshResponse
-	(*MatchRuleRequest)(nil),            // 89: openweir.control.v1.MatchRuleRequest
-	(*MatchRuleResponse)(nil),           // 90: openweir.control.v1.MatchRuleResponse
-	nil,                                 // 91: openweir.control.v1.RunOptions.SelectionsEntry
+	(*UrlTestSettings)(nil),             // 24: openweir.control.v1.UrlTestSettings
+	(*MeshNetwork)(nil),                 // 25: openweir.control.v1.MeshNetwork
+	(*TailscaleNetwork)(nil),            // 26: openweir.control.v1.TailscaleNetwork
+	(*ZeroTierNetwork)(nil),             // 27: openweir.control.v1.ZeroTierNetwork
+	(*EasyTierNetwork)(nil),             // 28: openweir.control.v1.EasyTierNetwork
+	(*Egress)(nil),                      // 29: openweir.control.v1.Egress
+	(*WarpAccount)(nil),                 // 30: openweir.control.v1.WarpAccount
+	(*CompositionSource)(nil),           // 31: openweir.control.v1.CompositionSource
+	(*CompositionReport)(nil),           // 32: openweir.control.v1.CompositionReport
+	(*MeshOutbound)(nil),                // 33: openweir.control.v1.MeshOutbound
+	(*CompositionWarning)(nil),          // 34: openweir.control.v1.CompositionWarning
+	(*ComposedGroup)(nil),               // 35: openweir.control.v1.ComposedGroup
+	(*PoolNode)(nil),                    // 36: openweir.control.v1.PoolNode
+	(*StopRequest)(nil),                 // 37: openweir.control.v1.StopRequest
+	(*SetSystemProxyRequest)(nil),       // 38: openweir.control.v1.SetSystemProxyRequest
+	(*GetStatusRequest)(nil),            // 39: openweir.control.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),           // 40: openweir.control.v1.GetStatusResponse
+	(*SetModeRequest)(nil),              // 41: openweir.control.v1.SetModeRequest
+	(*Proxy)(nil),                       // 42: openweir.control.v1.Proxy
+	(*ProxyGroup)(nil),                  // 43: openweir.control.v1.ProxyGroup
+	(*ListGroupsRequest)(nil),           // 44: openweir.control.v1.ListGroupsRequest
+	(*ListGroupsResponse)(nil),          // 45: openweir.control.v1.ListGroupsResponse
+	(*GetGroupRequest)(nil),             // 46: openweir.control.v1.GetGroupRequest
+	(*GetGroupResponse)(nil),            // 47: openweir.control.v1.GetGroupResponse
+	(*SelectProxyRequest)(nil),          // 48: openweir.control.v1.SelectProxyRequest
+	(*HealthCheckRequest)(nil),          // 49: openweir.control.v1.HealthCheckRequest
+	(*TestDelayRequest)(nil),            // 50: openweir.control.v1.TestDelayRequest
+	(*TestDelayResponse)(nil),           // 51: openweir.control.v1.TestDelayResponse
+	(*Provider)(nil),                    // 52: openweir.control.v1.Provider
+	(*ListProvidersRequest)(nil),        // 53: openweir.control.v1.ListProvidersRequest
+	(*ListProvidersResponse)(nil),       // 54: openweir.control.v1.ListProvidersResponse
+	(*UpdateProviderRequest)(nil),       // 55: openweir.control.v1.UpdateProviderRequest
+	(*Rule)(nil),                        // 56: openweir.control.v1.Rule
+	(*ListRulesRequest)(nil),            // 57: openweir.control.v1.ListRulesRequest
+	(*ListRulesResponse)(nil),           // 58: openweir.control.v1.ListRulesResponse
+	(*CloseConnectionRequest)(nil),      // 59: openweir.control.v1.CloseConnectionRequest
+	(*CloseAllConnectionsRequest)(nil),  // 60: openweir.control.v1.CloseAllConnectionsRequest
+	(*FlushFakeIPRequest)(nil),          // 61: openweir.control.v1.FlushFakeIPRequest
+	(*FlushDNSCacheRequest)(nil),        // 62: openweir.control.v1.FlushDNSCacheRequest
+	(*SubscribeLogsRequest)(nil),        // 63: openweir.control.v1.SubscribeLogsRequest
+	(*SubscribeTrafficRequest)(nil),     // 64: openweir.control.v1.SubscribeTrafficRequest
+	(*SubscribeConnectionsRequest)(nil), // 65: openweir.control.v1.SubscribeConnectionsRequest
+	(*SubscribeResponse)(nil),           // 66: openweir.control.v1.SubscribeResponse
+	(*PollEventsRequest)(nil),           // 67: openweir.control.v1.PollEventsRequest
+	(*PollEventsResponse)(nil),          // 68: openweir.control.v1.PollEventsResponse
+	(*UnsubscribeRequest)(nil),          // 69: openweir.control.v1.UnsubscribeRequest
+	(*Event)(nil),                       // 70: openweir.control.v1.Event
+	(*LogEntry)(nil),                    // 71: openweir.control.v1.LogEntry
+	(*TrafficSample)(nil),               // 72: openweir.control.v1.TrafficSample
+	(*Connection)(nil),                  // 73: openweir.control.v1.Connection
+	(*ConnectionSnapshot)(nil),          // 74: openweir.control.v1.ConnectionSnapshot
+	(*InspectSourceRequest)(nil),        // 75: openweir.control.v1.InspectSourceRequest
+	(*InspectSourceResponse)(nil),       // 76: openweir.control.v1.InspectSourceResponse
+	(*SourceNode)(nil),                  // 77: openweir.control.v1.SourceNode
+	(*SourceWarning)(nil),               // 78: openweir.control.v1.SourceWarning
+	(*RegisterWarpRequest)(nil),         // 79: openweir.control.v1.RegisterWarpRequest
+	(*RegisterWarpResponse)(nil),        // 80: openweir.control.v1.RegisterWarpResponse
+	(*ListVpnGateRequest)(nil),          // 81: openweir.control.v1.ListVpnGateRequest
+	(*ListVpnGateResponse)(nil),         // 82: openweir.control.v1.ListVpnGateResponse
+	(*VpnGateServer)(nil),               // 83: openweir.control.v1.VpnGateServer
+	(*OpenVpnOptions)(nil),              // 84: openweir.control.v1.OpenVpnOptions
+	(*GetMeshStatusRequest)(nil),        // 85: openweir.control.v1.GetMeshStatusRequest
+	(*GetMeshStatusResponse)(nil),       // 86: openweir.control.v1.GetMeshStatusResponse
+	(*MeshStatus)(nil),                  // 87: openweir.control.v1.MeshStatus
+	(*LoginMeshRequest)(nil),            // 88: openweir.control.v1.LoginMeshRequest
+	(*LoginMeshResponse)(nil),           // 89: openweir.control.v1.LoginMeshResponse
+	(*MatchRuleRequest)(nil),            // 90: openweir.control.v1.MatchRuleRequest
+	(*MatchRuleResponse)(nil),           // 91: openweir.control.v1.MatchRuleResponse
+	nil,                                 // 92: openweir.control.v1.RunOptions.SelectionsEntry
 }
 var file_openweir_protocol_control_proto_depIdxs = []int32{
 	16,  // 0: openweir.control.v1.Request.get_info:type_name -> openweir.control.v1.GetInfoRequest
@@ -7095,114 +7193,115 @@ var file_openweir_protocol_control_proto_depIdxs = []int32{
 	20,  // 2: openweir.control.v1.Request.validate:type_name -> openweir.control.v1.ValidateRequest
 	21,  // 3: openweir.control.v1.Request.start:type_name -> openweir.control.v1.StartRequest
 	22,  // 4: openweir.control.v1.Request.reload:type_name -> openweir.control.v1.ReloadRequest
-	36,  // 5: openweir.control.v1.Request.stop:type_name -> openweir.control.v1.StopRequest
-	37,  // 6: openweir.control.v1.Request.set_system_proxy:type_name -> openweir.control.v1.SetSystemProxyRequest
-	38,  // 7: openweir.control.v1.Request.get_status:type_name -> openweir.control.v1.GetStatusRequest
-	40,  // 8: openweir.control.v1.Request.set_mode:type_name -> openweir.control.v1.SetModeRequest
-	43,  // 9: openweir.control.v1.Request.list_groups:type_name -> openweir.control.v1.ListGroupsRequest
-	45,  // 10: openweir.control.v1.Request.get_group:type_name -> openweir.control.v1.GetGroupRequest
-	47,  // 11: openweir.control.v1.Request.select_proxy:type_name -> openweir.control.v1.SelectProxyRequest
-	48,  // 12: openweir.control.v1.Request.health_check:type_name -> openweir.control.v1.HealthCheckRequest
-	49,  // 13: openweir.control.v1.Request.test_delay:type_name -> openweir.control.v1.TestDelayRequest
-	52,  // 14: openweir.control.v1.Request.list_providers:type_name -> openweir.control.v1.ListProvidersRequest
-	54,  // 15: openweir.control.v1.Request.update_provider:type_name -> openweir.control.v1.UpdateProviderRequest
-	56,  // 16: openweir.control.v1.Request.list_rules:type_name -> openweir.control.v1.ListRulesRequest
-	58,  // 17: openweir.control.v1.Request.close_connection:type_name -> openweir.control.v1.CloseConnectionRequest
-	59,  // 18: openweir.control.v1.Request.close_all_connections:type_name -> openweir.control.v1.CloseAllConnectionsRequest
-	60,  // 19: openweir.control.v1.Request.flush_fake_ip:type_name -> openweir.control.v1.FlushFakeIPRequest
-	61,  // 20: openweir.control.v1.Request.flush_dns_cache:type_name -> openweir.control.v1.FlushDNSCacheRequest
-	62,  // 21: openweir.control.v1.Request.subscribe_logs:type_name -> openweir.control.v1.SubscribeLogsRequest
-	63,  // 22: openweir.control.v1.Request.subscribe_traffic:type_name -> openweir.control.v1.SubscribeTrafficRequest
-	64,  // 23: openweir.control.v1.Request.subscribe_connections:type_name -> openweir.control.v1.SubscribeConnectionsRequest
-	66,  // 24: openweir.control.v1.Request.poll_events:type_name -> openweir.control.v1.PollEventsRequest
-	68,  // 25: openweir.control.v1.Request.unsubscribe:type_name -> openweir.control.v1.UnsubscribeRequest
-	74,  // 26: openweir.control.v1.Request.inspect_source:type_name -> openweir.control.v1.InspectSourceRequest
-	89,  // 27: openweir.control.v1.Request.match_rule:type_name -> openweir.control.v1.MatchRuleRequest
-	78,  // 28: openweir.control.v1.Request.register_warp:type_name -> openweir.control.v1.RegisterWarpRequest
-	80,  // 29: openweir.control.v1.Request.list_vpn_gate:type_name -> openweir.control.v1.ListVpnGateRequest
-	84,  // 30: openweir.control.v1.Request.get_mesh_status:type_name -> openweir.control.v1.GetMeshStatusRequest
-	87,  // 31: openweir.control.v1.Request.login_mesh:type_name -> openweir.control.v1.LoginMeshRequest
+	37,  // 5: openweir.control.v1.Request.stop:type_name -> openweir.control.v1.StopRequest
+	38,  // 6: openweir.control.v1.Request.set_system_proxy:type_name -> openweir.control.v1.SetSystemProxyRequest
+	39,  // 7: openweir.control.v1.Request.get_status:type_name -> openweir.control.v1.GetStatusRequest
+	41,  // 8: openweir.control.v1.Request.set_mode:type_name -> openweir.control.v1.SetModeRequest
+	44,  // 9: openweir.control.v1.Request.list_groups:type_name -> openweir.control.v1.ListGroupsRequest
+	46,  // 10: openweir.control.v1.Request.get_group:type_name -> openweir.control.v1.GetGroupRequest
+	48,  // 11: openweir.control.v1.Request.select_proxy:type_name -> openweir.control.v1.SelectProxyRequest
+	49,  // 12: openweir.control.v1.Request.health_check:type_name -> openweir.control.v1.HealthCheckRequest
+	50,  // 13: openweir.control.v1.Request.test_delay:type_name -> openweir.control.v1.TestDelayRequest
+	53,  // 14: openweir.control.v1.Request.list_providers:type_name -> openweir.control.v1.ListProvidersRequest
+	55,  // 15: openweir.control.v1.Request.update_provider:type_name -> openweir.control.v1.UpdateProviderRequest
+	57,  // 16: openweir.control.v1.Request.list_rules:type_name -> openweir.control.v1.ListRulesRequest
+	59,  // 17: openweir.control.v1.Request.close_connection:type_name -> openweir.control.v1.CloseConnectionRequest
+	60,  // 18: openweir.control.v1.Request.close_all_connections:type_name -> openweir.control.v1.CloseAllConnectionsRequest
+	61,  // 19: openweir.control.v1.Request.flush_fake_ip:type_name -> openweir.control.v1.FlushFakeIPRequest
+	62,  // 20: openweir.control.v1.Request.flush_dns_cache:type_name -> openweir.control.v1.FlushDNSCacheRequest
+	63,  // 21: openweir.control.v1.Request.subscribe_logs:type_name -> openweir.control.v1.SubscribeLogsRequest
+	64,  // 22: openweir.control.v1.Request.subscribe_traffic:type_name -> openweir.control.v1.SubscribeTrafficRequest
+	65,  // 23: openweir.control.v1.Request.subscribe_connections:type_name -> openweir.control.v1.SubscribeConnectionsRequest
+	67,  // 24: openweir.control.v1.Request.poll_events:type_name -> openweir.control.v1.PollEventsRequest
+	69,  // 25: openweir.control.v1.Request.unsubscribe:type_name -> openweir.control.v1.UnsubscribeRequest
+	75,  // 26: openweir.control.v1.Request.inspect_source:type_name -> openweir.control.v1.InspectSourceRequest
+	90,  // 27: openweir.control.v1.Request.match_rule:type_name -> openweir.control.v1.MatchRuleRequest
+	79,  // 28: openweir.control.v1.Request.register_warp:type_name -> openweir.control.v1.RegisterWarpRequest
+	81,  // 29: openweir.control.v1.Request.list_vpn_gate:type_name -> openweir.control.v1.ListVpnGateRequest
+	85,  // 30: openweir.control.v1.Request.get_mesh_status:type_name -> openweir.control.v1.GetMeshStatusRequest
+	88,  // 31: openweir.control.v1.Request.login_mesh:type_name -> openweir.control.v1.LoginMeshRequest
 	15,  // 32: openweir.control.v1.Response.error:type_name -> openweir.control.v1.Error
 	14,  // 33: openweir.control.v1.Response.empty:type_name -> openweir.control.v1.Empty
 	17,  // 34: openweir.control.v1.Response.get_info:type_name -> openweir.control.v1.GetInfoResponse
-	31,  // 35: openweir.control.v1.Response.composition:type_name -> openweir.control.v1.CompositionReport
-	39,  // 36: openweir.control.v1.Response.get_status:type_name -> openweir.control.v1.GetStatusResponse
-	44,  // 37: openweir.control.v1.Response.list_groups:type_name -> openweir.control.v1.ListGroupsResponse
-	46,  // 38: openweir.control.v1.Response.get_group:type_name -> openweir.control.v1.GetGroupResponse
-	50,  // 39: openweir.control.v1.Response.test_delay:type_name -> openweir.control.v1.TestDelayResponse
-	53,  // 40: openweir.control.v1.Response.list_providers:type_name -> openweir.control.v1.ListProvidersResponse
-	57,  // 41: openweir.control.v1.Response.list_rules:type_name -> openweir.control.v1.ListRulesResponse
-	65,  // 42: openweir.control.v1.Response.subscribe:type_name -> openweir.control.v1.SubscribeResponse
-	67,  // 43: openweir.control.v1.Response.poll_events:type_name -> openweir.control.v1.PollEventsResponse
-	75,  // 44: openweir.control.v1.Response.inspect_source:type_name -> openweir.control.v1.InspectSourceResponse
-	90,  // 45: openweir.control.v1.Response.match_rule:type_name -> openweir.control.v1.MatchRuleResponse
-	79,  // 46: openweir.control.v1.Response.register_warp:type_name -> openweir.control.v1.RegisterWarpResponse
-	81,  // 47: openweir.control.v1.Response.list_vpn_gate:type_name -> openweir.control.v1.ListVpnGateResponse
-	85,  // 48: openweir.control.v1.Response.get_mesh_status:type_name -> openweir.control.v1.GetMeshStatusResponse
-	88,  // 49: openweir.control.v1.Response.login_mesh:type_name -> openweir.control.v1.LoginMeshResponse
+	32,  // 35: openweir.control.v1.Response.composition:type_name -> openweir.control.v1.CompositionReport
+	40,  // 36: openweir.control.v1.Response.get_status:type_name -> openweir.control.v1.GetStatusResponse
+	45,  // 37: openweir.control.v1.Response.list_groups:type_name -> openweir.control.v1.ListGroupsResponse
+	47,  // 38: openweir.control.v1.Response.get_group:type_name -> openweir.control.v1.GetGroupResponse
+	51,  // 39: openweir.control.v1.Response.test_delay:type_name -> openweir.control.v1.TestDelayResponse
+	54,  // 40: openweir.control.v1.Response.list_providers:type_name -> openweir.control.v1.ListProvidersResponse
+	58,  // 41: openweir.control.v1.Response.list_rules:type_name -> openweir.control.v1.ListRulesResponse
+	66,  // 42: openweir.control.v1.Response.subscribe:type_name -> openweir.control.v1.SubscribeResponse
+	68,  // 43: openweir.control.v1.Response.poll_events:type_name -> openweir.control.v1.PollEventsResponse
+	76,  // 44: openweir.control.v1.Response.inspect_source:type_name -> openweir.control.v1.InspectSourceResponse
+	91,  // 45: openweir.control.v1.Response.match_rule:type_name -> openweir.control.v1.MatchRuleResponse
+	80,  // 46: openweir.control.v1.Response.register_warp:type_name -> openweir.control.v1.RegisterWarpResponse
+	82,  // 47: openweir.control.v1.Response.list_vpn_gate:type_name -> openweir.control.v1.ListVpnGateResponse
+	86,  // 48: openweir.control.v1.Response.get_mesh_status:type_name -> openweir.control.v1.GetMeshStatusResponse
+	89,  // 49: openweir.control.v1.Response.login_mesh:type_name -> openweir.control.v1.LoginMeshResponse
 	0,   // 50: openweir.control.v1.GetInfoResponse.state:type_name -> openweir.control.v1.RunState
 	1,   // 51: openweir.control.v1.GetInfoResponse.ownership:type_name -> openweir.control.v1.Ownership
 	2,   // 52: openweir.control.v1.RunOptions.tun_stack:type_name -> openweir.control.v1.TunStack
 	5,   // 53: openweir.control.v1.RunOptions.mode:type_name -> openweir.control.v1.Mode
-	91,  // 54: openweir.control.v1.RunOptions.selections:type_name -> openweir.control.v1.RunOptions.SelectionsEntry
+	92,  // 54: openweir.control.v1.RunOptions.selections:type_name -> openweir.control.v1.RunOptions.SelectionsEntry
 	23,  // 55: openweir.control.v1.ValidateRequest.composition:type_name -> openweir.control.v1.Composition
 	23,  // 56: openweir.control.v1.StartRequest.composition:type_name -> openweir.control.v1.Composition
 	19,  // 57: openweir.control.v1.StartRequest.options:type_name -> openweir.control.v1.RunOptions
 	23,  // 58: openweir.control.v1.ReloadRequest.composition:type_name -> openweir.control.v1.Composition
 	19,  // 59: openweir.control.v1.ReloadRequest.options:type_name -> openweir.control.v1.RunOptions
-	30,  // 60: openweir.control.v1.Composition.sources:type_name -> openweir.control.v1.CompositionSource
-	28,  // 61: openweir.control.v1.Composition.egress:type_name -> openweir.control.v1.Egress
-	24,  // 62: openweir.control.v1.Composition.mesh:type_name -> openweir.control.v1.MeshNetwork
-	25,  // 63: openweir.control.v1.MeshNetwork.tailscale:type_name -> openweir.control.v1.TailscaleNetwork
-	26,  // 64: openweir.control.v1.MeshNetwork.zerotier:type_name -> openweir.control.v1.ZeroTierNetwork
-	27,  // 65: openweir.control.v1.MeshNetwork.easytier:type_name -> openweir.control.v1.EasyTierNetwork
-	29,  // 66: openweir.control.v1.Egress.warp:type_name -> openweir.control.v1.WarpAccount
-	82,  // 67: openweir.control.v1.Egress.vpn_gate:type_name -> openweir.control.v1.VpnGateServer
-	3,   // 68: openweir.control.v1.WarpAccount.protocol:type_name -> openweir.control.v1.WarpProtocol
-	33,  // 69: openweir.control.v1.CompositionReport.warnings:type_name -> openweir.control.v1.CompositionWarning
-	34,  // 70: openweir.control.v1.CompositionReport.groups:type_name -> openweir.control.v1.ComposedGroup
-	55,  // 71: openweir.control.v1.CompositionReport.rules:type_name -> openweir.control.v1.Rule
-	35,  // 72: openweir.control.v1.CompositionReport.nodes:type_name -> openweir.control.v1.PoolNode
-	32,  // 73: openweir.control.v1.CompositionReport.mesh:type_name -> openweir.control.v1.MeshOutbound
-	4,   // 74: openweir.control.v1.ComposedGroup.kind:type_name -> openweir.control.v1.GroupKind
-	0,   // 75: openweir.control.v1.GetStatusResponse.state:type_name -> openweir.control.v1.RunState
-	5,   // 76: openweir.control.v1.GetStatusResponse.mode:type_name -> openweir.control.v1.Mode
-	15,  // 77: openweir.control.v1.GetStatusResponse.last_error:type_name -> openweir.control.v1.Error
-	6,   // 78: openweir.control.v1.GetStatusResponse.recovery_state:type_name -> openweir.control.v1.RecoveryState
-	5,   // 79: openweir.control.v1.SetModeRequest.mode:type_name -> openweir.control.v1.Mode
-	41,  // 80: openweir.control.v1.ProxyGroup.proxies:type_name -> openweir.control.v1.Proxy
-	7,   // 81: openweir.control.v1.ListGroupsRequest.sort:type_name -> openweir.control.v1.GroupSort
-	42,  // 82: openweir.control.v1.ListGroupsResponse.groups:type_name -> openweir.control.v1.ProxyGroup
-	7,   // 83: openweir.control.v1.GetGroupRequest.sort:type_name -> openweir.control.v1.GroupSort
-	42,  // 84: openweir.control.v1.GetGroupResponse.group:type_name -> openweir.control.v1.ProxyGroup
-	8,   // 85: openweir.control.v1.HealthCheckRequest.test:type_name -> openweir.control.v1.DelayTest
-	8,   // 86: openweir.control.v1.TestDelayRequest.test:type_name -> openweir.control.v1.DelayTest
-	9,   // 87: openweir.control.v1.Provider.kind:type_name -> openweir.control.v1.ProviderKind
-	51,  // 88: openweir.control.v1.ListProvidersResponse.providers:type_name -> openweir.control.v1.Provider
-	9,   // 89: openweir.control.v1.UpdateProviderRequest.kind:type_name -> openweir.control.v1.ProviderKind
-	55,  // 90: openweir.control.v1.ListRulesResponse.rules:type_name -> openweir.control.v1.Rule
-	10,  // 91: openweir.control.v1.SubscribeLogsRequest.level:type_name -> openweir.control.v1.LogLevel
-	69,  // 92: openweir.control.v1.PollEventsResponse.events:type_name -> openweir.control.v1.Event
-	70,  // 93: openweir.control.v1.Event.log:type_name -> openweir.control.v1.LogEntry
-	71,  // 94: openweir.control.v1.Event.traffic:type_name -> openweir.control.v1.TrafficSample
-	73,  // 95: openweir.control.v1.Event.connections:type_name -> openweir.control.v1.ConnectionSnapshot
-	10,  // 96: openweir.control.v1.LogEntry.level:type_name -> openweir.control.v1.LogLevel
-	72,  // 97: openweir.control.v1.ConnectionSnapshot.connections:type_name -> openweir.control.v1.Connection
-	76,  // 98: openweir.control.v1.InspectSourceResponse.nodes:type_name -> openweir.control.v1.SourceNode
-	77,  // 99: openweir.control.v1.InspectSourceResponse.warnings:type_name -> openweir.control.v1.SourceWarning
-	3,   // 100: openweir.control.v1.RegisterWarpRequest.protocol:type_name -> openweir.control.v1.WarpProtocol
-	29,  // 101: openweir.control.v1.RegisterWarpResponse.account:type_name -> openweir.control.v1.WarpAccount
-	82,  // 102: openweir.control.v1.ListVpnGateResponse.servers:type_name -> openweir.control.v1.VpnGateServer
-	83,  // 103: openweir.control.v1.VpnGateServer.openvpn:type_name -> openweir.control.v1.OpenVpnOptions
-	86,  // 104: openweir.control.v1.GetMeshStatusResponse.networks:type_name -> openweir.control.v1.MeshStatus
-	11,  // 105: openweir.control.v1.MeshStatus.state:type_name -> openweir.control.v1.MeshState
-	23,  // 106: openweir.control.v1.MatchRuleRequest.composition:type_name -> openweir.control.v1.Composition
-	55,  // 107: openweir.control.v1.MatchRuleResponse.rule:type_name -> openweir.control.v1.Rule
-	108, // [108:108] is the sub-list for method output_type
-	108, // [108:108] is the sub-list for method input_type
-	108, // [108:108] is the sub-list for extension type_name
-	108, // [108:108] is the sub-list for extension extendee
-	0,   // [0:108] is the sub-list for field type_name
+	31,  // 60: openweir.control.v1.Composition.sources:type_name -> openweir.control.v1.CompositionSource
+	29,  // 61: openweir.control.v1.Composition.egress:type_name -> openweir.control.v1.Egress
+	25,  // 62: openweir.control.v1.Composition.mesh:type_name -> openweir.control.v1.MeshNetwork
+	24,  // 63: openweir.control.v1.Composition.url_test:type_name -> openweir.control.v1.UrlTestSettings
+	26,  // 64: openweir.control.v1.MeshNetwork.tailscale:type_name -> openweir.control.v1.TailscaleNetwork
+	27,  // 65: openweir.control.v1.MeshNetwork.zerotier:type_name -> openweir.control.v1.ZeroTierNetwork
+	28,  // 66: openweir.control.v1.MeshNetwork.easytier:type_name -> openweir.control.v1.EasyTierNetwork
+	30,  // 67: openweir.control.v1.Egress.warp:type_name -> openweir.control.v1.WarpAccount
+	83,  // 68: openweir.control.v1.Egress.vpn_gate:type_name -> openweir.control.v1.VpnGateServer
+	3,   // 69: openweir.control.v1.WarpAccount.protocol:type_name -> openweir.control.v1.WarpProtocol
+	34,  // 70: openweir.control.v1.CompositionReport.warnings:type_name -> openweir.control.v1.CompositionWarning
+	35,  // 71: openweir.control.v1.CompositionReport.groups:type_name -> openweir.control.v1.ComposedGroup
+	56,  // 72: openweir.control.v1.CompositionReport.rules:type_name -> openweir.control.v1.Rule
+	36,  // 73: openweir.control.v1.CompositionReport.nodes:type_name -> openweir.control.v1.PoolNode
+	33,  // 74: openweir.control.v1.CompositionReport.mesh:type_name -> openweir.control.v1.MeshOutbound
+	4,   // 75: openweir.control.v1.ComposedGroup.kind:type_name -> openweir.control.v1.GroupKind
+	0,   // 76: openweir.control.v1.GetStatusResponse.state:type_name -> openweir.control.v1.RunState
+	5,   // 77: openweir.control.v1.GetStatusResponse.mode:type_name -> openweir.control.v1.Mode
+	15,  // 78: openweir.control.v1.GetStatusResponse.last_error:type_name -> openweir.control.v1.Error
+	6,   // 79: openweir.control.v1.GetStatusResponse.recovery_state:type_name -> openweir.control.v1.RecoveryState
+	5,   // 80: openweir.control.v1.SetModeRequest.mode:type_name -> openweir.control.v1.Mode
+	42,  // 81: openweir.control.v1.ProxyGroup.proxies:type_name -> openweir.control.v1.Proxy
+	7,   // 82: openweir.control.v1.ListGroupsRequest.sort:type_name -> openweir.control.v1.GroupSort
+	43,  // 83: openweir.control.v1.ListGroupsResponse.groups:type_name -> openweir.control.v1.ProxyGroup
+	7,   // 84: openweir.control.v1.GetGroupRequest.sort:type_name -> openweir.control.v1.GroupSort
+	43,  // 85: openweir.control.v1.GetGroupResponse.group:type_name -> openweir.control.v1.ProxyGroup
+	8,   // 86: openweir.control.v1.HealthCheckRequest.test:type_name -> openweir.control.v1.DelayTest
+	8,   // 87: openweir.control.v1.TestDelayRequest.test:type_name -> openweir.control.v1.DelayTest
+	9,   // 88: openweir.control.v1.Provider.kind:type_name -> openweir.control.v1.ProviderKind
+	52,  // 89: openweir.control.v1.ListProvidersResponse.providers:type_name -> openweir.control.v1.Provider
+	9,   // 90: openweir.control.v1.UpdateProviderRequest.kind:type_name -> openweir.control.v1.ProviderKind
+	56,  // 91: openweir.control.v1.ListRulesResponse.rules:type_name -> openweir.control.v1.Rule
+	10,  // 92: openweir.control.v1.SubscribeLogsRequest.level:type_name -> openweir.control.v1.LogLevel
+	70,  // 93: openweir.control.v1.PollEventsResponse.events:type_name -> openweir.control.v1.Event
+	71,  // 94: openweir.control.v1.Event.log:type_name -> openweir.control.v1.LogEntry
+	72,  // 95: openweir.control.v1.Event.traffic:type_name -> openweir.control.v1.TrafficSample
+	74,  // 96: openweir.control.v1.Event.connections:type_name -> openweir.control.v1.ConnectionSnapshot
+	10,  // 97: openweir.control.v1.LogEntry.level:type_name -> openweir.control.v1.LogLevel
+	73,  // 98: openweir.control.v1.ConnectionSnapshot.connections:type_name -> openweir.control.v1.Connection
+	77,  // 99: openweir.control.v1.InspectSourceResponse.nodes:type_name -> openweir.control.v1.SourceNode
+	78,  // 100: openweir.control.v1.InspectSourceResponse.warnings:type_name -> openweir.control.v1.SourceWarning
+	3,   // 101: openweir.control.v1.RegisterWarpRequest.protocol:type_name -> openweir.control.v1.WarpProtocol
+	30,  // 102: openweir.control.v1.RegisterWarpResponse.account:type_name -> openweir.control.v1.WarpAccount
+	83,  // 103: openweir.control.v1.ListVpnGateResponse.servers:type_name -> openweir.control.v1.VpnGateServer
+	84,  // 104: openweir.control.v1.VpnGateServer.openvpn:type_name -> openweir.control.v1.OpenVpnOptions
+	87,  // 105: openweir.control.v1.GetMeshStatusResponse.networks:type_name -> openweir.control.v1.MeshStatus
+	11,  // 106: openweir.control.v1.MeshStatus.state:type_name -> openweir.control.v1.MeshState
+	23,  // 107: openweir.control.v1.MatchRuleRequest.composition:type_name -> openweir.control.v1.Composition
+	56,  // 108: openweir.control.v1.MatchRuleResponse.rule:type_name -> openweir.control.v1.Rule
+	109, // [109:109] is the sub-list for method output_type
+	109, // [109:109] is the sub-list for method input_type
+	109, // [109:109] is the sub-list for extension type_name
+	109, // [109:109] is the sub-list for extension extendee
+	0,   // [0:109] is the sub-list for field type_name
 }
 
 func init() { file_openweir_protocol_control_proto_init() }
@@ -7276,21 +7375,21 @@ func file_openweir_protocol_control_proto_init() {
 		(*ReloadRequest_ConfigYaml)(nil),
 		(*ReloadRequest_Composition)(nil),
 	}
-	file_openweir_protocol_control_proto_msgTypes[12].OneofWrappers = []any{
+	file_openweir_protocol_control_proto_msgTypes[13].OneofWrappers = []any{
 		(*MeshNetwork_Tailscale)(nil),
 		(*MeshNetwork_Zerotier)(nil),
 		(*MeshNetwork_Easytier)(nil),
 	}
-	file_openweir_protocol_control_proto_msgTypes[13].OneofWrappers = []any{}
-	file_openweir_protocol_control_proto_msgTypes[27].OneofWrappers = []any{}
-	file_openweir_protocol_control_proto_msgTypes[29].OneofWrappers = []any{}
-	file_openweir_protocol_control_proto_msgTypes[57].OneofWrappers = []any{
+	file_openweir_protocol_control_proto_msgTypes[14].OneofWrappers = []any{}
+	file_openweir_protocol_control_proto_msgTypes[28].OneofWrappers = []any{}
+	file_openweir_protocol_control_proto_msgTypes[30].OneofWrappers = []any{}
+	file_openweir_protocol_control_proto_msgTypes[58].OneofWrappers = []any{
 		(*Event_Log)(nil),
 		(*Event_Traffic)(nil),
 		(*Event_Connections)(nil),
 	}
-	file_openweir_protocol_control_proto_msgTypes[63].OneofWrappers = []any{}
-	file_openweir_protocol_control_proto_msgTypes[77].OneofWrappers = []any{
+	file_openweir_protocol_control_proto_msgTypes[64].OneofWrappers = []any{}
+	file_openweir_protocol_control_proto_msgTypes[78].OneofWrappers = []any{
 		(*MatchRuleRequest_ConfigYaml)(nil),
 		(*MatchRuleRequest_Composition)(nil),
 	}
@@ -7300,7 +7399,7 @@ func file_openweir_protocol_control_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_openweir_protocol_control_proto_rawDesc), len(file_openweir_protocol_control_proto_rawDesc)),
 			NumEnums:      12,
-			NumMessages:   80,
+			NumMessages:   81,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

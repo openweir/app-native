@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+url.workspace = true
 product.workspace = true
 i18n.workspace = true
 rusqlite.workspace = true

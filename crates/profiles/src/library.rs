@@ -59,6 +59,14 @@ pub fn ip_stack(document: &str) -> IpStack {
     }
 }
 
+fn url_test(s: &Settings) -> client::UrlTestSettings {
+    client::UrlTestSettings {
+        url: s.url_test_url.clone(),
+        interval: s.url_test_interval,
+        timeout_ms: s.url_test_timeout * 1000,
+        tolerance: s.url_test_tolerance,
+    }
+}
 fn apply_ip_stack(config: &mut TunnelConfig, settings: &Settings) {
     let stack = ip_stack(&settings.tunnel_settings);
     let version = match stack {
@@ -160,6 +168,7 @@ impl Library {
             tunnel: Tunnel {
                 core,
                 pending: Default::default(),
+                choice_events: Default::default(),
                 proxy_unavailable: watch::Sender::new(false),
             },
         })
@@ -315,6 +324,7 @@ impl Core {
         let mut config = self.config(
             ConfigSource::Composition(Box::new(Composition {
                 sources,
+                url_test: Some(url_test(&self.deps.settings.current())),
                 plan_json: plans::plan_json(&plan, (self.deps.plan_locale)()),
                 info_filter: Self::info_filter(&state.routing).into(),
                 egress,

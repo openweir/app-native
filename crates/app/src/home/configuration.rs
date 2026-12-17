@@ -234,6 +234,7 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
                     kind: (*kinds.get(name)?).into(),
                     delay_ms: None,
                     tcp_delay_ms: None,
+                    icmp_delay_ms: None,
                 })
             })
             .collect();

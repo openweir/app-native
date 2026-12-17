@@ -366,6 +366,29 @@ impl KernelBackend for ControlBackend {
             .await?,
         )
     }
+    async fn test_delay(
+        &self,
+        name: &str,
+        test: DelayTest,
+        url: &str,
+        timeout_ms: u32,
+    ) -> Result<u32, KernelError> {
+        match self
+            .act(|| {
+                Method::TestDelay(pb::TestDelayRequest {
+                    proxy: name.into(),
+                    test: pb::DelayTest::from(test).into(),
+                    test_url: url.into(),
+                    timeout_ms,
+                })
+            })
+            .await?
+            .result
+        {
+            Some(Reply::TestDelay(reply)) => Ok(reply.delay_ms),
+            _ => Err(unexpected()),
+        }
+    }
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<(), KernelError> {
         empty(
             self.act(|| {

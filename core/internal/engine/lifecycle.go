@@ -54,7 +54,7 @@ func (e *Engine) applyRuntime(admitted *admittedConfig, selections map[string]st
 	}
 	e.settleTUN()
 	e.setEntries(admitted.entries, admitted.ipStack)
-	e.clearTCPDelays()
+	e.clearProbeResults()
 	e.groupURLs.Clear()
 	e.runMesh(mesh)
 }
@@ -262,7 +262,7 @@ func idleConfig() (*config.Config, error) {
 func (e *Engine) teardown() {
 	e.stopGeo()
 	e.setEntries(nil, 0)
-	e.clearTCPDelays()
+	e.clearProbeResults()
 	e.groupURLs.Clear()
 	proxies := tunnel.Proxies()
 	providers := tunnel.Providers()

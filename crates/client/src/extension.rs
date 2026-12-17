@@ -714,6 +714,27 @@ impl KernelBackend for ExtensionBackend {
         }))
         .await
     }
+    async fn test_delay(
+        &self,
+        name: &str,
+        test: DelayTest,
+        url: &str,
+        timeout_ms: u32,
+    ) -> Result<u32, KernelError> {
+        match self
+            .call(Method::TestDelay(pb::TestDelayRequest {
+                proxy: name.into(),
+                test: pb::DelayTest::from(test).into(),
+                test_url: url.into(),
+                timeout_ms,
+            }))
+            .await
+            .map_err(TransportError::kernel)?
+        {
+            Reply::TestDelay(reply) => Ok(reply.delay_ms),
+            _ => Err(unexpected()),
+        }
+    }
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<(), KernelError> {
         self.empty(Method::HealthCheck(pb::HealthCheckRequest {
             group: group.into(),

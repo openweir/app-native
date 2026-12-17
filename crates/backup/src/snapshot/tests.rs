@@ -620,3 +620,13 @@ fn node_edits_round_trip_with_the_profile_override() {
     assert_eq!(profiles.read_override(Some(&id)).unwrap(), "ipv6: true");
     assert_eq!(profiles.node_edits(&id).unwrap().proxies, edits.proxies);
 }
+
+#[test]
+fn latency_settings_round_trip() {
+    let source = Machine::new();
+    let target = Machine::new();
+    source.run(r#"INSERT INTO settings VALUES ('delay_test','"icmp"',10),('url_test_interval','45',10),('url_test_timeout','4',10),('url_test_tolerance','12',10),('url_test_url','"https://example.org/check"',10)"#);
+    target.take(&source, Replace);
+    assert_eq!(source.content()["settings"], target.content()["settings"]);
+    assert_eq!(target.content()["settings"].as_array().unwrap().len(), 5);
+}

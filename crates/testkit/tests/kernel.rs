@@ -40,6 +40,7 @@ fn profile() -> TunnelConfig {
 
 fn compose_input(value: &Value) -> Composition {
     Composition {
+        url_test: None,
         plan_json: value["plan_json"].as_str().unwrap().into(),
         info_filter: value["info_filter"].as_str().unwrap_or_default().into(),
         sources: value["sources"]
