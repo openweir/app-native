@@ -7,7 +7,7 @@ pub use local::PlaceNamesZh;
 #[cfg(test)]
 mod tests;
 use client::ProxyGroup;
-use profiles::regions::{CODES, place, region_of};
+use profiles::regions::{self, region_of};
 use std::collections::HashMap;
 
 pub(super) fn delay_test(settings: &store::Settings) -> client::DelayTest {
@@ -23,7 +23,7 @@ fn group_view(
     test: client::DelayTest,
     regions: &HashMap<String, String>,
 ) -> Group {
-    let mut by_region: HashMap<&str, Vec<Node>> = HashMap::new();
+    let mut by_region: HashMap<String, Vec<Node>> = HashMap::new();
     let mut others = Vec::new();
     let mut auto_member = None;
     for proxy in &group.proxies {
@@ -38,7 +38,8 @@ fn group_view(
                 .entry(
                     regions
                         .get(&proxy.name)
-                        .map_or_else(|| region_of(&proxy.name), String::as_str),
+                        .cloned()
+                        .unwrap_or_else(|| region_of(&proxy.name)),
                 )
                 .or_default()
                 .push(Node {
@@ -49,9 +50,9 @@ fn group_view(
                 }),
         }
     }
-    let regions = CODES
-        .iter()
-        .filter_map(|&code| {
+    let regions = regions::current()
+        .codes()
+        .filter_map(|code| {
             by_region.remove(code).map(|nodes| Region {
                 code: code.into(),
                 nodes,
@@ -212,67 +213,34 @@ impl HomeService {
 
     pub fn regions(&self) -> Vec<RegionInfo> {
         let shared = &self.tunnel._shared;
-        let zh = match shared._settings.current().language.as_str() {
-            "zh" => true,
-            "system" => shared.config.ui_languages.first().is_some_and(|tag| {
-                tag.split(['-', '_'])
-                    .next()
-                    .is_some_and(|part| part.eq_ignore_ascii_case("zh"))
-            }),
-            _ => false,
+        let tag = match shared._settings.current().language.as_str() {
+            "system" => shared
+                .config
+                .ui_languages
+                .first()
+                .cloned()
+                .unwrap_or_default(),
+            language => language.to_owned(),
         };
-        CODES
-            .iter()
-            .filter_map(|&code| {
-                let (lon, lat) = place(code)?;
-                let (en, chinese) = match code {
-                    "HK" => ("Hong Kong", "香港"),
-                    "TW" => ("Taiwan", "台湾"),
-                    "MO" => ("Macao", "澳门"),
-                    "JP" => ("Japan", "日本"),
-                    "KR" => ("South Korea", "韩国"),
-                    "SG" => ("Singapore", "新加坡"),
-                    "US" => ("United States", "美国"),
-                    "CA" => ("Canada", "加拿大"),
-                    "GB" => ("United Kingdom", "英国"),
-                    "FR" => ("France", "法国"),
-                    "DE" => ("Germany", "德国"),
-                    "NL" => ("Netherlands", "荷兰"),
-                    "RU" => ("Russia", "俄罗斯"),
-                    "TR" => ("Turkey", "土耳其"),
-                    "ID" => ("Indonesia", "印度尼西亚"),
-                    "IN" => ("India", "印度"),
-                    "TH" => ("Thailand", "泰国"),
-                    "VN" => ("Vietnam", "越南"),
-                    "MY" => ("Malaysia", "马来西亚"),
-                    "PH" => ("Philippines", "菲律宾"),
-                    "AU" => ("Australia", "澳大利亚"),
-                    "AR" => ("Argentina", "阿根廷"),
-                    "BR" => ("Brazil", "巴西"),
-                    "AE" => ("United Arab Emirates", "阿联酋"),
-                    "CN" => ("China", "中国"),
-                    _ => (code, code),
-                };
-                Some(RegionInfo {
-                    code: code.into(),
-                    name: if zh { chinese } else { en }.into(),
-                    lon,
-                    lat,
-                })
+        let table = regions::current();
+        table
+            .codes()
+            .filter_map(|code| table.get(code))
+            .map(|region| RegionInfo {
+                code: region.code.clone(),
+                name: region.name(&tag).into(),
+                lon: region.lon,
+                lat: region.lat,
             })
             .collect()
     }
 
-    pub async fn flag_path(&self, code: String) -> Result<Option<String>, AppError> {
+    /// A region's flag as an image source, downloaded once and then read from disk.
+    pub async fn flag(&self, code: String) -> Result<Option<String>, AppError> {
         let flags = self.flags.clone();
         self.tunnel
             ._shared
-            .run(async move {
-                Ok(flags
-                    .get(&code)
-                    .await
-                    .and_then(|path| path.into_os_string().into_string().ok()))
-            })
+            .run(async move { Ok(flags.image(&code).await) })
             .await
     }
 }

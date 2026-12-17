@@ -2,7 +2,7 @@ import { feel } from "../../ui/feel";
 import { host, signal, Text, token, untracked, View, Clipboard } from "nsh";
 import { Button, Input, ContextMenu } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { Flag, type FlagCode } from "../../ui/Flag";
+import { Flag } from "../../ui/Flag";
 import { BarAction, CardHead, cardLayout, Cell, Chip, type Choice, CollapsingPage, ConfirmSheet, FieldCell, SwipeRow, GlassButton, glyphs, Group, IconTile, PillButton, InfoButton, Latency, ListRow, Toggle, UpdateButton, UsageBar } from "../../ui/Mobile";
 import { PaneSelection } from "../../ui/Material";
 import { nodes, type Node } from "../fixtures/home";
@@ -27,7 +27,7 @@ const words = bilingual(subscriptionStrings);
 const t = bilingual(phoneSubscriptionStrings);
 type Interval = keyof typeof t.intervals;
 
-const cities: Record<string, FlagCode> = { 香港: "HK", 东京: "JP", 新加坡: "SG", 台北: "TW", 洛杉矶: "US" };
+const cities: Record<string, string> = { 香港: "HK", 东京: "JP", 新加坡: "SG", 台北: "TW", 洛杉矶: "US" };
 const flagOf = (label: string) => cities[Object.keys(cities).find(city => label.startsWith(city)) ?? ""] ?? null;
 
 export function PhoneSubscriptions(props: {

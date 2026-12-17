@@ -2,6 +2,7 @@ import { effect, lifecycle, signal, untracked } from "nsh";
 import type * as Api from "./api/types";
 import { samples } from "./samples";
 import { say } from "./strings/feedback";
+import { flagsFrom } from "../ui/Flag";
 
 const layer = signal<Api.OpenWeir | null>(null);
 const waiting: ((api: Api.OpenWeir) => void)[] = [];
@@ -13,6 +14,7 @@ export async function useBusinessLayer(api: Api.OpenWeir) {
   if (samples || layer()) return;
   api.App.setForeground(lifecycle() !== "background");
   layer.set(api);
+  flagsFrom(code => api.Home.flag(code));
   for (const attach of waiting.splice(0)) attach(api);
   effect(() => api.App.setForeground(lifecycle() !== "background"));
   await Promise.allSettled(opening);
