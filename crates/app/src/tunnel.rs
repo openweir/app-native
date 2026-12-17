@@ -114,6 +114,10 @@ impl Session {
 
     async fn read(&self, groups_due: bool) -> Result<(), AppError> {
         let status = self.backend.get_status().await?;
+        self.read_status(status, groups_due).await
+    }
+
+    async fn read_status(&self, status: HostStatus, groups_due: bool) -> Result<(), AppError> {
         let mut state = self.state.borrow().clone();
         let was_connected = state.phase == Phase::Connected;
         let (tun, system_proxy, saved) = self
@@ -431,17 +435,28 @@ impl TunnelService {
 
     async fn perform(&self, action: Action) -> Result<(), AppError> {
         let session = &self.session;
-        let busy = session
-            .action
-            .try_lock()
-            .map_err(|_| AppError::new("extension_busy", "Tunnel operation in progress", true))?;
+        let busy = match session.action.try_lock() {
+            Ok(guard) => guard,
+            Err(_) if matches!(action, Action::Disconnect | Action::Toggle) => {
+                if session.backend.get_status().await?.state == RunState::Starting {
+                    // Start holds both the action and profile locks until the service replies.
+                    session.backend.stop().await?;
+                    let mut last = session.reads.lock().await;
+                    session.state.send_modify(|state| state.last_error = None);
+                    *last = session.poll(true).await;
+                    return last.clone();
+                }
+                session.action.lock().await
+            }
+            Err(_) => {
+                return Err(AppError::new(
+                    "extension_busy",
+                    "Tunnel operation in progress",
+                    true,
+                ));
+            }
+        };
         let mut last = session.reads.lock().await;
-        if matches!(action, Action::Disconnect | Action::Toggle)
-            && session.generation.load(Ordering::Acquire) == 0
-        {
-            *last = session.poll(true).await;
-            last.clone()?;
-        }
         let previous = session.state.borrow().clone();
         if let Action::Mode(mode) = action {
             let running = session.backend.get_status().await?.running_or_recovering();
@@ -451,27 +466,32 @@ impl TunnelService {
             session.panel.show_mode(mode).await;
             return Ok(());
         }
-        let on = matches!(previous.phase, Phase::Connected | Phase::Recovering);
         let action = match action {
-            Action::Login
-                if !session.login.swap(false, Ordering::AcqRel)
-                    || previous.phase != Phase::Idle =>
-            {
-                return Ok(());
+            Action::Login if !session.login.swap(false, Ordering::AcqRel) => return Ok(()),
+            Action::Connect | Action::Disconnect | Action::Toggle | Action::Login => {
+                let status = session.backend.get_status().await?;
+                if status.state == RunState::Unspecified {
+                    return Err(AppError::new(
+                        "service_unavailable",
+                        "Unknown tunnel state",
+                        true,
+                    ));
+                }
+                let on = matches!(status.state, RunState::Starting | RunState::Running)
+                    || phase(&status) == Phase::Recovering;
+                match action {
+                    Action::Login if phase(&status) != Phase::Idle => return Ok(()),
+                    Action::Connect if on => return session.read_status(status, false).await,
+                    Action::Disconnect if !on && status.recovery_state == RecoveryState::None => {
+                        return session.read_status(status, false).await;
+                    }
+                    Action::Disconnect => Action::Disconnect,
+                    Action::Toggle if on => Action::Disconnect,
+                    _ => Action::Connect,
+                }
             }
-            Action::Login => Action::Connect,
-            Action::Toggle if on => Action::Disconnect,
-            Action::Toggle => Action::Connect,
             other => other,
         };
-        if matches!(action, Action::Connect | Action::Disconnect)
-            && (matches!(
-                previous.phase,
-                Phase::OtherUser | Phase::Connecting | Phase::Disconnecting
-            ) || matches!(action, Action::Connect) == on)
-        {
-            return Ok(());
-        }
         session.state.send_modify(|state| {
             state.last_error = None;
             state.phase = match action {
