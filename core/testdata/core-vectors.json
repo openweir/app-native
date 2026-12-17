@@ -27,7 +27,8 @@
           {
             "id": "proxy",
             "name": "节点选择",
-            "kind": "GROUP_KIND_BUILTIN"
+            "kind": "GROUP_KIND_BUILTIN",
+            "node_count": 9
           },
           {
             "id": "auto",
@@ -169,7 +170,8 @@
           {
             "id": "proxy",
             "name": "节点选择",
-            "kind": "GROUP_KIND_BUILTIN"
+            "kind": "GROUP_KIND_BUILTIN",
+            "node_count": 9
           },
           {
             "id": "auto",
@@ -209,7 +211,7 @@
             "id": "cheap",
             "name": "低倍率",
             "kind": "GROUP_KIND_CUSTOM",
-            "node_count": 3
+            "node_count": 9
           },
           {
             "id": "empty",
@@ -350,7 +352,8 @@
           {
             "id": "proxy",
             "name": "节点选择",
-            "kind": "GROUP_KIND_BUILTIN"
+            "kind": "GROUP_KIND_BUILTIN",
+            "node_count": 9
           },
           {
             "id": "auto",
@@ -541,7 +544,8 @@
           {
             "id": "proxy",
             "name": "节点选择",
-            "kind": "GROUP_KIND_BUILTIN"
+            "kind": "GROUP_KIND_BUILTIN",
+            "node_count": 9
           },
           {
             "id": "auto",
@@ -753,7 +757,8 @@
           {
             "id": "proxy",
             "name": "节点选择",
-            "kind": "GROUP_KIND_BUILTIN"
+            "kind": "GROUP_KIND_BUILTIN",
+            "node_count": 9
           },
           {
             "id": "auto",
@@ -901,7 +906,8 @@
           {
             "id": "proxy",
             "name": "节点选择",
-            "kind": "GROUP_KIND_BUILTIN"
+            "kind": "GROUP_KIND_BUILTIN",
+            "node_count": 9
           },
           {
             "id": "auto",
@@ -1098,7 +1104,8 @@
           {
             "id": "proxy",
             "name": "节点选择",
-            "kind": "GROUP_KIND_BUILTIN"
+            "kind": "GROUP_KIND_BUILTIN",
+            "node_count": 1
           },
           {
             "id": "auto",

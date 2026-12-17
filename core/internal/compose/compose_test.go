@@ -238,8 +238,12 @@ func TestDefaultGroups(t *testing.T) {
 	}
 	proxy := groupConfig(t, result, "节点选择")
 	if proxy["type"] != "select" || !slices.Equal(proxy["proxies"].([]string),
-		[]string{"自动选择", "🇭🇰 香港", "🇯🇵 日本", "🇺🇸 美国", "🌐 其他地区", "DIRECT"}) || proxy["use"] != nil {
+		[]string{"自动选择", "🇭🇰 香港", "🇯🇵 日本", "🇺🇸 美国", "🌐 其他地区", "DIRECT"}) ||
+		!slices.Equal(proxy["use"].([]any), []any{"pool:a", "pool:b"}) || proxy["filter"] != nil {
 		t.Fatalf("节点选择 = %v", proxy)
+	}
+	if got := reportGroup(result, "proxy"); got.NodeCount != 6 {
+		t.Fatalf("report of proxy = %v", got)
 	}
 	auto := groupConfig(t, result, "自动选择")
 	if auto["type"] != "url-test" || auto["filter"] != nil || len(auto["use"].([]any)) != 2 {

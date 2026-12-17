@@ -328,11 +328,19 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
         runtime.push(json!({"name":group.name,"type":"url-test","proxies":members}));
         true
     });
+    let regional: Vec<_> = groups
+        .iter()
+        .filter(|group| !group.region.is_empty())
+        .flat_map(|group| nodes.iter().filter(move |node| node.region == group.region))
+        .map(|node| node.name.as_str())
+        .collect();
+    groups[0].node_count = regional.len() as u32;
     let members: Vec<_> = groups
         .iter()
         .skip(1)
         .map(|group| group.name.as_str())
         .chain(["DIRECT"])
+        .chain(regional)
         .collect();
     runtime.insert(0, json!({"name":proxy,"type":"select","proxies":members}));
     let entries = list(&plan["groups"]);

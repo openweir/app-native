@@ -56,6 +56,56 @@ fn members(plan: &Value, entry: &Value, nodes: &[Value]) -> Vec<String> {
     names
 }
 
+const AUTOMATIC: [&str; 3] = ["url-test", "fallback", "load-balance"];
+
+/// Gives each select group, after its own members, the nodes of its members that pick by
+/// themselves among the nodes of one region and nothing else, as the core composes them.
+fn spread_regions(groups: &mut [Value], nodes: &[Value]) {
+    let regions: HashMap<&str, String> = nodes
+        .iter()
+        .map(|node| {
+            let name = text(&node["name"]);
+            let region = node["region"]
+                .as_str()
+                .map_or_else(|| region_of(name), str::to_owned);
+            (name, region)
+        })
+        .collect();
+    let picks: HashMap<String, Vec<String>> = groups
+        .iter()
+        .filter(|group| AUTOMATIC.contains(&text(&group["type"])))
+        .filter_map(|group| {
+            let members: Vec<_> = list(&group["proxies"]).iter().map(text).collect();
+            let first = regions.get(members.first()?)?;
+            members
+                .iter()
+                .all(|member| regions.get(member) == Some(first))
+                .then(|| {
+                    let nodes = members.iter().map(|member| (*member).to_owned()).collect();
+                    (text(&group["name"]).to_owned(), nodes)
+                })
+        })
+        .collect();
+    for group in groups.iter_mut().filter(|group| group["type"] == "select") {
+        let mut members: Vec<String> = list(&group["proxies"])
+            .iter()
+            .map(|member| text(member).to_owned())
+            .collect();
+        let added: Vec<_> = members
+            .iter()
+            .filter_map(|member| picks.get(member))
+            .flatten()
+            .cloned()
+            .collect();
+        for node in added {
+            if !members.contains(&node) {
+                members.push(node);
+            }
+        }
+        group["proxies"] = json!(members);
+    }
+}
+
 async fn composed(
     backend: &dyn KernelBackend,
     config: &TunnelConfig,
@@ -129,7 +179,7 @@ async fn composed(
                 .filter(|value| !value.is_empty())
                 .unwrap_or_else(|| match group.kind.as_str() {
                     "select" | "url-test" | "fallback" | "load-balance" => &group.kind,
-                    _ if group.id == "proxy" => "select",
+                    _ if group.id == "proxy" || group.kind == "custom" => "select",
                     _ => "url-test",
                 });
             let mut members: Vec<String> =
@@ -162,6 +212,7 @@ async fn composed(
             groups.push(json!({"name":entry["name"],"type":entry["type"],"proxies":members(&plan,entry,&nodes)}));
         }
     }
+    spread_regions(&mut groups, &nodes);
     json!({"proxies":nodes,"proxy-groups":groups})
 }
 
