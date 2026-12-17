@@ -1,6 +1,7 @@
 import { Image, Text, View, signal } from "nsh";
 
 const images = signal<Record<string, string>>({});
+const retries = signal(0);
 const asked = new Set<string>();
 let source: ((code: string) => Promise<string | null>) | undefined;
 
@@ -11,13 +12,22 @@ export function flagsFrom(resolve: (code: string) => Promise<string | null>) {
 }
 
 function imageOf(code: string) {
+  retries();
   const known = images()[code];
   if (known || !source || asked.has(code) || !/^[A-Z]{2}$/.test(code) || code === "ZZ") return known;
   asked.add(code);
   source(code).then(image => {
     if (image) images.update(map => ({ ...map, [code]: image }));
-  }, () => {});
+    else askAgain(code);
+  }, () => askAgain(code));
   return undefined;
+}
+
+function askAgain(code: string) {
+  setTimeout(() => {
+    asked.delete(code);
+    retries.update(count => count + 1);
+  }, 60_000);
 }
 
 export function Flag(props: { code: string; size: number; ring?: string }) {

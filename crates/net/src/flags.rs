@@ -17,11 +17,22 @@ fn known(code: &str) -> bool {
 }
 
 pub(super) fn urls(code: &str) -> Vec<Url> {
-    let file = format!("flags/{}.svg", code.to_ascii_lowercase());
-    product::github_files("HatScripts/circle-flags", "v2.9.0", &file)
-        .iter()
-        .filter_map(|address| Url::parse(address).ok())
-        .collect()
+    // circle-flags keeps these as symlinks, which its hosts serve as the link's text.
+    let name = match code {
+        "BQ" => "bq-bo".to_owned(),
+        "SH" => "sh-hl".to_owned(),
+        "SJ" => "no".to_owned(),
+        "UM" => "us".to_owned(),
+        _ => code.to_ascii_lowercase(),
+    };
+    product::github_files(
+        "HatScripts/circle-flags",
+        "v2.9.0",
+        &format!("flags/{name}.svg"),
+    )
+    .iter()
+    .filter_map(|address| Url::parse(address).ok())
+    .collect()
 }
 
 fn valid(path: &Path) -> bool {
