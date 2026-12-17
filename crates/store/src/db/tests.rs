@@ -130,6 +130,39 @@ fn every_version_migrates_to_the_current_schema() {
 }
 
 #[test]
+fn the_automatic_updates_switch_starts_on_only_when_a_subscription_had_them_on() {
+    let cases: [(&str, Option<&str>); 3] = [
+        (
+            "('a','A','subscription',12,0,NULL),('b','B','file',0,1,NULL)",
+            Some("true"),
+        ),
+        (
+            "('a','A','subscription',-12,0,NULL),('b','B','provider',0,1,NULL),('c','C','file',0,2,NULL)",
+            None,
+        ),
+        ("('a','A','subscription',12,0,1)", None),
+    ];
+    for (rows, expected) in cases {
+        let dir = Directory::new();
+        let mut connection = Connection::open(dir.path()).unwrap();
+        migrate(&mut connection, &MIGRATIONS[..3]).unwrap();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO profiles(id,name,kind,auto_update_hours,position,deleted_at,created_at,updated_at)
+                 SELECT column1,column2,column3,column4,column5,column6,0,0 FROM (VALUES {rows})"
+            ))
+            .unwrap();
+        drop(connection);
+        let database = dir.open();
+        let stored = strings(
+            &database.lock(),
+            "SELECT value FROM settings WHERE key='subscription_auto_update'",
+        );
+        assert_eq!(stored.first().map(String::as_str), expected, "{rows}");
+    }
+}
+
+#[test]
 fn plans_saved_before_icons_load_without_one() {
     let dir = Directory::new();
     let mut connection = Connection::open(dir.path()).unwrap();

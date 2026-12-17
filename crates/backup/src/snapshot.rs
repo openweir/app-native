@@ -14,7 +14,10 @@ pub use restore::restore;
 mod tests;
 
 const FORMAT: &str = "openweir-backup";
-const VERSION: u64 = 3;
+const VERSION: u64 = 4;
+/// The oldest snapshot read. Version 3 kept each subscription's own automatic updates, which
+/// become the global switch when it is read (Content::upgrade).
+const OLDEST: u64 = 3;
 pub(crate) const LIMIT: usize = 64 * 1024 * 1024;
 const SYNCED: &[&str] = &[
     "language",
@@ -128,13 +131,19 @@ impl Snapshot {
         }
         let header: Header =
             serde_json::from_slice(bytes).map_err(|_| BackupError::InvalidFormat)?;
-        if header.format != FORMAT || header.version < VERSION {
+        if header.format != FORMAT || header.version < OLDEST {
             return Err(BackupError::InvalidFormat);
         }
         if header.version > VERSION {
             return Err(BackupError::UnsupportedVersion);
         }
-        Self::new(serde_json::from_slice(bytes).map_err(|_| BackupError::InvalidData)?)
+        let mut document: Document =
+            serde_json::from_slice(bytes).map_err(|_| BackupError::InvalidData)?;
+        if document.version < VERSION {
+            document.content.upgrade()?;
+            document.version = VERSION;
+        }
+        Self::new(document)
     }
 }
 
@@ -175,7 +184,6 @@ const PROFILES: Table = Table {
         ("provider_id", Text),
         ("remote_id", Integer),
         ("in_pool", Flag),
-        ("auto_update_hours", Integer),
         ("position", Integer),
         ("created_at", Time),
     ],
@@ -357,16 +365,11 @@ impl Table {
             }
             obj.len() == count
                 && match self.name {
-                    "profiles" => {
-                        row["auto_update_hours"]
-                            .as_i64()
-                            .is_some_and(|hours| i32::try_from(hours).is_ok())
-                            && match kind {
-                                "file" | "subscription" => true,
-                                "provider" => row["provider_id"] != "",
-                                _ => false,
-                            }
-                    }
+                    "profiles" => match kind {
+                        "file" | "subscription" => true,
+                        "provider" => row["provider_id"] != "",
+                        _ => false,
+                    },
                     "providers" => row["position"].is_u64() && row["id"] != "",
                     "plans" => {
                         !obj.contains_key("rule_providers") || row["rule_providers"].is_object()
@@ -443,6 +446,44 @@ impl Table {
 }
 
 impl Content {
+    /// A version 3 snapshot: automatic updates start on when any subscription it holds had its
+    /// own on, as the store's migration decides.
+    fn upgrade(&mut self) -> Result<(), BackupError> {
+        let mut on = false;
+        let mut at = 0.0f64;
+        for row in &mut self.profiles {
+            let Some(record) = row.as_object_mut() else {
+                return Err(BackupError::InvalidData);
+            };
+            let Some(hours) = record.remove("auto_update_hours") else {
+                continue;
+            };
+            let Some(hours) = hours.as_i64().filter(|hours| i32::try_from(*hours).is_ok()) else {
+                return Err(BackupError::InvalidData);
+            };
+            on |= hours > 0 && record.get("kind").and_then(Value::as_str) != Some("file");
+            at = at.max(
+                record
+                    .get("updated_at")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
+            );
+        }
+        if on
+            && !self
+                .settings
+                .iter()
+                .any(|row| row["key"] == "subscription_auto_update")
+        {
+            self.settings.push(json!({
+                "key": "subscription_auto_update",
+                "value": true,
+                "updated_at": at,
+            }));
+        }
+        Ok(())
+    }
+
     fn valid(&self) -> bool {
         let plans: HashSet<_> = self
             .plans

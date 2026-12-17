@@ -97,7 +97,7 @@ const zh = {
 
   subscriptions: "订阅", rules: "规则", autoUpdate: "自动更新", interval: "更新间隔",
   every: (hours: number) => hours % 24 ? `每 ${hours} 小时` : hours === 24 ? "每天" : hours === 168 ? "每周" : hours === 720 ? "每月" : `每 ${hours / 24} 天`,
-  subscriptionsNote: "链接订阅与服务商账号。订阅自己要求的间隔更短时，按订阅的来。", rulesNote: "分流模板、规则集与 GeoIP / GeoSite 数据。",
+  subscriptionsNote: "链接订阅与服务商账号，都按同一个间隔更新。", rulesNote: "分流模板、规则集与 GeoIP / GeoSite 数据。",
   metered: "按流量计费的网络上暂停", meteredNote: "连着按流量计费的网络时不自动更新；手动更新不受影响。",
 
   logs: "连接与日志", logging: "记录连接与日志", loggingNote: "默认关闭。开启后记录每个连接和运行日志；关闭时什么都不记录。",
@@ -219,7 +219,7 @@ const en: typeof zh = {
 
   subscriptions: "Subscriptions", rules: "Rules", autoUpdate: "Update automatically", interval: "Interval",
   every: (hours: number) => hours % 24 ? `Every ${hours} hours` : hours === 24 ? "Daily" : hours === 168 ? "Weekly" : hours === 720 ? "Monthly" : `Every ${hours / 24} days`,
-  subscriptionsNote: "Link subscriptions and provider accounts. When a subscription asks for a shorter interval, its own applies.", rulesNote: "The routing template, rule sets and GeoIP / GeoSite data.",
+  subscriptionsNote: "Link subscriptions and provider accounts, all on the same interval.", rulesNote: "The routing template, rule sets and GeoIP / GeoSite data.",
   metered: "Pause on metered networks", meteredNote: "Nothing updates by itself on a metered network; updating by hand still works.",
 
   logs: "Connections and logs", logging: "Record connections and logs", loggingNote: "Off by default. When on, each connection and the log are recorded; when off, nothing is.",

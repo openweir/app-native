@@ -585,7 +585,7 @@ export default {
   "Every {hours} hours": "{hours}時間ごと",
   "Monthly": "毎月",
   "Every {0} days": "{0}日ごと",
-  "Link subscriptions and provider accounts. When a subscription asks for a shorter interval, its own applies.": "リンクのサブスクリプションとプロバイダーのアカウント。サブスクリプション側でより短い間隔が指定されている場合は、そちらが適用されます。",
+  "Link subscriptions and provider accounts, all on the same interval.": "リンクのサブスクリプションとプロバイダーのアカウント。すべて同じ間隔で更新します。",
   "The routing template, rule sets and GeoIP / GeoSite data.": "振り分けテンプレート、ルールセット、GeoIP / GeoSiteデータ。",
   "Pause on metered networks": "従量制課金ネットワークでは一時停止",
   "Nothing updates by itself on a metered network; updating by hand still works.": "従量制課金ネットワークでは自動で更新されません。手動での更新はできます。",

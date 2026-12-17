@@ -531,9 +531,11 @@ async fn the_subscription_schedule_is_saved_without_a_reload() {
     app.tunnel.connect().await.unwrap();
     let applied = host.applied.lock().unwrap().len();
     let mut settings = app.settings.settings();
+    assert!(!settings.borrow().subscription_auto_update);
+    assert_eq!(settings.borrow().subscription_update_hours, 6);
     app.settings
         .update(SettingsPatch {
-            subscription_auto_update: Some(false),
+            subscription_auto_update: Some(true),
             subscription_update_hours: Some(24),
             ..Default::default()
         })
@@ -541,7 +543,7 @@ async fn the_subscription_schedule_is_saved_without_a_reload() {
         .unwrap();
     timeout(
         LIMIT,
-        settings.wait_for(|value| !value.subscription_auto_update),
+        settings.wait_for(|value| value.subscription_auto_update),
     )
     .await
     .unwrap()

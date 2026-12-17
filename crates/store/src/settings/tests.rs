@@ -482,8 +482,8 @@ fn latency_defaults_and_legacy_method() {
     );
     assert_eq!(s.url_test_url, "http://www.gstatic.com/generate_204");
     assert!(s.sort_by_latency);
-    assert!(s.subscription_auto_update);
-    assert_eq!(s.subscription_update_hours, 12);
+    assert!(!s.subscription_auto_update);
+    assert_eq!(s.subscription_update_hours, 6);
     execute(
         &store,
         r#"INSERT INTO settings VALUES ('delay_test','"http"',2000)"#,
