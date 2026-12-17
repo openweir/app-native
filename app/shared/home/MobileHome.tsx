@@ -108,6 +108,17 @@ export function MobileHome(props: MobileHomeProps) {
     const free = area();
     return { x: (free.left + free.right) / 2, y: Math.round((free.top + free.bottom) / 2) };
   };
+  const phase = () => home.phase();
+  const mode = () => home.mode();
+  const on = () => phase() === "on";
+  const busy = () => phase() === "connecting" || phase() === "disconnecting";
+  const direct = () => home.bypass();
+  const smart = () => mode() === "smart";
+  const lit = (): Region[] => {
+    if (direct() || phase() === "off" || phase() === "failed") return [];
+    if (smart() && on()) return currentFirst(home.exits(), home.node().region);
+    return [home.node().region];
+  };
   const view = computed<Fit>(() => {
     const carrying = on() || busy(), exits = lit().map(region => region.point), local = localPoint().point;
     const point = mapFocus(carrying, home.node().region.point, local, { exits, last: rested, regions: home.regions().map(region => region.point) });
@@ -121,8 +132,8 @@ export function MobileHome(props: MobileHomeProps) {
   let framed = "";
   effect(() => {
     const target = view();
-    const key = `${on() || busy()}:${lit().map(region => region.index).join(",")}`;
-    const glide = framed !== "" && key !== framed && !reduceMotion();
+    const key = on() ? lit().map(region => region.index).join(",") : "";
+    const glide = framed !== "" && key !== "" && key !== framed && !reduceMotion();
     framed = key;
     const moves: [AnimatedValue, number][] = [[centre.x, target.center[0]], [centre.y, target.center[1]], [fit, target.scale]];
     for (const [value, to] of moves) {
@@ -132,20 +143,9 @@ export function MobileHome(props: MobileHomeProps) {
   });
   const cardWidth = () => Math.min(props.skin.card, width() - lead() - 24);
   const row = () => android && height() > 0 && height() < 480 && cardWidth() >= 340;
-  const phase = () => home.phase();
-  const mode = () => home.mode();
-  const on = () => phase() === "on";
-  const busy = () => phase() === "connecting" || phase() === "disconnecting";
-  const direct = () => home.bypass();
-  const smart = () => mode() === "smart";
   const toneName = () => on() && direct() ? "info" : tones[phase()];
   const tone = () => token(toneName()).slice(0, 7);
   const fallback = () => home.nodes().find(server => server.latency !== null && server.name !== home.node().name) ?? home.nodes()[0];
-  const lit = (): Region[] => {
-    if (direct() || phase() === "off" || phase() === "failed") return [];
-    if (smart() && on()) return currentFirst(home.exits(), home.node().region);
-    return [home.node().region];
-  };
   const labelled = () => [...home.nodes()].filter(server => server.latency !== null && server.region !== home.node().region)
     .sort((a, b) => a.latency! - b.latency!)[0]?.region ?? home.nodes()[0]?.region;
   const named = (): Region[] => (lit().length ? lit() : [labelled()]).filter(region => region?.point.length);
