@@ -130,7 +130,7 @@ func TestMeshOutboundsInAComposition(t *testing.T) {
 			t.Errorf("%s is %v", name, proxy)
 		}
 	}
-	for _, group := range []string{"自动选择", "🇭🇰 香港"} {
+	for _, group := range []string{"自动选择", "香港"} {
 		for _, member := range members(t, cfg, group) {
 			if member == "公司" || member == "实验室" {
 				t.Errorf("%s holds %s", group, member)

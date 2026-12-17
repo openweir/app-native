@@ -35,20 +35,20 @@ const BUILTINS: [&str; 6] = [
 const REGIONS: [(&str, &str, &str, &str); 6] = [
     (
         "HK",
-        "🇭🇰 香港",
-        "🇭🇰 Hong Kong",
+        "香港",
+        "Hong Kong",
         "🇭🇰|香港|hong kong|hongkong",
     ),
-    ("TW", "🇹🇼 台湾", "🇹🇼 Taiwan", "🇹🇼|台湾|臺灣|taiwan"),
-    ("JP", "🇯🇵 日本", "🇯🇵 Japan", "🇯🇵|日本|东京|大阪|japan|tokyo"),
-    ("SG", "🇸🇬 新加坡", "🇸🇬 Singapore", "🇸🇬|新加坡|singapore"),
+    ("TW", "台湾", "Taiwan", "🇹🇼|台湾|臺灣|taiwan"),
+    ("JP", "日本", "Japan", "🇯🇵|日本|东京|大阪|japan|tokyo"),
+    ("SG", "新加坡", "Singapore", "🇸🇬|新加坡|singapore"),
     (
         "US",
-        "🇺🇸 美国",
-        "🇺🇸 United States",
+        "美国",
+        "United States",
         "🇺🇸|美国|united states|unitedstates",
     ),
-    ("ZZ", "🌐 其他地区", "🌐 Other regions", ""),
+    ("ZZ", "其他地区", "Other regions", ""),
 ];
 
 fn region(name: &str) -> &'static str {

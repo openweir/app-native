@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -95,6 +96,7 @@ type composer struct {
 	vpnGate     []*controlpb.VpnGateServer
 	vpnGateUsed bool
 	share       bool
+	regionNames map[string]string
 }
 
 func newComposer(composition Composition) (*composer, error) {
@@ -277,8 +279,8 @@ func (p *Plan) builtinName(id string) string {
 
 func regionCode(id string) string { return strings.TrimPrefix(id, regionPrefix) }
 
-// groupNames claims the names of the groups the composition emits: the built-in ones, the regions
-// the nodes are in and the custom ones.
+// groupNames claims the names of the groups the composition emits: the built-in ones, the custom
+// ones and the regions the nodes are in. A region's name gives way to a node's and a group's.
 func (c *composer) groupNames(nodes []*node) (map[string]bool, error) {
 	taken := map[string]bool{}
 	for _, name := range reservedNames {
@@ -304,27 +306,36 @@ func (c *composer) groupNames(nodes []*node) (map[string]bool, error) {
 			return nil, err
 		}
 	}
-	placed := map[string]bool{}
-	for _, n := range nodes {
-		if n.id == "" {
-			placed[n.region] = true
-		}
-	}
-	for _, region := range c.plan.regions().list {
-		if !placed[region.Code] {
-			continue
-		}
-		id := regionPrefix + region.Code
-		if err := claim(id, c.name(id)); err != nil {
-			return nil, err
-		}
-	}
 	for i := range c.plan.Groups {
 		if planned := &c.plan.Groups[i]; planned.Kind == kindCustom {
 			if err := claim(planned.ID, planned.Name); err != nil {
 				return nil, err
 			}
 		}
+	}
+	placed := map[string]bool{}
+	named := maps.Clone(taken)
+	for _, n := range nodes {
+		named[n.original] = true
+		if n.id == "" {
+			placed[n.region] = true
+		}
+	}
+	c.regionNames = map[string]string{}
+	for _, region := range c.plan.regions().list {
+		if !placed[region.Code] {
+			continue
+		}
+		id := regionPrefix + region.Code
+		name := region.groupName(c.plan.Locale, named)
+		if planned := c.plan.group(id); planned != nil && planned.Name != "" {
+			name = planned.Name
+		}
+		if err := claim(id, name); err != nil {
+			return nil, err
+		}
+		named[name] = true
+		c.regionNames[region.Code] = name
 	}
 	return taken, nil
 }
@@ -334,8 +345,7 @@ func (c *composer) name(id string) string {
 		return planned.Name
 	}
 	if strings.HasPrefix(id, regionPrefix) {
-		region, _ := c.plan.regions().get(regionCode(id))
-		return region.groupName(c.plan.Locale)
+		return c.regionNames[regionCode(id)]
 	}
 	return c.plan.builtinName(id)
 }

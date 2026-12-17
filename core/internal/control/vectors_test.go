@@ -48,7 +48,7 @@ func (e *vectorEngine) Validate(profile admission.Profile) (*controlpb.Compositi
 		Warnings: []*controlpb.CompositionWarning{{EntryId: "tg", Reason: "region_empty", Target: "region:US"}},
 		Groups: []*controlpb.ComposedGroup{
 			{Id: "proxy", Name: "节点选择", Kind: controlpb.GroupKind_GROUP_KIND_BUILTIN},
-			{Id: "region:HK", Name: "🇭🇰 香港", Kind: controlpb.GroupKind_GROUP_KIND_REGION, Region: "HK", NodeCount: 1},
+			{Id: "region:HK", Name: "香港", Kind: controlpb.GroupKind_GROUP_KIND_REGION, Region: "HK", NodeCount: 1},
 		},
 		Rules: []*controlpb.Rule{{Type: "GEOSITE", Payload: "telegram", Proxy: "节点选择", EntryId: "tg"}},
 		Nodes: []*controlpb.PoolNode{{Name: "香港 01", OriginalName: "香港 01", SourceId: "sub-a", Type: "Shadowsocks", Region: "HK"}},

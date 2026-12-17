@@ -106,7 +106,7 @@ func TestRegionTable(t *testing.T) {
 		}
 		seen[region.Code] = true
 	}
-	if last := Regions[len(Regions)-1]; last.Code != OtherRegion || last.groupName("ja") != "🌐 その他の地域" {
+	if last := Regions[len(Regions)-1]; last.Code != OtherRegion || last.groupName("ja", nil) != "その他の地域" {
 		t.Errorf("the table ends with %s, want the catch-all %s", last.Code, OtherRegion)
 	}
 }
@@ -123,7 +123,7 @@ func TestAPlanCarriesANewerRegionTable(t *testing.T) {
 	if got := plan.regions().of("香港 01"); got != OtherRegion {
 		t.Errorf("a table without Hong Kong places it in %s", got)
 	}
-	if region, err := plan.regions().get("KE"); err != nil || region.groupName(plan.Locale) != "🇰🇪 肯尼亚" {
+	if region, err := plan.regions().get("KE"); err != nil || region.groupName(plan.Locale, nil) != "肯尼亚" {
 		t.Errorf("the Kenya group is %v, %v", region, err)
 	}
 	if _, err := ParsePlan([]byte(`{"version": 1, "region_table": [{"code": "ke"}]}`)); err == nil {
@@ -131,9 +131,9 @@ func TestAPlanCarriesANewerRegionTable(t *testing.T) {
 	}
 }
 
-func TestACustomGroupMayTakeTheNameOfARegionWithNoNodes(t *testing.T) {
-	for locale, name := range map[string]string{localeZH: "🇮🇹 意大利", localeEN: "🇮🇹 Italy"} {
-		if got := builtinRegions.byCode["IT"].groupName(locale); got != name {
+func TestACustomGroupKeepsTheNameOfARegion(t *testing.T) {
+	for locale, name := range map[string]string{localeZH: "意大利", localeEN: "Italy"} {
+		if got := builtinRegions.byCode["IT"].groupName(locale, nil); got != name {
 			t.Fatalf("the Italy group is %q in %s", got, locale)
 		}
 		result := composeOK(t, `{"version": 1, "locale": "`+locale+`", "groups": [{"id": "g", "kind": "custom", "name": "`+name+`"}]}`)
@@ -141,10 +141,9 @@ func TestACustomGroupMayTakeTheNameOfARegionWithNoNodes(t *testing.T) {
 			t.Errorf("%s: groups %v", locale, result.Report.Groups)
 		}
 	}
-	hongKong := builtinRegions.byCode["HK"].groupName(localeZH)
-	_, err := Compose(Composition{Sources: sources(), Plan: []byte(`{"version": 1, "groups": [{"id": "g", "kind": "custom", "name": "` + hongKong + `"}]}`)})
-	if err == nil || !strings.Contains(err.Error(), "taken") {
-		t.Fatalf("a group named as a region with nodes: %v", err)
+	result := composeOK(t, `{"version": 1, "groups": [{"id": "g", "kind": "custom", "name": "香港"}]}`)
+	if reportGroup(result, "g").GetName() != "香港" || reportGroup(result, "region:HK").GetName() != "香港 (HK)" {
+		t.Fatalf("a group named as a region with nodes: %v", result.Report.Groups)
 	}
 }
 
@@ -193,7 +192,7 @@ func TestAPlanNamesItsGroupsInTheClientsLanguage(t *testing.T) {
 	if got := plan.builtinName(GroupAuto); got != "Auto" {
 		t.Errorf("auto without a name is called %q", got)
 	}
-	if region, err := plan.regions().get("JP"); err != nil || region.groupName(plan.Locale) != "🇯🇵 日本" {
+	if region, err := plan.regions().get("JP"); err != nil || region.groupName(plan.Locale, nil) != "日本" {
 		t.Errorf("the Japan group is %v, %v", region, err)
 	}
 	if _, err := ParsePlan([]byte(`{"version": 1, "locale": "ru"}`)); err == nil {
@@ -231,14 +230,14 @@ func TestDefaultGroups(t *testing.T) {
 	for _, group := range result.Report.Groups {
 		names = append(names, group.Id+"="+group.Name)
 	}
-	want := []string{"proxy=节点选择", "auto=自动选择", "region:HK=🇭🇰 香港", "region:JP=🇯🇵 日本",
-		"region:US=🇺🇸 美国", "region:ZZ=🌐 其他地区"}
+	want := []string{"proxy=节点选择", "auto=自动选择", "region:HK=香港", "region:JP=日本",
+		"region:US=美国", "region:ZZ=其他地区"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("groups = %v, want %v", names, want)
 	}
 	proxy := groupConfig(t, result, "节点选择")
 	if proxy["type"] != "select" || !slices.Equal(proxy["proxies"].([]string),
-		[]string{"自动选择", "🇭🇰 香港", "🇯🇵 日本", "🇺🇸 美国", "🌐 其他地区", "DIRECT"}) ||
+		[]string{"自动选择", "香港", "日本", "美国", "其他地区", "DIRECT"}) ||
 		!slices.Equal(proxy["use"].([]any), []any{"pool:a", "pool:b"}) || proxy["filter"] != nil {
 		t.Fatalf("节点选择 = %v", proxy)
 	}
@@ -249,10 +248,10 @@ func TestDefaultGroups(t *testing.T) {
 	if auto["type"] != "url-test" || auto["filter"] != nil || len(auto["use"].([]any)) != 2 {
 		t.Fatalf("自动选择 = %v", auto)
 	}
-	hk := groupConfig(t, result, "🇭🇰 香港")
+	hk := groupConfig(t, result, "香港")
 	if hk["type"] != "url-test" || hk["filter"] != `^(?:香港\ 01|香港\ 01\ 2|香港\ 01\ ·\ 机场\ B)$` ||
 		!slices.Equal(hk["use"].([]any), []any{"pool:a", "pool:b"}) {
-		t.Fatalf("🇭🇰 香港 = %v", hk)
+		t.Fatalf("香港 = %v", hk)
 	}
 	if got := reportGroup(result, "region:HK"); got.Kind != controlpb.GroupKind_GROUP_KIND_REGION || got.Region != "HK" || got.NodeCount != 3 {
 		t.Fatalf("report of region:HK = %v", got)
@@ -263,7 +262,7 @@ func TestEnglishNamesAndRegionSettings(t *testing.T) {
 	result := composeOK(t, `{"version": 1, "locale": "en-US", "groups": [
 		{"id": "region:JP", "kind": "region", "type": "select", "hidden": true},
 		{"id": "proxy", "kind": "builtin", "name": "Main"}]}`)
-	jp := groupConfig(t, result, "🇯🇵 Japan")
+	jp := groupConfig(t, result, "Japan")
 	if jp["type"] != "select" || jp["hidden"] != true {
 		t.Fatalf("Japan = %v", jp)
 	}
@@ -285,7 +284,7 @@ func TestCustomGroupMembers(t *testing.T) {
 	if group["filter"] != `^(?:🇯🇵\ 东京\ 02|香港\ 01\ ·\ 机场\ B|Mars\ 1)$` {
 		t.Errorf("filter = %v", group["filter"])
 	}
-	if !slices.Equal(group["proxies"].([]string), []string{"自动选择", "🇺🇸 美国", "DIRECT"}) {
+	if !slices.Equal(group["proxies"].([]string), []string{"自动选择", "美国", "DIRECT"}) {
 		t.Errorf("proxies = %v", group["proxies"])
 	}
 	if group["type"] != "fallback" || group["url"] != "http://127.0.0.1/t" || group["interval"] != 60 ||
@@ -352,8 +351,8 @@ func TestRulesExpandInOrder(t *testing.T) {
 		{"id": "lan", "items": [{"type": "IP-CIDR", "value": "192.168.0.0/16", "no_resolve": true}], "target": "DIRECT"}],
 		"fallback": "auto"}`)
 	want := []string{
-		"GEOSITE,telegram,🇯🇵 日本",
-		"GEOIP,telegram,🇯🇵 日本,no-resolve",
+		"GEOSITE,telegram,日本",
+		"GEOIP,telegram,日本,no-resolve",
 		"DOMAIN-SUFFIX,kr.example,节点选择",
 		"AND,((DOMAIN,a.example),(NETWORK,UDP)),节点选择",
 		"IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",

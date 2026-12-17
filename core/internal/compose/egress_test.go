@@ -103,7 +103,7 @@ func TestWarpExitOverWireGuard(t *testing.T) {
 	}
 	exit := outbound(result, "WARP 出口")
 	if exit["type"] != "wireguard" || exit["port"] != 2408 || exit["network"] != nil ||
-		!slices.Equal(exit["reserved"].([]any), []any{83, 128, 39}) || exit["dialer-proxy"] != "🇯🇵 日本" {
+		!slices.Equal(exit["reserved"].([]any), []any{83, 128, 39}) || exit["dialer-proxy"] != "日本" {
 		t.Fatalf("outbound = %v", exit)
 	}
 	if got := composedRules(result); got[len(got)-1] != "MATCH,WARP 出口" {
