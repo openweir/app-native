@@ -14,6 +14,7 @@ accounts.workspace = true
 backup.workspace = true
 client.workspace = true
 platform.workspace = true
+product.workspace = true
 profiles.workspace = true
 store.workspace = true
 tokio = { workspace = true, features = ["rt", "fs", "io-util", "macros"] }

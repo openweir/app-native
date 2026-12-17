@@ -280,6 +280,12 @@ export interface Node {
   selected: boolean;
 }
 
+/** One changelog section of the running release. */
+export interface NoteSection {
+  title: string;
+  items: (string)[];
+}
+
 /** Supported page values. */
 export type Page = "home" | "profiles" | "accounts" | "settings" | "activity" | "backup" | "about";
 
@@ -554,6 +560,8 @@ export interface AboutModule {
   versions(): Versions;
   /** List bundled license notices. */
   licenses(): (License)[];
+  /** Read the running release's notes, empty for a build made outside a release. */
+  releaseNotes(): (NoteSection)[];
   /** Write sanitized diagnostics locally. */
   exportDiagnostics(path: string): Promise<void>;
   /** List local crash reports without uploading them. */

@@ -1441,6 +1441,7 @@ dependencies = [
  "ffi",
  "nsh-core",
  "platform",
+ "product",
  "profiles",
  "rusqlite",
  "store",

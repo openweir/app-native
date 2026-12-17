@@ -17,8 +17,8 @@ export const settings = {
   disconnect: ["断开", "Disconnect"], connect: ["快速连接", "Quick connect"], open: ["显示主窗口", "Show main window"], quit: ["退出 OpenWeir", "Quit OpenWeir"],
   about: ["关于", "About"], update: ["检查更新", "Check for updates"], auto: ["自动检查更新", "Check automatically"], frequency: ["检查频率", "Frequency"],
   daily: ["每天", "Daily"], weekly: ["每周", "Weekly"], six: ["每 6 小时", "Every 6 hours"], sync: ["自动更新订阅与规则集", "Refresh subscriptions and rule sets"],
-  available: ["OpenWeir 1.1.0 可以更新", "OpenWeir 1.1.0 is available"], install: ["立即更新", "Update now"], latest: ["已是最新版本", "Up to date"],
-  notes: ["发布说明", "Release notes"], changes: ["改善连接恢复与备份导入。", "Improved connection recovery and backup import."], software: ["打开「软件」", "Open Software"],
+  install: ["立即更新", "Update now"], latest: ["已是最新版本", "Up to date"],
+  notes: ["发布说明", "Release notes"], noNotes: ["这个版本没有发布说明", "No release notes for this version"], software: ["打开「软件」", "Open Software"],
   licences: ["开源许可", "Open-source licences"], legal: ["第三方组件及其许可", "Third-party components and their licences"], view: ["查看…", "View…"],
   diagnostics: ["诊断信息", "Diagnostics"], privacy: ["含内核日志，其中有访问过的网站", "Includes core logs with visited websites"],
   crashes: ["崩溃报告", "Crash reports"], noCrash: ["暂无可导出的崩溃报告", "No crash reports to export"], clearCrash: ["清除报告", "Clear reports"],
@@ -50,3 +50,9 @@ export const ipStackStrings = {
   ipv4: { label: ["仅 IPv4", "IPv4 Only"], note: ["只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝", "Uses IPv4 only: IPv6 addresses aren't resolved and IPv6 connections are refused at once"] },
   "prefer-ipv6": { label: ["优先 IPv6", "Prefer IPv6"], note: ["网络支持 IPv6 时优先用 IPv6", "Uses IPv6 first where the network supports it"] },
 } as const;
+
+const noteTitles: Record<string, readonly [string, string]> = {
+  "Features": ["新功能", "New Features"], "Bug Fixes": ["问题修复", "Bug Fixes"],
+  "Performance Improvements": ["性能改进", "Performance Improvements"], "Reverts": ["撤销的改动", "Reverts"],
+};
+export const noteTitle = (title: string) => noteTitles[title] ?? [title, title] as const;

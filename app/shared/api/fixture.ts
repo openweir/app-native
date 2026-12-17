@@ -351,6 +351,7 @@ export function createFixture(): Api.OpenWeir {
     About: {
       versions: () => ({ app: "0.1.0", core: "fixture", service: "fixture" }),
       licenses: () => [{ name: "OpenWeir", version: "0.1.0", license: "GPL-3.0-only", text: "GNU General Public License v3" }],
+      releaseNotes: () => [],
       async exportDiagnostics() {}, async crashReports() { return []; },
     },
     I18n: {

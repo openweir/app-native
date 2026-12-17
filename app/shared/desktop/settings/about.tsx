@@ -3,7 +3,7 @@ import { Badge, Button, Icon, Label, os, Page, Row, Section } from "../../../ui/
 import { AppIcon } from "../../../ui/DesktopForm";
 import { desktopName } from "../../../ui/look";
 import { common, say } from "../../strings/feedback";
-import { settings as shared } from "../../strings/settings";
+import { noteTitle, settings as shared } from "../../strings/settings";
 import type { DesktopApp } from "../app";
 import { checkUpdate } from "./general";
 import { crumbs, kernel } from "./shared";
@@ -41,7 +41,7 @@ export function AboutPage(props: { app: DesktopApp }) {
     </View>
     <If when={s.available()}>
       <Section>
-        <Row title={t.available("1.1.0")} icon={os === "macos" ? undefined : "download"}>
+        <Row title={t.available(s.available() ?? "")} icon={os === "macos" ? undefined : "download"}>
           <Button variant="primary" label={t.install} disabled={s.busy()} onPress={() => void s.install()} />
         </Row>
       </Section>
@@ -67,9 +67,15 @@ export function NotesPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const fromAbout = () => props.app.navs[5].stack().some(route => route.id === "about");
   return <Page title={t.notes} parents={fromAbout() ? crumbs(props.app, { label: t.aboutApp, depth: 2 }) : crumbs(props.app)} id="settings-notes">
-    <Section title={t.versionLine(s.snapshot().version)}>
-      <Row title={say(shared.changes)} />
-    </Section>
+    <If when={s.snapshot().notes.length > 0} else={
+      <Section title={t.versionLine(s.snapshot().version)}><Row title={say(shared.noNotes)} /></Section>
+    }>
+      <Each of={s.snapshot().notes}>{(section, index) =>
+        <Section title={[index() === 0 ? t.versionLine(s.snapshot().version) : "", say(noteTitle(section().title))].filter(Boolean).join(" · ")}>
+          <Each of={section().items}>{item => <Row title={item()} />}</Each>
+        </Section>
+      }</Each>
+    </If>
   </Page>;
 }
 

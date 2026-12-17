@@ -679,6 +679,14 @@ mirror! {
 }
 
 mirror! {
+    /// One changelog section of the running release.
+    NoteSection {
+        title: String,
+        items: Vec<String>,
+    }
+}
+
+mirror! {
     /// Local crash metadata without raw report contents.
     CrashReport {
         id: String,
@@ -1657,7 +1665,7 @@ impl About {
             return versions;
         }
         Versions {
-            app: env!("CARGO_PKG_VERSION").into(),
+            app: product::version().into(),
             core: "unavailable".into(),
             service: "unavailable".into(),
         }
@@ -1668,6 +1676,17 @@ impl About {
         live::app().map_or_else(Vec::new, |app| {
             app.about.licenses().into_iter().map(Into::into).collect()
         })
+    }
+
+    /// Read the running release's notes, empty for a build made outside a release.
+    pub fn release_notes() -> Vec<NoteSection> {
+        product::RELEASE_NOTES
+            .iter()
+            .map(|(title, items)| NoteSection {
+                title: (*title).into(),
+                items: items.iter().map(|item| (*item).into()).collect(),
+            })
+            .collect()
     }
 
     /// Write sanitized diagnostics locally.

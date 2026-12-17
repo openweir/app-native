@@ -10,7 +10,7 @@ import type { DesktopBusiness } from "../business";
 const unsupported = () => new BusinessError("unsupported_method");
 
 const versions = signal<Api.Versions | null>(null);
-export const liveKernel = () => versions()?.core;
+export const liveKernel = () => versions()?.core.split("+")[0];
 
 type DesktopPreferences = Pick<Preferences, "tray" | "auto" | "frequency" | "refresh">;
 const keys = ["tray", "auto", "frequency", "refresh"] as const;
@@ -61,7 +61,7 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
       update = null;
       if (!shellInfo().version) throw unsupported();
       update = await call(() => checkForUpdate());
-      return update !== null;
+      return update?.version ?? null;
     },
     async installUpdate() {
       if (!update) throw unsupported();

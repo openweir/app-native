@@ -20,7 +20,7 @@ import { subscriptionStore } from "../state/subscriptions";
 import { type LatencyMethod, latencyStore } from "../state/latency";
 import { ruleIntervals, subscriptionIntervals, type UpdateSchedule, updateStore } from "../state/updates";
 import { bilingual, chooseLanguage, language, type Language, say } from "../strings/feedback";
-import { ipStackStrings, settings } from "../strings/settings";
+import { ipStackStrings, noteTitle, settings } from "../strings/settings";
 import { ago } from "../live";
 
 const text = (key: keyof typeof settings) => say(settings[key]);
@@ -447,9 +447,19 @@ export function SchemesPage(props: { back: () => void; bottom: number }) {
 export function ReleaseNotesPage(props: { state: SettingsState; back: () => void; bottom: number }) {
   return <View class="flex-1 bg-background">
     <CollapsingPage title={text("notes")} back={props.back} bottom={props.bottom}>
-      <Group title={more.versionLine(props.state.snapshot().version)}>
-        <View class="px-4 py-3"><Text class="text-foreground text-[15px] leading-6">{text("changes")}</Text></View>
-      </Group>
+      <If when={props.state.snapshot().notes.length > 0} else={
+        <Group title={more.versionLine(props.state.snapshot().version)}>
+          <View class="px-4 py-3"><Text class="text-muted-foreground text-[15px] leading-6">{text("noNotes")}</Text></View>
+        </Group>
+      }>
+        <Each of={props.state.snapshot().notes}>{(section, index) =>
+          <Group title={[index() === 0 ? more.versionLine(props.state.snapshot().version) : "", say(noteTitle(section().title))].filter(Boolean).join(" · ")}>
+            <View class="px-4 py-3 gap-2">
+              <Each of={section().items}>{item => <Text class="text-foreground text-[15px] leading-6">{`• ${item()}`}</Text>}</Each>
+            </View>
+          </Group>
+        }</Each>
+      </If>
     </CollapsingPage>
   </View>;
 }

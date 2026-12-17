@@ -24,10 +24,12 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
   let running = true;
   let reports = scenario === "reports";
   let version = "1.0.0";
+  const notes = [{ title: "Features", items: ["Pick the fastest node the first time global mode is on"] },
+    { title: "Bug Fixes", items: ["Keep the tunnel connected while the core applies a config"] }];
   let unavailable = scenario === "error";
   let backupError = scenario === "backupError";
   let selectedFile = file;
-  const snapshot = () => ({ local, cloud: signedIn ? cloud : [], signedIn, running, reports, version, applications, licences,
+  const snapshot = () => ({ local, cloud: signedIn ? cloud : [], signedIn, running, reports, version, notes, applications, licences,
     lastBackupAt: signedIn ? Math.floor(Date.now() / 1000) - 7200 : null as number | null, lastBackupError: null as string | null });
   return {
     snapshot,
@@ -66,7 +68,7 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
     async controlService(action: "restart" | "enable" | "disable" | "uninstall") {
       running = action === "enable" || action === "restart";
     },
-    async checkUpdate() { return version !== "1.1.0"; },
+    async checkUpdate() { return version === "1.1.0" ? null : "1.1.0"; },
     async installUpdate() { version = "1.1.0"; },
     async clearReports() { reports = false; },
     async exportReport(kind: "diagnostics" | "crashes") { return `openweir-${kind}.zip`; },

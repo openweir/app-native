@@ -10,7 +10,7 @@ pub enum ClientPlatform {
     Ios,
 }
 pub fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    VERSION
 }
 pub fn api_user_agent(platform: ClientPlatform) -> String {
     use ClientPlatform::*;

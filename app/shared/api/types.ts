@@ -511,9 +511,15 @@ export interface Backup {
   deleteAll(targetId: string): Promise<void>
 }
 
+export interface NoteSection {
+  title: string
+  items: string[]
+}
+
 export interface About {
   versions(): Versions
   licenses(): License[]
+  releaseNotes(): NoteSection[]
   exportDiagnostics(path: string): Promise<void>
   crashReports(): Promise<CrashReport[]>
 }

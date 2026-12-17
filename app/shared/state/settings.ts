@@ -56,13 +56,14 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
   const backupOf = (name: string, info: Api.FileInfo, settings: Preferences): Backup =>
     ({ name, records: Array.from({ length: info.profiles }, (_, index) => String(index)), settings, modified: info.createdAt * 1000 });
   const versions = api.About.versions();
+  const notes = api.About.releaseNotes();
   const licences = api.About.licenses().map(item => `${item.name} · ${item.license}`);
   const snapshot = () => {
     const settings = { ...preferencesOf(view()?.read()), ...overlay() };
     return {
       local: { name: "OpenWeir", records: profileView().rows.map(row => row.name), settings, modified: Date.now() },
       cloud: entries().map(entry => backupOf(entry.id, entry.info, settings)),
-      signedIn: !!cloud(), running: true, reports: false, version: versions.app, applications: [], licences,
+      signedIn: !!cloud(), running: true, reports: false, version: versions.app, notes, applications: [], licences,
       lastBackupAt: cloud()?.lastBackupAt ?? null, lastBackupError: cloud()?.lastError ?? null,
     };
   };
@@ -120,7 +121,7 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       entries.set([]);
     },
     async controlService(_action: "restart" | "enable" | "disable" | "uninstall") {},
-    async checkUpdate() { return false; },
+    async checkUpdate(): Promise<string | null> { return null; },
     async installUpdate() {},
     async clearReports() {},
     async exportReport(kind: "diagnostics" | "crashes") {
@@ -159,7 +160,7 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
   const busy = signal(false);
   const port = signal(String(prefs().port));
   const invalid = signal(false);
-  const available = signal(false);
+  const available = signal<string | null>(null);
   const backups = signal<Backup[]>([]);
   const chosen = signal(0);
   const mode = signal<"merge" | "replace">("merge");
@@ -232,7 +233,7 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
     remove: () => ask("remove", "irreversible", api.deleteCloudBackups),
     service: (key: "enable" | "restart" | "disable" | "uninstall") => key === "enable" ? run(() => api.controlService(key)) : ask(key, "interrupt", () => api.controlService(key)),
     update: () => run(async () => available.set(await api.checkUpdate()), ""),
-    install: () => ask("install", "interrupt", async () => { await api.installUpdate(); available.set(false); }),
+    install: () => ask("install", "interrupt", async () => { await api.installUpdate(); available.set(null); }),
     clearReports: () => ask("clearCrash", "irreversible", api.clearReports),
     report: async (kind: "diagnostics" | "crashes") => {
       const label = text(kind === "diagnostics" ? "exportDiagnostics" : "exportCrashes");
