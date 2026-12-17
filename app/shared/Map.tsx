@@ -107,8 +107,8 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
   let framed = "";
   effect(() => {
     const target = view();
-    const key = `${carrying()}:${lit().map(region => region.index).join(",")}`;
-    const glide = framed !== "" && key !== framed && !reduceMotion();
+    const key = lit().map(region => region.index).join(",");
+    const glide = framed !== "" && key !== "" && key !== framed && !reduceMotion();
     framed = key;
     const moves: [AnimatedValue, number][] = [[focusX, target.center[0]], [focusY, target.center[1]], [fit, target.scale]];
     for (const [value, to] of moves) {
