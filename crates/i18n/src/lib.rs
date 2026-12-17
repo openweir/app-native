@@ -41,14 +41,24 @@ impl Lang {
         ][self as usize]
     }
 
-    /// The language for a BCP 47 tag: Traditional Chinese for zh-Hant and its places, the others
-    /// by their language, none when the app has no such language.
+    /// The language for a BCP 47 tag: for Chinese, the script it names, else Traditional for the
+    /// places that write it; the others by their language; none when the app has no such language.
     pub fn of_tag(tag: &str) -> Option<Lang> {
         let tag = tag.trim().to_ascii_lowercase().replace('_', "-");
         let mut parts = tag.split('-');
         match parts.next()? {
-            "zh" if parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo")) => {
-                Some(Lang::ZhTw)
+            "zh" => {
+                let rest: Vec<&str> = parts.collect();
+                Some(if rest.contains(&"hans") {
+                    Lang::Zh
+                } else if rest
+                    .iter()
+                    .any(|part| matches!(*part, "hant" | "tw" | "hk" | "mo"))
+                {
+                    Lang::ZhTw
+                } else {
+                    Lang::Zh
+                })
             }
             language => Lang::ALL
                 .into_iter()
@@ -65,11 +75,12 @@ pub enum LatencyLevel {
     Poor,
 }
 
-/// The chosen language, else the one OPENWEIR_LANG names, else the system's first, else English.
+/// The chosen language, else the one OPENWEIR_LANG names, else the first of the system's preferred
+/// languages the app has, else English.
 pub fn resolve(chosen: Option<Lang>, env_override: Option<&str>, ui_languages: &[String]) -> Lang {
     chosen
         .or_else(|| env_override.and_then(Lang::of_tag))
-        .or_else(|| ui_languages.first().and_then(|tag| Lang::of_tag(tag)))
+        .or_else(|| ui_languages.iter().find_map(|tag| Lang::of_tag(tag)))
         .unwrap_or(Lang::En)
 }
 

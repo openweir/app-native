@@ -21,7 +21,7 @@ fn language_choice() {
 }
 #[test]
 fn resolution_from_given_languages() {
-    for tag in ["zh_CN", "zh-Hans-US", "zh"] {
+    for tag in ["zh_CN", "zh-Hans-US", "zh", "zh-Hans-TW", "zh_Hans_HK"] {
         assert_eq!(resolve(None, None, &[tag.into()]), Zh)
     }
     for tag in ["zh-Hant-TW", "zh-HK", "zh_TW"] {
@@ -29,7 +29,8 @@ fn resolution_from_given_languages() {
     }
     assert_eq!(resolve(None, None, &["ja-JP".into(), "zh".into()]), Ja);
     assert_eq!(resolve(None, None, &["pt-BR".into()]), Pt);
-    assert_eq!(resolve(None, None, &["ru-RU".into(), "zh".into()]), En);
+    assert_eq!(resolve(None, None, &["ru-RU".into(), "zh".into()]), Zh);
+    assert_eq!(resolve(None, None, &["ru-RU".into()]), En);
     assert_eq!(resolve(None, None, &[]), En);
 }
 #[test]

@@ -286,7 +286,7 @@ export default {
   "Reset the Tailscale identity?": "Redefinir a identidade do Tailscale?",
   "Deletes this device’s Tailscale identity and auth key and turns the network off; turned on again, it joins the tailnet as a new device.": "Exclui a identidade do Tailscale e a chave de autenticação deste dispositivo e desativa a rede; ao ser ativada de novo, ela entra na tailnet como um novo dispositivo.",
   "Reset": "Redefinir",
-  "Tailscale · {address}{1}": "Tailscale · {address}{1}",
+  "Tailscale · {address} · {1}": "Tailscale · {address} · {1}",
   "1 device": "1 dispositivo",
   "{devices} devices": "{devices} dispositivos",
   "Tailscale": "Tailscale",

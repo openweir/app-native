@@ -1,4 +1,4 @@
-import { locale, signal } from "nsh";
+import { locale, localeSettings, signal } from "nsh";
 import { setLocale } from "nsh/i18n";
 import { localize } from "./locales";
 
@@ -18,11 +18,19 @@ export const languages = [
 export type Lang = (typeof languages)[number]["id"];
 export type Language = Lang | "system";
 
-/** The app's language for a BCP 47 tag: Traditional Chinese for zh-Hant and its places, else by language, else English. */
-export function langOf(tag: string): Lang {
+/** The app's language for a BCP 47 tag, none when it has no such language: for Chinese, the script
+ * the tag names, else Traditional for the places that write it; the others by their language. */
+function own(tag: string): Lang | undefined {
   const parts = tag.toLowerCase().replace(/_/g, "-").split("-");
-  if (parts[0] === "zh") return parts.some(part => ["hant", "tw", "hk", "mo"].includes(part)) ? "zh-TW" : "zh-CN";
-  return languages.find(language => language.id.startsWith(`${parts[0]}-`))?.id ?? "en-US";
+  if (parts[0] === "zh") {
+    if (parts.includes("hans")) return "zh-CN";
+    return parts.some(part => ["hant", "tw", "hk", "mo"].includes(part)) ? "zh-TW" : "zh-CN";
+  }
+  return languages.find(language => language.id.startsWith(`${parts[0]}-`))?.id;
+}
+
+export function langOf(tag: string): Lang {
+  return own(tag) ?? "en-US";
 }
 
 function pick(lang: Lang, pair: readonly [string, string]) {
@@ -40,7 +48,17 @@ export function chooseLanguage(value: Language) {
   setLocale(value === "system" ? null : value);
 }
 
-export const shown = (): Lang => langOf(locale());
+/** The language the app shows: the chosen one, else the first of the system's preferred languages
+ * the app has, as the business layer resolves it, else English. */
+export const shown = (): Lang => {
+  const chosen = language();
+  if (chosen !== "system") return chosen;
+  for (const tag of localeSettings().languages) {
+    const found = own(tag);
+    if (found) return found;
+  }
+  return "en-US";
+};
 
 export function say(pair: readonly [string, string]) {
   return pick(shown(), pair);

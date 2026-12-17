@@ -286,7 +286,7 @@ export default {
   "Reset the Tailscale identity?": "要重設 Tailscale 身分嗎？",
   "Deletes this device’s Tailscale identity and auth key and turns the network off; turned on again, it joins the tailnet as a new device.": "刪除本機的 Tailscale 身分與授權金鑰，並停用網路；再次啟用時會以新裝置加入 tailnet。",
   "Reset": "重設",
-  "Tailscale · {address}{1}": "Tailscale · {address}{1}",
+  "Tailscale · {address} · {1}": "Tailscale · {address} · {1}",
   "1 device": "1 台裝置",
   "{devices} devices": "{devices} 台裝置",
   "Tailscale": "Tailscale",

@@ -286,7 +286,7 @@ export default {
   "Reset the Tailscale identity?": "Tailscale ID를 재설정할까요?",
   "Deletes this device’s Tailscale identity and auth key and turns the network off; turned on again, it joins the tailnet as a new device.": "이 기기의 Tailscale ID와 인증 키를 삭제하고 네트워크를 끕니다. 다시 켜면 새 기기로 tailnet에 참여합니다.",
   "Reset": "재설정",
-  "Tailscale · {address}{1}": "Tailscale · {address}{1}",
+  "Tailscale · {address} · {1}": "Tailscale · {address} · {1}",
   "1 device": "기기 1대",
   "{devices} devices": "기기 {devices}대",
   "Tailscale": "Tailscale",

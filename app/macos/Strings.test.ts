@@ -14,6 +14,8 @@ test("strings: a system language picks the app's language, else English", () => 
   expect(langOf("zh-Hans-CN")).toBe("zh-CN");
   expect(langOf("zh-Hant-HK")).toBe("zh-TW");
   expect(langOf("zh_TW")).toBe("zh-TW");
+  expect(langOf("zh-Hans-TW")).toBe("zh-CN");
+  expect(langOf("zh-Hans-HK")).toBe("zh-CN");
   expect(langOf("pt-PT")).toBe("pt-BR");
   expect(langOf("ja")).toBe("ja-JP");
   expect(langOf("de-AT")).toBe("de-DE");
@@ -42,9 +44,17 @@ test("strings: a name inside a template stays as it is, separators and all", () 
   expect(localize("ja-JP", "Drag to reorder: Proxy · Auto")).toBe(ja["Drag to reorder: {name}"].replace("{name}", "Proxy · Auto"));
 });
 
+test("strings: two phrases a template joins both translate, or the whole stays English", () => {
+  expect(localize("ja-JP", "Tailscale · 100.101.12.4 · 4 devices"))
+    .toBe(`Tailscale · 100.101.12.4 · ${ja["{devices} devices"].replace("{devices}", "4")}`);
+  expect(localize("ja-JP", "3 exits")).toBe(ja["{count} {1}"].replace("{count}", "3").replace("{1}", ja.exits));
+  expect(localize("ja-JP", "3 attempts left")).toBe("3 attempts left");
+});
+
 test("strings: every language translates the same English, keeping its placeholders", () => {
   const holes = (text: string) => (text.match(/\{[^{}]+\}/g) ?? []).sort().join(",");
   const keys = Object.keys(ja).sort();
+  expect(keys.filter(key => key.includes("}{"))).toEqual([]);
   for (const catalog of [zhTW, ko, de, fr, es, it, pt, ja] as Record<string, string>[]) {
     expect(Object.keys(catalog).sort()).toEqual(keys);
     for (const [english, text] of Object.entries(catalog)) {

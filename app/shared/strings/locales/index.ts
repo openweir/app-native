@@ -7,7 +7,7 @@ import koKR from "./ko-KR";
 import ptBR from "./pt-BR";
 import zhTW from "./zh-TW";
 
-type Pattern = { match: RegExp; names: string[]; text: string; fixed: number; strict: boolean };
+type Pattern = { match: RegExp; names: string[]; text: string; fixed: number; strict: boolean; glue: boolean };
 type Catalog = { exact: Map<string, string>; patterns: Pattern[]; seen: Map<string, string> };
 
 const sources: Record<string, Record<string, string>> = {
@@ -40,6 +40,7 @@ function catalog(lang: string): Catalog | undefined {
     table.patterns.push({
       match: new RegExp(`^${expression}$`), names, text, fixed: literal.length,
       strict: /\p{L}/u.test(literal) || names.some(name => numeric.has(name)),
+      glue: !/\p{L}/u.test(literal),
     });
   }
   table.patterns.sort((a, b) => b.fixed - a.fixed);
@@ -55,12 +56,16 @@ function fill(table: Catalog, english: string, depth: number): string {
     const found = pattern.match.exec(english);
     if (!found) continue;
     const values = new Map(pattern.names.map((name, index) => [name, found[index + 1]]));
-    return pattern.text.replace(placeholder, (whole, name: string) => {
+    let untranslated = false;
+    const text = pattern.text.replace(placeholder, (whole, name: string) => {
       const value = values.get(name);
       if (value === undefined) return whole;
       if (verbatim.has(name)) return value;
-      return depth < 2 ? fill(table, value, depth + 1) : table.exact.get(value) ?? value;
+      const filled = depth < 2 ? fill(table, value, depth + 1) : table.exact.get(value) ?? value;
+      if (pattern.glue && /^\d+$/.test(name) && filled === value && /\p{L}/u.test(value)) untranslated = true;
+      return filled;
     });
+    if (!untranslated) return text;
   }
   return english;
 }
@@ -68,7 +73,8 @@ function fill(table: Catalog, english: string, depth: number): string {
 /** English UI text in another language: its entry, else the first template that matches, the
  * placeholders filled with the parts of the English they matched, those translated the same way.
  * Inside a placeholder only templates with words of their own or a number apply, so a name
- * that happens to hold a separator stays as it is. */
+ * that happens to hold a separator stays as it is; a template of only placeholders and
+ * separators applies only when the phrases it joins translate too, so it never half-translates. */
 export function localize(lang: string, english: string): string {
   const table = catalog(lang);
   if (!table) return english;
