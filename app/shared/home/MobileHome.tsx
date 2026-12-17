@@ -1,4 +1,4 @@
-import { AnimatedValue, cleanup, effect, platform, reduceMotion, safeArea, signal, Text, token, untracked, View } from "nsh";
+import { type AnimatedNode, AnimatedValue, cleanup, computed, effect, platform, reduceMotion, safeArea, signal, Text, token, untracked, View } from "nsh";
 import { feel } from "../../ui/feel";
 import type { JSX } from "nsh/types";
 import { Button } from "nsh/base";
@@ -11,8 +11,9 @@ import type { Node, Region } from "../fixtures/home";
 import { knownPoint, localPoint } from "../state/place";
 import type { HomeState, Mode } from "../state";
 import { zh } from "../zh";
-import { mapFocus, standing } from "../geo";
-import { project, StripMap, tile, wrap } from "./StripMap";
+import { fitExits, mapFocus, placed, placeTags, standing, type Fit } from "../geo";
+import { currentFirst, exitTag, FIT_FLOOR, FRAMING_MS, latencyText, latencyTone, PINCH, sameFit } from "../Map";
+import { strip, StripMap, tile, world, wrap } from "./StripMap";
 import { contentEdges, firstRow } from "../../ui/span";
 import { nodeLabel } from "./label";
 
@@ -52,9 +53,10 @@ export function RoutingButton(props: { home: HomeState; onPress: () => void }) {
 export function MobileHome(props: MobileHomeProps) {
   const home = props.home;
   const pan = { x: new AnimatedValue(0), y: new AnimatedValue(0) };
-  const zoom = new AnimatedValue(1);
+  const fit = new AnimatedValue(1);
   const pinch = new AnimatedValue(1);
-  const scale = zoom.mul(pinch);
+  const scale = fit.mul(pinch.interpolate(PINCH));
+  const centre = { x: new AnimatedValue(0), y: new AnimatedValue(0) };
   const moved = signal(false);
   let recentre: ReturnType<typeof setTimeout> | undefined;
   cleanup(() => clearTimeout(recentre));
@@ -66,24 +68,25 @@ export function MobileHome(props: MobileHomeProps) {
     clearTimeout(recentre);
     recentre = setTimeout(async () => {
       const duration = reduceMotion() ? 0 : 450;
-      await Promise.all([pan.x.timing(0, { duration }), pan.y.timing(0, { duration }), zoom.timing(1, { duration })]);
+      await Promise.all([pan.x.timing(0, { duration }), pan.y.timing(0, { duration })]);
       moved.set(false);
     }, 5000);
   };
   const release = async () => {
-    const [x, y, kept] = await Promise.all([pan.x.getValue(), pan.y.getValue(), zoom.getValue()]);
+    const [x, y, kept] = await Promise.all([pan.x.getValue(), pan.y.getValue(), fit.getValue()]);
     pan.x.set(wrap(x, tile.width * kept));
     pan.y.set(wrap(y, tile.height * kept));
     settle();
   };
   const releasePinch = async () => {
-    const [kept, factor] = await Promise.all([zoom.getValue(), pinch.getValue()]);
-    const now = kept * factor;
-    zoom.set(now);
-    pinch.set(1);
-    const bounded = Math.min(4, Math.max(0.6, now));
-    if (bounded !== now) void zoom.timing(bounded, { duration: reduceMotion() ? 0 : 200 });
-    settle();
+    const factor = await pinch.getValue();
+    pinch.set(Math.min(PINCH.inputRange[1], Math.max(PINCH.inputRange[0], factor)));
+    if (reduceMotion()) pinch.set(1);
+    else await pinch.spring(1);
+    const [x, y] = await Promise.all([pan.x.getValue(), pan.y.getValue()]);
+    if (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) return settle();
+    clearTimeout(recentre);
+    moved.set(false);
   };
   const width = signal(390);
   const top = () => android ? safeArea().top : firstRow();
@@ -94,20 +97,39 @@ export function MobileHome(props: MobileHomeProps) {
   const statusBottom = signal(0);
   const cardTop = signal(0);
   let rested: readonly number[] | null = null;
-  const anchor = () => {
+  const lead = () => props.lead ?? 0;
+  const fold = () => props.fold ?? null;
+  const area = () => {
+    const above = statusBottom() || mapTop() + 60;
+    return { left: left() + lead(), right: width() - right(), top: above,
+      bottom: fold() ?? (cardTop() || (height() ? height() - props.bottom - 180 : above + 400)) };
+  };
+  const focus = () => {
+    const free = area();
+    return { x: (free.left + free.right) / 2, y: Math.round((free.top + free.bottom) / 2) };
+  };
+  const view = computed<Fit>(() => {
     const carrying = on() || busy(), exits = lit().map(region => region.point), local = localPoint().point;
     const point = mapFocus(carrying, home.node().region.point, local, { exits, last: rested, regions: home.regions().map(region => region.point) });
     rested = standing(carrying, home.node().region.point, local, exits) ?? rested;
-    return { point: [...point] };
-  };
-  const lead = () => props.lead ?? 0;
-  const fold = () => props.fold ?? null;
-  const focus = () => {
-    const above = statusBottom() || mapTop() + 60;
-    const below = fold() ?? (cardTop() || (height() ? height() - props.bottom - 180 : above + 400));
-    const start = left() + lead();
-    return { x: start + (width() - start - right()) / 2, y: Math.round((above + below) / 2) };
-  };
+    const shown = exits.filter(placed);
+    if (shown.length < 2) return { center: point, scale: 1 };
+    const free = area();
+    return fitExits(shown, { width: free.right - free.left, height: free.bottom - free.top },
+      { zoom: strip.zoom, floor: FIT_FLOOR, pad: { x: 72, y: 40 }, wrap: world.width });
+  }, { equals: sameFit });
+  let framed = "";
+  effect(() => {
+    const target = view();
+    const key = `${on() || busy()}:${lit().map(region => region.index).join(",")}`;
+    const glide = framed !== "" && key !== framed && !reduceMotion();
+    framed = key;
+    const moves: [AnimatedValue, number][] = [[centre.x, target.center[0]], [centre.y, target.center[1]], [fit, target.scale]];
+    for (const [value, to] of moves) {
+      if (glide) void value.timing(to, { duration: FRAMING_MS });
+      else value.set(to);
+    }
+  });
   const cardWidth = () => Math.min(props.skin.card, width() - lead() - 24);
   const row = () => android && height() > 0 && height() < 480 && cardWidth() >= 340;
   const phase = () => home.phase();
@@ -121,17 +143,26 @@ export function MobileHome(props: MobileHomeProps) {
   const fallback = () => home.nodes().find(server => server.latency !== null && server.name !== home.node().name) ?? home.nodes()[0];
   const lit = (): Region[] => {
     if (direct() || phase() === "off" || phase() === "failed") return [];
-    if (smart() && on()) return home.exits();
+    if (smart() && on()) return currentFirst(home.exits(), home.node().region);
     return [home.node().region];
   };
   const labelled = () => [...home.nodes()].filter(server => server.latency !== null && server.region !== home.node().region)
     .sort((a, b) => a.latency! - b.latency!)[0]?.region ?? home.nodes()[0]?.region;
   const named = (): Region[] => (lit().length ? lit() : [labelled()]).filter(region => region?.point.length);
-  const viaRegion = (region: Region) => home.isLive() ? home.regionsChosen().includes(region)
-    : mode() === "global" ? home.chosenRegion() === region.index : [0, 1, 2, 3].some(group => home.chosenRegion(group) === region.index);
-  const fixedNode = (region: Region) => !lit().includes(region) || viaRegion(region) ? null
-    : (smart() ? home.groupNodes() : [home.node()]).find(server => server.region === region) ?? null;
-  const regionCount = (region: Region) => home.nodes().filter(server => server.region === region).length;
+  const widths = signal<Record<number, number>>({});
+  const nearest = (point: readonly number[], target: Fit) => [target.center[0] + wrap(point[0] - target.center[0], world.width), point[1]];
+  const tagged = computed(() => {
+    const shown = named(), exits = lit(), target = view(), middle = focus(), free = area();
+    const resting = strip.zoom * target.scale;
+    const drawn = [...shown, ...home.regions().filter(region => !shown.includes(region) && placed(region.point))];
+    const dots = drawn.map(region => {
+      const point = nearest(region.point, target);
+      return { x: middle.x + (point[0] - target.center[0]) * resting, y: middle.y + (point[1] - target.center[1]) * resting, radius: exits.includes(region) ? 8 : 5 };
+    });
+    const room = { left: free.left + 8, top: free.top, right: free.right - 8, bottom: free.bottom };
+    const boxes = placeTags(shown.map((region, index) => ({ dot: index, width: widths()[region.index] ?? 0, height: 24 })), dots, room, 16);
+    return new Map(shown.map((region, index) => [region.index, { box: boxes[index], dot: dots[index] }]));
+  });
 
   function title() {
     if (on() && direct()) return zh.modes.direct;
@@ -178,29 +209,35 @@ export function MobileHome(props: MobileHomeProps) {
   }
 
   return <View class="flex-1 bg-background overflow-hidden" onLayout={({ bounds }) => { width.set(bounds.size.width); height.set(bounds.size.height); }}>
-    <StripMap regions={home.regions()} focus={focus()} anchor={anchor()} here={on() || busy() ? null : knownPoint()} lit={lit()} tone={tone()} pan={pan} onPanStart={hold} onPanEnd={release}
+    <StripMap regions={home.regions()} focus={focus()} anchor={centre} here={on() || busy() ? null : knownPoint()} lit={lit()} tone={tone()} pan={pan} onPanStart={hold} onPanEnd={release}
       pinch={pinch} scale={scale} onPinchStart={hold} onPinchEnd={releasePinch} />
     <View class="absolute left-0 right-0 top-0 transition-colors duration-300 motion-reduce:transition-none"
       style={{ height: top() + 206, backgroundImage: `linear-gradient(${tone()}47, ${tone()}00)` }} />
 
     <If when={hasProfile() && phase() === "on"}>
       <Each of={named()} key={region => region.index}>{region => {
-        const size = signal(0);
-        const point = () => project(region(), anchor(), focus());
-        const gap = () => lit().includes(region()) ? 18 : 11.5;
-        const flip = () => point().x + gap() + size() > width() - right() - 12;
-        return <Button accessibilityLabel={fixedNode(region()) ? fixedNode(region())!.name : zh.mapRegion(region().name, regionCount(region()))}
-          onPress={() => props.nodes(region().index)} onLayout={({ bounds }) => size.set(bounds.size.width)}
-          class="absolute h-[30px] flex-row items-center gap-1.5 pl-[9px] pr-3 active:opacity-75 transition-opacity duration-200 motion-reduce:transition-none"
-          disabled={moved()}
-          style={{ ...liquid(15), left: flip() ? point().x - gap() - size() : point().x + gap(), top: point().y - 15,
-            translate: [pan.x, pan.y], opacity: moved() || !size() ? 0 : 1 }}>
-          <Flag code={region().code} size={18} ring={token("flag-ring")} />
-          <If when={fixedNode(region())} else={<>
-            <Text class="text-foreground text-[13px] font-semibold">{region().name}</Text>
-            <Text class="text-muted-foreground text-[13px]">{zh.count(regionCount(region()))}</Text>
-          </>}>
-            <Text class="text-foreground text-[13px] font-semibold">{nodeLabel(fixedNode(region())!.name)}</Text>
+        const tag = () => exitTag(home, region());
+        const spot = () => tagged().get(region().index);
+        const box = () => spot()?.box ?? null;
+        const follow = (): [AnimatedNode, AnimatedNode] => {
+          const at = spot()?.dot, middle = focus(), point = nearest(region().point, view());
+          if (!at) return [pan.x, pan.y];
+          return [centre.x.mul(-1).add(point[0]).mul(scale).mul(strip.zoom).add(middle.x).add(pan.x).sub(at.x),
+            centre.y.mul(-1).add(point[1]).mul(scale).mul(strip.zoom).add(middle.y).add(pan.y).sub(at.y)];
+        };
+        const delay = () => latencyText(tag().latency);
+        const shown = () => !moved() && !!box() && !!widths()[region().index];
+        const measure = (size: number) => { if (widths()[region().index] !== size) widths.update(all => ({ ...all, [region().index]: size })); };
+        return <Button accessibilityLabel={zh.mapRegion(tag().name, delay())}
+          onPress={() => props.nodes(region().index)} onLayout={({ bounds }) => measure(bounds.size.width)}
+          class="absolute h-6 flex-row items-center gap-1 pl-1.5 pr-2.5 active:opacity-75 transition-opacity duration-200 motion-reduce:transition-none"
+          disabled={!shown()} hitSlop={3}
+          style={{ ...liquid(12), left: box()?.left ?? 0, top: box()?.top ?? 0, translate: follow(), opacity: shown() ? 1 : 0 }}>
+          <Flag code={region().code} size={14} ring={token("flag-ring")} />
+          <Text class="text-foreground text-[12px] font-semibold">{tag().name}</Text>
+          <If when={delay()}>
+            <Text class="text-muted-foreground text-[12px]">·</Text>
+            <Text class="text-[12px] font-medium" style={{ color: token(latencyTone(tag().latency ?? null)) }}>{delay()}</Text>
           </If>
         </Button>;
       }}</Each>

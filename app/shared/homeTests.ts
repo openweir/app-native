@@ -48,6 +48,19 @@ export function homeTests(platform: Platform) {
     await app.clock!.runFor(600);
     expect(app.texts()).toContain(zh.title.off);
   });
+  test("the map names each exit with the latency of the node it uses, the current exit first", async () => {
+    const app = await launch();
+    await app.press("id:connect");
+    await app.clock!.runFor(1000);
+    const map = () => app.accessibility("id:exit-map")?.label;
+    expect(map()).toBe([zh.mapRegion(`${cities[1]} 03`, "48 ms"), zh.mapRegion(`${cities[0]} 01`, "32 ms"),
+      zh.mapRegion(`${cities[2]} 01`, "96 ms"), zh.mapRegion(`${cities[4]} 01`, "186 ms")].join("；"));
+    await app.press(`label:${zh.regions[1]}，${zh.count(2)}，48 ms`);
+    await app.clock!.runFor(1000);
+    expect(map()?.split("；")[0]).toBe(zh.mapRegion(zh.regions[1], "48 ms"));
+    await app.press(`label:${zh.modes.global}`);
+    expect(map()).toBe(zh.mapRegion(`${cities[1]} 03`, "48 ms"));
+  });
   test("switches modes without dropping the connection", async () => {
     const app = await launch();
     await app.setColorScheme("light");
