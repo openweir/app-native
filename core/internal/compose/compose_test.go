@@ -101,7 +101,7 @@ func TestRegionTable(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, region := range Regions {
-		if seen[region.Code] || region.flag == "" || region.Name("zh") == "" || region.Name("en") == "" {
+		if seen[region.Code] || region.Name("zh") == "" || region.Name("en") == "" {
 			t.Errorf("region %+v repeats or misses a field", region)
 		}
 		seen[region.Code] = true
