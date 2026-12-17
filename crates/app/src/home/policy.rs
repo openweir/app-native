@@ -1,7 +1,10 @@
 use super::*;
 use configuration::Configuration;
 use std::{collections::HashSet, time::Duration};
-use tokio::{sync::Mutex, task::JoinSet};
+use tokio::{
+    sync::{Mutex, MutexGuard},
+    task::JoinSet,
+};
 
 pub struct DelayOptions {
     pub method: String,
@@ -17,6 +20,7 @@ pub struct DelayResult {
 #[derive(Default)]
 struct Snapshot {
     key: Option<String>,
+    revision: u64,
     config: Configuration,
     delays: HashMap<String, u32>,
 }
@@ -94,9 +98,32 @@ impl PolicyPanel {
         self.publish(&snapshot, mode, source);
     }
 
-    async fn load_kernel(&self, snapshot: &mut Snapshot) -> Result<(), AppError> {
+    async fn load_kernel<'a>(
+        &'a self,
+        snapshot: MutexGuard<'a, Snapshot>,
+    ) -> Result<Option<MutexGuard<'a, Snapshot>>, AppError> {
         let deps = self.library.dependencies();
-        let groups = deps.backend.list_groups().await?;
+        let revision = snapshot.revision;
+        let key = snapshot.key.clone();
+        drop(snapshot);
+        let pending = key
+            .as_deref()
+            .map(|key| self.library.tunnel.pending_choices(key))
+            .unwrap_or_default();
+        let mut groups = deps.backend.list_groups().await?;
+        let mut snapshot = self.current.lock().await;
+        if snapshot.revision != revision || snapshot.key != key {
+            return Ok(None);
+        }
+        for group in &mut groups {
+            if let (Some(key), Some(member)) = (&key, pending.get(&group.name)) {
+                if group.now == *member {
+                    self.library.tunnel.confirm_choice(key, group);
+                } else if group.proxies.iter().any(|proxy| &proxy.name == member) {
+                    group.now.clone_from(member);
+                }
+            }
+        }
         let test = deps.settings.with(delay_test);
         for proxy in groups.iter().flat_map(|group| &group.proxies) {
             if let Some(delay) = proxy.delay(test) {
@@ -107,12 +134,12 @@ impl PolicyPanel {
             groups,
             ..Default::default()
         };
-        Ok(())
+        Ok(Some(snapshot))
     }
 
     pub async fn refresh(&self, mode: Mode, live: bool, fetch: bool) -> Result<(), AppError> {
-        let mut snapshot = self.current.lock().await;
         self.library.tunnel.prepare_routing().await?;
+        let mut snapshot = self.current.lock().await;
         let key = self.library.tunnel.choice_key();
         let deps = self.library.dependencies();
         let switched = key != snapshot.key;
@@ -129,11 +156,20 @@ impl PolicyPanel {
         };
         let changed = self.output.borrow().source != source;
         if live && fetch {
-            self.load_kernel(&mut snapshot).await?;
+            let Some(updated) = self.load_kernel(snapshot).await? else {
+                return Ok(());
+            };
+            snapshot = updated;
         } else if live && changed {
-            snapshot.config = Configuration::default();
+            snapshot.revision += 1;
         } else if !live && (fetch || changed || switched) {
+            let key = snapshot.key.clone();
+            drop(snapshot);
             let mut config = configuration::read(&self.library).await.unwrap_or_default();
+            snapshot = self.current.lock().await;
+            if snapshot.key != key {
+                return Ok(());
+            }
             if let Some(key) = &snapshot.key
                 && let Some(choices) = store::State(&deps.db).get::<HashMap<String, String>>(key)?
             {
@@ -156,6 +192,7 @@ impl PolicyPanel {
                     .get(name)
                     .is_none_or(|old| config.endpoints.get(name) == Some(old))
             });
+            snapshot.revision += 1;
             snapshot.config = config;
         } else if !switched && self.output.borrow().mode == mode {
             return Ok(());
@@ -166,29 +203,28 @@ impl PolicyPanel {
 
     pub async fn select(&self, group: &str, proxy: &str) -> Result<(), AppError> {
         let mut snapshot = self.current.lock().await;
-        let Some(key) = &snapshot.key else {
-            return Ok(());
-        };
-        if !self.output.borrow().groups.iter().any(|item| {
-            item.name == group && item.selectable && item.now != proxy && item.contains(proxy)
-        }) {
-            return Ok(());
-        }
-        self.library.tunnel.choose(key, group, proxy).await?;
+        let invalid = || AppError::new("invalid_request", "Unknown group or member", false);
+        let Snapshot {
+            key,
+            config,
+            revision,
+            ..
+        } = &mut *snapshot;
+        let key = key.as_deref().ok_or_else(invalid)?;
+        let item = config
+            .groups
+            .iter_mut()
+            .find(|item| item.name == group)
+            .ok_or_else(invalid)?;
         let (mode, source) = {
             let panel = self.output.borrow();
             (panel.mode, panel.source)
         };
-        if source == PanelSource::Kernel {
-            self.load_kernel(&mut snapshot).await?;
-        } else if let Some(item) = snapshot
-            .config
-            .groups
-            .iter_mut()
-            .find(|item| item.name == group)
-        {
-            item.now = proxy.into();
+        if !self.library.tunnel.choose(key, item, proxy)? {
+            return Ok(());
         }
+        *revision += 1;
+        item.now = proxy.into();
         self.publish(&snapshot, mode, source);
         Ok(())
     }
@@ -241,9 +277,11 @@ impl PolicyPanel {
                 measured.extend(members(&name));
                 self.report(measured.len(), total);
             }
-            let mut current = self.current.lock().await;
-            if current.key == key && self.output.borrow().source == PanelSource::Kernel {
-                self.load_kernel(&mut current).await?;
+            let current = self.current.lock().await;
+            if current.key == key
+                && self.output.borrow().source == PanelSource::Kernel
+                && let Some(current) = self.load_kernel(current).await?
+            {
                 let mode = self.output.borrow().mode;
                 self.publish(&current, mode, PanelSource::Kernel);
             }

@@ -118,21 +118,76 @@ impl Tunnel {
         self.core.current_config(&state)
     }
 
-    pub async fn choose(&self, key: &str, group: &str, member: &str) -> Result<(), ProfileError> {
-        let _guard = self.core.lock.lock().await;
-        if self.choice_key().as_deref() != Some(key) {
-            return Ok(());
+    pub fn choose(
+        &self,
+        key: &str,
+        group: &client::ProxyGroup,
+        member: &str,
+    ) -> Result<bool, ProfileError> {
+        let mut pending = self.pending.lock().unwrap();
+        let state = self.core.state.borrow();
+        if choice_key(&state).as_deref() != Some(key) {
+            return Ok(false);
         }
+        if !group.selectable() || !group.proxies.iter().any(|proxy| proxy.name == member) {
+            return Err(ProfileError::new(
+                ProfileCode::Other("invalid_request".into()),
+                "Unknown selector or member",
+            ));
+        }
+        let group = group.name.as_str();
         let store = store::State(&self.core.deps.db);
         let mut choices = store
             .get::<BTreeMap<String, String>>(key)?
             .unwrap_or_default();
-        let backend = &self.core.deps.backend;
-        if backend.core_available() && backend.get_status().await?.running_or_recovering() {
-            backend.select_proxy(group, member).await?;
-        }
         choices.insert(group.into(), member.into());
-        Ok(store.set(key, &choices)?)
+        store.set(key, &choices)?;
+
+        let (cancel, cancelled) = tokio::sync::oneshot::channel();
+        pending.insert(
+            group.into(),
+            PendingChoice {
+                key: key.into(),
+                member: member.into(),
+                cancel,
+            },
+        );
+        let backend = self.core.deps.backend.clone();
+        let mut changes = self.core.state.subscribe();
+        let lock = self.core.lock.clone();
+        let (key, group, member) = (key.to_owned(), group.to_owned(), member.to_owned());
+        tokio::spawn(async move {
+            tokio::select! {
+                biased;
+                _ = cancelled => (),
+                _ = changes.wait_for(|state| choice_key(state).as_ref() != Some(&key)) => (),
+                _ = async {
+                    drop(lock.lock().await);
+                    apply_choice(backend.as_ref(), &group, &member).await;
+                } => (),
+            }
+        });
+        Ok(true)
+    }
+
+    pub fn pending_choices(&self, key: &str) -> BTreeMap<String, String> {
+        let mut pending = self.pending.lock().unwrap();
+        pending.retain(|_, choice| !choice.cancel.is_closed());
+        pending
+            .iter()
+            .filter(|(_, choice)| choice.key == key)
+            .map(|(name, choice)| (name.clone(), choice.member.clone()))
+            .collect()
+    }
+
+    pub fn confirm_choice(&self, key: &str, group: &client::ProxyGroup) {
+        let mut pending = self.pending.lock().unwrap();
+        if pending
+            .get(&group.name)
+            .is_some_and(|choice| choice.key == key && choice.member == group.now)
+        {
+            pending.remove(&group.name);
+        }
     }
 
     fn switch_error(&self, error: KernelError, tun: bool, proxy: bool) -> ProfileError {
@@ -198,6 +253,7 @@ impl Tunnel {
 
     pub async fn stop(&self) -> Result<(), ProfileError> {
         let _guard = self.core.lock.lock().await;
+        self.pending.lock().unwrap().clear();
         Ok(self.core.deps.backend.stop().await?)
     }
 
@@ -349,5 +405,47 @@ impl Tunnel {
         let backend = self.core.deps.backend.clone();
         let mesh = backend.mesh().ok_or_else(Self::routing_unavailable)?;
         Ok(mesh.login_mesh(name).await?)
+    }
+}
+
+async fn holds_choice(backend: &dyn KernelBackend, group: &str, member: &str) -> bool {
+    backend.list_groups().await.is_ok_and(|groups| {
+        groups
+            .iter()
+            .any(|item| item.name == group && item.now == member)
+    })
+}
+
+async fn apply_choice(backend: &dyn KernelBackend, group: &str, member: &str) {
+    let mut delay = Duration::from_millis(250);
+    loop {
+        match backend.get_status().await {
+            Ok(status) if status.running_or_recovering() => {
+                if holds_choice(backend, group, member).await {
+                    return;
+                }
+                match backend.select_proxy(group, member).await {
+                    Ok(()) if holds_choice(backend, group, member).await => return,
+                    Err(error)
+                        if error.code == ErrorCode::InvalidRequest
+                            && status.recovery_state == client::RecoveryState::None =>
+                    {
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+            Ok(status)
+                if matches!(
+                    status.state,
+                    RunState::Stopped | RunState::Failed | RunState::Stopping
+                ) =>
+            {
+                return;
+            }
+            _ => {}
+        }
+        tokio::time::sleep(delay).await;
+        delay = (delay * 2).min(Duration::from_secs(5));
     }
 }

@@ -193,7 +193,14 @@ pub struct Accounts {
     core: Arc<library::Core>,
 }
 
+struct PendingChoice {
+    key: String,
+    member: String,
+    cancel: tokio::sync::oneshot::Sender<()>,
+}
+
 pub struct Tunnel {
+    pending: std::sync::Mutex<BTreeMap<String, PendingChoice>>,
     core: Arc<library::Core>,
     proxy_unavailable: watch::Sender<bool>,
 }

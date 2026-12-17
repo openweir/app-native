@@ -92,14 +92,13 @@ async fn switching_plans_while_connected_applies_each_plans_saved_member() {
         .await
         .unwrap();
     let tunnel = &library.tunnel;
+    let pick = &configuration::read(library).await.unwrap().groups[0];
     tunnel
-        .choose(&tunnel.choice_key().unwrap(), "Pick", "Hong Kong")
-        .await
+        .choose(&tunnel.choice_key().unwrap(), pick, "Hong Kong")
         .unwrap();
     library.profiles.use_plan(&copy, &[]).await.unwrap();
     tunnel
-        .choose(&tunnel.choice_key().unwrap(), "Pick", "Tokyo")
-        .await
+        .choose(&tunnel.choice_key().unwrap(), pick, "Tokyo")
         .unwrap();
     app.tunnel.connect().await.unwrap();
     for (id, expected) in [(&original, "Hong Kong"), (&copy, "Tokyo")] {
@@ -121,7 +120,7 @@ async fn choices_travel_with_start_after_reopening() {
     app.home
         .select_proxy("Auto".into(), "Tokyo".into())
         .await
-        .unwrap();
+        .unwrap_err();
     assert_eq!(app.home.panel().borrow().groups[0].now, "Hong Kong");
     assert_eq!(host.count("select_proxy"), 0);
     drop(app);
@@ -364,7 +363,7 @@ async fn a_node_is_chosen_in_its_group() {
         app.home.panel().borrow().resolved_name("Pick"),
         Some("Hong Kong")
     );
-    assert_eq!(host.count("select_proxy"), 1);
+    wait_for_member(&host, "Hong Kong").await;
 }
 #[test]
 fn search_and_region_chips_filter_across_groups() {
@@ -400,7 +399,7 @@ async fn the_automatic_member_is_a_switch_in_its_group() {
     assert_eq!(target, "Tokyo");
     app.home.select_proxy("Pick".into(), target).await.unwrap();
     assert_eq!(panel.borrow().groups[0].now, "Tokyo");
-    assert_eq!(host.count("select_proxy"), 3);
+    wait_for_member(&host, "Tokyo").await;
 }
 #[test]
 fn the_panel_follows_the_mode() {
@@ -525,4 +524,146 @@ async fn local_place_retries_failures_and_refreshes_on_return_to_idle() {
     state.send_modify(|s| s.phase = Phase::Idle);
     let now = Instant::now();
     assert_eq!(calls.recv().await.unwrap(), now);
+}
+
+async fn wait_for_member(host: &Host, member: &str) {
+    tokio::time::timeout(std::time::Duration::from_secs(4), async {
+        while host.list_groups().await.unwrap()[0].now != member {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+async fn pending_pick(app: &App, host: &Host) {
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    host.inner.fail_next(
+        testkit::Op::SelectProxy,
+        client::KernelError {
+            code: client::ErrorCode::Timeout,
+            message: "timeout".into(),
+            retryable: true,
+        },
+    );
+    app.home
+        .select_proxy("Pick".into(), "Hong Kong".into())
+        .await
+        .unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "Hong Kong");
+    assert_eq!(
+        app.shared
+            ._library
+            .tunnel
+            .preview_config()
+            .unwrap()
+            .options
+            .selections["Pick"],
+        "Hong Kong"
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while host.count("select_proxy") == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(host.list_groups().await.unwrap()[0].now, "Auto");
+}
+
+#[tokio::test]
+async fn a_saved_choice_survives_a_stale_refresh_and_retries() {
+    let (_dir, host, app) = fixture().await;
+    pending_pick(&app, &host).await;
+    app.tunnel.refresh().await.unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "Hong Kong");
+    wait_for_member(&host, "Hong Kong").await;
+    assert_eq!(host.count("select_proxy"), 2);
+}
+
+#[tokio::test]
+async fn a_new_choice_supersedes_the_retry() {
+    let (_dir, host, app) = fixture().await;
+    pending_pick(&app, &host).await;
+    app.home
+        .select_proxy("Pick".into(), "Tokyo".into())
+        .await
+        .unwrap();
+    wait_for_member(&host, "Tokyo").await;
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    assert_eq!(host.list_groups().await.unwrap()[0].now, "Tokyo");
+    assert_eq!(host.count("select_proxy"), 2);
+}
+
+#[tokio::test]
+async fn stopping_abandons_the_retry_but_keeps_the_choice() {
+    let (_dir, host, app) = fixture().await;
+    pending_pick(&app, &host).await;
+    app.tunnel.disconnect().await.unwrap();
+    let tunnel = &app.shared._library.tunnel;
+    assert!(
+        tunnel
+            .pending_choices(&tunnel.choice_key().unwrap())
+            .is_empty()
+    );
+    app.tunnel.connect().await.unwrap();
+    assert_eq!(host.count("select_proxy"), 1);
+    assert_eq!(host.list_groups().await.unwrap()[0].now, "Hong Kong");
+}
+
+#[tokio::test]
+async fn unknown_groups_and_members_are_not_saved() {
+    let (_dir, host, app) = fixture().await;
+    offline_group(&app, |name| name == "Pick").await;
+    for (group, member) in [("Pick", "missing"), ("missing", "Tokyo")] {
+        assert!(
+            app.home
+                .select_proxy(group.into(), member.into())
+                .await
+                .is_err()
+        );
+    }
+    assert!(
+        app.shared
+            ._library
+            .tunnel
+            .preview_config()
+            .unwrap()
+            .options
+            .selections
+            .is_empty()
+    );
+    assert_eq!(host.count("select_proxy"), 0);
+}
+
+#[tokio::test]
+async fn global_accepts_a_member_group() {
+    let (_dir, host, app) = fixture().await;
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    app.tunnel.set_mode(Mode::Global).await.unwrap();
+    app.home
+        .select_proxy("GLOBAL".into(), "Pick".into())
+        .await
+        .unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "Pick");
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while host.list_groups().await.unwrap().last().unwrap().now != "Pick" {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_kernel_report_retires_the_overlay_before_the_next_retry() {
+    let (_dir, host, app) = fixture().await;
+    pending_pick(&app, &host).await;
+    host.select_proxy("Pick", "Hong Kong").await.unwrap();
+    app.tunnel.refresh().await.unwrap();
+    host.select_proxy("Pick", "Tokyo").await.unwrap();
+    app.tunnel.refresh().await.unwrap();
+    assert_eq!(app.home.panel().borrow().groups[0].now, "Tokyo");
 }
