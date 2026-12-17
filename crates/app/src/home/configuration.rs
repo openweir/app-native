@@ -37,7 +37,10 @@ fn members(plan: &Value, entry: &Value, nodes: &[Value]) -> Vec<String> {
         .collect();
     for node in nodes {
         let name = text(&node["name"]);
-        let region = node["region"].as_str().unwrap_or_else(|| region_of(name));
+        let region = node["region"]
+            .as_str()
+            .map_or_else(|| region_of(name), str::to_owned);
+        let region = region.as_str();
         if conditions["all"] == true
             || list(&conditions["regions"]).iter().any(|r| r == region)
             || list(&conditions["nodes"])
@@ -191,7 +194,7 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
     for node in &nodes {
         let name = text(&node["name"]);
         let region = text(&node["region"]);
-        if CODES.contains(&region) {
+        if profiles::regions::known(region) {
             result.regions.insert(name.into(), region.into());
         }
         if let Some(server) = node["server"].as_str()

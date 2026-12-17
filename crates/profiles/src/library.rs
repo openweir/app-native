@@ -111,6 +111,7 @@ impl Library {
     }
 
     pub fn new(deps: LibraryDeps) -> Result<Self, ProfileError> {
+        routing::load_regions(&deps.db)?;
         let list = store::Profiles(&deps.db).load()?;
         let mut routing = Routing(&deps.db).state()?;
         routing.profile_id = list.active.clone();

@@ -100,13 +100,33 @@ func TestRegionTable(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, region := range Regions {
-		if seen[region.Code] || region.Flag == "" || region.NameZH == "" || region.NameEN == "" {
+		if seen[region.Code] || region.flag == "" || region.Name("zh") == "" || region.Name("en") == "" {
 			t.Errorf("region %+v repeats or misses a field", region)
 		}
 		seen[region.Code] = true
 	}
-	if last := Regions[len(Regions)-1]; last.Code != OtherRegion || last.Pattern != "" {
+	if last := Regions[len(Regions)-1]; last.Code != OtherRegion || last.groupName("ja") != "🌐 その他の地域" {
 		t.Errorf("the table ends with %s, want the catch-all %s", last.Code, OtherRegion)
+	}
+}
+
+func TestAPlanCarriesANewerRegionTable(t *testing.T) {
+	table := `[{"code":"KE","lon":36.8,"lat":-1.3,"names":{"en":"Kenya","zh-CN":"肯尼亚"},"words":["kenya","内罗毕"]}]`
+	plan, err := ParsePlan([]byte(`{"version": 1, "locale": "zh", "region_table": ` + table + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plan.regions().of("内罗毕 01"); got != "KE" {
+		t.Errorf("a node in Nairobi is in %s", got)
+	}
+	if got := plan.regions().of("香港 01"); got != OtherRegion {
+		t.Errorf("a table without Hong Kong places it in %s", got)
+	}
+	if region, err := plan.regions().get("KE"); err != nil || region.groupName(plan.Locale) != "🇰🇪 肯尼亚" {
+		t.Errorf("the Kenya group is %v, %v", region, err)
+	}
+	if _, err := ParsePlan([]byte(`{"version": 1, "region_table": [{"code": "ke"}]}`)); err == nil {
+		t.Error("a broken region table passed")
 	}
 }
 

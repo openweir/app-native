@@ -1,5 +1,6 @@
 use crate::services::service;
 use serde_json::{Value, json};
+use std::sync::LazyLock;
 use store::{Plan, PlanGroup, PlanRule};
 use uuid::Uuid;
 
@@ -206,6 +207,13 @@ pub fn plan_json(plan: &Plan, locale: &str) -> String {
         }
     }
     providers.extend(plan.rule_providers.clone());
+    for provider in providers.values_mut() {
+        if let Some(url) = provider["url"].as_str()
+            && url.contains(RULES_PLACEHOLDER)
+        {
+            provider["url"] = json!(url.replace(RULES_PLACEHOLDER, &RULES_BASE));
+        }
+    }
     if !providers.is_empty() {
         document["rule_providers"] = Value::Object(providers);
     }
@@ -213,8 +221,25 @@ pub fn plan_json(plan: &Plan, locale: &str) -> String {
     if !egress.is_empty() {
         document["egress"] = Value::Object(egress);
     }
+    if let Some(table) = crate::regions::current().downloaded()
+        && let Ok(table) = serde_json::from_str::<Value>(table)
+    {
+        document["region_table"] = table;
+    }
     document.to_string()
 }
+
+const RULES_PLACEHOLDER: &str = "{rules}";
+
+/// Where mihomo downloads the template's rule sets: the branch on GitHub, the host fewest hops from
+/// it, since mihomo does not check them against the manifest.
+pub(crate) static RULES_BASE: LazyLock<String> = LazyLock::new(|| {
+    product::github_hosts("openweir/subconv", "rules")
+        .into_iter()
+        .find(|host| host.2 == 0)
+        .expect("GitHub serves the rules branch")
+        .0
+});
 
 #[cfg(test)]
 mod tests;

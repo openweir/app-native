@@ -4,6 +4,7 @@ use store::State;
 mod branch;
 
 const TEMPLATE: &str = "routing-template";
+const REGIONS: &str = "region-table";
 
 fn bundled() -> Value {
     serde_json::from_str(include_str!("../../../../resources/routing/version.json"))
@@ -14,7 +15,41 @@ fn invalid() -> ProfileError {
     ProfileError::new(ProfileCode::InvalidConfig, "invalid routing plan")
 }
 
+/// Uses the region table a newer template than the bundled one came with.
+pub(super) fn load_regions(db: &Database) -> Result<(), ProfileError> {
+    if let Some(saved) = State(db).get::<Value>(REGIONS)?
+        && saved["version"].as_u64() > bundled()["version"].as_u64()
+        && let Some(raw) = saved["table"].as_str()
+    {
+        regions::install(raw);
+    }
+    Ok(())
+}
+
 impl Core {
+    async fn update_regions(&self, snapshot: &branch::Snapshot) -> Result<(), ProfileError> {
+        let Some(digest) = snapshot.regions_digest() else {
+            return Ok(());
+        };
+        let state = State(&self.deps.db);
+        let saved = state.get::<Value>(REGIONS)?.unwrap_or_default();
+        let floor = saved["version"].as_u64().unwrap_or_default();
+        let floors = branch::Floors::new(&self.template()?, self.deps.clock.now());
+        if saved["sha256"] == digest || snapshot.version <= floor || !snapshot.acceptable(&floors) {
+            return Ok(());
+        }
+        if let Some(body) = snapshot.fetch_regions(self.deps.fetcher.as_ref()).await
+            && let Ok(raw) = String::from_utf8(body)
+            && regions::install(&raw)
+        {
+            state.set(
+                REGIONS,
+                &json!({"version":snapshot.version,"sha256":digest,"table":raw}),
+            )?;
+        }
+        Ok(())
+    }
+
     fn template(&self) -> Result<Value, ProfileError> {
         let base = bundled();
         Ok(State(&self.deps.db)
@@ -234,6 +269,9 @@ impl Profiles {
         let core = &self.core;
         let floors = |current: &Value| branch::Floors::new(current, core.deps.clock.now());
         let snapshot = branch::latest(&core.deps.fetcher, &floors(&core.template()?)).await?;
+        if apply {
+            core.update_regions(&snapshot).await?;
+        }
         let version = snapshot.version;
         let mut current = core.template()?;
         if !snapshot.needs_install(&current, &floors(&current)) {

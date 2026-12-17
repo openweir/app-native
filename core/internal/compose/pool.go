@@ -187,7 +187,7 @@ func Inspect(data []byte, infoPattern string, template *rules.Client) (*controlp
 	return out, nil
 }
 
-func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool) (pool, mesh []*node, err error) {
+func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool, set *regionSet) (pool, mesh []*node, err error) {
 	var regions map[string]string
 	if len(sources) > 1 {
 		regions = make(map[string]string)
@@ -217,7 +217,7 @@ func buildPool(sources []Source, filter *nameMatcher, taken map[string]bool) (po
 			renamed["name"] = name
 			region, ok := regions[original]
 			if !ok {
-				region = RegionOf(original)
+				region = set.of(original)
 				if regions != nil {
 					regions[original] = region
 				}

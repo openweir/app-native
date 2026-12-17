@@ -1,5 +1,4 @@
 use super::*;
-use crate::regions::CODES;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -75,7 +74,7 @@ fn ip_categories_do_not_resolve_names() {
 fn suggested_targets_are_regions_or_outbounds() {
     for entry in SERVICES.iter() {
         let target = entry.suggested.as_str();
-        assert!(CODES.contains(&target) || matches!(target, "proxy" | "DIRECT" | "REJECT"));
+        assert!(crate::regions::known(target) || matches!(target, "proxy" | "DIRECT" | "REJECT"));
         assert!(!entry.name_zh.is_empty() && !entry.name_en.is_empty());
     }
     assert_eq!(service("openai").unwrap().suggested, "US");

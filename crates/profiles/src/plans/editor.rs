@@ -1,13 +1,10 @@
 use super::*;
-use std::sync::LazyLock;
 
 pub(super) fn resource() -> &'static Value {
     static TEMPLATE: LazyLock<Value> = LazyLock::new(|| {
         serde_yaml_ng::from_str(
-            &include_str!("../../../../resources/routing/template.yaml").replace(
-                "{rules}",
-                "https://raw.githubusercontent.com/openweir/subconv/rules",
-            ),
+            &include_str!("../../../../resources/routing/template.yaml")
+                .replace(RULES_PLACEHOLDER, &RULES_BASE),
         )
         .expect("bundled routing template")
     });
@@ -76,8 +73,8 @@ fn parse_routing(name: &str, data: &Value, nodes: &[client::SourceNode]) -> Opti
             let mut node_order = Vec::new();
             let mut regions = std::collections::HashSet::new();
             for member in group["proxies"].as_array().into_iter().flatten() {
-                if let Some(&region) = member.as_str().and_then(|name| names.get(name)) {
-                    regions.insert(region);
+                if let Some(region) = member.as_str().and_then(|name| names.get(name)) {
+                    regions.insert(region.as_str());
                     node_order.push(json!({"name": member, "after": options.len()}));
                 } else {
                     options.push(member);

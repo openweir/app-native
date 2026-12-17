@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dlclark/regexp2"
+	"github.com/openweir/subconv/regions"
 )
 
 const PlanVersion = 1
@@ -50,6 +51,17 @@ type Plan struct {
 	Rules     []RuleEntry    `json:"rules,omitempty"`
 	Fallback  string         `json:"fallback"`
 	Egress    Egress         `json:"egress,omitzero"`
+	// RegionTable is a newer region table than the built-in one, which the client downloaded.
+	RegionTable json.RawMessage `json:"region_table,omitempty"`
+
+	regionSet *regionSet
+}
+
+func (p *Plan) regions() *regionSet {
+	if p.regionSet != nil {
+		return p.regionSet
+	}
+	return builtinRegions
 }
 
 type Egress struct {
@@ -159,6 +171,13 @@ func ParsePlan(data []byte) (*Plan, error) {
 	if err := json.Unmarshal(data, &plan); err != nil {
 		return nil, err
 	}
+	if len(plan.RegionTable) > 0 {
+		table, err := regions.Parse(plan.RegionTable)
+		if err != nil {
+			return nil, fmt.Errorf("region table: %w", err)
+		}
+		plan.regionSet = newRegionSet(table)
+	}
 	if plan.Version != PlanVersion {
 		return nil, fmt.Errorf("plan version %d is not supported; this core reads version %d", plan.Version, PlanVersion)
 	}
@@ -209,7 +228,7 @@ func (p *Plan) checkGroups() error {
 			if !ok {
 				return fmt.Errorf("%s: a region group's id is %q and the region code", label, regionPrefix)
 			}
-			if _, err := regionByCode(code); err != nil {
+			if _, err := p.regions().get(code); err != nil {
 				return fmt.Errorf("%s: %w", label, err)
 			}
 			group.Members = nil
@@ -269,7 +288,7 @@ func (o *GroupOptions) check() error {
 func (p *Plan) checkMembers(group *PlanGroup) error {
 	members := group.Members
 	for _, code := range members.Regions {
-		if _, err := regionByCode(code); err != nil {
+		if _, err := p.regions().get(code); err != nil {
 			return err
 		}
 	}
@@ -321,7 +340,7 @@ func (p *Plan) checkReference(target string) error {
 	case slices.Contains(outbounds, target), target == GroupProxy, target == GroupAuto, target == allRegions:
 		return nil
 	case strings.HasPrefix(target, regionPrefix):
-		_, err := regionByCode(strings.TrimPrefix(target, regionPrefix))
+		_, err := p.regions().get(strings.TrimPrefix(target, regionPrefix))
 		return err
 	case p.group(target) != nil && p.group(target).Kind == kindCustom:
 		return nil

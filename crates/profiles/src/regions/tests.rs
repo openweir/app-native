@@ -1,100 +1,81 @@
 use super::*;
 
-const CORE: &str = include_str!("../../../../core/internal/compose/regions.go");
-
 #[test]
-fn regions_follow_the_core_table() {
-    let codes = CORE
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("{Code: "))
-        .map(|row| row.split_once(',').unwrap().0.trim_matches('"'))
-        .map(|code| if code == "OtherRegion" { OTHER } else { code })
-        .collect::<Vec<_>>();
-    assert_eq!(codes, CODES);
-    assert!(CORE.contains(&format!("const OtherRegion = \"{OTHER}\"")));
-}
-
-#[test]
-fn region_patterns_follow_the_core_table() {
-    let rows = CORE.split("{Code: \"").skip(1).collect::<Vec<_>>();
-    assert_eq!(rows.len(), PATTERNS.len());
-    for (row, &(code, pattern)) in rows.into_iter().zip(PATTERNS) {
-        let (row_code, fields) = row.split_once('"').unwrap();
-        assert_eq!(row_code, code);
-        let expression = fields
-            .split_once("Pattern: ")
-            .unwrap()
-            .1
-            .split_once("},")
-            .unwrap()
-            .0;
-        let mut expected = String::new();
-        for part in expression.split('+').map(str::trim) {
-            if let Some(aliases) = part
-                .strip_prefix("code(\"")
-                .and_then(|rest| rest.strip_suffix("\")"))
-            {
-                expected.push_str(&format!("(?<![A-Za-z])(?:{aliases})(?![A-Za-z])"));
-            } else {
-                expected.push_str(part.trim_matches('`'));
-            }
-        }
-        assert_eq!(pattern, expected, "{code}");
-    }
-}
-
-#[test]
-fn region_of_a_node_name() {
-    for (name, code) in [
-        ("🇯🇵 东京 03", "JP"),
-        ("HK01", "HK"),
-        ("中国香港 IPLC", "HK"),
+fn names_place_nodes_as_subconv_does() {
+    for (name, want) in [
+        ("🇭🇰 香港 01", "HK"),
+        ("香港 IPLC", "HK"),
+        ("CN2 GIA 香港", "HK"),
+        ("日本东京 02", "JP"),
+        ("JP-Tokyo", "JP"),
+        ("USA 01", "US"),
+        ("New Jersey 01", "US"),
+        ("UK 01", "GB"),
+        ("Singapore Premium", "SG"),
         ("印度尼西亚 01", "ID"),
-        ("Los Angeles 01", "US"),
-        ("RUSSIA", "RU"),
-        ("plus", OTHER),
-        ("剩余 12 GB", OTHER),
+        ("印度 01", "IN"),
+        ("台湾 01", "TW"),
+        ("南韓 01", "KR"),
+        ("North Korea", "KP"),
+        ("肯尼亚 01", "KE"),
+        ("🇰🇪 Nairobi", "KE"),
+        ("Romania 01", "RO"),
+        ("Somalia", "SO"),
+        ("索马里", "SO"),
+        ("Papua New Guinea", "PG"),
+        ("巴布亚新几内亚", "PG"),
+        ("中国香港", "HK"),
+        ("回国 01", "CN"),
+        ("CN 01", "CN"),
+        ("剩余流量 12 GB", OTHER),
+        ("Premium 100GB", OTHER),
         ("CN2 GIA", OTHER),
+        ("AI 专线", OTHER),
+        ("Netflix NF", OTHER),
+        ("内蒙古", OTHER),
+        ("Mars 1", OTHER),
     ] {
-        assert_eq!(region_of(name), code, "{name}");
+        assert_eq!(region_of(name), want, "{name}");
     }
 }
 
 #[test]
-fn every_region_has_a_place_on_the_map() {
-    for &code in CODES {
-        assert_eq!(place(code).is_some(), code != OTHER, "{code}");
+fn every_region_has_a_place_and_a_name_in_each_language() {
+    let table = current();
+    assert!(table.codes().count() > 240);
+    assert_eq!(table.codes().last(), Some(OTHER));
+    for code in table.codes().filter(|&code| code != OTHER) {
+        let region = table.get(code).unwrap();
+        for language in [
+            "en", "zh-CN", "zh-TW", "ja", "ko", "de", "fr", "es", "it", "pt",
+        ] {
+            assert!(region.names.contains_key(language), "{code} {language}");
+        }
+        assert!(place(code).is_some());
     }
-    assert_eq!(place("HK"), Some((114.17, 22.32)));
-    assert_eq!(place("unknown"), None);
+    let tw = table.get("TW").unwrap();
+    assert_eq!(
+        (tw.name("zh-Hant-HK"), tw.name("zh"), tw.name("nl")),
+        ("台灣", "台湾", "Taiwan")
+    );
+    assert_eq!(table.get("JP").unwrap().name("ko-KR"), "일본");
+    assert!(known(OTHER) && known("KE") && !known("XX"));
 }
 
 #[test]
-fn region_of_matches_go_vectors() {
-    for line in include_str!("vectors.jsonl").lines() {
-        let [name, code]: [String; 2] = serde_json::from_str(line).unwrap();
-        assert_eq!(region_of(&name), code, "{name}");
-        assert_eq!(region_of(&name), classify(&name), "{name}");
+fn a_downloaded_table_replaces_the_bundled_one() {
+    for bad in [
+        "[]",
+        r#"[{"code":"ke","lon":0,"lat":0,"names":{"en":"Kenya"},"words":["kenya"]}]"#,
+        r#"[{"code":"KE","lon":0,"lat":0,"names":{"en":"Kenya"},"words":["Kenya"]}]"#,
+        r#"[{"code":"KE","lon":0,"lat":95,"names":{"en":"Kenya"},"words":["kenya"]}]"#,
+    ] {
+        assert!(parse(bad).is_none(), "{bad}");
     }
-}
-
-#[test]
-fn repeated_region_reads() {
-    let names: Vec<_> = (0..500)
-        .map(|i| {
-            format!(
-                "{} {i:03}",
-                ["HK", "Tokyo", "Seattle", "Sydney", "Transit"][i % 5]
-            )
-        })
-        .collect();
-    let start = std::time::Instant::now();
-    let known = names
-        .iter()
-        .cycle()
-        .take(10000)
-        .filter(|name| region_of(name) != OTHER)
-        .count();
-    println!("regions {:?}", start.elapsed());
-    assert_eq!(known, 8000);
+    let table = parse(r#"[{"code":"KE","lon":36.8,"lat":-1.3,"names":{"en":"Kenya"},"words":["kenya","内罗毕"],"codes":["KE"]}]"#).unwrap();
+    assert_eq!(
+        (table.of("内罗毕 01"), table.of("KE-02"), table.of("Tokyo")),
+        ("KE", "KE", OTHER)
+    );
+    assert!(current().downloaded().is_none());
 }

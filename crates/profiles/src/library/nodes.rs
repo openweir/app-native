@@ -119,7 +119,7 @@ fn fallback(text: &str, pattern: &str) -> Result<Vec<ProfileNode>, ProfileError>
         result.push(ProfileNode {
             name: name.into(),
             protocol: kind.into(),
-            region: region(crate::regions::region_of(name)),
+            region: region(&crate::regions::region_of(name)),
             editable: true,
             edited: false,
         });

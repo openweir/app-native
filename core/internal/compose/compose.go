@@ -122,7 +122,7 @@ func newComposer(composition Composition) (*composer, error) {
 	if c.mesh, err = networkNodes(composition.Mesh, taken); err != nil {
 		return nil, err
 	}
-	pool, mesh, err := buildPool(composition.Sources, filter, taken)
+	pool, mesh, err := buildPool(composition.Sources, filter, taken, plan.regions())
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +286,7 @@ func (c *composer) groupNames() (map[string]bool, error) {
 			return nil, err
 		}
 	}
-	for _, region := range Regions {
+	for _, region := range c.plan.regions().list {
 		id := regionPrefix + region.Code
 		if err := claim(id, c.name(id)); err != nil {
 			return nil, err
@@ -307,7 +307,7 @@ func (c *composer) name(id string) string {
 		return planned.Name
 	}
 	if strings.HasPrefix(id, regionPrefix) {
-		region, _ := regionByCode(regionCode(id))
+		region, _ := c.plan.regions().get(regionCode(id))
 		return region.groupName(c.plan.Locale)
 	}
 	return builtinName(id, c.plan.Locale)
@@ -336,7 +336,7 @@ func (c *composer) layOutGroups() {
 		}
 		add(&group{id: id, name: c.name(id), kind: controlpb.GroupKind_GROUP_KIND_BUILTIN, plan: planned})
 	}
-	for _, region := range Regions {
+	for _, region := range c.plan.regions().list {
 		var nodes []*node
 		for _, n := range c.pool {
 			if n.region == region.Code {
