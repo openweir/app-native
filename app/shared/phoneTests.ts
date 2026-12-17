@@ -279,7 +279,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press("text:还有 4 个节点");
     const order = () => app.texts().filter(text => /^\d+ ms$|^超时$/.test(text));
     await app.waitUntil(() => order().at(-1) === "超时");
-    await app.press("label:节点按延迟排序");
+    await app.press("id:sort-by-latency");
     await app.waitUntil(() => order().at(-2) === "超时");
   });
 
