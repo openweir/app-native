@@ -361,20 +361,10 @@ impl Core {
 
 fn check_code(probe: &Probe) -> Result<(), ProviderError> {
     if probe.options.email_code() {
-        return Ok(());
+        Ok(())
+    } else {
+        Err(failure(ProviderCode::SignInUnsupported))
     }
-    Err(failure(
-        if probe
-            .options
-            .methods
-            .iter()
-            .any(|method| method == "email_otp")
-        {
-            ProviderCode::CaptchaRequired
-        } else {
-            ProviderCode::SignInUnsupported
-        },
-    ))
 }
 
 fn checked(

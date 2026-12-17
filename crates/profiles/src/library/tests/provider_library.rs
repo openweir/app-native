@@ -493,16 +493,16 @@ async fn methods_the_app_cannot_use_are_refused_before_any_request() {
     let fixture = Fixture::new();
     let mut probe = fixture.probe().await;
     let accounts = fixture.accounts();
-    probe.options.captcha.push("sign_in".into());
+    probe.options.captcha = vec!["sign_in".into(), "send_code".into()];
     accounts.send_email_code(&probe, EMAIL).await.unwrap();
-    probe.options.captcha.push("send_code".into());
+    probe.options.methods.clear();
     assert_eq!(
         accounts
             .send_email_code(&probe, EMAIL)
             .await
             .unwrap_err()
             .code,
-        ProviderCode::CaptchaRequired
+        ProviderCode::SignInUnsupported
     );
     assert_eq!(
         accounts
@@ -511,9 +511,8 @@ async fn methods_the_app_cannot_use_are_refused_before_any_request() {
             .err()
             .unwrap()
             .code,
-        ProviderCode::CaptchaRequired
+        ProviderCode::SignInUnsupported
     );
-    probe.options.methods.clear();
     assert_eq!(
         accounts
             .sign_in_password(&probe, EMAIL, "password")
