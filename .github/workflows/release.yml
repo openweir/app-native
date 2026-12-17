@@ -360,11 +360,18 @@ jobs:
           printf '%s' "$KEY" > "$NSH_UPDATE_SECRET"
           unset KEY
           cargo xtask update-manifest --sign release --archives dist/*.tar.gz dist/*.zip
-          jq -e --arg version "$VERSION" '.version == $version and (.platforms | length == 6)' target/desktop/feed/release/latest.json
+          for feed in target/desktop/feed/release/latest*.json; do
+            jq -e --arg version "$VERSION" '.version == $version and (.platforms | length == 6)' "$feed"
+            test -s "$feed.sig"
+          done
+          jq -e '[.platforms[].url] | all(startswith("https://gh-proxy.com/"))' target/desktop/feed/release/latest-gh-proxy.json
       - if: always()
         run: rm -f "$RUNNER_TEMP/update.secret"
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          for feed in target/desktop/feed/release/latest-*.json; do
+            gh release upload "v$VERSION" --clobber "$feed.sig" "$feed"
+          done
           gh release upload "v$VERSION" --clobber target/desktop/feed/release/latest.json.sig
           gh release upload "v$VERSION" --clobber target/desktop/feed/release/latest.json

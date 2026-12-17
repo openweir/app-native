@@ -9,6 +9,24 @@ import type { DesktopBusiness } from "../business";
 
 const unsupported = () => new BusinessError("unsupported_method");
 
+/** The feeds in the order to try them: those that answered within three seconds, fastest first. */
+async function fastest(feeds: string[]) {
+  const started = Date.now();
+  const timed = await Promise.all(feeds.map(async (url, index) => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 3000);
+    try {
+      const reply = await fetch(url, { method: "HEAD", signal: abort.signal });
+      return { url, index, took: reply.ok ? Date.now() - started : Infinity };
+    } catch {
+      return { url, index, took: Infinity };
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+  return timed.sort((a, b) => a.took - b.took || a.index - b.index).map(feed => feed.url);
+}
+
 const versions = signal<Api.Versions | null>(null);
 export const liveKernel = () => versions()?.core.split("+")[0];
 
@@ -60,7 +78,20 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
     async checkUpdate() {
       update = null;
       if (!shellInfo().version) throw unsupported();
-      update = await call(() => checkForUpdate());
+      let failure: unknown;
+      for (const url of await fastest(api.About.updateFeeds())) {
+        try {
+          update = await checkForUpdate({ url });
+          return update?.version ?? null;
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+      try {
+        update = await checkForUpdate();
+      } catch (error) {
+        throw new BusinessError(failure ?? error);
+      }
       return update?.version ?? null;
     },
     async installUpdate() {

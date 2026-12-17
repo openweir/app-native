@@ -562,6 +562,8 @@ export interface AboutModule {
   licenses(): (License)[];
   /** Read the running release's notes, empty for a build made outside a release. */
   releaseNotes(): (NoteSection)[];
+  /** The update manifests of the release hosts, in the order to try them. */
+  updateFeeds(): (string)[];
   /** Write sanitized diagnostics locally. */
   exportDiagnostics(path: string): Promise<void>;
   /** List local crash reports without uploading them. */
@@ -727,8 +729,8 @@ export interface HomeModule {
   testDelays(group?: string | null, options?: DelayOptions | null): Promise<DelayResult>;
   /** List localized map regions. */
   regions(): (RegionInfo)[];
-  /** Resolve a cached flag path if available. */
-  flagPath(code: string): Promise<string | null>;
+  /** A region's flag as an image source, if a host serves it. */
+  flag(code: string): Promise<string | null>;
 }
 
 /** Home native API. */

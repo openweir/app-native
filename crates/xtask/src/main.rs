@@ -130,26 +130,39 @@ fn manifest(
         metadata["updater"] = json!({"github": product::REPOSITORY});
         fs::write(path, serde_json::to_vec(&metadata)?)?;
     }
-    let mut command = Command::new("nsh");
-    command
-        .args(["update-manifest", "--entry"])
-        .arg(entry)
-        .arg("--out")
-        .arg(output)
-        .arg("--base-url")
-        .arg(format!(
-            "https://github.com/{}/releases/download/v{version}",
-            product::REPOSITORY
-        ));
-    if mode == Mode::Release {
-        let secret = required("NSH_UPDATE_SECRET")?;
-        ensure!(
-            Path::new(&secret).is_file(),
-            "NSH_UPDATE_SECRET must point to an existing .secret file"
-        );
-        command.arg("--key").arg(secret);
+    for (index, (_, operator, hops)) in product::GITHUB_RELEASES.iter().enumerate() {
+        let base = product::github_releases(product::REPOSITORY, &format!("v{version}"), "")
+            .swap_remove(index);
+        let out = tempfile::tempdir_in(output)?;
+        let mut command = Command::new("nsh");
+        command
+            .args(["update-manifest", "--entry"])
+            .arg(entry)
+            .arg("--out")
+            .arg(out.path())
+            .arg("--base-url")
+            .arg(base.trim_end_matches('/'));
+        if mode == Mode::Release {
+            let secret = required("NSH_UPDATE_SECRET")?;
+            ensure!(
+                Path::new(&secret).is_file(),
+                "NSH_UPDATE_SECRET must point to an existing .secret file"
+            );
+            command.arg("--key").arg(secret);
+        }
+        run(command.args(archives))?;
+        let name = product::update_manifest(operator, *hops);
+        for (from, to) in [
+            ("latest.json", name.clone()),
+            ("latest.json.sig", format!("{name}.sig")),
+        ] {
+            let from = out.path().join(from);
+            if from.exists() {
+                fs::rename(from, output.join(to))?;
+            }
+        }
     }
-    run(command.args(archives))
+    Ok(())
 }
 
 impl Package {
@@ -298,7 +311,7 @@ fn main() -> Result<()> {
         "updateFeedUrl must use HTTPS"
     );
     if mode == Mode::Release {
-        metadata["updater"] = json!({"url": product::UPDATE_FEED_URL, "publicKey": required("NSH_UPDATE_PUBLIC_KEY")?});
+        metadata["updater"] = json!({"source": "runtime", "url": product::UPDATE_FEED_URL, "publicKey": required("NSH_UPDATE_PUBLIC_KEY")?});
     }
     if target == "macos" {
         metadata.as_object_mut().unwrap().remove("icon");

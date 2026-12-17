@@ -925,10 +925,10 @@ impl Home {
         })
     }
 
-    /// Resolve a cached flag path if available.
-    pub async fn flag_path(code: String) -> Result<Option<String>, String> {
+    /// A region's flag as an image source, if a host serves it.
+    pub async fn flag(code: String) -> Result<Option<String>, String> {
         let app = live::app().ok_or("unavailable")?;
-        app.home.flag_path(code).await.map_err(live::code)
+        app.home.flag(code).await.map_err(live::code)
     }
 }
 
@@ -1687,6 +1687,11 @@ impl About {
                 items: items.iter().map(|item| (*item).into()).collect(),
             })
             .collect()
+    }
+
+    /// The update manifests of the release hosts, in the order to try them.
+    pub fn update_feeds() -> Vec<String> {
+        product::update_feeds()
     }
 
     /// Write sanitized diagnostics locally.

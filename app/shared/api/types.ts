@@ -405,7 +405,7 @@ export interface Home {
   testDelays(group?: string | null, options?: DelayOptions | null): Promise<DelayResult>
   delayProgress(): Promise<Accessor<DelayProgress>>
   regions(): RegionInfo[]
-  flagPath(code: string): Promise<string | null>
+  flag(code: string): Promise<string | null>
   localPlace(): Promise<Accessor<LocalPlace>>
 }
 
@@ -520,6 +520,7 @@ export interface About {
   versions(): Versions
   licenses(): License[]
   releaseNotes(): NoteSection[]
+  updateFeeds(): string[]
   exportDiagnostics(path: string): Promise<void>
   crashReports(): Promise<CrashReport[]>
 }
