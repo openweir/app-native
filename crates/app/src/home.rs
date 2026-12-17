@@ -23,7 +23,7 @@ fn group_view(
     test: client::DelayTest,
     regions: &HashMap<String, String>,
 ) -> Group {
-    let mut by_region: HashMap<String, Vec<Node>> = HashMap::new();
+    let mut by_region: Vec<Region> = Vec::new();
     let mut others = Vec::new();
     let mut auto_member = None;
     for proxy in &group.proxies {
@@ -34,31 +34,31 @@ fn group_view(
             "Selector" | "URLTest" | "Fallback" | "LoadBalance" | "Direct" | "Reject" => {
                 others.push(proxy.name.clone())
             }
-            _ => by_region
-                .entry(
-                    regions
-                        .get(&proxy.name)
-                        .cloned()
-                        .unwrap_or_else(|| region_of(&proxy.name)),
-                )
-                .or_default()
-                .push(Node {
+            _ => {
+                let code = regions
+                    .get(&proxy.name)
+                    .cloned()
+                    .unwrap_or_else(|| region_of(&proxy.name));
+                let node = Node {
                     name: proxy.name.clone(),
                     kind: proxy.kind.clone(),
                     delay_ms: proxy.delay(test),
                     selected: proxy.name == group.now,
-                }),
+                };
+                match by_region.iter_mut().find(|region| region.code == code) {
+                    Some(region) => region.nodes.push(node),
+                    None => by_region.push(Region {
+                        code,
+                        nodes: vec![node],
+                    }),
+                }
+            }
         }
     }
-    let regions = regions::current()
-        .codes()
-        .filter_map(|code| {
-            by_region.remove(code).map(|nodes| Region {
-                code: code.into(),
-                nodes,
-            })
-        })
-        .collect();
+    let (other, mut regions): (Vec<Region>, Vec<Region>) = by_region
+        .into_iter()
+        .partition(|region| region.code == regions::OTHER);
+    regions.extend(other);
     Group {
         name: group.name.clone(),
         kind: group.kind.clone(),

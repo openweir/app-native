@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import { createFixture } from "../api/fixture";
+import { createFixture, withRegionGroups } from "../api/fixture";
 import type { DesktopBusiness, MeshNetwork } from "./business";
 
 export async function createDesktopFixture(params: Record<string, unknown> = {}): Promise<DesktopBusiness> {
@@ -75,6 +75,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
     },
   };
   if (params.networks === true) await base.Settings.update({ networkSettings: JSON.stringify({ networks: [{ id: "network-1", kind: "tailscale", name: "家里", enabled: true }] }) });
+  if (params.regionGroups === true) withRegionGroups(api);
   if (params.connected === true) await api.Tunnel.connect();
   if (params.empty === true) await api.Accounts.signOut("example");
   return api;

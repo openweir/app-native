@@ -1,5 +1,6 @@
-import { cleanup, createMotion, effect, reduceMotion, Scroll, signal, Text, token, View } from "nsh";
+import { createMotion, effect, signal, Text, token, untracked, View } from "nsh";
 import { Button, Input } from "nsh/base";
+import type { JSX } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
 import { Flag } from "../../ui/Flag";
@@ -7,12 +8,14 @@ import { CardRow, Cell, CollapsingPage, GlassButton, glyphs, Group, Latency, Sur
 import type { Node } from "../fixtures/home";
 import { errorText } from "../live";
 import type { HomeState } from "../state";
-import type { LiveGroup, LiveRegion } from "./business";
+import { latencyStore } from "../state/latency";
+import { say } from "../strings/feedback";
+import { zh } from "../zh";
+import { OTHER_REGION, type LiveGroup, type LiveRegion } from "./business";
+import { nodeLabel } from "./label";
+import { groupLayout, isAutomatic, kindName, leadRegion } from "./layout";
 import { hasProfile } from "./profiles";
 import { nodeSummary, planName } from "./summary";
-import { latencyStore } from "../state/latency";
-import { zh } from "../zh";
-import { nodeLabel } from "./label";
 
 const best = (members: Node[]) => {
   const known = members.map(server => server.latency).filter((value): value is number => value !== null);
@@ -27,7 +30,7 @@ function MeasureButton(props: { home: HomeState; available: boolean }) {
   });
   return <GlassButton label={props.home.testing() ? zh.measuring : zh.test} round={!props.home.testing()}
     onPress={() => { if (props.available) void props.home.testDelays(); }} class={props.home.testing() ? "px-3 gap-1.5" : ""}>
-    <If when={props.home.testing()} else={<Glyph path={glyphs.gauge} size={22} weight={2} color={token(props.available ? "foreground" : "faint")} />}>
+    <If when={props.home.testing()} else={<Glyph path={glyphs.refresh} size={26} weight={1.8} color={token(props.available ? "foreground" : "faint")} />}>
       <View style={spin.style}><Glyph path={glyphs.spinner} size={16} weight={2.4} color={token("foreground")} /></View>
       <Text class="text-foreground text-[15px] font-medium">{zh.measuring}</Text>
     </If>
@@ -35,8 +38,18 @@ function MeasureButton(props: { home: HomeState; available: boolean }) {
 }
 
 function uses(group: LiveGroup) {
-  if (!group.node) return group.now;
-  return group.node.name === group.now ? group.now : `${group.now} · ${group.node.name}`;
+  const kind = kindName(group.kind);
+  return [kind ? say(kind) : group.kind, nodeLabel(group.now)].filter(Boolean).join(" · ");
+}
+
+const muted = () => token("muted-foreground");
+export function Icon(props: { path: string }) {
+  return <Glyph path={props.path} size={22} weight={1.5} color={muted()} />;
+}
+export function NodeMark(props: { code: string }) {
+  return <If when={props.code !== OTHER_REGION} else={<Icon path={glyphs.globe} />}>
+    <Flag code={props.code} size={22} ring={token("flag-ring")} />
+  </If>;
 }
 
 const GLOBAL = "GLOBAL";
@@ -44,14 +57,17 @@ const GLOBAL = "GLOBAL";
 export function LiveNodes(props: { home: HomeState; back: () => void; bottom: number; openGroup: (name: string) => void }) {
   const home = props.home;
   const groups = () => home.groups();
+  const listedGroups = () => home.listedGroups();
   const global = () => home.mode() === "global";
   const globalGroup = () => groups().find(group => group.name === GLOBAL);
   const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
-  const listed = () => global() ? globalNodes().length > 0 : groups().length > 0;
+  const autoNode = () => groups().find(group => group.name === home.globalAuto())?.node ?? null;
+  const autoChosen = () => !!home.globalAuto() && globalGroup()?.now === home.globalAuto();
+  const listed = () => global() ? globalNodes().length > 0 : listedGroups().length > 0;
   const available = () => home.mode() !== "direct" && listed();
   const summary = () => nodeSummary({
     mode: home.mode(), phase: home.phase(), testing: home.testing(), progress: home.delayProgress(), plan: planName(),
-    groups: groups().length, nodes: global() ? globalNodes().length : home.nodes().length,
+    groups: listedGroups().length, nodes: global() ? globalNodes().length : home.nodes().length,
   });
   const query = signal("");
   const failed = signal("");
@@ -66,8 +82,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
     failed.set("");
     home.selectIn(group.name, name).catch(error => failed.set(errorText(error)));
   };
-  const methodNames: Record<string, string> = { url: "URL", connect: "Connect", icmp: "ICMP", tcp: "TCP" };
-  const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(methodNames[latencyStore.value().method] ?? latencyStore.value().method) : "";
+  const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(latencyStore.value().method.toUpperCase()) : "";
   return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={zh.nodes} back={props.back} bottom={props.bottom} actions={<MeasureButton home={home} available={available()} />}
       refresh={available() ? () => void home.testDelays() : undefined}>
@@ -79,36 +94,49 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
           <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-2" accessibilityLiveRegion="polite">{summary()}</Text>
           <If when={fallback()}><Text class="text-muted-foreground text-[13px] px-8 pb-1.5">{fallback()}</Text></If>
           <If when={global()} else={
-            <Group>
-              <Each of={groups()} key={group => group.name}>{(group, index) =>
+            <Group card>
+              <Each of={listedGroups()} key={group => group.name}>{(group, index) =>
                 <Cell title={nodeLabel(group().name)} note={uses(group())} divider={index() > 0} chevron onPress={() => props.openGroup(group().name)}
-                  trailing={group().node ? <Latency value={group().node!.latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} /> : undefined} />
+                  trailing={group().node ? <Latency value={group().node!.latency} timeout={zh.timeout} size={15} /> : undefined} />
               }</Each>
             </Group>
           }>
-            <View class="mx-4 mb-3 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
-              <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-              <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
-                value={query()} onChange={({ value }) => query.set(value)} />
-            </View>
+            <SearchField value={query()} onChange={query.set} />
             <If when={failed()}>
               <Text class="text-destructive text-[13px] px-8 pb-2" accessibilityLiveRegion="assertive">{failed()}</Text>
             </If>
+            <If when={home.globalAuto() && !query().trim()}>
+              <Group card>
+                <CardRow flat check title={nodeLabel(home.globalAuto()!)} detail={autoChosen() && home.stillApplying(GLOBAL) ? zh.applying : autoNode() ? nodeLabel(autoNode()!.name) : undefined}
+                  leading={<Icon path={glyphs.gauge} />}
+                  chosen={autoChosen()} disabled={!globalGroup()?.selectable} onPress={() => choose(home.globalAuto()!)}
+                  trailing={autoNode() ? <Latency value={autoNode()!.latency} timeout={zh.timeout} size={12} /> : undefined} />
+              </Group>
+            </If>
             <If when={shown().length > 0} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
-              <Group>
-                <Each of={shown()} key={server => server.name}>{(server, index) =>
-                  <CardRow flat title={nodeLabel(server().name)} detail={server().protocol} divider={index() > 0}
-                    leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
-                    chosen={globalGroup()?.now === server().name} chosenLabel={zh.inUse} disabled={!globalGroup()?.selectable}
-                    onPress={() => choose(server().name)}
-                    trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
-                }</Each>
+              <Group card>
+                <Each of={shown()} key={server => server.name}>{(server, index) => {
+                  const chosen = () => globalGroup()?.now === server().name;
+                  return <CardRow flat check title={nodeLabel(server().name)} divider={index() > 0}
+                    detail={home.measuring(server().name) ? `${zh.measuring}…` : chosen() && home.stillApplying(GLOBAL) ? zh.applying : server().protocol}
+                    leading={<NodeMark code={server().region.code} />}
+                    chosen={chosen()} disabled={!globalGroup()?.selectable} onPress={() => choose(server().name)}
+                    trailing={<Latency value={server().latency} timeout={zh.timeout} size={12} />} />;
+                }}</Each>
               </Group>
             </If>
           </If>
         </If>
       </If>
     </CollapsingPage>
+  </View>;
+}
+
+function SearchField(props: { value: string; onChange: (value: string) => void }) {
+  return <View class="mx-4 mb-3 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
+    <Glyph path={glyphs.search} size={17} weight={2.2} color={muted()} />
+    <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
+      value={props.value} onChange={({ value }) => props.onChange(value)} />
   </View>;
 }
 
@@ -125,94 +153,105 @@ function Empty(props: { title: string; body: string }) {
 export function LiveGroupPage(props: { home: HomeState; name: string; back: () => void; bottom: number }) {
   const home = props.home;
   const group = () => home.groups().find(item => item.name === props.name);
-  const region = signal("");
   const query = signal("");
   const failed = signal("");
-  let leaving: ReturnType<typeof setTimeout> | undefined;
-  cleanup(() => clearTimeout(leaving));
+  const opened = signal<Record<string, boolean>>({});
+  const chosenRow = (row: LiveRegion) => !!group() && home.regionChosenIn(group()!, row);
+  const lead = untracked(() => leadRegion(group(), chosenRow));
+  const layout = () => groupLayout(group(), lead);
+  const text = () => query().trim().toLowerCase();
+  const matches = (row: LiveRegion, server: Node) => `${row.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text());
+  const shown = () => layout().regions.map(row => ({ row, nodes: text() ? row.nodes.filter(server => matches(row, server)) : row.nodes }))
+    .filter(item => item.nodes.length > 0);
+  const loose = () => { const item = layout().loose; return item && (!text() || matches(item.row, item.node)) ? item : null; };
+  const isOpen = (row: LiveRegion) => !!text() || (opened()[row.region.code] ?? (layout().regions.length === 1 || row.region.code === lead));
+  const toggle = (row: LiveRegion) => { feel.select(); opened.update(previous => ({ ...previous, [row.region.code]: !isOpen(row) })); };
+  effect(() => {
+    if (text()) return;
+    for (const row of layout().regions) if (isOpen(row)) untracked(() => void home.testRegion(row));
+  });
+  const settled = () => group()?.follow == null;
+  const applying = () => home.stillApplying(props.name);
   const choose = (proxy: string) => {
     const current = group();
-    if (!current?.selectable || current.now === proxy) return;
+    if (!current?.selectable || current.now === proxy && settled()) return;
     feel.select();
     failed.set("");
-    home.selectIn(current.name, proxy).then(() => {
-      clearTimeout(leaving);
-      leaving = setTimeout(props.back, reduceMotion() ? 0 : 180);
-    }, error => failed.set(errorText(error)));
+    home.selectIn(current.name, proxy).catch(error => failed.set(errorText(error)));
   };
   const chooseRegion = (row: LiveRegion) => {
     const current = group();
-    if (!current?.selectable || home.regionChosenIn(current, row)) return;
+    if (!current?.selectable || chosenRow(row)) return;
     feel.select();
     failed.set("");
-    home.chooseRegionIn(current, row).then(() => {
-      clearTimeout(leaving);
-      leaving = setTimeout(props.back, reduceMotion() ? 0 : 180);
-    }, error => failed.set(errorText(error)));
+    home.chooseRegionIn(current, row).catch(error => failed.set(errorText(error)));
   };
-  const regionOn = (row: LiveRegion) => !!group() && home.regionChosenIn(group()!, row);
-  const single = () => group()?.regions.length === 1 && group()!.regions[0].own;
-  const using = (row: LiveRegion, name: string) => row.own && (single() || !regionOn(row)) && group()?.now === name;
-  const text = () => query().trim().toLowerCase();
-  const filtered = () => region() !== "" || !!text();
-  const rows = () => [...group()?.regions ?? []].sort((a, b) => (best(a.nodes) ?? Infinity) - (best(b.nodes) ?? Infinity));
-  const shown = (row: LiveRegion) => row.nodes
-    .filter(server => (region() === "" || region() === row.region.code) && `${row.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text()));
-  const ways = () => {
-    const current = group();
-    if (!current) return [];
-    const list = current.auto ? [current.auto, ...current.others] : current.others;
-    return list.map(name => ({ name, path: name === current.auto ? glyphs.bolt : name === "DIRECT" || name === "REJECT" ? glyphs.direct : glyphs.branch,
-      node: home.groups().find(item => item.name === name)?.node ?? null }));
+  const member = (name: string) => home.groups().find(item => item.name === name);
+  const latency = (value: number | null | undefined) => <Latency value={value ?? null} timeout={zh.timeout} size={12} />;
+  const nodeRow = (row: LiveRegion, server: Node, divider: boolean) => {
+    const chosen = () => row.own && settled() && group()?.now === server.name;
+    return <CardRow flat check title={nodeLabel(server.name)} divider={divider} dim={!row.own}
+      detail={home.measuring(server.name) ? `${zh.measuring}…` : chosen() && applying() ? zh.applying : server.protocol}
+      leading={<NodeMark code={row.region.code} />}
+      chosen={chosen()} disabled={!group()?.selectable || !row.own}
+      onPress={row.own ? () => choose(server.name) : undefined} trailing={latency(server.latency)} />;
   };
+  const regionDetail = (row: LiveRegion, count: number) => text() ? zh.results(count)
+    : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : chosenRow(row) && applying() ? zh.applying : zh.count(count);
+  const nothing = () => !text() ? layout().members.length + layout().exits.length + shown().length === 0 && !loose() : shown().length === 0 && !loose();
   return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={nodeLabel(props.name)} back={props.back} bottom={props.bottom}>
-      <View class="mx-4 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
-        <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-        <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
-          value={query()} onChange={({ value }) => query.set(value)} />
-      </View>
-      <If when={!single()} else={<View class="h-4" />}><Scroll horizontal class="mt-2.5 mb-4 grow-0" contentClass="px-4 gap-1.5 flex-row">
-        <Each of={["", ...rows().map(row => row.region.code)]}>{code => {
-          const on = () => region() === code();
-          const name = () => code() === "" ? zh.all : rows().find(row => row.region.code === code())?.region.name ?? code();
-          return <Button selected={on()} onPress={() => region.set(code())} accessibilityLabel={zh.filterBy(name())}
-            class="h-8 px-3 rounded-full items-center justify-center active:opacity-75 transition-colors duration-150 motion-reduce:transition-none"
-            classList={{ "bg-chip-on": on(), "bg-field": !on() }}>
-            <Text class={on() ? "text-accent-foreground text-[14px] font-semibold" : "text-foreground text-[14px] font-medium"}>{name()}</Text>
-          </Button>;
-        }}</Each>
-      </Scroll></If>
+      <SearchField value={query()} onChange={query.set} />
       <If when={failed()}>
         <Text class="text-destructive text-[13px] px-8 pb-2" accessibilityLiveRegion="assertive">{failed()}</Text>
       </If>
-      <If when={!filtered() && ways().length > 0}>
-        <Group class="mb-3">
-          <Each of={ways()} key={way => way.name}>{(way, index) =>
-            <CardRow flat title={nodeLabel(way().name)} detail={way().node ? nodeLabel(way().node!.name) : undefined} divider={index() > 0}
-              chosen={group()?.now === way().name} chosenLabel={zh.inUse} disabled={!group()?.selectable} onPress={() => choose(way().name)}
-              leading={<Glyph path={way().path} size={22} weight={1.5} color={token("accent-foreground")} />}
-              trailing={way().node ? <Latency value={way().node!.latency} timeout={zh.timeout} size={12} /> : undefined} />
-          }</Each>
-        </Group>
+      <If when={!nothing()} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
+        <If when={!text()}>
+          <Each of={layout().members}>{name => {
+            const chosen = () => settled() && group()?.now === name();
+            const node = () => member(name())?.node ?? null;
+            return <Group card>
+              <CardRow flat check title={nodeLabel(name())} detail={chosen() && applying() ? zh.applying : node() ? nodeLabel(node()!.name) : undefined}
+                leading={<Icon path={isAutomatic(member(name())?.kind) ? glyphs.gauge : glyphs.branch} />}
+                chosen={chosen()} disabled={!group()?.selectable} onPress={() => choose(name())}
+                trailing={node() ? latency(node()!.latency) : undefined} />
+            </Group>;
+          }}</Each>
+        </If>
+        <Each of={shown()} key={item => item.row.region.code}>{item =>
+          <Group card>
+            <CardRow flat check title={item().row.region.name} detail={regionDetail(item().row, item().nodes.length)}
+              label={`${item().row.region.name}，${regionDetail(item().row, item().nodes.length)}`}
+              leading={<Disclose open={isOpen(item().row)} name={item().row.region.name} onPress={() => toggle(item().row)} />}
+              chosen={chosenRow(item().row)} disabled={!group()?.selectable} onPress={() => chooseRegion(item().row)}
+              trailing={latency(best(item().nodes))} />
+            <If when={isOpen(item().row)}>
+              <Each of={item().nodes} key={server => server.name}>{server => nodeRow(item().row, server(), true)}</Each>
+            </If>
+          </Group>
+        }</Each>
+        <If when={loose()}>
+          <Group card>{nodeRow(loose()!.row, loose()!.node, false)}</Group>
+        </If>
+        <If when={!text()}>
+          <Each of={layout().exits}>{name => {
+            const chosen = () => settled() && group()?.now === name();
+            return <Group card>
+              <CardRow flat check title={nodeLabel(name())} detail={chosen() && applying() ? zh.applying : name()}
+                leading={<Icon path={name() === "REJECT" ? glyphs.close : glyphs.direct} />}
+                chosen={chosen()} disabled={!group()?.selectable} onPress={() => choose(name())} />
+            </Group>;
+          }}</Each>
+        </If>
       </If>
-      <Each of={rows()} key={row => row.region.code}>{row => <If when={shown(row()).length > 0}>
-        <Group class="mb-3">
-          <If when={!single()}><CardRow flat title={row().region.name} leading={<Flag code={row().region.code} size={22} ring={token("flag-ring")} />}
-            detail={zh.count(shown(row()).length)}
-            chosen={regionOn(row())} chosenLabel={zh.inUse} onPress={group()?.selectable ? () => chooseRegion(row()) : undefined}
-            trailing={<Latency value={best(shown(row()))} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} /></If>
-          <Each of={shown(row())} key={server => server.name}>{(server, index) =>
-            <CardRow flat title={nodeLabel(server().name)} detail={server().protocol} divider={!single() || index() > 0}
-              chosen={using(row(), server().name)} chosenLabel={zh.inUse} disabled={!group()?.selectable}
-              onPress={row().own ? () => choose(server().name) : undefined}
-              trailing={<Latency value={server().latency} timeout={zh.timeout} measuring={home.testing() ? zh.measuring : undefined} size={12} />} />
-          }</Each>
-        </Group>
-      </If>}</Each>
-      <If when={!rows().some(row => shown(row).length > 0) && (filtered() || ways().length === 0)}>
-        <Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>
-      </If>
+      <View class="h-2" />
     </CollapsingPage>
   </View>;
+}
+
+function Disclose(props: { open: boolean; name: string; onPress: () => void }): JSX.Element {
+  return <Button accessibilityLabel={props.open ? zh.hideNodes(props.name) : zh.showNodes(props.name)} expanded={props.open} onPress={props.onPress}
+    class="size-11 -m-[11px] items-center justify-center active:opacity-60" android={{ ripple: { borderless: true, radius: 22 } }}>
+    <Icon path={props.open ? glyphs.down : glyphs.forward} />
+  </Button>;
 }

@@ -367,6 +367,27 @@ async fn a_node_is_chosen_in_its_group() {
     wait_for_member(&host, "Hong Kong").await;
 }
 #[test]
+fn regions_keep_the_subscription_order_with_other_last() {
+    let pick = group(
+        "Pick",
+        "Selector",
+        "Tokyo",
+        &[
+            ("Somewhere", "ss"),
+            ("Tokyo", "ss"),
+            ("香港 01", "ss"),
+            ("Tokyo 2", "ss"),
+        ],
+    );
+    let view = panel(Mode::Rule, &[pick], DelayTest::Connect);
+    let regions = &view.groups[0].regions;
+    assert_eq!(
+        regions.iter().map(|region| region.code.as_str()).collect::<Vec<_>>(),
+        ["JP", "HK", "ZZ"]
+    );
+    assert_eq!(regions[0].nodes.len(), 2);
+}
+#[test]
 fn search_and_region_chips_filter_across_groups() {
     let view = smart();
     assert_eq!(view.filtered("TOKYO", "").groups.len(), 3);

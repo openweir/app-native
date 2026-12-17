@@ -83,11 +83,14 @@ export function LargeTitle(props: { title: string }) {
   </View>;
 }
 
-export function MaterialGroup(props: { title?: string; note?: string; children: JSX.Element; class?: string }) {
-  const plain = Surface() === "glass";
-  return <View class={`${plain ? "" : "mx-4"} mb-6 ${props.class ?? ""}`}>
+export function MaterialGroup(props: { title?: string; note?: string; children: JSX.Element; class?: string; card?: boolean }) {
+  const plain = Surface() === "glass" && !props.card;
+  const height = signal(0);
+  const radius = () => plain ? 0 : props.card ? height() > 0 && height() <= 72 ? height() / 2 : 28 : 20;
+  return <View class={`${plain ? "" : "mx-4"} ${props.card ? "mb-2" : "mb-6"} ${props.class ?? ""}`}>
     <If when={props.title}><Text class="text-accent-foreground text-[14px] leading-5 font-medium px-4 pt-1 pb-2" role="header">{props.title!}</Text></If>
-    <View class={plain ? "" : "overflow-hidden bg-list"} style={{ borderRadius: plain ? 0 : 20 }}>{props.children}</View>
+    <View class={plain ? "" : "overflow-hidden bg-list"} style={{ borderRadius: radius() }}
+      onLayout={({ bounds }) => { if (props.card) height.set(Math.round(bounds.size.height)); }}>{props.children}</View>
     <If when={props.note}><Text class="text-muted-foreground text-[14px] leading-5 px-4 pt-2">{props.note!}</Text></If>
   </View>;
 }
@@ -230,7 +233,7 @@ export function MaterialDialog(props: {
 
 export function MaterialField(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
-  keyboardType?: "default" | "url" | "number-pad"; mono?: boolean; masked?: boolean;
+  keyboardType?: "default" | "url" | "number-pad"; mono?: boolean; masked?: boolean; unit?: string; onCommit?: () => void;
 }) {
   const shown = signal(false);
   const focused = signal(false);
@@ -242,7 +245,8 @@ export function MaterialField(props: {
         style={{ placeholderColor: token("faint") }}
         value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
         masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)}
-        onFocus={() => focused.set(true)} onBlur={() => focused.set(false)} />
+        onFocus={() => focused.set(true)} onBlur={() => { focused.set(false); props.onCommit?.(); }} onSubmit={() => props.onCommit?.()} />
+      <If when={props.unit}><Text class="text-muted-foreground text-[16px] pr-2">{props.unit!}</Text></If>
       <If when={props.masked}>
         <Button accessibilityLabel={shown() ? say(words.hide) : say(words.show)} onPress={() => shown.update(on => !on)} android={roundRipple}
           class="size-12 rounded-full items-center justify-center">

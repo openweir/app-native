@@ -89,7 +89,7 @@ export function Button(props: { label: string; onPress: () => void; variant?: Bu
   </Pressable>;
 }
 
-export function IconButton(props: { label: string; icon: IconName; onPress: () => void; disabled?: boolean; tone?: Tone; id?: string; selected?: boolean; size?: number }) {
+export function IconButton(props: { label: string; icon: IconName; onPress: () => void; disabled?: boolean; tone?: Tone; id?: string; selected?: boolean; size?: number; iconSize?: number }) {
   const at = place();
   const side = () => at === "toolbar" ? bar.capsule : at === "group" ? grouped.height : props.size ?? (os === "windows" ? 32 : os === "linux" ? 34 : 28);
   return <Pressable testID={props.id} accessibilityLabel={props.label} disabled={props.disabled} onPress={props.onPress} selected={props.selected}
@@ -97,7 +97,7 @@ export function IconButton(props: { label: string; icon: IconName; onPress: () =
     classList={{ "bg-foreground/10": !!props.selected }}
     style={{ ...(at === "toolbar" ? glass(999) : {}), width: at === "group" ? Math.max(side(), 34) : side(), height: side(),
       borderRadius: at === "toolbar" ? 999 : at === "group" ? grouped.radius : scale.round }}>
-    <Icon name={props.icon} size={os === "macos" ? 15 : 16} tone={props.tone ?? "foreground"} />
+    <Icon name={props.icon} size={props.iconSize ?? (os === "macos" ? 15 : 16)} tone={props.tone ?? "foreground"} />
   </Pressable>;
 }
 

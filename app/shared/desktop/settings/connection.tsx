@@ -78,8 +78,7 @@ export function Connection(props: { app: DesktopApp }) {
     </>}
 
     <Section title={t.proxyGroup}>
-      <Row id="settings-latency" title={t.latency} icon={card("gauge")} subtitle={latencyStore.value().method === "tcp" || latencyStore.value().method === "icmp" ? t.latencyAuto : undefined}
-        value={t.methods[latencyStore.value().method]} chevron onPress={() => nav.push("latency")} />
+      <Row id="settings-latency" title={t.latency} icon={card("gauge")} value={t.methods[latencyStore.value().method]} chevron onPress={() => nav.push("latency")} />
       <Row id="settings-front" title={t.front} icon={card("chain")} value={front().enabled && front().server ? `${front().server}:${front().port}` : t.off}
         chevron onPress={() => nav.push("front")} />
     </Section>

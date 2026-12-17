@@ -32,7 +32,7 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
   const name = () => !hasProfile() ? zh.noProfileTitle : combine() && usedProfiles().length > 1 ? zh.subscriptionsCount(usedProfiles().length) : chosenProfile()?.title ?? zh.profile;
   const detail = () => !hasProfile() ? "" : nodeSummary({
     mode: props.home.mode(), phase: props.home.phase(), testing: busy(), progress: props.home.delayProgress(), plan: planName(),
-    groups: live() ? props.home.groups().length : zh.groups.length, nodes: live() ? props.home.nodes().length : nodes.length,
+    groups: live() ? props.home.listedGroups().length : zh.groups.length, nodes: live() ? props.home.nodes().length : nodes.length,
   });
   function switchSubscription() {
     const items: MenuItem[] = profiles().map(item => ({ label: item.title, checked: isUsed(item.key), onSelect: () => useProfile(item.key) }));
@@ -52,9 +52,7 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
       </View>
     </Pressable>
     <If when={hasProfile() && props.home.mode() !== "direct"}>
-      <If when={os === "windows"} else={<IconButton label={testLabel()} icon={busy() && !live() ? "x" : "gauge"} onPress={measure} id="test-all" disabled={testOff()} />}>
-        <Button label={testLabel()} onPress={measure} id="test-all" disabled={testOff()} />
-      </If>
+      <IconButton label={testLabel()} icon={busy() && !live() ? "x" : "refresh"} iconSize={20} size={32} onPress={measure} id="test-all" disabled={testOff()} />
     </If>
   </View>
   </If>;

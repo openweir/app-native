@@ -1,5 +1,5 @@
 import { feel } from "../../ui/feel";
-import { Clipboard, host, platform, signal, Text, token, View } from "nsh";
+import { Clipboard, host, platform, signal, Text, token, untracked, View } from "nsh";
 import { Mark } from "../../ui/Controls";
 import { Feedback } from "../../ui/Feedback";
 import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Toggle, RadioMark, PageFoot } from "../../ui/Mobile";
@@ -17,7 +17,7 @@ import { diagnosticsStore } from "../state/diagnostics";
 import { planStore } from "../state/plans";
 import { networkStore } from "../state/networks";
 import { subscriptionStore } from "../state/subscriptions";
-import { type LatencyMethod, latencyStore } from "../state/latency";
+import { type LatencyMethod, latencyLimits, latencyStore, validTestUrl } from "../state/latency";
 import { ruleIntervals, subscriptionIntervals, type UpdateSchedule, updateStore } from "../state/updates";
 import { bilingual, chooseLanguage, language, languages as languageList, type Language, say, shown } from "../strings/feedback";
 import { ipStackStrings, noteTitle, settings } from "../strings/settings";
@@ -61,22 +61,18 @@ const t = bilingual({
 
 export type SettingsState = ReturnType<typeof createSettings>;
 
-export type SettingsRoute = TunnelRoute | NetworkRoute | "per-app" | "settings-reset" | "settings-latency" | "settings-updates" | "settings-backup" | "settings-about"
+export type SettingsRoute = TunnelRoute | NetworkRoute | "per-app" | "settings-reset" | "settings-latency" | "settings-url-test" | "settings-updates" | "settings-backup" | "settings-about"
   | "tunnel" | "dns" | "diagnostics";
 
 const more = bilingual({
   zh: {
-    method: "方式", urlTest: "测试地址", url: "地址", timeout: "超时", concurrency: "同时测试",
-    seconds: (value: number) => `${value} 秒`,
-    methods: { url: "URL 测试", connect: "Connect", tcp: "TCP", icmp: "ICMP" } as Record<string, string>,
-    methodDetails: {
-      url: "经过节点请求测试地址，最接近实际使用",
-      connect: "经过节点连上测试地址，不发请求",
-      tcp: "只测到节点服务器的 TCP 握手",
-      icmp: "向节点服务器发送 ping，部分服务器不响应",
-    } as Record<string, string>,
-    urlNote: "URL 测试与 Connect 都经过节点访问这个地址；它应快速返回、不跳转，例如 204。",
-    concurrencyNote: "数量越多测得越快，但同时占用更多连接。",
+    connectivity: "连通性测试", methods: { tcp: "TCP", icmp: "ICMP", connect: "CONNECT" } as Record<string, string>,
+    connectNote: "通过代理服务器测试 URL 请求。", urlTest: "URL 测试设置",
+    testInterval: "间隔", intervalNote: "指定间隔多长时间后需要重新发起测试。",
+    timeout: "超时", timeoutNote: "如果测试在超时前未完成，放弃测试。",
+    tolerance: "公差", toleranceNote: "只有当新优胜者的分数高于旧优胜者的分数加上公差时，才会进行线路更换。",
+    testUrl: "测试 URL", urlNote: "测速和自动选择节点时请求的地址。",
+    outOfRange: (min: number, max: number) => `请输入 ${min} 到 ${max} 之间的整数`, urlInvalid: "请输入 http:// 或 https:// 开头的地址",
     schemes: "URL Scheme", schemesNote: "这些链接可以从网页、其他应用、快捷指令里打开本应用。点一条复制。",
     importLinks: "导入订阅", importNote: "打开「添加订阅」并填好链接；clash://、mihomo://、clashmeta:// 开头的同样可用。",
     providerLinks: "登录服务商", providerNote: "打开这个服务商的登录。",
@@ -100,17 +96,13 @@ const more = bilingual({
     generalNote: "实时活动：连接后在锁屏和灵动岛显示状态和「断开」。断开时通知：隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
   },
   en: {
-    method: "Method", urlTest: "Test URL", url: "URL", timeout: "Timeout", concurrency: "Concurrent Tests",
-    seconds: (value: number) => `${value} s`,
-    methods: { url: "URL Test", connect: "Connect", tcp: "TCP", icmp: "ICMP" },
-    methodDetails: {
-      url: "Requests the test URL through the node; closest to real use",
-      connect: "Connects to the test URL through the node, without a request",
-      tcp: "Only the TCP handshake to the node's server",
-      icmp: "Pings the node's server; some don't answer",
-    },
-    urlNote: "The URL test and Connect reach this address through the node; it should answer quickly without a redirect, as a 204 does.",
-    concurrencyNote: "More is faster, but holds more connections at once.",
+    connectivity: "Connectivity Test", methods: { tcp: "TCP", icmp: "ICMP", connect: "CONNECT" },
+    connectNote: "Tests a URL request through the proxy server.", urlTest: "URL Test Settings",
+    testInterval: "Test Interval", intervalNote: "How long to wait before testing again.",
+    timeout: "Timeout", timeoutNote: "A test that hasn't finished by then is given up.",
+    tolerance: "Tolerance", toleranceNote: "The group switches only when a new winner beats the current one by more than this.",
+    testUrl: "Test URL", urlNote: "The address requested by speed tests and automatic groups.",
+    outOfRange: (min: number, max: number) => `Enter a whole number from ${min} to ${max}`, urlInvalid: "Enter an address starting with http:// or https://",
     schemes: "URL Scheme", schemesNote: "These links open the app from web pages, other apps and Shortcuts. Tap one to copy it.",
     importLinks: "Import a Subscription", importNote: "Opens Add Subscription with the link filled in; clash://, mihomo:// and clashmeta:// work too.",
     providerLinks: "Sign In to a Provider", providerNote: "Opens the provider's sign-in.",
@@ -238,36 +230,65 @@ export function PhoneSettings(props: {
   </View>;
 }
 
-export function LatencyPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
-  const store = latencyStore;
-  const value = () => store.value();
-  const methods: LatencyMethod[] = ["url", "connect", "tcp", "icmp"];
-  const throughNode = () => value().method === "url" || value().method === "connect";
+export function LatencyPage(props: { back: () => void; bottom: number; open: (route: SettingsRoute) => void }) {
+  const value = () => latencyStore.value();
+  const methods: LatencyMethod[] = ["tcp", "icmp", "connect"];
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.tests} back={props.back} bottom={props.bottom}>
-      <Group title={more.method}>
+      <Group title={more.connectivity}>
         <Each of={methods}>{(method, index) =>
-          <Cell title={more.methods[method()]} note={more.methodDetails[method()]} divider={index() > 0} selected={value().method === method()}
-            mark={<RadioMark checked={value().method === method()} />} onPress={() => { feel.select(); store.set({ method: method() }); }} />
+          <Cell title={more.methods[method()]} note={method() === "connect" ? more.connectNote : undefined} divider={index() > 0}
+            selected={value().method === method()} mark={<RadioMark checked={value().method === method()} />}
+            onPress={() => { feel.select(); latencyStore.set({ method: method() }); }} />
         }</Each>
       </Group>
-      <If when={throughNode()}>
-        <Group title={more.urlTest}>
-          <FieldCell label={more.url} value={value().url} keyboardType="url" mono onChange={url => store.set({ url: url.trim() })} />
-        </Group>
-      </If>
       <Group>
-        <Cell title={more.timeout} value={more.seconds(value().timeout)} chevron field onPress={() => props.choose({
-          title: more.timeout, value: () => String(value().timeout),
-          options: [3, 5, 10, 15].map(seconds => ({ id: String(seconds), label: more.seconds(seconds) })),
-          choose: id => store.set({ timeout: Number(id) }),
-        })} />
-        <Cell title={more.concurrency} value={String(value().concurrency)} chevron field divider onPress={() => props.choose({
-          title: more.concurrency, value: () => String(value().concurrency), note: more.concurrencyNote,
-          options: [1, 4, 8, 16].map(count => ({ id: String(count), label: String(count) })),
-          choose: id => store.set({ concurrency: Number(id) }),
-        })} />
+        <Cell title={more.urlTest} chevron onPress={() => props.open("settings-url-test")} />
       </Group>
+    </CollapsingPage>
+  </View>;
+}
+
+function TestField(props: {
+  label: string; note: string; unit?: string; value: string; keyboardType: "number-pad" | "url"; problem: string;
+  accept: (text: string) => boolean; save: (text: string) => void;
+}) {
+  const draft = signal(untracked(() => props.value));
+  const wrong = signal(false);
+  function commit() {
+    const text = draft().trim();
+    if (text === props.value) return;
+    if (!props.accept(text)) {
+      wrong.set(true);
+      draft.set(props.value);
+      return;
+    }
+    wrong.set(false);
+    props.save(text);
+  }
+  return <Group note={wrong() ? props.problem : props.note}>
+    <FieldCell label={props.label} value={draft()} unit={props.unit} keyboardType={props.keyboardType} mono={props.keyboardType === "url"}
+      onChange={text => { draft.set(text); wrong.set(false); }} onCommit={commit} />
+  </Group>;
+}
+
+export function UrlTestPage(props: { back: () => void; bottom: number }) {
+  const value = () => latencyStore.value();
+  const whole = (key: keyof typeof latencyLimits) => (text: string) => {
+    const number = Number(text);
+    return /^\d+$/.test(text) && number >= latencyLimits[key][0] && number <= latencyLimits[key][1];
+  };
+  const range = (key: keyof typeof latencyLimits) => more.outOfRange(latencyLimits[key][0], latencyLimits[key][1]);
+  return <View class="flex-1 bg-background">
+    <CollapsingPage title={more.urlTest} back={props.back} bottom={props.bottom}>
+      <TestField label={more.testInterval} note={more.intervalNote} unit="s" value={String(value().interval)} keyboardType="number-pad"
+        problem={range("interval")} accept={whole("interval")} save={text => latencyStore.set({ interval: Number(text) })} />
+      <TestField label={more.timeout} note={more.timeoutNote} unit="s" value={String(value().timeout)} keyboardType="number-pad"
+        problem={range("timeout")} accept={whole("timeout")} save={text => latencyStore.set({ timeout: Number(text) })} />
+      <TestField label={more.tolerance} note={more.toleranceNote} unit="ms" value={String(value().tolerance)} keyboardType="number-pad"
+        problem={range("tolerance")} accept={whole("tolerance")} save={text => latencyStore.set({ tolerance: Number(text) })} />
+      <TestField label={more.testUrl} note={more.urlNote} value={value().url} keyboardType="url" problem={more.urlInvalid}
+        accept={validTestUrl} save={url => latencyStore.set({ url })} />
     </CollapsingPage>
   </View>;
 }

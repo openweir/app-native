@@ -4,7 +4,7 @@ import { ActionRow, Button, Field, FieldRow, FormDialog, Page, RadioList, Row, S
 import { NumberRow } from "../../../ui/DesktopForm";
 import { confirmAction } from "../../../ui/Feedback";
 import { dnsStore, validEntry, type DnsList, type DnsMode } from "../../state/dns";
-import { latencyStore, type LatencyMethod } from "../../state/latency";
+import { latencyLimits, latencyStore, validTestUrl, type LatencyMethod } from "../../state/latency";
 import { tunnelDefaults, tunnelStore } from "../../state/tunnel";
 import { common, say } from "../../strings/feedback";
 import type { DesktopApp } from "../app";
@@ -16,30 +16,40 @@ const seconds = (values: number[]): Option<string>[] => values.map(value => ({ v
 
 export function LatencyPage(props: { app: DesktopApp }) {
   const value = () => latencyStore.value();
-  const methods: LatencyMethod[] = ["url", "connect", "tcp", "icmp"];
-  const throughNode = () => value().method === "url" || value().method === "connect";
+  const methods: LatencyMethod[] = ["tcp", "icmp", "connect"];
   const url = signal(untracked(() => latencyStore.value().url));
-  const tried = signal(false);
-  const valid = () => /^https?:\/\/\S+$/i.test(url().trim());
-  function save() {
-    tried.set(true);
-    if (valid()) latencyStore.set({ url: url().trim() });
+  const urlWrong = signal(false);
+  function saveUrl() {
+    const text = url().trim();
+    if (text === value().url) return;
+    urlWrong.set(!validTestUrl(text));
+    if (!urlWrong()) latencyStore.set({ url: text });
   }
+  const limit = (key: keyof typeof latencyLimits, title: string, note: string, unit: string) => {
+    const draft = signal<number | null>(untracked(() => value()[key]));
+    const wrong = signal(false);
+    const [low, high] = latencyLimits[key];
+    function commit() {
+      const number = draft();
+      if (number === value()[key]) return;
+      wrong.set(number === null || !Number.isInteger(number) || number < low || number > high);
+      if (wrong()) draft.set(value()[key]);
+      else latencyStore.set({ [key]: number });
+    }
+    return <NumberRow id={`latency-${key}`} title={title} subtitle={note} unit={unit} value={draft()} min={low} max={high}
+      onChange={number => { draft.set(number); wrong.set(false); }} onCommit={commit} error={wrong() ? t.outOfRange(low, high) : undefined} />;
+  };
   return <Page title={t.latencyTitle} parents={crumbs(props.app)} id="settings-latency-page">
-    <Section title={t.method} note={throughNode() ? undefined : t.latencyAuto}>
+    <Section title={t.method}>
       <RadioList label={t.method} value={value().method} onChange={method => latencyStore.set({ method })}
-        options={methods.map(method => ({ value: method, label: t.methods[method], note: t.methodDetails[method] }))} />
+        options={methods.map(method => ({ value: method, label: t.methods[method], note: method === "connect" ? t.connectNote : undefined }))} />
     </Section>
-    <If when={throughNode()}>
-      <Section note={t.urlNote}>
-        <FieldRow title={t.testUrl} value={url()} width={340} onChange={url.set} onSubmit={save} onBlur={save}
-          invalid={tried() && !valid()} error={tried() && !valid() ? t.urlInvalid : undefined} />
-      </Section>
-    </If>
-    <Section note={t.concurrencyNote}>
-      <SelectRow title={t.timeout} options={seconds([3, 5, 10, 15])} value={String(value().timeout)} onChange={timeout => latencyStore.set({ timeout: Number(timeout) })} />
-      <SelectRow title={t.concurrency} options={[1, 4, 8, 16].map(count => ({ value: String(count), label: String(count) }))} value={String(value().concurrency)}
-        onChange={concurrency => latencyStore.set({ concurrency: Number(concurrency) })} />
+    <Section title={t.urlTest}>
+      {limit("interval", t.testInterval, t.intervalNote, "s")}
+      {limit("timeout", t.timeout, t.timeoutNote, "s")}
+      {limit("tolerance", t.tolerance, t.toleranceNote, "ms")}
+      <FieldRow title={t.testUrl} subtitle={t.urlNote} value={url()} width={300} onChange={text => { url.set(text); urlWrong.set(false); }} onSubmit={saveUrl} onBlur={saveUrl}
+        invalid={urlWrong()} error={urlWrong() ? t.urlInvalid : undefined} />
     </Section>
   </Page>;
 }

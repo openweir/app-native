@@ -1,4 +1,4 @@
-import { expect, open, test, type Platform } from "nsh/test";
+import { expect, open, test, type AccessibilityNode, type Platform } from "nsh/test";
 import { activityWords } from "./activity/strings";
 
 const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./Fixture.tsx", {
@@ -6,6 +6,12 @@ const launch = (platform: Platform, params: Record<string, unknown> = {}) => ope
 });
 const label = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.label ?? "";
 const nameOf = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.name ?? "";
+const chosen = (app: Awaited<ReturnType<typeof launch>>, label: string) => {
+  const found: boolean[] = [];
+  const walk = (node: AccessibilityNode) => { if (node.label === label) found.push(node.selected); node.children.forEach(walk); };
+  walk(app.accessibility()!);
+  return found.some(Boolean);
+};
 
 export function liveTests(platform: Platform) {
   test("live: the home connects through the business layer and 规则 lists the subscription's plan beside 默认 (D189)", async () => {
@@ -228,6 +234,32 @@ export function liveTests(platform: Platform) {
     expect(app.accessibility("id:settings-tray")?.checked).toBe(tray === "true" ? "false" : "true");
     if (platform === "linux") expect(app.accessibility("id:settings-background")?.checked).toBe("false");
     else expect(app.texts()).toContain("退出 OpenWeir");
+  });
+
+  test("live: region groups sit on their region rows, never at the top; a region row or a node shows chosen at once, before the core applies it", async () => {
+    const app = await launch(platform, { regionGroups: true });
+    await app.clock!.runFor(600);
+    expect(app.texts()).toContain("智能 · 未连接 · 默认 · 2 个策略组 · 2 个节点");
+    expect(app.count("text:JP-Auto")).toBe(0);
+    expect(app.count("text:SG-Auto")).toBe(0);
+    expect(chosen(app, "Auto，Singapore 01，64 ms")).toBe(true);
+    await app.press("label:Tokyo，1 个节点，147 ms");
+    await app.clock!.runFor(50);
+    expect(app.accessibility("label:Tokyo，1 个节点，147 ms")?.selected).toBe(true);
+    expect(chosen(app, "Auto，Singapore 01，64 ms")).toBe(false);
+    await app.clock!.runFor(2000);
+    expect(app.accessibility("label:Tokyo，1 个节点，147 ms")?.selected).toBe(true);
+    await app.press("label:展开Singapore的节点");
+    await app.clock!.runFor(300);
+    expect(app.accessibility("label:Singapore 01，Trojan，64 ms")?.disabled).toBe(true);
+    await app.press("label:展开Tokyo的节点");
+    await app.clock!.runFor(300);
+    await app.press("label:Tokyo 01，Vless，147 ms");
+    await app.clock!.runFor(50);
+    expect(app.accessibility("label:Tokyo 01，Vless，147 ms")?.selected).toBe(true);
+    expect(app.accessibility("label:Tokyo，1 个节点，147 ms")?.selected).toBe(false);
+    await app.clock!.runFor(2000);
+    expect(app.accessibility("label:Tokyo 01，Vless，147 ms")?.selected).toBe(true);
   });
 
   test("live: 全局 first tests and picks the fastest node, then keeps the node chosen; the list names mode, state, plan and counts", async () => {

@@ -196,7 +196,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
                 <View class="flex-row items-center gap-2">
                   <View class="flex-1 gap-0.5">
                     <Label weight="bold">{smart() ? zh.smart : direct() ? zh.modes.direct : home.node().name}</Label>
-                    <Label size="small" tone="muted">{smart() ? home.isLive() ? zh.groupCount(home.groups().length) : zh.policies : direct() ? zh.notThroughProxy : `${zh.modes.global} · ${home.node().protocol}`}</Label>
+                    <Label size="small" tone="muted">{smart() ? home.isLive() ? zh.groupCount(home.listedGroups().length) : zh.policies : direct() ? zh.notThroughProxy : `${zh.modes.global} · ${home.node().protocol}`}</Label>
                   </View>
                   <Button label={zh.change} variant="ghost" onPress={props.change ?? (() => picker.set(true))} />
                 </View>
