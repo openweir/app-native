@@ -190,12 +190,13 @@ impl Table {
         None
     }
 
+    /// A flag counts for the region whose codes hold it (🇺🇲 for the United States), else for the
+    /// region with its code.
     fn flagged(&self, code: &str) -> Option<&Region> {
-        self.get(code).or_else(|| {
-            self.regions
-                .iter()
-                .find(|region| region.codes.iter().any(|other| other == code))
-        })
+        self.regions
+            .iter()
+            .find(|region| region.codes.iter().any(|other| other == code))
+            .or_else(|| self.get(code))
     }
 }
 
