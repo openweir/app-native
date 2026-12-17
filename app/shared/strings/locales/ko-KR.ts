@@ -623,7 +623,7 @@ export default {
   "Switches between connected and disconnected": "연결과 연결 해제를 전환합니다",
   "Privacy": "개인정보 보호",
   "Where this device's IP is": "이 기기의 IP 위치",
-  "The home page asks FreeIPAPI (free.freeipapi.com) where this device's IP address is, which sends that address to the service. It asks at launch and when the network changes, at most once a minute, directly rather than through the tunnel.": "홈 화면은 FreeIPAPI(free.freeipapi.com)에 이 기기의 IP 주소 위치를 조회하며, 이때 해당 주소가 이 서비스로 전송됩니다. 앱을 시작할 때와 네트워크가 바뀔 때 최대 1분에 한 번, 터널을 거치지 않고 직접 조회합니다.",
+  "The home page asks Cloudflare (1.1.1.1, 1.0.0.1 or openweir.org) for this device's IP address and country and ip-api.com for its city, directly rather than through the tunnel, so both see that address. It asks at launch and when the network changes, at most once a minute. To learn where nodes' traffic leaves, OpenWeir asks Cloudflare through each node and ip-api.com through a node in use, so they see only the node's exit address. No node list is sent anywhere and no IP database is downloaded.": "홈 화면은 터널을 거치지 않고 직접 Cloudflare(1.1.1.1, 1.0.0.1 또는 openweir.org)에 이 기기의 IP 주소와 국가를, ip-api.com에 도시를 조회하므로 두 서비스 모두 이 주소를 보게 됩니다. 앱을 시작할 때와 네트워크가 바뀔 때 최대 1분에 한 번 조회합니다. 노드의 트래픽이 어디서 나가는지 알기 위해 OpenWeir는 각 노드를 통해 Cloudflare에, 사용 중인 노드를 통해 ip-api.com에 조회하며, 이들은 노드의 출구 주소만 보게 됩니다. 노드 목록은 어디에도 전송되지 않으며 IP 데이터베이스도 내려받지 않습니다.",
   "OpenWeir is released under the GNU General Public License version 3 (GPL-3.0-only), without any warranty.": "OpenWeir는 GNU 일반 공중 사용 허가서 버전 3(GPL-3.0-only)에 따라 어떠한 보증도 없이 배포됩니다.",
   "Third-party components": "타사 구성 요소",
   "Settings…": "설정…",

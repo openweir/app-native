@@ -122,6 +122,15 @@ flowchart LR
 
 </details>
 
+## 隐私
+
+OpenWeir 只向两个服务询问流量从哪里出去，节点的其他信息都不会离开设备：
+
+- **Cloudflare trace**（`1.1.1.1`、`1.0.0.1` 及其 IPv6 地址、`openweir.org`、`www.openweir.org`，经节点时为 `cp.cloudflare.com`）：直连询问时，它会看到本机 IP，返回首页显示的国家；经节点询问时，它只看到该节点的出口 IP，返回节点流量从哪个国家出去。名称里看不出地区的节点会被询问，连接或切换时正在使用的节点也会被询问。
+- **ip-api.com**：为地图提供城市。出口 IP 一律经正在使用的节点发送，从不直连；本机 IP 只在查询首页的本机城市时发给它，至多每分钟一次。
+
+节点列表不会发给任何服务，也不下载 IP 数据库。
+
 ## 从源码构建
 
 [mise](https://mise.jdx.dev) 会按 `mise.toml` 安装所有固定版本的工具链（Rust、Go、Java、protoc、NSH CLI 和 Android 命令行工具）：

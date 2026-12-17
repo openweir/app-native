@@ -1,19 +1,13 @@
-//! Where the local IP is (D81, D82, D157): the business layer's FreeIPAPI lookup, watched.
+//! Where the local IP is (D81, D82, D157) and where nodes' traffic leaves, watched.
 use super::bridge;
 use nsh_core::prelude::{JsObject, Signal, module, signal};
 
-/// The local IP's address, place and network; all empty until the first lookup succeeds.
+/// The local IP's address, country, and city with its coordinates; empty until first found.
 #[derive(Clone, Default, PartialEq, JsObject)]
 pub struct LocalPlace {
     pub ip: Option<String>,
-    pub city: Option<String>,
-    pub city_zh: Option<String>,
-    pub region: Option<String>,
-    pub region_zh: Option<String>,
     pub country_code: Option<String>,
-    pub country_zh: Option<String>,
-    pub isp: Option<String>,
-    pub isp_zh: Option<String>,
+    pub city: Option<String>,
     pub longitude: Option<f64>,
     pub latitude: Option<f64>,
 }
@@ -23,19 +17,34 @@ impl LocalPlace {
         let Some(place) = place else {
             return Self::default();
         };
-        let zh = app::HomeService::place_names_zh(place);
         Self {
-            ip: place.ip.map(|ip| ip.to_string()),
+            ip: Some(place.ip.to_string()),
+            country_code: Some(place.country.clone()),
             city: place.city.clone(),
-            city_zh: zh.city,
-            region: place.region.clone(),
-            region_zh: zh.region,
-            country_code: place.country_code.clone(),
-            country_zh: zh.country,
-            isp: place.isp.clone(),
-            isp_zh: zh.isp,
             longitude: place.longitude,
             latitude: place.latitude,
+        }
+    }
+}
+
+/// Where a node's traffic leaves: the exit country, and the city with its coordinates when known.
+#[derive(Clone, PartialEq, JsObject)]
+pub struct NodeExit {
+    pub name: String,
+    pub country: String,
+    pub city: Option<String>,
+    pub longitude: Option<f64>,
+    pub latitude: Option<f64>,
+}
+
+impl From<&app::NodeExit> for NodeExit {
+    fn from(exit: &app::NodeExit) -> Self {
+        Self {
+            name: exit.name.clone(),
+            country: exit.country.clone(),
+            city: exit.city.clone(),
+            longitude: exit.longitude,
+            latitude: exit.latitude,
         }
     }
 }
@@ -52,6 +61,16 @@ impl Place {
             None => signal(LocalPlace::default()),
         }
     }
+
+    /// Watch where the nodes whose exits have been learned leave, by the names the core gives them.
+    pub async fn exits() -> Signal<Vec<NodeExit>> {
+        match app::App::try_global() {
+            Some(app) => bridge(app.home.watch_exit_places(), |exits| {
+                exits.iter().map(NodeExit::from).collect()
+            }),
+            None => signal(Vec::new()),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -59,20 +78,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn local_place_preserves_provider_names_alongside_translations() {
+    fn local_place_carries_the_trace_and_the_city() {
         assert!(LocalPlace::read(&None) == LocalPlace::default());
         let place = LocalPlace::read(&Some(app::Place {
-            city: Some("Shanghai".into()),
-            region: Some("Shanghai Municipality".into()),
-            country_code: Some("CN".into()),
-            isp: Some("China Telecom".into()),
-            ..Default::default()
+            ip: std::net::IpAddr::from([198, 51, 100, 23]),
+            country: "CN".into(),
+            city: Some("上海".into()),
+            latitude: Some(31.23),
+            longitude: Some(121.47),
         }));
-        assert_eq!(place.city.as_deref(), Some("Shanghai"));
-        assert_eq!(place.city_zh.as_deref(), Some("上海"));
-        assert_eq!(place.region_zh.as_deref(), Some("上海"));
-        assert_eq!(place.country_zh.as_deref(), Some("中国"));
-        assert_eq!(place.isp.as_deref(), Some("China Telecom"));
-        assert_eq!(place.isp_zh.as_deref(), Some("电信"));
+        assert_eq!(place.ip.as_deref(), Some("198.51.100.23"));
+        assert_eq!(place.country_code.as_deref(), Some("CN"));
+        assert_eq!(place.city.as_deref(), Some("上海"));
+        assert_eq!((place.longitude, place.latitude), (Some(121.47), Some(31.23)));
     }
 }

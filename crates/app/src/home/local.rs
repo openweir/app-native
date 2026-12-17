@@ -21,31 +21,38 @@ impl HomeService {
     pub async fn refresh_local_place(&self) -> Result<Place, AppError> {
         let session = self.tunnel.session.clone();
         let local = self.local.clone();
+        let shared = &self.tunnel._shared;
+        let lang = city_lang(&shared._library, &shared.config.ui_languages);
         self.tunnel
             ._shared
             .run(async move {
                 session.refresh().await?;
-                refresh(&local, session.subscribe_state()).await
+                refresh(&local, session.subscribe_state(), lang).await
             })
             .await
     }
 }
 
+/// The language ip-api.com names cities in: the app's, when it speaks it.
+fn city_lang(library: &profiles::Library, ui_languages: &[String]) -> &'static str {
+    let settings = library.dependencies().settings.current();
+    net::ipapi::lang(crate::resolve_language(&settings.language, ui_languages).id())
+}
+
 async fn refresh(
     local: &LocalPlace,
     mut state: watch::Receiver<TunnelState>,
+    lang: &str,
 ) -> Result<Place, AppError> {
     tokio::select! {
         biased;
         _ = state.wait_for(|state| state.phase != Phase::Idle) => Err(AppError::new("place_not_direct", "Tunnel is not idle", true)),
-        result = local.refresh() => result.map_err(|error| match error {
+        result = local.refresh(lang) => result.map_err(|error| match error {
             PlaceError::RateLimited(delay) => AppError {
                 retry_after_s: Some(delay.as_secs_f64()),
                 ..AppError::new("place_rate_limited", "Local place recently requested", true)
             },
-            PlaceError::Network(error) => AppError::new(error.code(), "Local place request failed", true),
-            PlaceError::Status(status) => AppError::new("place_http", format!("Local place returned HTTP {status}"), true),
-            PlaceError::InvalidResponse => AppError::new("place_invalid", "Invalid local place response", false),
+            PlaceError::Unanswered => AppError::new("place_unanswered", "No trace endpoint answered", true),
         }),
     }
 }
@@ -54,10 +61,14 @@ pub(super) async fn monitor(
     session: Arc<tunnel::Session>,
     local: Arc<LocalPlace>,
     changes: watch::Receiver<()>,
+    library: Arc<profiles::Library>,
+    ui_languages: Vec<String>,
 ) {
     let _ = session.refresh().await;
     monitor_idle(session.subscribe_state(), changes, |state| {
-        refresh(&local, state)
+        let lang = city_lang(&library, &ui_languages);
+        let local = local.clone();
+        async move { refresh(&local, state, lang).await }
     })
     .await;
 }
@@ -96,38 +107,5 @@ pub(super) async fn monitor_idle<F: Future<Output = Result<Place, AppError>>>(
             result = changes.changed() => if result.is_err() { return; },
         }
         backoff = 30;
-    }
-}
-
-pub struct PlaceNamesZh {
-    pub city: Option<String>,
-    pub region: Option<String>,
-    pub country: Option<String>,
-    pub isp: Option<String>,
-}
-
-impl HomeService {
-    pub fn place_names_zh(place: &Place) -> PlaceNamesZh {
-        fn present(s: &Option<String>) -> Option<&str> {
-            s.as_deref().filter(|v| !v.trim().is_empty())
-        }
-        let region = present(&place.region).and_then(i18n::city_name_zh);
-        let country = present(&place.country_code).and_then(|code| {
-            let name = i18n::country_name(i18n::Lang::Zh, code);
-            (name != code).then_some(name)
-        });
-        let english = present(&place.city);
-        let city = english
-            .and_then(|name| i18n::city_in_region_zh(name, region))
-            .or(region)
-            .or(country)
-            .or(english);
-        let isp = present(&place.isp).map(|org| i18n::isp_name_zh(org).unwrap_or(org));
-        PlaceNamesZh {
-            city: city.map(str::to_owned),
-            region: region.map(str::to_owned),
-            country: country.map(str::to_owned),
-            isp: isp.map(str::to_owned),
-        }
     }
 }

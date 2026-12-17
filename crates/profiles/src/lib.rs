@@ -185,6 +185,22 @@ pub struct ProfileNode {
     pub editable: bool,
     pub edited: bool,
 }
+/// A subscription's node with the server and port it connects to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeAddress {
+    pub name: String,
+    /// The Clash type, as in `ss` or `vmess`.
+    pub protocol: String,
+    pub server: String,
+    pub port: u16,
+}
+
+impl NodeAddress {
+    /// How every client keys what it learns about this node.
+    pub fn key(&self) -> String {
+        regions::key(&self.protocol, &self.server, self.port)
+    }
+}
 pub struct Profiles {
     core: Arc<library::Core>,
 }

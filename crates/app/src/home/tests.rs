@@ -490,36 +490,6 @@ async fn tcp_delay_tests() {
     );
 }
 
-#[test]
-fn local_city_falls_back_through_region_country_and_original() {
-    let mut place = Place {
-        city: Some("Hangzhou".into()),
-        region: Some("Zhejiang Province".into()),
-        country_code: Some("CN".into()),
-        isp: Some("Comcast Cable".into()),
-        ..Default::default()
-    };
-    let names = HomeService::place_names_zh(&place);
-    assert_eq!(names.city.as_deref(), Some("杭州"));
-    assert_eq!(names.region.as_deref(), Some("浙江"));
-    assert_eq!(names.country.as_deref(), Some("中国"));
-    assert_eq!(names.isp, place.isp);
-    place.city = Some("Springfield".into());
-    assert_eq!(
-        HomeService::place_names_zh(&place).city.as_deref(),
-        Some("浙江")
-    );
-    place.region = None;
-    assert_eq!(
-        HomeService::place_names_zh(&place).city.as_deref(),
-        Some("中国")
-    );
-    place.country_code = Some("XX".into());
-    assert_eq!(HomeService::place_names_zh(&place).city, place.city);
-    place.city = None;
-    assert_eq!(HomeService::place_names_zh(&place).city, None);
-}
-
 #[tokio::test(start_paused = true)]
 async fn local_place_retries_failures_and_refreshes_on_return_to_idle() {
     use tokio::time::{Duration, Instant};
@@ -535,7 +505,13 @@ async fn local_place_retries_failures_and_refreshes_on_return_to_idle() {
             if count < 3 {
                 Err(AppError::new("network", "offline", true))
             } else {
-                Ok(Place::default())
+                Ok(Place {
+                    ip: std::net::IpAddr::from([198, 51, 100, 23]),
+                    country: "CN".into(),
+                    city: None,
+                    latitude: None,
+                    longitude: None,
+                })
             }
         }
     }));

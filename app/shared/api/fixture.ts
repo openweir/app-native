@@ -324,7 +324,8 @@ export function createFixture(): Api.OpenWeir {
         return { method: started() ? method : "tcp", fallback: !started() && method !== "tcp" };
       },
       regions: () => regions, async flag() { return null; },
-      async localPlace() { return () => ({ ip: "192.0.2.10", city: "Tokyo", cityZh: "东京", region: "Tokyo", regionZh: "东京", countryCode: "JP", countryZh: "日本", isp: "Example Net", ispZh: "Example Net", longitude: 139.7, latitude: 35.7 }); },
+      async localPlace() { return () => ({ ip: "192.0.2.10", countryCode: "JP", city: "Tokyo", longitude: 139.7, latitude: 35.7 }); },
+      async exitPlaces() { return () => []; },
     },
     Backup: {
       async view() { return backup; }, async exportFile() {},

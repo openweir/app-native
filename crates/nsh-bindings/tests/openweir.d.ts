@@ -202,17 +202,11 @@ export interface ListedProvider {
   logo: string | null;
 }
 
-/** The local IP's address, place and network; all empty until the first lookup succeeds. */
+/** The local IP's address, country, and city with its coordinates; empty until first found. */
 export interface LocalPlace {
   ip?: string | null;
-  city?: string | null;
-  cityZh?: string | null;
-  region?: string | null;
-  regionZh?: string | null;
   countryCode?: string | null;
-  countryZh?: string | null;
-  isp?: string | null;
-  ispZh?: string | null;
+  city?: string | null;
   longitude?: number | null;
   latitude?: number | null;
 }
@@ -273,6 +267,15 @@ export interface Node {
   kind: string;
   delayMs: number | null;
   selected: boolean;
+}
+
+/** Where a node's traffic leaves: the exit country, and the city with its coordinates when known. */
+export interface NodeExit {
+  name: string;
+  country: string;
+  city: string | null;
+  longitude: number | null;
+  latitude: number | null;
 }
 
 /** One changelog section of the running release. */
@@ -783,6 +786,8 @@ export declare const Networks: NetworksModule;
 export interface PlaceModule {
   /** Watch the local IP's place: looked up at launch, when the network changes and on demand. */
   local(): Promise<Accessor<LocalPlace>>;
+  /** Watch where the nodes whose exits have been learned leave, by the names the core gives them. */
+  exits(): Promise<Accessor<(NodeExit)[]>>;
 }
 
 /** Place native API. */

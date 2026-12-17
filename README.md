@@ -122,6 +122,15 @@ Every platform draws its own UI with [NSH](https://nsh.dev) (AppKit, Win32 and D
 
 </details>
 
+## Privacy
+
+OpenWeir asks two services where traffic leaves, and nothing else about your nodes leaves the device:
+
+- **Cloudflare trace** (`1.1.1.1`, `1.0.0.1`, their IPv6 addresses, `openweir.org`, `www.openweir.org` and, through a node, `cp.cloudflare.com`): asked directly, it sees this device's IP address and gives its country for the home page; asked through a node, it sees only that node's exit address and tells which country the node's traffic leaves from. Nodes are asked when their names don't say where they are, and the nodes in use when you connect or switch.
+- **ip-api.com**: gives cities for the map. Exit addresses are always sent through a node in use, never directly; this device's own address reaches it only for the city on the home page, at most once a minute.
+
+No node list is sent anywhere and no IP database is downloaded.
+
 ## Build from source
 
 [mise](https://mise.jdx.dev) installs every pinned toolchain (Rust, Go, Java, protoc, the NSH CLI and the Android command-line tools) from `mise.toml`:

@@ -165,6 +165,13 @@ impl KernelBackend for Host {
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<(), KernelError> {
         self.inner.health_check(group, test).await
     }
+    async fn fetch_via(
+        &self,
+        proxy: &str,
+        request: &client::Fetch,
+    ) -> Result<client::Fetched, KernelError> {
+        self.inner.fetch_via(proxy, request).await
+    }
     async fn poll_traffic(&self) -> Result<Vec<TrafficSample>, KernelError> {
         self.inner.poll_traffic().await
     }

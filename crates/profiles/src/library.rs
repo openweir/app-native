@@ -12,6 +12,7 @@ mod imports;
 mod manual;
 mod networks;
 mod nodes;
+mod placing;
 mod routing;
 #[cfg(test)]
 mod tests;
@@ -118,6 +119,7 @@ pub fn run_options(settings: &Settings) -> RunOptions {
 
 pub(super) struct Core {
     exits: networks::Exits,
+    node_exits: watch::Sender<Arc<regions::Exits>>,
     deps: LibraryDeps,
     lock: Arc<Mutex<updates::RefreshState>>,
     state: watch::Sender<LibraryState>,
@@ -130,6 +132,7 @@ impl Library {
 
     pub fn new(deps: LibraryDeps) -> Result<Self, ProfileError> {
         routing::load_regions(&deps.db)?;
+        let node_exits = placing::load(&deps.db)?;
         let list = store::Profiles(&deps.db).load()?;
         let mut routing = Routing(&deps.db).state()?;
         routing.profile_id = list.active.clone();
@@ -151,6 +154,7 @@ impl Library {
         let dropped_edits = nodes::dropped(&store::Profiles(&deps.db), &list)?;
         let core = Arc::new(Core {
             exits: Default::default(),
+            node_exits: watch::Sender::new(Arc::new(node_exits)),
             deps,
             lock: Arc::new(Mutex::new(refresh)),
             state: watch::Sender::new(LibraryState {
@@ -321,11 +325,12 @@ impl Core {
             });
         }
         let (plan, mesh, egress) = self.networks(plan)?;
+        let node_regions = self.node_regions(state, &sources);
         let mut config = self.config(
             ConfigSource::Composition(Box::new(Composition {
                 sources,
                 url_test: Some(url_test(&self.deps.settings.current())),
-                plan_json: plans::plan_json(&plan, (self.deps.plan_locale)()),
+                plan_json: plans::plan_json(&plan, (self.deps.plan_locale)(), &node_regions),
                 info_filter: Self::info_filter(&state.routing).into(),
                 egress,
                 mesh,

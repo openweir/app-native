@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeMap;
 
 #[test]
 fn names_place_nodes_as_subconv_does() {
@@ -106,4 +107,132 @@ fn a_downloaded_table_replaces_the_bundled_one() {
     let blank = parse(r#"[{"code":"KE","lon":0,"lat":0,"names":{"en":"Kenya"},"words":["kenya"," "],"codes":[""]}]"#).unwrap();
     assert_eq!(blank.of("Nairobi"), OTHER);
     assert!(install(BUNDLED) && current().downloaded().is_none());
+}
+
+const CASES: &str = include_str!("../../../../resources/region-cases.json");
+
+fn cases() -> serde_json::Value {
+    serde_json::from_str(CASES).unwrap()
+}
+
+#[test]
+fn names_place_nodes_as_every_client_does() {
+    for case in cases()["names"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(region_of(name), case["region"].as_str().unwrap(), "{name}");
+    }
+}
+
+#[test]
+fn nodes_key_as_every_client_does() {
+    for case in cases()["keys"].as_array().unwrap() {
+        let port = case["port"].as_u64().unwrap() as u16;
+        assert_eq!(
+            key(case["protocol"].as_str().unwrap(), case["server"].as_str().unwrap(), port),
+            case["key"].as_str().unwrap()
+        );
+    }
+    assert_eq!(key("Shadowsocks", "203.0.113.7", 8388), key("ss", "203.0.113.7", 8388));
+    assert_eq!(key("GostRelay", "[2001:DB8::1]", 1), "gost-relay://[2001:db8::1]:1");
+}
+
+#[test]
+fn exits_place_nodes_before_their_names() {
+    let now = 100 * 86_400;
+    for (at, case) in cases()["regions"].as_array().unwrap().iter().enumerate() {
+        let name = case["name"].as_str().unwrap();
+        let node = key("ss", "203.0.113.7", at as u16 + 1);
+        let mut exits = Exits::default();
+        if let Some(country) = case["exit"].as_str() {
+            let age = case["age_days"].as_i64().unwrap() * 86_400;
+            exits.nodes.insert(
+                node.clone(),
+                Exit {
+                    ip: "203.0.113.7".parse().unwrap(),
+                    country: country.into(),
+                    at: now - age,
+                },
+            );
+        }
+        assert_eq!(exits.region(name, &node), case["region"].as_str().unwrap(), "{case}");
+        assert_eq!(exits.wanted(name, &node, now), case["probe"].as_bool().unwrap(), "{case}");
+        let placed = exits.regions([node.as_str()]);
+        match exits.country(&node) {
+            Some(code) => assert_eq!(placed, BTreeMap::from([(node.clone(), code.to_owned())])),
+            None => assert!(placed.is_empty()),
+        }
+    }
+}
+
+#[test]
+fn exit_places_take_a_city_only_in_the_exit_country() {
+    let node = key("vmess", "relay.example", 443);
+    for case in cases()["places"].as_array().unwrap() {
+        let mut exits = Exits::default();
+        if let Some(exit) = case["exit"].as_object() {
+            let ip: std::net::IpAddr = exit["ip"].as_str().unwrap().parse().unwrap();
+            exits.nodes.insert(
+                node.clone(),
+                Exit {
+                    ip,
+                    country: exit["country"].as_str().unwrap().into(),
+                    at: 1,
+                },
+            );
+            if let Some(city) = case["city"].as_object() {
+                exits.cities.insert(
+                    city["ip"].as_str().unwrap().parse().unwrap(),
+                    City {
+                        country: city["country"].as_str().unwrap().into(),
+                        city: city["city"].as_str().unwrap().into(),
+                        lat: city["lat"].as_f64().unwrap(),
+                        lon: city["lon"].as_f64().unwrap(),
+                        lang: "en".into(),
+                        at: 1,
+                    },
+                );
+            }
+        }
+        let want = case["place"].as_object().map(|place| ExitPlace {
+            country: place["country"].as_str().unwrap().into(),
+            city: place["city"].as_str().map(str::to_owned),
+            lat: place["lat"].as_f64(),
+            lon: place["lon"].as_f64(),
+        });
+        assert_eq!(exits.place(&node), want, "{case}");
+    }
+}
+
+#[test]
+fn exits_forget_nodes_that_are_gone_and_their_cities() {
+    let ip = |last: u8| std::net::IpAddr::from([203, 0, 113, last]);
+    let mut exits = Exits::default();
+    for (port, last) in [(1, 7), (2, 8)] {
+        exits.nodes.insert(
+            key("ss", "relay.example", port),
+            Exit {
+                ip: ip(last),
+                country: "JP".into(),
+                at: 1,
+            },
+        );
+        exits.cities.insert(
+            ip(last),
+            City {
+                country: "JP".into(),
+                city: "Tokyo".into(),
+                lat: 35.7,
+                lon: 139.7,
+                lang: "en".into(),
+                at: 1,
+            },
+        );
+    }
+    assert!(!exits.needs_city(ip(7), "en") && exits.needs_city(ip(7), "ja"));
+    assert!(exits.needs_city(ip(9), "en"));
+    exits.retain(&std::collections::HashSet::from([key("ss", "relay.example", 2)]));
+    assert_eq!(exits.nodes.len(), 1);
+    assert_eq!(exits.cities.keys().copied().collect::<Vec<_>>(), [ip(8)]);
+    assert!(exits.within(&key("ss", "relay.example", 2), 10, 600));
+    assert!(!exits.within(&key("ss", "relay.example", 2), 601, 600));
 }

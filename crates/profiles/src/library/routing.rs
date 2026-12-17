@@ -5,6 +5,8 @@ mod branch;
 
 const TEMPLATE: &str = "routing-template";
 const REGIONS: &str = "region-table";
+const TABLE_CHECKED: &str = "region-table-checked";
+const TABLE_EVERY: f64 = 86_400.0;
 
 fn bundled() -> Value {
     serde_json::from_str(include_str!("../../../../resources/routing/version.json"))
@@ -268,6 +270,31 @@ impl Core {
 }
 
 impl Profiles {
+    /// Installs a newer region table from the rules branch, asking at most once a day; places
+    /// the nodes again when it does. True if it installed one.
+    pub async fn refresh_region_table(&self) -> Result<bool, ProfileError> {
+        let core = &self.core;
+        let state = State(&core.deps.db);
+        let now = core.deps.clock.now();
+        if state
+            .get::<f64>(TABLE_CHECKED)?
+            .is_some_and(|at| (0.0..TABLE_EVERY).contains(&(now - at)))
+        {
+            return Ok(false);
+        }
+        let before = regions::current();
+        let floors = branch::Floors::new(&core.template()?, now);
+        let snapshot = branch::latest(&core.deps.fetcher, &floors).await?;
+        state.set(TABLE_CHECKED, &now)?;
+        core.update_regions(&snapshot).await?;
+        if Arc::ptr_eq(&before, &regions::current()) {
+            return Ok(false);
+        }
+        let _guard = core.lock.lock().await;
+        core.place_again().await?;
+        Ok(true)
+    }
+
     pub async fn check_template(&self, apply: bool) -> Result<String, ProfileError> {
         let core = &self.core;
         let floors = |current: &Value| branch::Floors::new(current, core.deps.clock.now());

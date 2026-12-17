@@ -623,7 +623,7 @@ export default {
   "Switches between connected and disconnected": "在連線與中斷連線之間切換",
   "Privacy": "隱私",
   "Where this device's IP is": "本機 IP 所在地",
-  "The home page asks FreeIPAPI (free.freeipapi.com) where this device's IP address is, which sends that address to the service. It asks at launch and when the network changes, at most once a minute, directly rather than through the tunnel.": "首頁會向 FreeIPAPI（free.freeipapi.com）查詢本機 IP 所在地：查詢時會將本機 IP 位址傳送給該服務。啟動時和網路變化時查詢，最多每分鐘一次，直接連線、不經過通道。",
+  "The home page asks Cloudflare (1.1.1.1, 1.0.0.1 or openweir.org) for this device's IP address and country and ip-api.com for its city, directly rather than through the tunnel, so both see that address. It asks at launch and when the network changes, at most once a minute. To learn where nodes' traffic leaves, OpenWeir asks Cloudflare through each node and ip-api.com through a node in use, so they see only the node's exit address. No node list is sent anywhere and no IP database is downloaded.": "首頁的本機 IP 所在地：直接連線、不經過通道，向 Cloudflare（1.1.1.1、1.0.0.1 或 openweir.org）查詢本機 IP 和國家，向 ip-api.com 查詢城市，兩者都會看到本機 IP。啟動時和網路變化時查詢，最多每分鐘一次。節點的出口所在地：經由該節點向 Cloudflare 查詢，經由正在使用的節點向 ip-api.com 查詢城市，它們只會看到節點的出口 IP。節點清單不會傳送給任何服務，也不會下載 IP 資料庫。",
   "OpenWeir is released under the GNU General Public License version 3 (GPL-3.0-only), without any warranty.": "OpenWeir 依 GNU 通用公共授權條款第 3 版（GPL-3.0-only）發布，不提供任何擔保。",
   "Third-party components": "第三方元件",
   "Settings…": "設定…",
