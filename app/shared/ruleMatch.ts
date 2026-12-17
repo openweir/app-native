@@ -1,5 +1,5 @@
-import { matchHost } from "../../fixtures/rules";
-import type { Rule } from "../../state/plans";
+import { matchHost } from "./fixtures/rules";
+import type { Rule } from "./state/plans";
 
 export interface Probe { host: string; ip: boolean; port?: number }
 
@@ -62,4 +62,31 @@ export function testRules(probe: Probe, rules: Rule[]): number {
 const never: Rule = { kind: "DOMAIN", value: "\u0000", target: "" };
 function matches(host: string, rule: Rule) {
   return matchHost(host, [rule, never]) === rule;
+}
+
+const label = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+export type RuleFault = "" | "empty" | "comma" | "domain" | "cidr" | "country" | "port";
+
+/** What is wrong with a rule's value for its kind, or "" when it is fine. */
+export function ruleFault(rule: Rule): RuleFault {
+  if (rule.kind === "MATCH" || rule.kind === "RULE-SET") return "";
+  const value = rule.value.trim();
+  if (!value) return "empty";
+  if (/[,\s]/.test(value)) return "comma";
+  if (rule.kind === "DOMAIN" || rule.kind === "DOMAIN-SUFFIX") return value.split(".").every(part => label.test(part)) ? "" : "domain";
+  if (rule.kind === "IP-CIDR") {
+    const [ip, bits, extra] = value.split("/");
+    const size = Number(bits);
+    if (extra !== undefined || bits === undefined || !/^\d{1,3}$/.test(bits)) return "cidr";
+    return (isIPv4(ip) && size <= 32) || (isIPv6(ip) && size <= 128) ? "" : "cidr";
+  }
+  if (rule.kind === "GEOIP") return /^[a-z]{2}$/i.test(value) || /^(private|lan)$/i.test(value) ? "" : "country";
+  if (rule.kind === "DST-PORT") {
+    const ports = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(value);
+    const from = Number(ports?.[1]);
+    const to = ports?.[2] ? Number(ports[2]) : from;
+    return ports && from >= 1 && to <= 65535 && from <= to ? "" : "port";
+  }
+  return "";
 }

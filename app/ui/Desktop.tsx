@@ -148,7 +148,7 @@ export function Badge(props: { label: string; tone?: "ok" | "warn" | "bad" | "id
 export interface Crumb { label: string; onPress: () => void }
 
 export function Page(props: {
-  title: string; caption?: string; parents?: Crumb[]; actions?: JSX.Element; children: JSX.Element;
+  title: string; subtitle?: string; caption?: string; parents?: Crumb[]; actions?: JSX.Element; children: JSX.Element;
   switcher?: JSX.Element;
   width?: "form" | "wide" | "full";
   fixed?: boolean; footer?: JSX.Element; id?: string;
@@ -163,10 +163,13 @@ export function Page(props: {
     <If when={os === "linux"}>
       <TitleBar class="flex-row items-center gap-1.5 px-1.5 shrink-0 bg-muted border-b border-foreground/10" style={{ height: 47 }}>
         <View class="flex-row items-center" style={{ minWidth: 120 }}>
-          <If when={back()}><IconButton label={back()!.label} icon="chevronLeft" onPress={() => back()!.onPress()} /></If>
+          <If when={back()}><IconButton id="page-back" label={back()!.label} icon="chevronLeft" onPress={() => back()!.onPress()} /></If>
         </View>
         <View class="flex-1 items-center justify-center">
-          <If when={props.switcher} else={<Text role="header" class="text-foreground font-bold" style={{ fontSize: 15, numberOfLines: 1 }}>{props.title}</Text>}>{props.switcher}</If>
+          <If when={props.switcher} else={<>
+            <Text role="header" class="text-foreground font-bold" style={{ fontSize: 15, numberOfLines: 1 }}>{props.title}</Text>
+            <If when={props.subtitle}><Text class="text-muted-foreground" style={{ fontSize: 12, numberOfLines: 1 }}>{props.subtitle}</Text></If>
+          </>}>{props.switcher}</If>
         </View>
         <View class="flex-row items-center gap-1.5 justify-end" style={{ minWidth: 120 }}>{props.actions}</View>
       </TitleBar>
@@ -175,8 +178,8 @@ export function Page(props: {
       <View class="shrink-0 gap-1" style={{ paddingHorizontal: scale.page, paddingTop: 28, paddingBottom: props.switcher ? 0 : 12 }}>
         <View class="flex-row items-center gap-2" style={{ minHeight: 40 }}>
           <View class="flex-1 flex-row items-center gap-2 min-w-0">
-            <Each of={props.parents ?? []}>{crumb => <>
-              <Pressable accessibilityLabel={crumb().label} onPress={() => crumb().onPress()} class={`rounded px-1 ${wash}`}>
+            <Each of={props.parents ?? []}>{(crumb, index) => <>
+              <Pressable testID={index() === (props.parents?.length ?? 0) - 1 ? "page-back" : undefined} accessibilityLabel={crumb().label} onPress={() => crumb().onPress()} class={`rounded px-1 ${wash}`}>
                 <Text class="text-muted-foreground font-semibold" style={{ fontSize: 28 }}>{crumb().label}</Text>
               </Pressable>
               <Icon name="chevronRight" size={16} tone="muted" />
@@ -185,6 +188,7 @@ export function Page(props: {
           </View>
           <View class="flex-row items-center gap-2">{props.actions}</View>
         </View>
+        <If when={props.subtitle}><Label tone="muted">{props.subtitle}</Label></If>
         <If when={props.caption}><Label size="small" tone="muted">{props.caption}</Label></If>
         <If when={props.switcher}><View class="flex-row mt-2">{props.switcher}</View></If>
       </View>
@@ -199,13 +203,16 @@ export function Page(props: {
   </View>;
 }
 
-function MacPage(props: { title: string; back?: Crumb; actions?: JSX.Element; switcher?: JSX.Element; fixed?: boolean; footer?: JSX.Element; id?: string;
+function MacPage(props: { title: string; subtitle?: string; back?: Crumb; actions?: JSX.Element; switcher?: JSX.Element; fixed?: boolean; footer?: JSX.Element; id?: string;
   caption?: JSX.Element; body: JSX.Element; children: JSX.Element }) {
   const toolbar = () => <TitleBar class="flex-row items-center gap-2 px-3 shrink-0" style={{ height: 52 }}>
     <place.Provider value="toolbar">
       <If when={props.back}><IconButton id="page-back" label={props.back!.label} icon="chevronLeft" onPress={() => props.back!.onPress()} /></If>
     </place.Provider>
-    <Text role="header" class="text-foreground font-bold" style={{ fontSize: 15, numberOfLines: 1, marginLeft: props.back ? 2 : 6 }}>{props.title}</Text>
+    <View class="min-w-0" style={{ marginLeft: props.back ? 2 : 6 }}>
+      <Text role="header" class="text-foreground font-bold" style={{ fontSize: 15, numberOfLines: 1 }}>{props.title}</Text>
+      <If when={props.subtitle}><Text class="text-muted-foreground" style={{ fontSize: 11, numberOfLines: 1 }}>{props.subtitle}</Text></If>
+    </View>
     <View class="flex-1 items-center">{props.switcher}</View>
     <View class="flex-row items-center gap-2"><place.Provider value="toolbar">{props.actions}</place.Provider></View>
   </TitleBar>;
@@ -420,12 +427,13 @@ export function Field(props: { label: string; help?: string; error?: string; chi
   </View>;
 }
 
-export function RadioList<Value extends string>(props: { label: string; options: (Option<Value> & { note?: string })[]; value: Value; onChange: (value: Value) => void }) {
-  return <RadioGroup accessibilityLabel={props.label}>
+export function RadioList<Value extends string>(props: { label: string; options: (Option<Value> & { note?: string })[]; value: Value; onChange: (value: Value) => void;
+  disabled?: boolean; id?: string }) {
+  return <RadioGroup testID={props.id} accessibilityLabel={props.label}>
     <Each of={props.options}>{option => {
       const on = () => props.value === option().value;
-      return <Radio checked={on()} accessibilityLabel={option().label} onChange={() => props.onChange(option().value)}
-        class={`flex-row items-center ${rowClass()} ${wash}`} style={rowPad(!!option().note)}>
+      return <Radio checked={on()} disabled={props.disabled} accessibilityLabel={option().label} onChange={() => props.onChange(option().value)}
+        class={`flex-row items-center disabled:opacity-60 ${rowClass()} ${wash}`} style={rowPad(!!option().note)}>
         <Frame><View class="items-center justify-center rounded-full border" classList={{ "border-primary bg-primary": on(), "border-foreground/40": !on() }}
           style={{ width: os === "macos" ? 16 : 20, height: os === "macos" ? 16 : 20 }}>
           <If when={on()}><View class="rounded-full bg-white" style={{ width: os === "macos" ? 6 : 8, height: os === "macos" ? 6 : 8 }} /></If>

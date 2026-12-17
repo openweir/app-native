@@ -518,6 +518,43 @@ export function createDragOrder(options: { height: number; count: () => number; 
       },
       onPanResponderTerminate: stop,
     }).panHandlers,
+    /** A row lifted by a long press, then dragged: the row keeps its tap for opening it. */
+    hold: (from: number) => {
+      let granted = false;
+      const pan = PanResponder.create({
+        onMoveShouldSetPanResponderCapture: () => drag()?.from === from,
+        onMoveShouldSetPanResponder: () => drag()?.from === from,
+        onPanResponderGrant: (_, gesture) => {
+          granted = true;
+          finger = { from, dy: 0, y: gesture.moveY || gesture.y0, start: page?.offset() ?? 0 };
+          clearInterval(timer);
+          timer = setInterval(follow, 16);
+        },
+        onPanResponderMove: (_, gesture) => {
+          finger = { ...finger, dy: gesture.dy, y: gesture.moveY };
+          follow();
+        },
+        onPanResponderRelease: () => {
+          granted = false;
+          const to = target();
+          if (to !== null && to !== from) options.move(from, to);
+          feel.tap("soft");
+          stop();
+        },
+        onPanResponderTerminate: () => { granted = false; stop(); },
+      });
+      return {
+        handlers: pan.panHandlers,
+        lift: () => {
+          granted = false;
+          finger = { from, dy: 0, y: 0, start: page?.offset() ?? 0 };
+          drag.set({ from, dy: 0 });
+          crossed = from;
+          feel.tap("medium");
+        },
+        drop: () => { if (!granted && drag()?.from === from) stop(); },
+      };
+    },
   };
 }
 
@@ -673,8 +710,12 @@ export function DragHandle(props: { handlers?: TouchProps; label: string }) {
   </If>;
 }
 
+/** Rows a page that wraps another page adds after that page's own content; the pages inside it see none. */
+export const PageTail = context<(() => JSX.Element) | null>(null);
+
 export function CollapsingPage(props: { title: string; actions?: JSX.Element; back?: () => void; bottom: number; children: JSX.Element; scroll?: AnimatedValue;
   refresh?: () => Promise<unknown> | void }) {
+  const tail = PageTail();
   const scroll = props.scroll ?? new AnimatedValue(0);
   const view = signal<ScrollRef | null>(null);
   const refreshing = signal(false);
@@ -716,7 +757,8 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
         extent.set({ content: contentSize.height, size: size.height });
       }}>
       <If when={android && !props.back}><LargeTitle title={props.title} /></If>
-      {props.children}
+      <PageTail.Provider value={null}>{props.children}</PageTail.Provider>
+      {tail?.()}
     </Scroll>
     </PageScroll.Provider>
     <If when={platform.os === "android"} else={<If when={platform.os !== "ios"}>

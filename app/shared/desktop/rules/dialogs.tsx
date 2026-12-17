@@ -1,4 +1,7 @@
 import { effect, signal, untracked, View } from "nsh";
+import { Radio, RadioGroup } from "nsh/base";
+import { ColorTile } from "../../../ui/Tile";
+import { freeIcon, iconName, planIconIds, planIcons } from "../../ruleLook";
 import { Badge, Button, Field, FormDialog, Label, Row, Section, Segmented, Select, SelectRow, SwitchRow, TextField, os } from "../../../ui/Desktop";
 import { Banner, BannerText, Checkbox, CheckList } from "../../../ui/DesktopInputs";
 import { confirmAction } from "../../../ui/Feedback";
@@ -6,7 +9,7 @@ import { groupName, ruleName, templateRules } from "../../fixtures/rules";
 import { blankSource, templateSource } from "../../state/planSources";
 import { outbounds, type Rule } from "../../state/plans";
 import { language } from "../../strings/feedback";
-import { isIPv4, isIPv6 } from "./match";
+import { ruleFault } from "../../ruleMatch";
 import { blankNetwork, exitTargets, gateCountries, networkProblems, networkStore, type Network, type NetworkDraft, type NetworkKind, type WarpProtocol } from "../../state/networks";
 import type { DesktopGroup, RulesPage } from "./state";
 import { t } from "./strings";
@@ -29,96 +32,8 @@ export function targetName(target: string) {
   return groupName(target);
 }
 
-const sets = [...new Set(templateRules.filter(rule => rule.kind === "RULE-SET").map(rule => rule.value))];
-const placeholders: Record<string, string> = { "DOMAIN-SUFFIX": "example.com", DOMAIN: "www.example.com", "DOMAIN-KEYWORD": "example", "IP-CIDR": "10.0.0.0/8",
-  GEOIP: "CN", "DST-PORT": "443", "PROCESS-NAME": os === "windows" ? "chrome.exe" : "Telegram" };
-const resolvable = (rule: Rule) => rule.kind === "IP-CIDR" || rule.kind === "GEOIP" || (rule.kind === "RULE-SET" && rule.behavior === "ipcidr");
-const label = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
-
-export function ruleProblem(rule: Rule) {
-  if (rule.kind === "MATCH" || rule.kind === "RULE-SET") return "";
-  const value = rule.value.trim();
-  if (!value) return t.valueEmpty;
-  if (/[,\s]/.test(value)) return t.valueComma;
-  if (rule.kind === "DOMAIN" || rule.kind === "DOMAIN-SUFFIX") return value.split(".").every(part => label.test(part)) ? "" : t.valueDomain;
-  if (rule.kind === "IP-CIDR") {
-    const [ip, bits, extra] = value.split("/");
-    const size = Number(bits);
-    if (extra !== undefined || bits === undefined || !/^\d{1,3}$/.test(bits)) return t.valueCidr;
-    return (isIPv4(ip) && size <= 32) || (isIPv6(ip) && size <= 128) ? "" : t.valueCidr;
-  }
-  if (rule.kind === "GEOIP") return /^[a-z]{2}$/i.test(value) || /^(private|lan)$/i.test(value) ? "" : t.valueCountry;
-  if (rule.kind === "DST-PORT") {
-    const ports = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(value);
-    const from = Number(ports?.[1]);
-    const to = ports?.[2] ? Number(ports[2]) : from;
-    return ports && from >= 1 && to <= 65535 && from <= to ? "" : t.valuePort;
-  }
-  return "";
-}
-
-export function RuleDialog(props: { page: RulesPage }) {
-  const page = props.page;
-  const store = page.store;
-  const form = useDraft(() => page.rule(), request => {
-    const existing = request.index === null ? null : store.plan().rules[request.index];
-    const target = store.plan().groups[0]?.name ?? "DIRECT";
-    return existing ? { ...existing } : request.prefill ? { kind: "DOMAIN-SUFFIX", value: "", target, ...request.prefill } as Rule
-      : { kind: "RULE-SET", value: sets[0], target, behavior: "domain" } as Rule;
-  });
-  const request = () => form.last();
-  const isNew = () => request()?.index === null;
-  const match = () => form.draft()?.kind === "MATCH";
-  const problem = () => form.tried() ? ruleProblem(form.draft()) : "";
-  const targets = () => [...store.plan().groups.map(group => group.name), ...networkStore.targets(), ...outbounds];
-  const close = () => page.rule.set(null);
-  function save() {
-    form.tried.set(true);
-    const draft = form.draft();
-    if (ruleProblem(draft)) return;
-    const rule: Rule = { ...draft, value: draft.value.trim() };
-    if (!resolvable(rule)) delete rule.noResolve;
-    const at = request()?.index ?? null;
-    if (at === null) store.addRule(rule, !!request()?.prefill);
-    else store.updateRule(at, rule);
-    close();
-  }
-  function remove() {
-    const at = request()?.index;
-    close();
-    if (at !== null && at !== undefined) page.deleteRule(at);
-  }
-  return <FormDialog id="rule-dialog" title={isNew() ? t.addRule : t.editRule} open={form.open()} onClose={close} cancel={t.cancel} width={os === "windows" ? 448 : 480}
-    submit={{ label: isNew() ? t.add : t.save, onPress: save }}
-    extra={<If when={!isNew() && !match()}><Button id="delete-rule" label={t.deleteRule} variant={os === "windows" ? "secondary" : "danger"} onPress={remove} /></If>}>
-    <If when={form.draft()}>
-      <If when={!match()} else={<Label tone="muted" size="small">{t.matchNote}</Label>}>
-        <Field label={t.kind}>
-          <Select id="rule-kind" label={t.kind} value={form.draft().kind} options={Object.keys(t.kinds).map(kind => ({ value: kind, label: t.kinds[kind] }))}
-            onChange={kind => form.set({ kind, value: kind === "RULE-SET" ? sets[0] : "", behavior: kind === "RULE-SET" ? "domain" : undefined, noResolve: undefined })} />
-        </Field>
-        <If when={form.draft().kind === "RULE-SET"} else={
-          <Field label={t.content} help={t.kindHelp[form.draft().kind]} error={problem() || undefined}>
-            <TextField id="rule-value" label={t.content} value={form.draft().value} mono invalid={!!problem()} placeholder={placeholders[form.draft().kind]}
-              onChange={value => form.set({ value })} onSubmit={save} />
-          </Field>
-        }>
-          <Field label={t.set}>
-            <Select id="rule-set" label={t.set} value={form.draft().value} options={sets.map(id => ({ value: id, label: ruleName({ kind: "RULE-SET", value: id, target: "" }) }))}
-              onChange={id => form.set({ value: id, behavior: templateRules.find(rule => rule.value === id)?.behavior })} />
-          </Field>
-        </If>
-        <If when={resolvable(form.draft())}>
-          <Checkbox id="rule-no-resolve" label={t.noResolve} note={t.noResolveNote} checked={!!form.draft().noResolve} onChange={value => form.set({ noResolve: value || undefined })} />
-        </If>
-      </If>
-      <Field label={t.policy} help={isNew() ? t.goesTo(page.nameOf(page.shown()), !!request()?.prefill) : undefined}>
-        <Select id="rule-policy" label={t.policy} value={form.draft().target} options={targets().map(id => ({ value: id, label: targetName(id) }))}
-          onChange={target => form.set({ target })} />
-      </Field>
-    </If>
-  </FormDialog>;
-}
+const problemText = { empty: t.valueEmpty, comma: t.valueComma, domain: t.valueDomain, cidr: t.valueCidr, country: t.valueCountry, port: t.valuePort };
+export const ruleProblem = (rule: Rule) => { const code = ruleFault(rule); return code ? problemText[code] : ""; };
 
 const testUrl = "https://www.gstatic.com/generate_204";
 const tested = (type: string) => type !== "select";
@@ -201,7 +116,9 @@ export function PlanNameDialog(props: { page: RulesPage }) {
   const suggested = (from: string) => from === templateSource || from === blankSource ? "" : t.copyName(page.nameOf(from));
   const form = useDraft(() => page.naming(), mode => {
     const from = mode === "duplicate" ? page.shown() : templateSource;
-    return { name: mode === "rename" ? page.nameOf(page.shown()) : suggested(from), from, typed: false };
+    const subject = store.plans().find(plan => plan.id === page.shown());
+    const icon = mode === "rename" && subject?.icon ? subject.icon : freeIcon(store.plans());
+    return { name: mode === "rename" ? page.nameOf(page.shown()) : suggested(from), from, typed: false, icon };
   });
   const mode = () => form.last() ?? "new";
   const sources = () => [{ value: templateSource, label: t.template }, ...store.plans().map(plan => ({ value: plan.id,
@@ -220,8 +137,8 @@ export function PlanNameDialog(props: { page: RulesPage }) {
     form.tried.set(true);
     if (problem()) return;
     const name = form.draft().name.trim();
-    if (mode() === "rename") store.rename(name);
-    else await store.newPlan(name, form.draft().from);
+    if (mode() === "rename") store.rename(name, form.draft().icon);
+    else await store.newPlan(name, form.draft().from, form.draft().icon);
     if (mode() !== "rename") page.show(store.current());
     close();
   }
@@ -238,6 +155,17 @@ export function PlanNameDialog(props: { page: RulesPage }) {
           <Select id="plan-from" label={t.basedOn} value={form.draft().from} options={sources()} onChange={choose} />
         </Field>
       </If>
+      <Field label={t.icon}>
+        <RadioGroup axis="horizontal" accessibilityLabel={t.icon} class="flex-row flex-wrap gap-1.5">
+          <Each of={planIconIds}>{id =>
+            <Radio testID={`plan-icon-${id()}`} checked={form.draft().icon === id()} accessibilityLabel={iconName(id())}
+              onChange={() => form.set({ icon: id() })} class="items-center justify-center rounded-lg border-2 focus-visible:ring-2 focus-visible:ring-ring"
+              classList={{ "border-primary": form.draft().icon === id(), "border-transparent": form.draft().icon !== id() }} style={{ width: 34, height: 34 }}>
+              <ColorTile path={planIcons[id()].path} tint={planIcons[id()].tint} size={24} />
+            </Radio>
+          }</Each>
+        </RadioGroup>
+      </Field>
     </If>
   </FormDialog>;
 }

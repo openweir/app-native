@@ -18,9 +18,9 @@ import type { HomeState } from "../state";
 import { zh } from "../zh";
 import { Choose, Directory, ProviderPage, SignIn, TwoFactor, type AccountRoute } from "./Account";
 import { ConnectionPage, type ConnectionDetail, PhoneActivity } from "./Activity";
-import { PlanPage, RoutingTab } from "./Routing";
+import { PlanGroupPage, PlanPage, RoutingTab, shownGroup } from "./Routing";
 import { GroupPage, RulePage } from "./PlanEditor";
-import { PlanNamePage, type PlanNaming } from "./Rules";
+import { PlanNamePage, routingHome, type PlanNaming } from "./Rules";
 import { AboutPage, SchemesPage, BackupPage, LatencyPage, LicencesPage, ResetPage, PhoneSettings, ReleaseNotesPage, UpdatesPage, UrlTestPage } from "./Settings";
 import { DnsEntryPage, DnsPage } from "./Dns";
 import { DiagnosticsPage } from "./Diagnostics";
@@ -71,6 +71,7 @@ export function PhoneShell(props: {
   adaptive?: () => WindowLayout;
 }) {
   const home = props.home;
+  routingHome.set(home);
   const nav = createNavStack(["root"]);
   const choice = signal<Choice | null>(null);
   const rule = signal<number | null>(null);
@@ -170,6 +171,8 @@ export function PhoneShell(props: {
   };
   const fromList = (next: string) => { if (panes() && home.tab() !== 0) nav.setRoutes(["root", next]); else nav.push(next); };
   const tabPages = () => <If when={home.tab() !== 1} else={<RoutingTab bottom={bottom()} namePlan={mode => { naming.set(mode); fromList("plan-name"); }}
+    openRule={index => { rulePrefill.set(null); rule.set(index); fromList("rule"); }} ruleFor={value => { rulePrefill.set(value); rule.set(null); fromList("rule"); }}
+    openGroup={name => { shownGroup.set(name); fromList("plan-group"); }} editGroup={name => { group.set(name); fromList("group"); }} skin={props.skin}
     openPlan={id => { planId.set(id); fromList("plan"); }} />}>
     <If when={home.tab() !== 4} else={<PhoneSubscriptions bottom={bottom()} addProvider={() => fromList("providers")}
       openSource={id => { source.set(id); fromList("source"); }} openAdd={value => { prefill.set(value ?? ""); fromList("add"); }}
@@ -239,9 +242,9 @@ export function PhoneShell(props: {
       if (route === "dns-entry") return <NavPage headerVisible={false}><DnsEntryPage list={dnsEntry().list} index={dnsEntry().index} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "activity") return <NavPage headerVisible={false}><PhoneActivity home={home} skin={props.skin} bottom={bottom()} choose={choose}
         back={() => nav.pop()} openConnection={detail => { connection.set(detail); nav.push("connection"); }} /></NavPage>;
-      if (route === "plan") return <NavPage headerVisible={false}><PlanPage id={planId()} back={() => nav.pop()} bottom={bottom()} choose={choose}
-        openRule={openRule} openGroup={openGroup} namePlan={namePlan} /></NavPage>;
+      if (route === "plan") return <NavPage headerVisible={false}><PlanPage back={() => nav.pop()} bottom={bottom()} namePlan={namePlan} /></NavPage>;
       if (route === "plan-name") return <NavPage headerVisible={false}><PlanNamePage mode={naming()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
+      if (route === "plan-group") return <NavPage headerVisible={false}><PlanGroupPage home={home} back={() => nav.pop()} bottom={bottom()} editGroup={openGroup} /></NavPage>;
       if (route === "connection") return <NavPage headerVisible={false}><ConnectionPage detail={connection()!} back={() => nav.pop()} bottom={bottom()} addRule={ruleFor} /></NavPage>;
       if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} subscription={nodeSource()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()} /></NavPage>;
       if (route === "choice") return <NavPage headerVisible={false}><ChoicePage request={choice()!} back={() => nav.pop()} bottom={bottom()} /></NavPage>;

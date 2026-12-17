@@ -1,235 +1,237 @@
-import { computed, signal, Text, token, untracked, View } from "nsh";
-import type { JSX, TouchProps } from "nsh/types";
+import { cleanup, computed, platform, signal, Text, token, untracked, View } from "nsh";
 import { Button, Input } from "nsh/base";
+import type { JSX, TouchProps } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
-import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, createDragOrder, DragHandle, DragSlot, FieldCell, glyphs, Group, InfoButton, SwipeRow } from "../../ui/Mobile";
-import { baseGroups, groupDefault, groupName, matchHost, ruleDetail, ruleName } from "../fixtures/rules";
+import { feel } from "../../ui/feel";
+import { BarAction, CardRow, Cell, type Choice, CollapsingPage, createDragOrder, DragSlot, FieldCell, glyphs, Group, IconTile, Latency, RowDivider } from "../../ui/Mobile";
+import { createFeedback } from "../../ui/Feedback";
+import { baseGroups, ruleName } from "../fixtures/rules";
+import { freeIcon, groupIcon, groupUse, iconName, kindLook, type TileLook, kindText, planIconIds, planIcons, planLook, routingHome, ruleSummary } from "../ruleLook";
+import { readProbe, testRules } from "../ruleMatch";
 import { blankSource, templateSource } from "../state/planSources";
 import { planStore, type Group as PlanGroup, type Plan, type Rule } from "../state/plans";
-import { bilingual } from "../strings/feedback";
+import { bilingual, spoken } from "../strings/feedback";
+import { zh } from "../zh";
+import { targetLabel } from "./Networks";
 
 const t = bilingual({
   zh: {
-    title: "分流", routing: "分流", plan: "分流规则", planGroup: "分流方案", fromSubscription: "来自订阅", subscriptionTag: "订阅", file: { updated: "更新", size: "大小" }, inUse: "当前", use: "使用", plansHint: "点方案即改用它；点箭头展开它的规则，点 ⓘ 编辑。", mine: "我的方案", defaultPlan: "默认", rules: "规则", groups: "策略组",
-    search: "搜索规则，或输入网址测试分流", hit: (host: string) => `${host} 会命中`, goes: (target: string) => `去往 ${target}`,
-    order: "规则从上到下匹配，命中第一条就停止。按住前面的 ≡ 拖动可以调整顺序；点规则可以修改或删除。", grip: "拖动以调整顺序",
-    builtin: (date: string) => `内置模板 ${date}`, checkTemplate: "检查模板更新", checking: "正在检查…", templateNote: "默认方案基于内置分流模板。", templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。", templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。", edited: "已修改", custom: (rules: number) => `${rules} 条规则`, readOnly: "只读",
-    base: "基础", services: "服务", groupsNote: "每组默认用第一项；在首页的节点页里切换。",
-    groupCount: (count: number) => `策略组 · ${count} 个`, ruleCount: (count: number) => `规则 · ${count} 条`, more: (count: number) => `还有 ${count} 条`,
-    fromSource: (name: string) => `来自订阅「${name}」，随订阅更新。要修改，请复制一份。`, noGroups: "这份配置没有策略组",
-    groupKinds: { select: "手动选择", "url-test": "自动测速", fallback: "故障转移", "load-balance": "负载均衡" } as Record<string, string>, allNodes: "所有节点",
-    list: (items: string[]) => items.join("、"), memberList: (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join("、")} 等 ${names.length} 项` : names.join("、"),
-    add: "添加", newRule: "新建规则", newGroup: "新建策略组", newPlan: "新建方案…", duplicate: "复制方案…", rename: "重命名…",
-    reset: "恢复默认", remove: "删除方案", edit: "编辑", up: "上移", down: "下移", top: "移到最前", removeRule: "删除",
-    planName: "方案名称", save: "完成", namePlaceholder: "比如：工作、出差", newTitle: "新建方案", duplicateTitle: "复制方案", renameTitle: "重命名方案",
-    basedOn: "基于", template: "内置分流模板", blank: "空白方案", resetTitle: "恢复默认方案？", resetNote: "默认方案会回到内置分流模板，你做的修改会丢失。",
-    removeTitle: (name: string) => `删除「${name}」？`, removeNote: "删除后改用默认方案。", cancel: "取消", copyName: (name: string) => `${name} 副本`,
+    plan: "方案", plans: "方案", defaultPlan: "默认方案", readOnly: "只读", rules: (count: number) => `规则 · ${count}`, groups: (count: number) => `策略组 · ${count}`,
+    builtinNote: (count: number) => `内置模板 · ${count} 条规则`, editedNote: (count: number) => `内置模板 · 已修改 · ${count} 条规则`,
+    customNote: (count: number) => `自定义 · ${count} 条规则`, sourceNote: "来自订阅 · 只读",
+    search: "搜索规则，或输入网址测试分流", hit: "命中", hitAt: (at: number, name: string) => `命中第 ${at} 条「${name}」`, missed: "走「其他流量」",
+    createFor: (host: string) => `为 ${host} 新建规则`, prefilled: (kind: string) => `${kind} · 预先填好`, noMatch: "没有匹配的规则",
+    removed: (name: string) => `已删除「${name}」`, reorder: "按住后拖动可以调整顺序", moveUp: "上移", moveDown: "下移",
+    base: "基础", services: "服务", newRule: "新建规则", newGroup: "新建策略组", newPlan: "新建方案", duplicate: "复制",
+    planName: "方案名称", icon: "图标", save: "完成", namePlaceholder: "比如：工作、出差", newTitle: "新建方案", duplicateTitle: "复制方案", renameTitle: "重命名和图标",
+    basedOn: "基于", template: "内置分流模板", blank: "空白方案", subscription: "订阅", copyName: (name: string) => `${name} 副本`,
   },
   en: {
-    title: "Rules", routing: "Rules", plan: "Routing Rules", planGroup: "Routing Plans", fromSubscription: "From the subscription", subscriptionTag: "Subscription", file: { updated: "Updated", size: "Size" }, inUse: "Current", use: "Use", plansHint: "Tap a plan to use it, its arrow to see its rules, ⓘ to edit it.", mine: "My Plans", defaultPlan: "Default", rules: "Rules", groups: "Groups",
-    search: "Search rules, or enter a website to test", hit: (host: string) => `${host} matches`, goes: (target: string) => `Goes to ${target}`,
-    order: "Rules match from the top; the first one that matches wins. Drag the ≡ in front to reorder; tap a rule to change or delete it.", grip: "Drag to reorder",
-    builtin: (date: string) => `Built-in template ${date}`, checkTemplate: "Check for Template Update", checking: "Checking…", templateNote: "The default plan follows the built-in routing template.", templateChecking: "Checking for a newer routing template…", templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.", edited: "Edited", custom: (rules: number) => `${rules} rules`, readOnly: "Read only",
-    base: "Base", services: "Services", groupsNote: "Each group uses its first choice; switch it on the home screen's node page.",
-    groupCount: (count: number) => `Groups · ${count}`, ruleCount: (count: number) => `Rules · ${count}`, more: (count: number) => `${count} more`,
-    fromSource: (name: string) => `From the subscription “${name}”, updated with it. Copy it to make changes.`, noGroups: "This configuration has no policy groups",
-    groupKinds: { select: "Manual", "url-test": "Fastest", fallback: "Fallback", "load-balance": "Load Balance" } as Record<string, string>, allNodes: "all nodes",
-    list: (items: string[]) => items.join(", "), memberList: (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", "),
-    add: "Add", newRule: "New Rule", newGroup: "New Group", newPlan: "New Plan…", duplicate: "Duplicate Plan…", rename: "Rename…",
-    reset: "Restore Default", remove: "Delete Plan", edit: "Edit", up: "Move Up", down: "Move Down", top: "Move to Top", removeRule: "Delete",
-    planName: "Plan Name", save: "Done", namePlaceholder: "For example, Work or Travel", newTitle: "New Plan", duplicateTitle: "Duplicate Plan", renameTitle: "Rename Plan",
-    basedOn: "Based On", template: "Built-in routing template", blank: "Blank plan", resetTitle: "Restore the Default Plan?", resetNote: "The default plan goes back to the built-in routing template and your changes are lost.",
-    removeTitle: (name: string) => `Delete “${name}”?`, removeNote: "The default plan is used instead.", cancel: "Cancel", copyName: (name: string) => `${name} Copy`,
+    plan: "Plan", plans: "Plans", defaultPlan: "Default Plan", readOnly: "Read Only", rules: (count: number) => `Rules · ${count}`, groups: (count: number) => `Groups · ${count}`,
+    builtinNote: (count: number) => `Built-in template · ${count} rules`, editedNote: (count: number) => `Built-in template · Edited · ${count} rules`,
+    customNote: (count: number) => `Custom · ${count} rules`, sourceNote: "From a subscription · Read only",
+    search: "Search rules, or enter a website to test", hit: "Match", hitAt: (at: number, name: string) => `Matches rule ${at}, “${name}”`, missed: "Goes to “Everything else”",
+    createFor: (host: string) => `New Rule for ${host}`, prefilled: (kind: string) => `${kind} · Filled in`, noMatch: "No matching rules",
+    removed: (name: string) => `Deleted “${name}”`, reorder: "Touch and hold, then drag to reorder", moveUp: "Move Up", moveDown: "Move Down",
+    base: "Base", services: "Services", newRule: "New Rule", newGroup: "New Group", newPlan: "New Plan", duplicate: "Duplicate",
+    planName: "Plan Name", icon: "Icon", save: "Done", namePlaceholder: "For example, Work or Travel", newTitle: "New Plan", duplicateTitle: "Duplicate Plan", renameTitle: "Rename and Icon",
+    basedOn: "Based On", template: "Built-in routing template", blank: "Blank plan", subscription: "Subscription", copyName: (name: string) => `${name} Copy`,
   },
 });
 
 export const routingText = t;
 
+export { groupIcon, groupUse, routingHome };
+
 export type PlanNaming = "new" | "duplicate" | "rename";
+
+const android = platform.os === "android";
+
+/** The plan the plan menu acted on, for duplicating or renaming one that is not in use. */
+export const namingPlan = signal<string | null>(null);
 
 export const planTitle = (plan: Plan | undefined) => !plan ? "" : plan.builtin ? t.defaultPlan : plan.source?.name ?? plan.name;
 
-export const ruleLine = (rule: Rule) => rule.kind === "MATCH" ? "MATCH" : [rule.kind, rule.value, rule.noResolve ? "no-resolve" : ""].filter(Boolean).join(",");
+export function planNote(plan: Plan) {
+  if (plan.builtin) return planStore.modified() ? t.editedNote(plan.rules.length) : t.builtinNote(plan.rules.length);
+  return plan.readOnly ? t.sourceNote : t.customNote(plan.rules.length);
+}
 
-export const readOnlyShown = 200;
+export function PlanTile(props: { plan: Plan | undefined; size?: number }) {
+  return tileOf(planLook(props.plan), props.size);
+}
 
-export function PlanRow(props: { choose: (request: Choice) => void; name: (mode: PlanNaming) => void; before?: JSX.Element; title?: string }) {
+/** The rules tab's notices; the tab sets it while it is shown, so a rule deleted on its details page can be brought back from the list. */
+export const ruleFeedback = signal<ReturnType<typeof createFeedback> | null>(null);
+
+/** Deletes a rule of the plan in use and offers to bring it back for five seconds. */
+export function removeRule(index: number) {
   const store = planStore;
-  const name = props.name;
-  const confirming = signal<"reset" | "remove" | null>(null);
-  const editable = () => !store.readOnly();
-  const planName = () => planTitle(store.plan());
-  function chooseRouting() {
-    props.choose({
-      title: t.plan, value: () => store.current(),
-      note: () => ({ idle: t.templateNote, checking: t.templateChecking, latest: t.templateLatest,
-        updated: t.templateUpdated(store.templateDate()), failed: t.templateFailed })[store.templateCheck()],
-      options: () => store.plans().map(plan => ({ id: plan.id, label: planTitle(plan),
-        note: plan.builtin ? (store.modified() ? t.edited : t.builtin(store.templateDate()))
-          : plan.readOnly ? `${t.subscriptionTag} · ${t.readOnly}` : t.custom(plan.rules.length) })),
-      choose: id => store.use(id),
-      actions: () => [
-        { label: store.templateCheck() === "checking" ? t.checking : t.checkTemplate, onPress: () => void store.checkTemplate() },
-        { label: t.newPlan, onPress: () => name("new") },
-        { label: t.duplicate, onPress: () => name("duplicate") },
-        ...(editable() && !store.plan().builtin ? [{ label: t.rename, onPress: () => name("rename") }] : []),
-        ...(editable() && store.plan().builtin && store.modified() ? [{ label: t.reset, onPress: () => confirming.set("reset") }] : []),
-        ...(editable() && !store.plan().builtin ? [{ label: t.remove, destructive: true, onPress: () => confirming.set("remove") }] : []),
-      ],
-    });
-  }
+  const rule = store.plan().rules[index];
+  if (!rule || rule.kind === "MATCH" || store.readOnly()) return;
+  store.removeRule(index);
+  ruleFeedback()?.show({ message: t.removed(ruleName(rule)), seconds: 5, undo: () => store.insertRule(index, rule) });
+}
+
+const rowHeight = android ? 64 : 54;
+const tileInset = android ? 56 : 57;
+
+function RowText(props: { title: string; detail?: JSX.Element; value?: string; accent?: boolean }) {
   return <>
-    <Group class="mb-4" title={props.title}>
-      {props.before}
-      <Cell title={t.plan} value={planName()} chevron divider={!!props.before} onPress={chooseRouting} />
-    </Group>
-    <ConfirmSheet open={confirming() === "reset"} title={t.resetTitle} message={t.resetNote} icon={glyphs.refresh} destructive
-      confirm={t.reset} cancel={t.cancel} onClose={() => confirming.set(null)} onConfirm={() => { confirming.set(null); store.reset(); }} />
-    <ConfirmSheet open={confirming() === "remove"} title={t.removeTitle(planName())} message={t.removeNote} icon={glyphs.trash} destructive
-      confirm={t.remove} cancel={t.cancel} onClose={() => confirming.set(null)} onConfirm={() => { confirming.set(null); store.removePlan(); }} />
+    <View class="flex-1 gap-0.5">
+      <Text class="text-foreground line-clamp-1" style={{ fontSize: android ? 16 : 17 }}>{props.title}</Text>
+      <If when={props.detail}><Text class="text-muted-foreground line-clamp-1" style={{ fontSize: android ? 14 : 13 }}>{props.detail}</Text></If>
+    </View>
+    <If when={props.value}>
+      <Text class="line-clamp-1 shrink max-w-[42%]" classList={{ "text-accent-foreground font-medium": !!props.accent, "text-muted-foreground": !props.accent }}
+        style={{ fontSize: android ? 14 : 15 }}>{props.value!}</Text>
+    </If>
+    <If when={!android}><Glyph path={glyphs.forward} size={13} weight={2.6} color={token("faint")} /></If>
   </>;
 }
 
-export function RulesSection(props: { openRule: (index: number) => void }) {
+const tileOf = (look: TileLook, size?: number) => <IconTile path={look.path} tint={token(look.tint)} size={size} />;
+
+/** The plan row on top of the rules page: the plan in use, which opens the plans. */
+export function PlanCell(props: { open: () => void }) {
+  const store = planStore;
+  const value = () => store.readOnly() ? `${planTitle(store.plan())} · ${t.readOnly}` : planTitle(store.plan());
+  return <Group class="mb-3">
+    <Cell testID="plan-row" title={t.plan} value={value()} chevron label={`${t.plan}，${value()}`} onPress={props.open}
+      tile={<PlanTile plan={store.plan()} />} />
+  </Group>;
+}
+
+export function RulesList(props: { openRule: (index: number) => void; ruleFor: (prefill: Partial<Rule>) => void }) {
   const store = planStore;
   const query = signal("");
   const rules = () => store.plan().rules;
-  const host = computed(() => {
-    const value = query().trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#]/)[0].replace(/:\d+$/, "");
-    return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : "";
-  });
-  const result = computed(() => host() ? matchHost(host(), rules()) : null);
-  const shown = computed(() => rules().map((rule, index) => ({ rule, index })).filter(({ rule }) => !!host() ||
-    `${ruleName(rule)}${rule.value}${groupName(rule.target)}`.toLowerCase().includes(query().trim().toLowerCase())));
-  const draggable = () => !query().trim();
-  const order = createDragOrder({ height: ruleHeight, count: () => rules().length - 1, move: (from, to) => store.moveRule(from, to) });
-  const more = () => rules().length > readOnlyShown ? t.more(rules().length - readOnlyShown) : undefined;
-  return <If when={!store.readOnly()} else={
-    <Group title={t.ruleCount(rules().length)} note={more()}>
-      <Each of={rules().slice(0, readOnlyShown)}>{(rule, index) =>
-        <View class="flex-row items-center gap-3 px-4 min-h-11">
-          <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
-          <Text class="flex-1 text-foreground text-[15px] font-mono line-clamp-1">{ruleLine(rule())}</Text>
-          <Text class="text-muted-foreground text-[15px] line-clamp-1 max-w-[40%]">{rule().target}</Text>
-        </View>
-      }</Each>
-    </Group>
-  }>
-    <View class="mx-4 mb-5 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
+  const last = () => rules().length - 1;
+  const probe = computed(() => readProbe(query()));
+  const hit = computed(() => probe() ? testRules(probe()!, rules()) : null);
+  const missed = () => hit() !== null && hit() === last();
+  const text = () => query().trim().toLowerCase();
+  const listed = computed(() => rules().slice(0, -1).map((rule, index) => ({ rule, index }))
+    .filter(({ rule }) => !!probe() || !text() || `${ruleName(rule)} ${rule.value} ${targetLabel(rule.target)}`.toLowerCase().includes(text())));
+  const draggable = () => !text() && !store.readOnly();
+  const order = createDragOrder({ height: rowHeight, count: () => rules().length - 1, move: (from, to) => store.moveRule(from, to) });
+  const fallback = () => rules()[last()];
+  const shift = (index: number, by: number) => { if (draggable()) { feel.select(); store.moveRule(index, index + by); } };
+  return <>
+    <View class="mx-4 mb-4 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
       <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-      <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={t.search} placeholder={t.search}
-        keyboardType="url" autoCapitalize="none" value={query()} onChange={({ value }) => query.set(value)} />
+      <Input testID="rule-search" class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={t.search}
+        placeholder={t.search} keyboardType="url" autoCapitalize="none"
+        value={query()} onChange={({ value }) => query.set(value)} />
     </View>
-    <If when={result()}>
-      <Group title={t.hit(host())}>
-        <Cell title={ruleName(result()!)} value={t.goes(groupName(result()!.target))} chevron onPress={() => props.openRule(rules().indexOf(result()!))} />
+    <If when={probe() && hit() !== null}>
+      <Group class="mb-3">
+        <Cell testID="rule-result" tile={tileOf({ path: glyphs.search, tint: "tile-blue" })} title={probe()!.host}
+          note={missed() ? t.missed : t.hitAt(hit()! + 1, ruleName(rules()[hit()!]))} value={targetLabel(rules()[hit()!].target)} chevron
+          onPress={() => props.openRule(hit()!)} />
       </Group>
+      <If when={missed() && !store.readOnly() && !probe()!.ip}>
+        <Group class="mb-3">
+          <Cell testID="rule-create" tile={tileOf({ path: glyphs.plus, tint: "tile-green" })} title={t.createFor(probe()!.host)}
+            note={t.prefilled(kindText("DOMAIN-SUFFIX"))} chevron onPress={() => props.ruleFor({ kind: "DOMAIN-SUFFIX", value: probe()!.host })} />
+        </Group>
+      </If>
     </If>
-    <Group title={t.ruleCount(rules().length)} note={t.order}>
-      <Each of={shown()}>{(item, index) => <RuleRow rule={item().rule} first={index() === 0} hit={result() === item().rule}
-        onPress={() => props.openRule(item().index)}
-        remove={item().index < rules().length - 1 ? () => store.removeRule(item().index) : undefined}
-        drag={draggable() && item().index < rules().length - 1 ? order.handle(item().index) : undefined}
-        lifted={order.lifted(item().index)} offset={order.offset(item().index)} />}</Each>
-    </Group>
-  </If>;
-}
-
-export function GroupsSection(props: { openGroup: (name: string) => void }) {
-  const store = planStore;
-  const base = () => store.plan().groups.filter(group => baseGroups.includes(group.key));
-  const services = () => store.plan().groups.filter(group => !baseGroups.includes(group.key));
-  const within = (list: () => { name: string }[]) => createDragOrder({ height: groupHeight, count: () => list().length,
-    move: (from, to) => store.moveGroup(list()[from].name, list()[to].name) });
-  const baseOrder = within(base);
-  const serviceOrder = within(services);
-  const groups = () => store.plan().groups;
-  return <If when={!store.readOnly()} else={
-    <If when={groups().length > 0} else={<Group title={t.groupCount(0)}><Cell title={t.noGroups} /></Group>}>
-      <Group title={t.groupCount(groups().length)}>
-        <Each of={groups()}>{(group, index) => <Cell title={group().name} value={groupLine(group())} divider={index() > 0} />}</Each>
-      </Group>
+    <If when={!missed()}>
+      <If when={listed().length > 0} else={<Text class="text-muted-foreground text-[15px] text-center px-8 pt-6 pb-4">{t.noMatch}</Text>}>
+        <Group class="mb-3">
+          <Each of={listed()} key={item => `${item.index}:${item.rule.kind}:${item.rule.value}`}>{(item, at) => {
+            const index = () => item().index;
+            const hold = () => draggable() ? order.hold(index()) : undefined;
+            return <RuleRow rule={item().rule} index={index()} first={at() === 0} hit={hit() === index()} onPress={() => props.openRule(index())}
+              hold={hold()} lifted={order.lifted(index())} offset={order.offset(index())}
+              move={draggable() ? by => shift(index(), by) : undefined} />;
+          }}</Each>
+        </Group>
+        <If when={!text() || !!probe()}>
+          <Group class="mb-3">
+            <Cell testID="rule-other" tile={tileOf(kindLook(fallback()))} title={ruleName(fallback())}
+              note={ruleSummary(fallback())} value={targetLabel(fallback().target)} chevron onPress={() => props.openRule(last())} />
+          </Group>
+        </If>
+      </If>
     </If>
-  }>
-    <Group title={t.base}>
-      <Each of={base()}>{(group, index) => <GroupRow title={groupName(group().name)} value={groupDefault(group())} first={index() === 0}
-        onPress={() => props.openGroup(group().name)} drag={baseOrder.handle(index())} lifted={baseOrder.lifted(index())} offset={baseOrder.offset(index())} />}</Each>
-    </Group>
-    <Group title={t.services} note={t.groupsNote}>
-      <Each of={services()}>{(group, index) => <GroupRow title={groupName(group().name)} value={groupDefault(group())} first={index() === 0}
-        onPress={() => props.openGroup(group().name)} drag={serviceOrder.handle(index())} lifted={serviceOrder.lifted(index())} offset={serviceOrder.offset(index())}
-        remove={store.uses(group().name) === 0 ? () => store.removeGroup(group().name) : undefined} />}</Each>
-    </Group>
-  </If>;
+  </>;
 }
-
-function groupLine(group: PlanGroup) {
-  const members = [...(group.options.length ? [t.memberList(group.options)] : []), ...(group.nodes ? [t.allNodes] : [])];
-  return [t.groupKinds[group.type] ?? group.type, t.list(members)].filter(Boolean).join(" · ");
-}
-
-const ruleHeight = 52;
 
 function RuleRow(props: {
-  rule: Rule; first: boolean; hit: boolean; onPress: () => void;
-  drag?: TouchProps;
-  lifted?: boolean; offset?: number; remove?: () => void;
+  rule: Rule; index: number; first: boolean; hit: boolean; onPress: () => void; lifted: boolean; offset: number;
+  hold?: { handlers: TouchProps; lift: () => void; drop: () => void }; move?: (by: number) => void;
 }) {
-  return <DragSlot height={ruleHeight} offset={props.offset ?? 0} lifted={!!props.lifted}>
-    <If when={!props.first && !props.lifted}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
-    <SwipeRow remove={props.remove} class="flex-1" row>
-    <DragHandle handlers={props.drag} label={t.grip} />
-    <Button accessibilityLabel={`${ruleName(props.rule)}，${groupName(props.rule.target)}`} onPress={props.onPress}
-      class="flex-1 flex-row items-center gap-3 pl-1 pr-2 active:bg-foreground/5" classList={{ "bg-chip-on": props.hit }}>
-      <View class="flex-1 gap-0.5">
-        <Text maxFontSizeMultiplier={1.3} class="text-foreground text-[15px] line-clamp-1">{ruleName(props.rule)}</Text>
-        <Text maxFontSizeMultiplier={1.3} class="text-muted-foreground text-[11px] line-clamp-1">{ruleDetail(props.rule)}</Text>
-      </View>
-      <Text maxFontSizeMultiplier={1.3} class="text-muted-foreground text-[15px] line-clamp-1 shrink-0 max-w-[40%]">{groupName(props.rule.target)}</Text>
-      <InfoButton label={`${ruleName(props.rule)} ${t.edit}`} onPress={props.onPress} />
-    </Button>
-    </SwipeRow>
+  const look = () => kindLook(props.rule);
+  const target = () => targetLabel(props.rule.target);
+  const detail = () => props.hit ? <><Text class="text-accent-foreground">{t.hit}</Text>{` · ${ruleSummary(props.rule)}`}</> : ruleSummary(props.rule);
+  return <DragSlot height={rowHeight} offset={props.offset} lifted={props.lifted}>
+    <View testID={`rule-${props.index}`} role="button" accessibilityLabel={spoken(ruleName(props.rule), ruleSummary(props.rule), target())}
+      accessibilityHint={props.hold ? t.reorder : undefined}
+      accessibilityActions={props.move ? [{ name: "up", label: t.moveUp }, { name: "down", label: t.moveDown }] : undefined}
+      onAccessibilityAction={({ actionName }) => props.move?.(actionName === "up" ? -1 : 1)}
+      {...(props.hold?.handlers ?? {})}
+      onPress={props.onPress} onLongPress={() => props.hold?.lift()} onTouchEnd={() => props.hold?.drop()} onTouchCancel={() => props.hold?.drop()}
+      android={{ ripple: {} }} class={`flex-1 flex-row items-center pl-4 ${android ? "gap-4 pr-5" : "gap-3 pr-3.5 active:bg-foreground/5"}`}>
+      <If when={!props.first && !props.lifted}><RowDivider left={tileInset} /></If>
+      {tileOf(props.hit ? { ...look(), tint: "tile-blue" } : look())}
+      <RowText title={ruleName(props.rule)} detail={detail()} value={target()} accent={props.hit} />
+    </View>
   </DragSlot>;
 }
 
-const groupHeight = 44;
-function GroupRow(props: { title: string; value: string; first: boolean; onPress: () => void; drag?: TouchProps; lifted: boolean; offset: number;
-  remove?: () => void }) {
-  return <DragSlot height={groupHeight} offset={props.offset} lifted={props.lifted}>
-    <If when={!props.first && !props.lifted}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
-    <SwipeRow remove={props.remove} class="flex-1" row>
-    <DragHandle handlers={props.drag} label={t.grip} />
-    <Button accessibilityLabel={`${props.title}，${props.value}`} onPress={props.onPress}
-      class="flex-1 flex-row items-center gap-3 pl-1 pr-2 active:bg-foreground/5">
-      <Text maxFontSizeMultiplier={1.3} class="flex-1 text-foreground text-[15px] line-clamp-1">{props.title}</Text>
-      <Text maxFontSizeMultiplier={1.3} class="text-muted-foreground text-[15px] line-clamp-1 shrink max-w-[50%]">{props.value}</Text>
-      <InfoButton label={`${props.title} ${t.edit}`} onPress={props.onPress} />
-    </Button>
-    </SwipeRow>
-  </DragSlot>;
+export function GroupsList(props: { open: (name: string) => void }) {
+  const store = planStore;
+  const groups = () => store.plan().groups;
+  const base = () => groups().filter(group => baseGroups.includes(group.key));
+  const services = () => groups().filter(group => !baseGroups.includes(group.key));
+  const Section = (section: { title?: string; list: PlanGroup[] }) => <Group title={section.title} class="mb-5">
+    <Each of={section.list} key={group => group.name}>{(group, index) => {
+      const use = () => groupUse(group().name);
+      return <CardRow flat title={targetLabel(group().name)} detail={use().detail} divider={index() > 0} onPress={() => props.open(group().name)}
+        leading={<Glyph path={groupIcon(group().name, use().kind)} size={22} weight={1.5} color={token("muted-foreground")} />}
+        trailing={<View class="flex-row items-center gap-2">
+          <If when={use().latency !== undefined} else={<Text class="text-faint text-[15px]">—</Text>}>
+            <Latency value={use().latency} timeout={zh.timeout} size={15} />
+          </If>
+          <Glyph path={glyphs.forward} size={12} weight={2.6} color={token("faint")} />
+        </View>} />;
+    }}</Each>
+  </Group>;
+  return <If when={base().length > 0 && services().length > 0} else={<Section list={groups()} />}>
+    <Section title={t.base} list={base()} />
+    <Section title={t.services} list={services()} />
+  </If>;
 }
 
 export function PlanNamePage(props: { mode: PlanNaming; back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = planStore;
   const mode = props.mode;
+  const subject = untracked(() => store.plans().find(plan => plan.id === (namingPlan() ?? store.plan().id)) ?? store.plan());
+  cleanup(() => namingPlan.set(null));
   const titleOf = (from: string) => from === templateSource ? t.template : from === blankSource ? t.blank
     : planTitle(store.plans().find(plan => plan.id === from));
   const suggested = (from: string) => from === templateSource || from === blankSource ? "" : t.copyName(titleOf(from));
-  const from = signal(untracked(() => mode === "duplicate" ? store.plan().id : templateSource));
-  const name = signal(untracked(() => mode === "rename" ? store.plan().name : suggested(from())));
+  const from = signal(mode === "duplicate" ? subject.id : templateSource);
+  const name = signal(untracked(() => mode === "rename" ? subject.name : suggested(from())));
+  const icon = signal(untracked(() => mode === "rename" && subject.icon && planIcons[subject.icon] ? subject.icon : freeIcon(store.plans())));
   let typed = false;
   function chooseSource() {
     props.choose({ title: t.basedOn, value: () => from(),
       options: [{ id: templateSource, label: t.template },
-        ...store.plans().map(plan => ({ id: plan.id, label: planTitle(plan), detail: plan.readOnly ? t.subscriptionTag : undefined })),
+        ...store.plans().map(plan => ({ id: plan.id, label: planTitle(plan), detail: plan.readOnly ? t.subscription : undefined })),
         { id: blankSource, label: t.blank }],
       choose: id => { from.set(id); if (!typed) name.set(suggested(id)); } });
   }
   function save() {
     const value = name().trim();
     if (!value) return;
-    if (mode === "rename") store.rename(value);
-    else store.newPlan(value, from());
+    if (mode === "rename") {
+      store.view(subject.id);
+      store.rename(value, icon());
+      store.view(null);
+    } else store.newPlan(value, from(), icon());
     props.back();
   }
   return <View class="flex-1 bg-background">
@@ -240,6 +242,19 @@ export function PlanNamePage(props: { mode: PlanNaming; back: () => void; bottom
         <If when={mode !== "rename"}>
           <Cell title={t.basedOn} value={titleOf(from())} chevron field divider onPress={chooseSource} />
         </If>
+      </Group>
+      <Group title={t.icon}>
+        <View class="flex-row flex-wrap justify-between px-4 py-3 gap-y-3" accessibilityLabel={t.icon} role="radiogroup">
+          <Each of={planIconIds}>{id => {
+            const on = () => icon() === id();
+            return <Button testID={`plan-icon-${id()}`} accessibilityLabel={iconName(id())} role="radio" selected={on()}
+              onPress={() => { feel.select(); icon.set(id()); }}
+              class="size-[60px] rounded-[18px] items-center justify-center border-2 active:opacity-75 focus-visible:ring-2 focus-visible:ring-ring"
+              classList={{ "border-primary": on(), "border-transparent": !on() }} style={{ borderCurve: "continuous" }}>
+              {tileOf(planIcons[id()], 46)}
+            </Button>;
+          }}</Each>
+        </View>
       </Group>
     </CollapsingPage>
   </View>;
