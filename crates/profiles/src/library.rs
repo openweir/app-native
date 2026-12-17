@@ -1,7 +1,7 @@
 use super::*;
 use client::{
-    Composition, CompositionSource, ConfigSource, KernelError, PerAppProxy, PlatformTunnelOptions,
-    RunState, TunStack, TunnelConfig,
+    Composition, CompositionSource, ConfigSource, KernelError, Mode, PerAppProxy,
+    PlatformTunnelOptions, RunState, TunStack, TunnelConfig,
 };
 use store::{Plan, ProfileKind, Routing, RoutingPatch};
 use tokio::sync::Mutex;
@@ -74,12 +74,21 @@ fn apply_ip_stack(config: &mut TunnelConfig, settings: &Settings) {
     config.overrides.push(patch);
 }
 
+pub fn saved_mode(settings: &Settings) -> Mode {
+    match settings.mode.as_str() {
+        "global" => Mode::Global,
+        "direct" => Mode::Direct,
+        _ => Mode::Rule,
+    }
+}
+
 pub fn run_options(settings: &Settings) -> RunOptions {
     RunOptions {
         tun_enabled: settings.tun,
         system_proxy_enabled: settings.system_proxy,
         mixed_port: settings.mixed_port,
         allow_lan: settings.allow_lan,
+        mode: saved_mode(settings),
         tun_stack: match settings.tun_stack.as_str() {
             "system" => TunStack::System,
             "mips" => TunStack::Mips,

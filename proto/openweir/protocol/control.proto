@@ -130,6 +130,7 @@ message RunOptions {
   uint32 mixed_port = 3;
   bool allow_lan = 4;
   TunStack tun_stack = 5;
+  Mode mode = 6;
 }
 
 message ValidateRequest {

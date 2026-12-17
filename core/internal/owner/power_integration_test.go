@@ -65,28 +65,29 @@ proxy-groups:
   - {name: OUT, type: select, proxies: [direct-a, direct-b]}
 rules: ["MATCH,OUT"]
 `, port)
-	request := &controlpb.Request{ProtocolVersion: product.ProtocolVersion, Id: 1,
-		Method: &controlpb.Request_Start{Start: &controlpb.StartRequest{
-			Source:  &controlpb.StartRequest_ConfigYaml{ConfigYaml: config},
-			Options: &controlpb.RunOptions{MixedPort: uint32(port), SystemProxyEnabled: true},
-		}}}
-	encoded, err := proto.Marshal(request)
-	if err != nil {
-		t.Fatal(err)
+	send := func(request *controlpb.Request) {
+		t.Helper()
+		request.ProtocolVersion = product.ProtocolVersion
+		encoded, err := proto.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := &controlpb.Response{}
+		if err := proto.Unmarshal(dispatcher.Handle(context.Background(), as(alice, 1), encoded), response); err != nil {
+			t.Fatal(err)
+		}
+		if response.GetError() != nil {
+			t.Fatal(response.GetError())
+		}
 	}
-	response := &controlpb.Response{}
-	if err := proto.Unmarshal(dispatcher.Handle(context.Background(), as(alice, 1), encoded), response); err != nil {
-		t.Fatal(err)
-	}
-	if response.GetError() != nil {
-		t.Fatal(response.GetError())
-	}
+	send(&controlpb.Request{Id: 1, Method: &controlpb.Request_Start{Start: &controlpb.StartRequest{
+		Source:  &controlpb.StartRequest_ConfigYaml{ConfigYaml: config},
+		Options: &controlpb.RunOptions{MixedPort: uint32(port), SystemProxyEnabled: true},
+	}}})
 	if err := core.SelectProxy("OUT", "direct-b"); err != nil {
 		t.Fatal(err)
 	}
-	if err := core.SetMode(controlpb.Mode_MODE_GLOBAL); err != nil {
-		t.Fatal(err)
-	}
+	send(&controlpb.Request{Id: 2, Method: &controlpb.Request_SetMode{SetMode: &controlpb.SetModeRequest{Mode: controlpb.Mode_MODE_GLOBAL}}})
 	host.PowerChanged(power.Event{Cycle: 1, Sleeping: true})
 	eventually(t, func() bool { return !dispatcher.Running() && !host.SystemProxyEnabled() })
 	host.PowerChanged(power.Event{Cycle: 1})

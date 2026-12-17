@@ -52,6 +52,7 @@ type RunOptions struct {
 	MixedPort uint16
 	AllowLAN  bool
 	Stack     string
+	Mode      string
 }
 
 type Profile struct {
@@ -105,6 +106,9 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 		applyIPVersion(doc, version.String())
 	}
 	options := profile.Options
+	if options.Mode != "" {
+		doc["mode"] = options.Mode
+	}
 	switch host.Tun {
 	case TunNone:
 		options.TUN, options.AllowLAN = false, false

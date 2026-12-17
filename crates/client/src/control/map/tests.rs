@@ -162,6 +162,7 @@ fn config_sources_options_and_overrides() {
             mixed_port: 65535,
             allow_lan: true,
             tun_stack: TunStack::Profile,
+            mode: Mode::Direct,
             platform: PlatformTunnelOptions {
                 include_all_networks: true,
                 per_app: Some(PerAppProxy::Include(vec!["app".into()])),
@@ -182,7 +183,8 @@ fn config_sources_options_and_overrides() {
             system_proxy_enabled: false,
             mixed_port: 65535,
             allow_lan: true,
-            tun_stack: pb::TunStack::Unspecified as i32
+            tun_stack: pb::TunStack::Unspecified as i32,
+            mode: pb::Mode::Direct as i32,
         })
     );
     let server = pb::VpnGateServer {

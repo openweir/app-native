@@ -149,8 +149,16 @@ func TestReloadMovesThePort(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Stop()
-	if _, err := engine.Reload(directProfile(second, server.URL)); err != nil {
+	if mode := engine.Status().GetMode(); mode != controlpb.Mode_MODE_RULE {
+		t.Fatalf("mode after Start = %v, want the profile's", mode)
+	}
+	moved := directProfile(second, server.URL)
+	moved.Options.Mode = "global"
+	if _, err := engine.Reload(moved); err != nil {
 		t.Fatal(err)
+	}
+	if mode := engine.Status().GetMode(); mode != controlpb.Mode_MODE_GLOBAL {
+		t.Errorf("mode after Reload = %v, want the requested one over the profile's", mode)
 	}
 	if listening(first) || !listening(second) {
 		t.Fatalf("after Reload: old port open=%v, new port open=%v", listening(first), listening(second))

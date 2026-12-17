@@ -22,13 +22,7 @@ const BLANK: History = History {
     down: [0; 40],
 };
 
-pub fn saved_mode(settings: &store::Settings) -> Mode {
-    match settings.mode.as_str() {
-        "global" => Mode::Global,
-        "direct" => Mode::Direct,
-        _ => Mode::Rule,
-    }
-}
+pub use profiles::saved_mode;
 
 pub async fn change_mode(
     settings: &store::SettingsStore,
@@ -160,16 +154,8 @@ impl Session {
             system_proxy
         };
         let started = state.started_at_ms != status.started_at_unix_ms;
-        let mode = if state.phase == Phase::Connected && was_connected && !started {
-            status.mode
-        } else {
-            if state.phase == Phase::Connected && status.mode != saved {
-                self.backend.set_mode(saved).await?;
-            }
-            saved
-        };
-        let changed = state.mode != mode || started;
-        state.mode = mode;
+        let changed = state.mode != saved || started;
+        state.mode = saved;
         state.started_at_ms = status.started_at_unix_ms;
         let mut fetch = false;
         if !*self.visible.borrow() {
@@ -458,8 +444,12 @@ impl TunnelService {
         }
         let previous = session.state.borrow().clone();
         if let Action::Mode(mode) = action {
-            let live = previous.phase == Phase::Connected;
-            let backend = live.then_some(session.backend.as_ref());
+            let running = session
+                .backend
+                .get_status()
+                .await
+                .is_ok_and(|status| status.state == RunState::Running);
+            let backend = running.then_some(session.backend.as_ref());
             change_mode(&session.settings, backend, mode).await?;
             session.state.send_modify(|state| state.mode = mode);
             session.panel.show_mode(mode).await;

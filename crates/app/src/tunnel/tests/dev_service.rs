@@ -84,6 +84,7 @@ fn profile(yaml: String, port: u16) -> TunnelConfig {
             mixed_port: port,
             allow_lan: false,
             tun_stack: client::TunStack::Profile,
+            mode: client::Mode::Rule,
             platform: client::PlatformTunnelOptions {
                 include_all_networks: false,
                 per_app: None,

@@ -847,6 +847,7 @@ impl State {
         let options = taken_over(&config.options, self.takeover);
         self.status.tun_enabled = options.tun_enabled;
         self.status.system_proxy_enabled = options.system_proxy_enabled;
+        self.status.mode = options.mode;
         self.logs.push(LogEntry {
             level: LogLevel::Info,
             message: "Configuration loaded".into(),

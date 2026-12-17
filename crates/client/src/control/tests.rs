@@ -444,6 +444,7 @@ fn config() -> TunnelConfig {
             mixed_port: 9347,
             allow_lan: false,
             tun_stack: TunStack::Mixed,
+            mode: Mode::Global,
             platform: PlatformTunnelOptions {
                 include_all_networks: true,
                 per_app: None,
@@ -608,6 +609,7 @@ async fn service_host_sends_the_config_with_validate_start_and_reload() {
             tun_enabled: true,
             mixed_port: 9347,
             tun_stack: pb::TunStack::Mixed.into(),
+            mode: pb::Mode::Global.into(),
             ..Default::default()
         })
     );

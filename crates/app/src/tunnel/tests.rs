@@ -679,11 +679,11 @@ async fn mode_is_saved_offline_and_applied_before_publishing_connected() {
     assert_eq!(app.shared._settings.current().mode, "global");
     assert_eq!(host.count("set_mode"), 0);
     app.tunnel.connect().await.unwrap();
-    assert_eq!(host.count("set_mode"), 1);
+    assert_eq!(host.count("set_mode"), 0);
     assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Global);
     assert_eq!(snapshot(&app).mode, Mode::Global);
     app.tunnel.set_mode(Mode::Direct).await.unwrap();
-    assert_eq!(host.count("set_mode"), 2);
+    assert_eq!(host.count("set_mode"), 1);
     host.refuse.store(true, Ordering::Release);
     app.tunnel.set_mode(Mode::Rule).await.unwrap_err();
     assert_eq!(snapshot(&app).mode, Mode::Direct);
@@ -704,6 +704,18 @@ async fn a_core_applying_a_configuration_stays_connected_and_takes_the_mode() {
     app.tunnel.set_mode(Mode::Direct).await.unwrap();
     assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
     assert_eq!(snapshot(&app).mode, Mode::Direct);
+}
+
+#[tokio::test]
+async fn a_mode_reaches_a_running_core_the_last_poll_missed() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.connect().await.unwrap();
+    host.inner
+        .fail_next(Op::GetStatus, error(ErrorCode::ServiceUnavailable));
+    app.tunnel.refresh().await.unwrap_err();
+    assert_eq!(snapshot(&app).phase, Phase::Unavailable);
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
 }
 
 #[tokio::test]

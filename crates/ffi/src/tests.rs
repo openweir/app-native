@@ -82,6 +82,7 @@ async fn disconnected_android_is_stopped_and_empty() {
             mixed_port: 7890,
             allow_lan: false,
             tun_stack: client::TunStack::Profile,
+            mode: client::Mode::Rule,
             platform: client::PlatformTunnelOptions {
                 include_all_networks: true,
                 per_app: Some(client::PerAppProxy::Exclude(vec!["org.example.app".into()])),

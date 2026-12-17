@@ -198,7 +198,7 @@ pub struct Tunnel {
     proxy_unavailable: watch::Sender<bool>,
 }
 
-pub use library::{IpStack, ip_stack, run_options};
+pub use library::{IpStack, ip_stack, run_options, saved_mode};
 
 pub mod subscription;
 

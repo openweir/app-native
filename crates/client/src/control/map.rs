@@ -154,6 +154,7 @@ impl From<&RunOptions> for pb::RunOptions {
             mixed_port: value.mixed_port.into(),
             allow_lan: value.allow_lan,
             tun_stack: pb::TunStack::from(value.tun_stack) as i32,
+            mode: pb::Mode::from(value.mode) as i32,
         }
     }
 }

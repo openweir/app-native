@@ -367,6 +367,32 @@ async fn ip_stack_follows_start_and_pending_settings() {
 }
 
 #[tokio::test]
+async fn the_kernel_starts_and_reloads_in_the_chosen_mode() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let settings = &scene.core().deps.settings;
+    let mode = || host.config().options.mode;
+    settings
+        .update(SettingsPatch {
+            mode: Some("global".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    scene.library.tunnel.start().await.unwrap();
+    assert_eq!(mode(), Mode::Global);
+    scene
+        .library
+        .tunnel
+        .apply_settings(&Settings {
+            mode: "direct".into(),
+            mixed_port: 7897,
+            ..settings.current()
+        })
+        .await
+        .unwrap();
+    assert_eq!(mode(), Mode::Direct);
+}
+
+#[tokio::test]
 async fn the_rule_tester_without_the_kernel_follows_the_ip_stack() {
     let (scene, _host) = setup(RULES, false, false).await;
     let tunnel = &scene.library.tunnel;

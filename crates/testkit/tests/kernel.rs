@@ -19,6 +19,7 @@ fn config(source: ConfigSource) -> TunnelConfig {
             mixed_port: 7890,
             allow_lan: false,
             tun_stack: TunStack::Profile,
+            mode: client::Mode::Rule,
             platform: PlatformTunnelOptions {
                 include_all_networks: false,
                 per_app: None,

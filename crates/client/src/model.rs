@@ -113,6 +113,7 @@ pub struct RunOptions {
     pub mixed_port: u16,
     pub allow_lan: bool,
     pub tun_stack: TunStack,
+    pub mode: Mode,
     pub platform: PlatformTunnelOptions,
 }
 
@@ -519,6 +520,7 @@ mod tests {
             mixed_port: 7890,
             allow_lan: true,
             tun_stack: TunStack::Mixed,
+            mode: Mode::Rule,
             platform: PlatformTunnelOptions {
                 include_all_networks: true,
                 per_app: Some(PerAppProxy::Exclude(vec!["app".into()])),

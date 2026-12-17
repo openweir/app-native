@@ -1038,6 +1038,7 @@ mod tests {
                 mixed_port: 9347,
                 allow_lan: false,
                 tun_stack: TunStack::Gvisor,
+                mode: Mode::Global,
                 platform: PlatformTunnelOptions {
                     include_all_networks: true,
                     per_app: None,

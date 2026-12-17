@@ -349,24 +349,17 @@ func (s *Service) Suspended() error {
 	return s.proxyOff()
 }
 
-func (s *Service) Suspending(mode controlpb.Mode) {
-	name := map[controlpb.Mode]string{
-		controlpb.Mode_MODE_RULE: "rule", controlpb.Mode_MODE_GLOBAL: "global", controlpb.Mode_MODE_DIRECT: "direct",
-	}[mode]
-	if name == "" {
-		return
-	}
+func (s *Service) ModeChanged(mode controlpb.Mode) {
 	s.mu.Lock()
 	if s.closed || !s.wantRunning || s.profile == nil {
 		s.mu.Unlock()
 		return
 	}
-	const prefix = "# OpenWeir automatic recovery mode\nmode: "
-	profile := proto.Clone(s.profile).(*controlpb.StartRequest)
-	profile.Overrides = slices.DeleteFunc(profile.Overrides, func(value string) bool {
-		return value == prefix+"rule\n" || value == prefix+"global\n" || value == prefix+"direct\n"
-	})
-	profile.Overrides = append(profile.Overrides, prefix+name+"\n")
+	profile := proto.CloneOf(s.profile)
+	if profile.Options == nil {
+		profile.Options = &controlpb.RunOptions{}
+	}
+	profile.Options.Mode = mode
 	s.profile = profile
 	s.mu.Unlock()
 	if err := s.keepProfile(); err != nil {

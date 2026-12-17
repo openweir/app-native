@@ -101,7 +101,7 @@ type Host interface {
 	ResumeAllowed() bool
 	RecoveryStatus() (controlpb.RecoveryState, string)
 	Stopped() error
-	Suspending(controlpb.Mode)
+	ModeChanged(controlpb.Mode)
 	Suspended() error
 	SetSystemProxy(enabled bool) error
 	SystemProxyEnabled() bool
@@ -395,9 +395,6 @@ func (d *Dispatcher) resume(ctx context.Context, start *controlpb.StartRequest) 
 
 func (d *Dispatcher) SuspendContext(ctx context.Context) error {
 	return d.runLifecycle(ctx, "stop", func(work context.Context) error {
-		if d.Running() && d.host != nil {
-			d.host.Suspending(d.engine.Status().GetMode())
-		}
 		if err := d.operationActive(work); err != nil {
 			return err
 		}
@@ -452,6 +449,13 @@ var tunStacks = map[controlpb.TunStack]string{
 	controlpb.TunStack_TUN_STACK_MIXED:       "mixed",
 }
 
+var modes = map[controlpb.Mode]string{
+	controlpb.Mode_MODE_UNSPECIFIED: "",
+	controlpb.Mode_MODE_RULE:        "rule",
+	controlpb.Mode_MODE_GLOBAL:      "global",
+	controlpb.Mode_MODE_DIRECT:      "direct",
+}
+
 func runOptions(options *controlpb.RunOptions) (admission.RunOptions, *controlpb.Response) {
 	if options.GetMixedPort() > 0xffff {
 		return admission.RunOptions{}, failure(CodeInvalidRequest, "mixed_port must be a TCP port")
@@ -460,11 +464,16 @@ func runOptions(options *controlpb.RunOptions) (admission.RunOptions, *controlpb
 	if !ok {
 		return admission.RunOptions{}, failure(CodeInvalidRequest, "unknown TUN stack")
 	}
+	mode, ok := modes[options.GetMode()]
+	if !ok {
+		return admission.RunOptions{}, failure(CodeInvalidRequest, "unknown mode")
+	}
 	return admission.RunOptions{
 		TUN:       options.GetTunEnabled(),
 		MixedPort: uint16(options.GetMixedPort()),
 		AllowLAN:  options.GetAllowLan(),
 		Stack:     stack,
+		Mode:      mode,
 	}, nil
 }
 
@@ -504,7 +513,14 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		}
 		return &controlpb.Response{Result: &controlpb.Response_GetStatus{GetStatus: status}}
 	case *controlpb.Request_SetMode:
-		return d.result(d.engine.SetMode(method.SetMode.GetMode()))
+		mode := method.SetMode.GetMode()
+		if err := d.engine.SetMode(mode); err != nil {
+			return d.result(err)
+		}
+		if d.host != nil {
+			d.host.ModeChanged(mode)
+		}
+		return empty()
 	case *controlpb.Request_ListGroups:
 		sort := method.ListGroups.GetSort()
 		if !knownSort(sort) {
