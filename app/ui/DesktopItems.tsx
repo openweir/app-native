@@ -1,6 +1,6 @@
 import { Image, signal, Text, token, View, type JSX } from "nsh";
 import { Button as Pressable, Progress } from "nsh/base";
-import type { ContextMenuEvent } from "nsh/types";
+import type { ContextMenuEvent, PressEvent } from "nsh/types";
 import { Glyph } from "./Controls";
 import { Icon, metrics as scale, os, type Tone } from "./Desktop";
 import type { IconName } from "./icons";
@@ -15,7 +15,7 @@ export interface ItemLine { text: string; tone?: Tone; mono?: boolean }
 
 export function ItemRow(props: {
   title: string; badges?: JSX.Element; lines?: ItemLine[]; meter?: JSX.Element; leading?: JSX.Element; trailing?: JSX.Element;
-  onPress?: () => void; onContextMenu?: (event: ContextMenuEvent) => void; describe?: string; id?: string; nested?: boolean;
+  onPress?: (event?: PressEvent) => void; onContextMenu?: (event: ContextMenuEvent) => void; describe?: string; id?: string; nested?: boolean;
   indent?: number;
   lane?: boolean;
   disabled?: boolean; selected?: boolean; chevron?: boolean; strong?: boolean; expanded?: boolean;
@@ -48,7 +48,7 @@ export function ItemRow(props: {
     <View testID={props.id} class="flex-row items-center" classList={{ "bg-foreground/5": !!props.nested }} style={pad()} onContextMenu={props.onContextMenu}>{body()}</View>
   }>
     <Pressable testID={props.id} accessibilityLabel={props.describe ?? [props.title, ...(props.lines ?? []).map(line => line.text)].join("，")}
-      disabled={props.disabled} selected={props.selected} expanded={props.expanded} onPress={() => props.onPress?.()} onContextMenu={props.onContextMenu}
+      disabled={props.disabled} selected={props.selected} expanded={props.expanded} onPress={(event?: PressEvent) => props.onPress?.(event)} onContextMenu={props.onContextMenu}
       class={`flex-row items-center ${wash}`} classList={{ "bg-foreground/5": !!props.nested, "bg-accent": !!props.selected }} style={pad()}>{body()}</Pressable>
   </If>;
 }

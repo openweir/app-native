@@ -104,6 +104,7 @@ export function liveTests(platform: Platform) {
     await app.clock!.runFor(600);
     await app.press("label:订阅 >> nth=0");
     await app.waitFor("id:plan-example.org-1-nodes");
+    await app.press("id:sort-latency");
     await app.press("id:plan-example.org-1-nodes");
     const row = "id:node-provider:demo-0";
     await app.waitFor(row);
@@ -194,7 +195,7 @@ export function liveTests(platform: Platform) {
     await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
   });
 
-  test("live: a provider's plan downloads again on its update, and keeps its automatic updates in the business layer", async () => {
+  test("live: a provider's plan downloads again on its update, with no automatic updates of its own", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
     await app.press("label:订阅 >> nth=0");
@@ -203,12 +204,7 @@ export function liveTests(platform: Platform) {
     await app.waitUntil(() => app.texts().some(text => /^720\ds ago$/.test(text)));
     await app.press("id:provider-update");
     await app.waitUntil(() => app.texts().some(text => /^\d{1,2}s ago$/.test(text)));
-    await app.waitFor("id:provider-interval >> text:每天");
-    await app.press("id:provider-interval");
-    await app.press("role:option[每 6 小时]");
-    await app.waitFor("id:provider-interval >> text:每 6 小时");
-    await app.press("id:provider-auto");
-    await app.waitFor("id:provider-interval", { state: "gone" });
+    expect(app.count("id:provider-interval")).toBe(0);
   });
 
   test("live: 设置 keeps the close behaviour in the business layer and says what the desktop can't do yet", async () => {

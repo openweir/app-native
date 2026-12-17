@@ -1,72 +1,24 @@
 import { batch, effect, signal, untracked } from "nsh";
-import { Field, FormDialog, Label, os, Select, TextField } from "../../../ui/Desktop";
+import { Field, FormDialog, Label, os, TextField } from "../../../ui/Desktop";
 import { CodeField } from "../../../ui/DesktopCode";
 import { accountStore } from "../../state/account";
 import { check, GLOBAL, overrideStore } from "../../state/overrides";
 import { subscriptionStore } from "../../state/subscriptions";
-import { bilingual } from "../../strings/feedback";
-import { subscriptionStrings } from "../../strings/subscriptions";
 import { planName, sourceName, type SubscriptionsUi } from "./controller";
-import { s, type Interval } from "./strings";
+import { s } from "./strings";
 
-const words = bilingual(subscriptionStrings);
 const widths = {
-  link: os === "windows" ? 416 : os === "linux" ? 420 : 470,
   short: os === "windows" ? 416 : os === "linux" ? 420 : 368,
   code: 576,
 };
-const intervals: Interval[] = ["off", "1h", "6h", "12h", "24h"];
 
 export function Dialogs(props: { ui: SubscriptionsUi }) {
   return <>
-    <LinkDialog ui={props.ui} />
     <NodesDialog ui={props.ui} />
     <EditDialog ui={props.ui} />
     <OverrideDialog ui={props.ui} />
     <FileDialog ui={props.ui} />
   </>;
-}
-
-function LinkDialog(props: { ui: SubscriptionsUi }) {
-  const ui = props.ui;
-  const url = signal("");
-  const name = signal("");
-  const interval = signal<Interval>("6h");
-  const busy = signal(false);
-  const error = signal("");
-  effect(() => {
-    const request = ui.linkDialog();
-    if (request) untracked(() => batch(() => { url.set(request.url); name.set(request.name); interval.set("6h"); error.set(""); busy.set(false); }));
-  });
-  const preview = () => subscriptionStore.previewLink(url().trim());
-  async function submit() {
-    if (busy()) return;
-    error.set("");
-    if (!/^https?:\/\/\S+$/i.test(url().trim())) { error.set(s.invalid); return; }
-    busy.set(true);
-    try {
-      await subscriptionStore.importFromLink(url().trim(), name().trim(), interval() !== "off", true, interval() === "off" ? 24 : parseInt(interval(), 10));
-      ui.linkDialog.set(null);
-      ui.feedback.show({ message: s.saved });
-    } catch (failure) {
-      error.set((failure as Error).message === "forbidden" ? s.forbidden : s.invalid);
-    } finally { busy.set(false); }
-  }
-  return <FormDialog id="link-dialog" title={s.linkTitle} open={!!ui.linkDialog()} onClose={() => ui.linkDialog.set(null)} cancel={s.cancel} busy={busy()}
-    width={widths.link} submit={{ label: busy() ? s.importing : s.importAction, onPress: () => void submit() }}>
-    <Field label={s.url} error={error()}
-      help={preview() ? s.recognized(words.names[preview()!.nameKey], preview()!.nodes, preview()!.remaining, preview()!.expires) : s.formats}>
-      <TextField id="link-url" label={s.url} value={url()} placeholder="https://" invalid={!!error()} disabled={busy()}
-        onChange={value => { url.set(value); error.set(""); }} onSubmit={() => void submit()} />
-    </Field>
-    <Field label={s.name}>
-      <TextField id="link-name" label={s.nameLabel} value={name()} disabled={busy()} placeholder={preview() ? words.names[preview()!.nameKey] : s.namePlaceholder}
-        onChange={name.set} onSubmit={() => void submit()} />
-    </Field>
-    <Field label={s.autoUpdate}>
-      <Select id="link-interval" label={s.autoUpdate} value={interval()} onChange={interval.set} options={intervals.map(value => ({ value, label: s.intervals[value] }))} />
-    </Field>
-  </FormDialog>;
 }
 
 function NodesDialog(props: { ui: SubscriptionsUi }) {
@@ -89,6 +41,7 @@ function NodesDialog(props: { ui: SubscriptionsUi }) {
       await subscriptionStore.importText(text(), name().trim() || s.nodesName);
       ui.nodesDialog.set(false);
       ui.feedback.show({ message: s.nodesSaved(count) });
+      if (ui.nav.top().id === "add") ui.nav.pop();
     } catch { error.set(s.unsupported); }
     finally { busy.set(false); }
   }

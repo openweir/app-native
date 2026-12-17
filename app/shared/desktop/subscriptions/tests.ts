@@ -20,49 +20,43 @@ export function subscriptionsTests(platform: Platform) {
     expect(app.count("id:subscriptions-page")).toBe(1);
   });
 
-  test("subscriptions: 添加 is a native menu with every way in, and its items open their dialogs", async () => {
+  test("subscriptions: 添加 opens a page with every way in, and 取消 goes back", async () => {
     const app = await launch(platform);
     await show(app);
-    await app.press("id:add-menu");
-    const labels = (app.menu() ?? []).map(item => item.label);
-    expect(labels).toContain("登录服务商…");
-    expect(labels).toContain("从链接导入…");
-    expect(labels).toContain("导入文件…");
-    expect(labels).toContain("导入节点…");
-    expect(labels).toContain("添加节点 > Shadowsocks");
-    expect(labels).toContain("添加节点 > TrustTunnel");
-    await app.chooseMenuItem("导入节点…");
+    await app.press("id:add-subscription");
+    await app.waitFor("id:add-page");
+    for (const id of ["link-url", "link-name", "add-provider", "add-file", "add-nodes", "add-ss", "add-trusttunnel"]) expect(app.count(`id:${id}`)).toBe(1);
+    expect(app.value("id:link-name")).toBe("");
+    await app.press("id:add-nodes");
     await app.waitFor("id:nodes-dialog");
-    await app.press("role:button[取消]");
+    await app.press("id:nodes-dialog >> role:button[取消]");
     await app.waitFor("id:nodes-dialog", { state: "gone" });
+    await app.press("id:add-cancel");
+    await app.waitFor("id:subscriptions-page");
     await app.keyboard.press(keys.link);
-    await app.waitFor("id:link-dialog");
-    await app.type("id:link-name", "x");
-    await app.keyboard.press("escape");
-    await app.keyboard.press("escape");
-    await app.waitFor("id:link-dialog", { state: "gone" });
+    await app.waitFor("id:add-page");
     await app.keyboard.press(keys.text);
     await app.waitFor("id:nodes-dialog");
   });
 
-  test("subscriptions: 从链接导入 checks the link, says why it fails, and imports", async () => {
+  test("subscriptions: the add page checks the link, says why it fails, and imports", async () => {
     const app = await launch(platform);
     await show(app);
     await app.keyboard.press(keys.link);
-    await app.waitFor("id:link-dialog");
+    await app.waitFor("id:add-page");
     await app.clear("id:link-url");
     await app.type("id:link-url", "not a link");
-    await app.press("id:dialog-submit");
+    await app.press("id:import-link");
     await app.waitFor("text:请输入有效的订阅链接，以 https:// 开头");
     await app.clear("id:link-url");
     await app.type("id:link-url", "https://sub.example.com/s/403");
-    await app.press("id:dialog-submit");
+    await app.press("id:import-link");
     await app.waitFor("text:无法导入：服务器返回 403，链接可能已过期或被重置");
     await app.clear("id:link-url");
     await app.type("id:link-url", "https://work.example.com/s/9");
     await app.type("id:link-name", "工作");
-    await app.press("id:dialog-submit");
-    await app.waitFor("id:link-dialog", { state: "gone" });
+    await app.press("id:import-link");
+    await app.waitFor("id:subscriptions-page");
     await app.waitFor("id:source-external-1");
     expect(name(app, "id:source-external-1")).toContain("工作");
   });
@@ -80,12 +74,11 @@ export function subscriptionsTests(platform: Platform) {
     expect(name(app, "id:source-external-1")).toContain("导入的节点");
   });
 
-  test("subscriptions: 编辑信息… from a row's menu renames it", async () => {
+  test("subscriptions: 编辑名称和地址… from a row's menu renames it", async () => {
     const app = await launch(platform);
     await show(app);
     await app.rightClick("id:source-main");
-    expect((app.menu() ?? []).map(item => item.label)).toContain("编辑信息…");
-    await app.chooseMenuItem("编辑信息…");
+    await app.chooseMenuItem("编辑名称和地址…");
     await app.waitFor("id:edit-dialog");
     expect(app.value("id:edit-url")).toBe("https://sub.example.com/s/7f3a");
     await app.clear("id:edit-name");
@@ -97,18 +90,22 @@ export function subscriptionsTests(platform: Platform) {
     expect(name(app, "id:source-main")).toContain("工作订阅");
   });
 
-  test("subscriptions: the ⋯ menu's checked items switch, and copying the link says so", async () => {
+  test("subscriptions: a row's right-click menu lists its actions, switches the pool and copies the link", async () => {
     const app = await launch(platform, {}, { clipboard: "" });
     await show(app);
-    await app.press("id:source-nas-more");
-    expect((app.menu() ?? []).find(item => item.label === "加入节点池")?.checked).toBe(false);
-    await app.chooseMenuItem("加入节点池");
-    expect(name(app, "id:source-nas")).not.toContain("不加入节点池");
-    await app.press("id:source-main-more");
-    expect((app.menu() ?? []).find(item => item.label === "自动更新 · 每 6 小时")?.checked).toBe(true);
+    await app.rightClick("id:source-main");
+    expect((app.menu() ?? []).map(item => item.label)).toEqual(["详细信息", "更新", "复制订阅链接", "编辑名称和地址…", "编辑覆写…", "使用它的规则", "加入节点池", "删除…"]);
     await app.chooseMenuItem("复制订阅链接");
     await app.waitFor("text:已复制订阅链接");
     expect(app.clipboard()).toBe("https://sub.example.com/s/7f3a");
+    await app.rightClick("id:source-nas");
+    expect((app.menu() ?? []).map(item => item.label)).not.toContain("更新");
+    expect((app.menu() ?? []).find(item => item.label === "加入节点池")?.checked).toBe(false);
+    await app.chooseMenuItem("加入节点池");
+    expect(name(app, "id:source-nas")).not.toContain("不加入节点池");
+    await app.rightClick("id:source-main");
+    await app.chooseMenuItem("详细信息");
+    await app.waitFor("id:source-page");
   });
 
   test("subscriptions: 删除… asks first, and 取消 keeps it", async () => {
@@ -126,30 +123,53 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:source-backup", { state: "gone" });
   });
 
-  test("subscriptions: a click uses a subscription; while combining, clicks switch several on", async () => {
+  test("subscriptions: a click uses a subscription and checks it; while combining, clicks switch several on", async () => {
     const app = await launch(platform);
     await show(app);
-    expect(name(app, "id:plan-cloud.example-0")).toContain("已启用");
+    const settle = () => app.clock!.runFor(600);
+    expect(name(app, "id:plan-cloud.example-0")).toContain("正在使用");
     await app.press("id:source-main");
-    expect(name(app, "id:source-main")).toContain("已启用");
-    expect(name(app, "id:plan-cloud.example-0")).not.toContain("已启用");
+    await settle();
+    expect(name(app, "id:source-main")).toContain("正在使用");
+    expect(name(app, "id:plan-cloud.example-0")).not.toContain("正在使用");
     await app.press("id:combine");
-    await app.waitFor("text:点订阅启用或停用，至少保留一个");
     await app.press("id:plan-cloud.example-0");
-    expect(name(app, "id:source-main")).toContain("已启用");
-    expect(name(app, "id:plan-cloud.example-0")).toContain("已启用");
+    await settle();
+    expect(name(app, "id:source-main")).toContain("正在使用");
+    expect(name(app, "id:plan-cloud.example-0")).toContain("正在使用");
     await app.press("id:plan-cloud.example-0");
+    await settle();
     await app.press("id:source-main");
-    expect(name(app, "id:source-main")).toContain("已启用");
+    await settle();
+    expect(name(app, "id:source-main")).toContain("正在使用");
   });
 
-  test("subscriptions: a row's chevron lists its nodes, and a node opens its form", async () => {
+  test("subscriptions: nodes sort by latency, unmeasured last, and the switch turns it off", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:plan-cloud.example-0-nodes");
+    await app.press("id:more-provider:Example Cloud:0");
+    await app.waitFor("id:node-provider:Example Cloud:0-7");
+    expect(name(app, "id:node-provider:Example Cloud:0-6")).toContain("186");
+    expect(name(app, "id:node-provider:Example Cloud:0-7")).toContain("超时");
+    await app.press("id:sort-latency");
+    await app.waitUntil(() => name(app, "id:node-provider:Example Cloud:0-6").includes("超时"));
+  });
+
+  test("subscriptions: a row's chevron lists four nodes, the rest on request, then its details", async () => {
     const app = await launch(platform);
     await show(app);
     expect(app.count("id:node-source:main-0")).toBe(0);
     await app.press("id:source-main-nodes");
     await app.waitFor("id:node-source:main-0");
     expect(app.accessibility("id:source-main-nodes")?.expanded).toBe(true);
+    expect(app.count("id:node-source:main-3")).toBe(1);
+    expect(app.count("id:node-source:main-4")).toBe(0);
+    expect(name(app, "id:more-source:main")).toContain("还有 20 个节点");
+    await app.press("id:more-source:main");
+    await app.waitFor("id:node-source:main-23");
+    await app.press("id:details-source:main");
+    await app.waitFor("id:source-page");
     await app.press("id:node-source:main-0");
     await app.waitFor("id:node-page");
   });
@@ -195,8 +215,8 @@ export function subscriptionsTests(platform: Platform) {
   test("subscriptions: the node form keeps shared fields when the protocol changes, and checks the port", async () => {
     const app = await launch(platform);
     await show(app);
-    await app.press("id:add-menu");
-    await app.chooseMenuItem("添加节点 > Shadowsocks");
+    await app.press("id:add-subscription");
+    await app.press("id:add-ss");
     await app.waitFor("id:node-page");
     await app.type("id:node-field-password", "example-password");
     await app.press("id:node-protocol");
@@ -217,8 +237,8 @@ export function subscriptionsTests(platform: Platform) {
   test("subscriptions: a node's IP version is automatic until chosen, and the choice is kept", async () => {
     const app = await launch(platform);
     await show(app);
-    await app.press("id:add-menu");
-    await app.chooseMenuItem("添加节点 > Trojan");
+    await app.press("id:add-subscription");
+    await app.press("id:add-trojan");
     await app.waitFor("id:node-field-ip-version >> text:自动");
     await app.type("id:node-name", "家里");
     await app.type("id:node-server", "home.example.net");
@@ -234,8 +254,8 @@ export function subscriptionsTests(platform: Platform) {
   test("subscriptions: a hand-added node opens for editing, saves its changes and deletes after asking", async () => {
     const app = await launch(platform);
     await show(app);
-    await app.press("id:add-menu");
-    await app.chooseMenuItem("添加节点 > Trojan");
+    await app.press("id:add-subscription");
+    await app.press("id:add-trojan");
     await app.type("id:node-name", "家里");
     await app.type("id:node-server", "home.example.net");
     await app.type("id:node-field-password", "example-password");
@@ -265,8 +285,8 @@ export function subscriptionsTests(platform: Platform) {
     const app = await launch(platform);
     await show(app);
     for (let round = 0; round < 2; round++) {
-      await app.press("id:add-menu");
-      await app.chooseMenuItem("添加节点 > Trojan");
+      await app.press("id:add-subscription");
+      await app.press("id:add-trojan");
       await app.type("id:node-name", "家里");
       await app.type("id:node-server", "home.example.net");
       await app.type("id:node-field-password", "example-password");
@@ -279,8 +299,8 @@ export function subscriptionsTests(platform: Platform) {
   test("subscriptions: 添加节点 opens a blank form of that protocol and saves into 手动添加的节点", async () => {
     const app = await launch(platform);
     await show(app);
-    await app.press("id:add-menu");
-    await app.chooseMenuItem("添加节点 > VLESS");
+    await app.press("id:add-subscription");
+    await app.press("id:add-vless");
     await app.waitFor("id:node-page");
     expect(app.enabled("id:save-node")).toBe(false);
     await app.type("id:node-name", "家里");
@@ -321,25 +341,24 @@ export function subscriptionsTests(platform: Platform) {
     expect(app.count("id:provider-cloud.example")).toBe(0);
   });
 
-  test("subscriptions: a provider's current plan updates now, and switches its automatic updates and their interval", async () => {
+  test("subscriptions: a provider's current plan updates now, and has no automatic updates of its own", async () => {
     const app = await launch(platform);
     await show(app);
     await app.press("id:account-cloud.example");
     await app.waitFor("id:provider-updates >> text:2小时前");
     await app.press("id:provider-update");
     await app.waitFor("id:provider-updates >> text:刚刚");
-    await app.waitFor("id:provider-interval >> text:每 12 小时");
-    await app.press("id:provider-interval");
-    await app.press("role:option[每天]");
-    await app.waitFor("id:provider-interval >> text:每天");
-    await app.press("id:provider-auto");
-    await app.waitFor("id:provider-interval", { state: "gone" });
+    expect(app.count("id:provider-auto")).toBe(0);
+    expect(app.count("id:provider-interval")).toBe(0);
   });
 
   test("subscriptions: with nothing yet, the empty page signs in to a provider and picks a plan", async () => {
     const app = await launch(platform, { samples: false });
     await show(app);
-    await app.waitFor("id:subscriptions-empty");
+    await app.waitFor("id:providers-empty");
+    expect(app.count("id:empty-add")).toBe(1);
+    expect(app.count("id:empty-trojan")).toBe(1);
+    expect(app.count("id:update-all")).toBe(0);
     await app.press("id:empty-sign-in");
     await app.waitFor("id:sign-in-page");
     await app.waitFor("id:directory-north.example.org");
@@ -359,8 +378,8 @@ export function subscriptionsTests(platform: Platform) {
   test("subscriptions: sign-in says how many tries are left, then stops the password after too many", async () => {
     const app = await launch(platform);
     await show(app);
-    await app.press("id:add-menu");
-    await app.chooseMenuItem("登录服务商…");
+    await app.press("id:add-subscription");
+    await app.press("id:add-provider");
     await app.waitFor("id:directory-cloud.example");
     expect(app.enabled("id:directory-cloud.example")).toBe(false);
     await app.press("id:directory-panel.example.com");
@@ -388,25 +407,25 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:provider-panel.example.com");
   });
 
-  test("subscriptions: the home's first-use card opens 从链接导入 empty, and the provider directory", async () => {
+  test("subscriptions: the home's first-use card opens the add page empty, and the provider directory", async () => {
     const app = await launch(platform, { samples: false }, { clipboard: "" });
     await app.press("role:button[导入订阅]");
-    await app.waitFor("id:link-dialog");
+    await app.waitFor("id:add-page");
     expect(app.value("id:link-url")).toBe("");
-    await app.press("role:button[取消]");
+    await app.press("id:add-cancel");
     await app.press("label:首页 >> nth=0");
     await app.press("role:button[登录服务商]");
     await app.waitFor("id:sign-in-page");
     await app.waitFor("id:directory-north.example.org");
   });
 
-  test("subscriptions: a link from the URL scheme opens 从链接导入 filled in", async () => {
+  test("subscriptions: a link from the URL scheme opens the add page filled in", async () => {
     const app = await launch(platform, {}, { urlScheme: "openweir://install-config?url=https%3A%2F%2Fsub.example.com%2Fs%2Fqr&name=%E5%B7%A5%E4%BD%9C" });
-    await app.waitFor("id:link-dialog");
+    await app.waitFor("id:add-page");
     expect(app.value("id:link-url")).toBe("https://sub.example.com/s/qr");
     expect(app.value("id:link-name")).toBe("工作");
     await app.waitFor("text:/^已识别：Clash 配置/");
-    await app.press("role:button[取消]");
+    await app.press("id:add-cancel");
     await app.openWithUrl("openweir://provider?url=https%3A%2F%2Fpanel.example.com");
     await app.waitFor("id:sign-in-page");
     await app.waitFor("id:sign-in-email");

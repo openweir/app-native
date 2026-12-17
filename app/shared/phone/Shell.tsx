@@ -10,7 +10,7 @@ import { ChoicePage, contentSpan, DetailRoot, GlassTabs, railWidth, verticalBar,
 import type { Skin } from "../../ui/skin";
 import { MobileHome } from "../home/MobileHome";
 import { MobileNodes, NodeGroupPage } from "../home/MobileNodes";
-import { NodePage } from "./NodePage";
+import { NodeDetailPage, NodePage } from "./NodePage";
 import { LiveGroupPage, LiveNodes } from "../home/LiveNodes";
 import type { Node } from "../fixtures/home";
 import type { Rule } from "../state/plans";
@@ -29,7 +29,7 @@ import { ExitsPage, GatePage, NetworkPage, NetworksPage, WarpPage } from "./Netw
 import { networkStore } from "../state/networks";
 import { createSettings } from "../state/settings";
 import type { DnsList } from "../state/dns";
-import { AddPage, AddTypePage, NodesImportPage, PhoneSubscriptions, SourceEditPage, SourcePage } from "./Subscriptions";
+import { AddPage, AddTypePage, NodesImportPage, OverridePage, PhoneSubscriptions, SourceEditPage, SourcePage } from "./Subscriptions";
 import { PerAppPage } from "./PerApp";
 import { AdaptiveFrame, DetailPlaceholder, NodePanel, panelRoom } from "./Adaptive";
 import type { WindowLayout } from "./layout";
@@ -80,6 +80,8 @@ export function PhoneShell(props: {
   const provider = signal("");
   const node = signal<Node | null>(null);
   const nodeSource = signal("");
+  const override = signal("");
+  const overrideTitle = () => override() === "global" ? "" : profiles().find(item => item.key === override() || item.key === `source:${override()}`)?.title ?? "";
   const newProtocol = signal("ss");
   const nodeGroup = signal(0);
   const liveGroup = signal("");
@@ -177,8 +179,10 @@ export function PhoneShell(props: {
     <If when={home.tab() !== 4} else={<PhoneSubscriptions bottom={bottom()} addProvider={() => fromList("providers")}
       openSource={id => { source.set(id); fromList("source"); }} openAdd={value => { prefill.set(value ?? ""); fromList("add"); }}
       openNodes={value => { prefill.set(value ?? ""); fromList("nodes-import"); }} openAddType={() => fromList("add-type")}
-      openProvider={host => { provider.set(host); fromList("provider"); }} inspect={(server, subscription) => { node.set(server); nodeSource.set(subscription); fromList("node"); }}
-      editSource={id => { source.set(id); fromList("source-edit"); }} />}>
+      openProvider={host => { provider.set(host); fromList("provider"); }} inspect={(server, subscription) => { node.set(server); nodeSource.set(subscription); fromList("node-detail"); }}
+      editSource={id => { source.set(id); fromList("source-edit"); }}
+      newNode={protocol => { node.set(null); newProtocol.set(protocol); fromList("node"); }}
+      openOverride={scope => { override.set(scope); fromList("override"); }} openRules={() => select({ index: tabs.indexOf(1) })} />}>
       <PhoneSettings skin={props.skin} state={settingsState} bottom={bottom()} choose={request => { choice.set(request); fromList("choice"); }} open={fromList} />
     </If>
   </If>;
@@ -246,16 +250,21 @@ export function PhoneShell(props: {
       if (route === "plan-name") return <NavPage headerVisible={false}><PlanNamePage mode={naming()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "plan-group") return <NavPage headerVisible={false}><PlanGroupPage home={home} back={() => nav.pop()} bottom={bottom()} editGroup={openGroup} /></NavPage>;
       if (route === "connection") return <NavPage headerVisible={false}><ConnectionPage detail={connection()!} back={() => nav.pop()} bottom={bottom()} addRule={ruleFor} /></NavPage>;
-      if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} subscription={nodeSource()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()} /></NavPage>;
+      if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} subscription={nodeSource()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()}
+        saved={server => node.set(server)} /></NavPage>;
       if (route === "choice") return <NavPage headerVisible={false}><ChoicePage request={choice()!} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "rule") return <NavPage headerVisible={false}><RulePage index={rule()} prefill={rulePrefill()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
-      if (route === "source") return <NavPage headerVisible={false}><SourcePage id={source()} back={() => nav.pop()} bottom={bottom()} openEdit={() => nav.push("source-edit")} /></NavPage>;
+      if (route === "source") return <NavPage headerVisible={false}><SourcePage id={source()} back={() => nav.pop()} bottom={bottom()} openEdit={() => nav.push("source-edit")}
+        openOverride={scope => { override.set(scope); nav.push("override"); }} openProvider={host => { provider.set(host); nav.push("provider"); }} /></NavPage>;
+      if (route === "override") return <NavPage headerVisible={false}><OverridePage scope={override()} title={overrideTitle()} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
+      if (route === "node-detail") return <NavPage headerVisible={false}><NodeDetailPage server={node()!} subscription={nodeSource()} back={() => nav.pop()} bottom={bottom()}
+        edit={() => nav.push("node")} /></NavPage>;
       if (route === "provider") return <NavPage headerVisible={false}><ProviderPage host={provider()} back={() => nav.pop()} bottom={bottom()} push={push} choose={choose} /></NavPage>;
       if (route === "source-edit") return <NavPage headerVisible={false}><SourceEditPage id={source()} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
-      if (route === "add-type") return <NavPage headerVisible={false}><AddTypePage back={() => nav.pop()} bottom={bottom()}
-        addProvider={() => nav.push("providers")} openLink={() => openAdd()} openNodes={() => openNodes()} newNode={protocol => { node.set(null); newProtocol.set(protocol); nav.push("node"); }} /></NavPage>;
-      if (route === "add") return <NavPage headerVisible={false}><AddPage prefill={prefill()} back={() => nav.pop()} done={() => nav.popToRoot()} bottom={bottom()} choose={choose}
-        addProvider={() => nav.push("providers")} openNodes={() => openNodes()} /></NavPage>;
+      if (route === "add-type") return <NavPage headerVisible={false}><AddTypePage back={() => nav.pop()} bottom={bottom()} done={() => nav.popToRoot()}
+        addProvider={() => nav.push("providers")} openLink={() => openAdd()} openNodes={value => openNodes(value)} newNode={protocol => { node.set(null); newProtocol.set(protocol); nav.push("node"); }} /></NavPage>;
+      if (route === "add") return <NavPage headerVisible={false}><AddPage prefill={prefill()} back={() => nav.pop()} done={() => nav.popToRoot()} bottom={bottom()}
+        addProvider={() => nav.push("providers")} openNodes={value => openNodes(value)} newNode={protocol => { node.set(null); newProtocol.set(protocol); nav.push("node"); }} /></NavPage>;
       if (route === "nodes-import") return <NavPage headerVisible={false}><NodesImportPage prefill={prefill()} back={() => nav.pop()} done={() => nav.popToRoot()} bottom={bottom()} /></NavPage>;
       if (route === "group") return <NavPage headerVisible={false}><GroupPage name={group()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "providers") return <NavPage headerVisible={false}><Directory bottom={bottom()} push={push} back={() => nav.pop()} /></NavPage>;

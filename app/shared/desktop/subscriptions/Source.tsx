@@ -1,98 +1,108 @@
-import { View } from "nsh";
-import { ActionRow, Badge, Button, IconButton, Label, MenuButton, metrics, os, Page, Row, Section, SelectRow, SwitchRow, ToolbarGroup } from "../../../ui/Desktop";
-import { Banner } from "../../../ui/DesktopInputs";
-import { Meter } from "../../../ui/DesktopItems";
+import { signal, View } from "nsh";
+import { Button, Label, MenuButton, narrow, os, Page, Row, Section, SwitchRow, ToolbarGroup } from "../../../ui/Desktop";
+import { Banner, BannerText } from "../../../ui/DesktopInputs";
+import { SearchField } from "../../../ui/DesktopSearch";
+import { accountStore } from "../../state/account";
 import { overrideStore } from "../../state/overrides";
 import { subscriptionStore } from "../../state/subscriptions";
-import { bilingual } from "../../strings/feedback";
-import { hourChoices, phoneSubscriptionStrings, subscriptionStrings } from "../../strings/subscriptions";
-import { ago } from "../../live";
-import { bytes, day, unlimited } from "../../traffic";
-import { sourceName, sourceOrigin, type SubscriptionsUi } from "./controller";
-import { NodeRows } from "./List";
+import { planDetail, shortDate, sourceDetail, type Detail } from "../../state/subscriptionView";
+import { byLatency, profiles } from "../../home/profiles";
+import { nodeLabel } from "../../home/label";
+import { bilingual, common, say } from "../../strings/feedback";
+import { subscriptionStrings } from "../../strings/subscriptions";
 import { zh as home } from "../../zh";
+import { type SubscriptionsUi } from "./controller";
+import { NodeRows } from "./List";
 import { s } from "./strings";
 
 const words = bilingual(subscriptionStrings);
-const t = bilingual(phoneSubscriptionStrings);
 
 export function SourcePage(props: { ui: SubscriptionsUi; id: string }) {
   const ui = props.ui;
-  const store = subscriptionStore;
-  const row = () => store.listSubscriptions().find(item => item.id === props.id) ?? null;
-  const link = () => row()?.kind === "link";
-  const updated = () => !row() ? "" : row()!.state === "updating" ? words.updating : row()!.updatedAt ? ago(row()!.updatedAt!)
-    : row()!.updated < 0 ? t.whenNow : t.when[row()!.updated] ?? "";
-  const usage = () => row()?.traffic;
+  const plan = props.id.startsWith("provider:");
+  const row = () => plan ? null : subscriptionStore.listSubscriptions().find(item => item.id === props.id) ?? null;
+  const item = () => plan ? profiles().find(entry => entry.key === props.id) ?? null : null;
+  const account = () => item() ? accountStore.listAccounts().find(entry => entry.provider.host === item()!.host) ?? null : null;
+  const entitlement = () => account()?.subscriptions.find(entry => entry.id === item()!.plan) ?? null;
+  const detail = (): Detail | null => row() ? sourceDetail(row()!) : item() ? planDetail(item()!, host => ui.nav.push("provider", host)) : null;
+  const inUse = () => !!detail() && ui.isUsed(detail()!.key);
+  const query = signal("");
+  const nodes = () => {
+    const list = byLatency(detail()?.list ?? []);
+    const text = query().trim().toLowerCase();
+    return text ? list.filter(node => [nodeLabel(node.name), node.region.name, node.protocol].some(part => part.toLowerCase().includes(text))) : list;
+  };
+  const menu = () => row() ? ui.sourceMenu(row()!, true) : account() && entitlement() ? ui.planMenu(account()!, entitlement()!, true) : [];
   const parents = () => [{ label: s.title, onPress: () => ui.nav.popTo(1) }];
-  const actions = () => <If when={row()}><ToolbarGroup>
-    <If when={link()}>
-      <Button id="source-update" label={s.update} icon="refresh" busy={row()!.state === "updating"} caption={row()!.state === "updating" ? s.updating : s.update}
-        onPress={() => void store.update(row()!)} />
+  const failure = () => detail()!.broken ? words.expiredLink : words.failed;
+  const edit = () => ui.editDialog.set(row() ? { kind: "source", id: props.id } : { kind: "plan", host: account()!.provider.host, id: entitlement()!.id });
+  const actions = () => <If when={detail()}><ToolbarGroup>
+    <If when={detail()!.update}>
+      <Button id="source-update" label={s.update} icon="refresh" busy={detail()!.updating} caption={detail()!.updating ? s.updating : s.update}
+        onPress={() => detail()!.update!()} />
     </If>
-    <MenuButton id="source-more" label={s.more(sourceName(row()!))} icon="more" iconOnly items={() => ui.sourceMenu(row()!, true)} />
+    <MenuButton id="source-more" label={s.more(detail()!.title)} icon="more" iconOnly items={menu} />
   </ToolbarGroup></If>;
-  return <Page title={row() ? sourceName(row()!) : ""} parents={parents()} id="source-page" actions={actions()}>
-    <If when={row()}>
-      <If when={row()!.state === "broken"}>
-        <Banner id="source-broken" tone="bad" title={s.unusable} action={{ label: s.edit, onPress: () => ui.editDialog.set({ kind: "source", id: props.id }) }} />
-      </If>
-      <If when={row()!.state === "warning"}>
-        <Banner id="source-warning" tone="warn" title={s.updateFailed} action={{ label: s.retry, onPress: () => void store.update(row()!) }} />
-      </If>
-      <If when={row()!.droppedEdits}>
-        <Banner id="source-dropped-edits" tone="info" title={home.droppedEdits(row()!.droppedEdits!)} />
-      </If>
-      <Section list id="source-facts">
-        <If when={usage()}>
-          <Row title={s.usage} value={usage()!.total ? s.usedOf(bytes(usage()!.upload + usage()!.download), bytes(usage()!.total)) : `${bytes(usage()!.upload + usage()!.download)} / ${unlimited}`} />
-          <If when={usage()!.total}>
-            <View style={{ paddingHorizontal: metrics.inset, paddingBottom: metrics.inset }}>
-              <Meter value={(usage()!.upload + usage()!.download) / usage()!.total * 100} label={s.usage} />
-            </View>
-          </If>
-          <Row title={s.expires} value={usage()!.expire ? day(usage()!.expire) : unlimited} />
-        </If>
-        <Row title={s.nodes} value={s.nodeCount(row()!.nodes)} />
-        <Row title={s.source} value={row()!.kind === "file" ? `${s.local} · ${sourceOrigin(row()!)}` : sourceOrigin(row()!)}>
-          <If when={row()!.kind === "file"}><Badge label={s.fileTag} /></If>
-        </Row>
-        <Row title={s.updatedAt} value={updated()} />
-      </Section>
-      <If when={row()!.url}>
-        <Section title={s.url}>
-          <Row title={row()!.url!} id="source-url">
-            <IconButton id="source-copy" label={s.copy} icon="copy" onPress={() => void ui.copy(row()!.url!)} size={os === "macos" ? 22 : undefined} />
-          </Row>
-        </Section>
-      </If>
-      <Section>
-        <If when={link()}>
-          <SwitchRow id="source-auto" title={s.autoUpdate} icon="clock" checked={row()!.autoUpdate !== false}
-            onChange={on => store.configure(props.id, { autoUpdate: on, inPool: row()!.inPool })} />
-          <If when={row()!.autoUpdate !== false}>
-            <SelectRow id="source-interval" title={s.interval} nested value={String(row()!.hours ?? 24)}
-              options={hourChoices(row()!.hours).map(hours => ({ value: String(hours), label: words.every(hours) }))}
-              onChange={value => store.configure(props.id, { hours: Number(value) })} />
-          </If>
-        </If>
-        <SwitchRow id="source-pool" title={s.poolRow} subtitle={s.poolNote} icon="layers" checked={row()!.inPool !== false}
-          onChange={on => store.configure(props.id, { autoUpdate: row()!.autoUpdate, inPool: on })} />
-      </Section>
-      <Section>
-        <Row id="source-override" title={s.overrideRow} icon="terminal" value={overrideStore.has(props.id) ? s.set : s.notSet}
-          onPress={() => ui.overrideDialog.set({ scope: props.id, name: sourceName(row()!) })} />
-        <Row id="source-rules" title={s.rules} icon="routes" chevron disabled={row()!.kind === "text"} onPress={() => ui.app.go(1)} />
-        <Row id="source-edit" title={s.edit} icon="pencil" onPress={() => ui.editDialog.set({ kind: "source", id: props.id })} />
-      </Section>
-      <Section title={s.nodeCount(row()!.nodes)} list>
-        <NodeRows ui={ui} subscription={`source:${props.id}`} count={row()!.nodes} />
-      </Section>
-      <Section>
-        <ActionRow id="source-delete" title={s.deleteAction} subtitle={s.deleteBody(row()!.nodes)} icon="trash" label={s.remove} variant="danger"
-          onPress={() => void ui.remove(row()!)} />
+
+  const info = () => <View class="flex-1 min-w-0" style={{ gap: os === "windows" ? 4 : 12, minWidth: 280 }}>
+    <If when={detail()!.failed || detail()!.broken}>
+      <Banner id="source-failed" tone={detail()!.broken ? "bad" : "warn"} title={failure()}
+        action={detail()!.update && !detail()!.updating ? { label: s.retry, onPress: () => detail()!.update!() } : undefined}>
+        <If when={!detail()!.broken}><BannerText>{words.expiredLink}</BannerText></If>
+      </Banner>
+    </If>
+    <If when={detail()!.dropped}>
+      <Banner id="source-dropped-edits" tone="info" title={home.droppedEdits(detail()!.dropped!)} />
+    </If>
+    <If when={detail()!.total}>
+      <Section list id="source-usage">
+        <Row title={words.usage} subtitle={[`${detail()!.used} / ${detail()!.total} GB`, detail()!.expires ? words.expiresOn(shortDate(detail()!.expires!)) : ""].filter(Boolean).join(" · ")}
+          value={`${Math.round(detail()!.used! / detail()!.total! * 100)}%`} icon="activity" />
       </Section>
     </If>
-    <If when={!row()}><Label tone="muted">{words.broken}</Label></If>
+    <Section list id="source-facts">
+      <Row id="source-origin" title={words.source} subtitle={detail()!.source} icon="link"
+        onPress={detail()!.sourcePress} chevron={!!detail()!.sourcePress}>
+        <If when={(detail()!.failed || detail()!.broken) && row()?.url !== undefined} else={
+          <If when={detail()!.url}><Button id="source-copy" label={words.copyShort} variant="ghost" size="small" onPress={() => void ui.copy(detail()!.url!)} /></If>
+        }>
+          <Button id="source-edit-link" label={words.editShort} variant="ghost" size="small" onPress={edit} />
+        </If>
+      </Row>
+      <Row id="source-updated" title={words.updatedAt} subtitle={detail()!.updated} icon="clock" />
+      <If when={!detail()!.total && detail()!.expires}>
+        <Row title={words.expires} subtitle={detail()!.expires!} icon="bell" />
+      </If>
+      <If when={detail()!.setPool}>
+        <SwitchRow id="source-pool" title={s.poolRow} subtitle={s.poolNote} icon="layers"
+          checked={!!detail()!.pool} onChange={on => detail()!.setPool!(on)} />
+      </If>
+    </Section>
+    <Section list id="source-actions">
+      <Row id="source-override" title={words.editOverride} subtitle={overrideStore.has(detail()!.scope) ? s.set : s.notSet} chevron
+        icon="terminal" onPress={() => ui.overrideDialog.set({ scope: detail()!.scope, name: detail()!.title })} />
+      <If when={row()?.kind !== "text"}>
+        <Row id="source-rules" title={s.rules} chevron icon="routes" onPress={() => ui.app.go(1)} />
+      </If>
+    </Section>
+  </View>;
+
+  const list = () => <View class="min-w-0" style={{ flex: 1.2, gap: os === "windows" ? 4 : 10, minWidth: 300 }}>
+    <SearchField id="source-search" label={words.search} placeholder={words.search} clearLabel={say(common.clear)} value={query()} onChange={query.set} />
+    <If when={nodes().length} else={<Label tone="muted">{home.empty}</Label>}>
+      <Section list id="source-nodes">
+        <NodeRows ui={ui} subscription={detail()!.key} count={detail()!.nodes} nodes={nodes()} all={!!query().trim()} />
+      </Section>
+    </If>
+  </View>;
+
+  return <Page title={detail()?.title ?? ""} caption={detail() ? [words.nodes(detail()!.nodes), inUse() ? words.inUse : ""].filter(Boolean).join(" · ") : undefined}
+    parents={parents()} id="source-page" actions={actions()} width="wide">
+    <If when={detail()} else={<Label tone="muted">{words.broken}</Label>}>
+      <View class={narrow() ? "" : "flex-row items-start"} style={{ gap: os === "windows" ? 16 : 12 }}>
+        {info()}
+        {list()}
+      </View>
+    </If>
   </Page>;
 }

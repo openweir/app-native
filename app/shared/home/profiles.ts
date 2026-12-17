@@ -5,7 +5,7 @@ import { cities, nodes, regions, type Node } from "../fixtures/home";
 import { accountStore } from "../state/account";
 import { planStore } from "../state/plans";
 import { profileView, subscriptionStore } from "../state/subscriptions";
-import { business, call } from "../live";
+import { business, call, codeOf, preferences } from "../live";
 import { businessHome } from "./business";
 import { bilingual } from "../strings/feedback";
 import { accountStrings } from "../strings/account";
@@ -151,4 +151,52 @@ function makeNodes(key: string, count: number): Node[] {
     const latency = region.index === 3 && index % 3 === 0 ? null : [32, 48, 96, 70, 186][region.index] + (index * 7) % 30;
     return { region, name: `${cities[region.index]} ${String(seen[region.index]).padStart(2, "0")}`, protocol: kinds[(index + seed) % kinds.length], latency };
   });
+}
+
+const sortChoice = signal<boolean | null>(null);
+export const sortByLatency = () => sortChoice() ?? preferences()?.sortByLatency ?? true;
+export function setSortByLatency(on: boolean) {
+  sortChoice.set(on);
+  const api = business();
+  if (!api) return;
+  void api.Settings.update({ sortByLatency: on }).catch(error => console.error(`sort by latency: ${codeOf(error)}`))
+    .finally(() => { if (untracked(sortChoice) === on) sortChoice.set(null); });
+}
+const unmeasured = (node: Node) => node.latency == null || node.latency <= 0 ? Infinity : node.latency;
+export const byLatency = (list: Node[]) => !sortByLatency() ? list
+  : [...list].sort((a, b) => { const x = unmeasured(a), y = unmeasured(b); return x === y ? 0 : x < y ? -1 : 1; });
+
+export interface UpdateJob { key: string; run: () => Promise<unknown> }
+function createUpdateQueue(parallel = 2) {
+  const state = signal<{ total: number; done: number; waiting: string[]; running: string[] } | null>(null);
+  async function run(jobs: UpdateJob[]) {
+    if (state() || !jobs.length) return;
+    state.set({ total: jobs.length, done: 0, waiting: jobs.map(job => job.key), running: [] });
+    const queue = [...jobs];
+    const lane = async () => {
+      for (let job = queue.shift(); job; job = queue.shift()) {
+        const key = job.key;
+        state.update(now => now && { ...now, waiting: now.waiting.filter(item => item !== key), running: [...now.running, key] });
+        try { await job.run(); }
+        catch (error) { console.error(`update ${key}: ${codeOf(error)}`); }
+        finally { state.update(now => now && { ...now, done: now.done + 1, running: now.running.filter(item => item !== key) }); }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(parallel, jobs.length) }, lane));
+    state.set(null);
+  }
+  return {
+    run, progress: () => state(),
+    waiting: (key: string) => !!state()?.waiting.includes(key),
+    running: (key: string) => !!state()?.running.includes(key),
+  };
+}
+export const updateQueue = createUpdateQueue();
+export const accountKey = (host: string) => `account:${host}`;
+export function updateEverything(refresh: (host: string) => Promise<unknown> = host => accountStore.refresh(host)) {
+  return updateQueue.run([
+    ...accountStore.listAccounts().map(account => ({ key: accountKey(account.provider.host), run: () => refresh(account.provider.host) })),
+    ...subscriptionStore.listSubscriptions().filter(row => row.kind === "link" && row.state !== "updating")
+      .map(row => ({ key: `source:${row.id}`, run: () => subscriptionStore.update(row) })),
+  ]);
 }
