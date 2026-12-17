@@ -40,6 +40,18 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.accessibility(`label:${zh.test}`)?.disabled).not.toBe(true);
   });
 
+  test("the map's exit labels name the node in use with its latency", async () => {
+    const app = await launch();
+    await app.press("id:connect");
+    await app.clock!.runFor(1000);
+    const tokyo = `label:${zh.mapRegion(`${cities[1]} 03`, "48 ms")}`;
+    expect(app.shows(tokyo)).toBe(true);
+    await app.press(`label:${zh.modes.global}`);
+    await app.clock!.runFor(300);
+    expect(app.shows(tokyo)).toBe(true);
+    expect(app.shows(`label:${zh.mapRegion(`${cities[0]} 01`, "32 ms")}`)).toBe(false);
+  });
+
   test("cancel, change mode, select a timeout and recover", async () => {
     const app = await launch();
     await app.press("id:connect");
