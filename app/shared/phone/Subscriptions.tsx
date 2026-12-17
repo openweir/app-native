@@ -1,34 +1,78 @@
 import { feel } from "../../ui/feel";
-import { host, signal, Text, token, untracked, View, Clipboard } from "nsh";
+import { createMotion, effect, host, platform, signal, Text, token, untracked, View } from "nsh";
 import { Button, Input, ContextMenu } from "nsh/base";
+import type { JSX } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
 import { Flag } from "../../ui/Flag";
-import { BarAction, CardHead, cardLayout, Cell, Chip, type Choice, CollapsingPage, ConfirmSheet, FieldCell, SwipeRow, GlassButton, glyphs, Group, IconTile, PillButton, InfoButton, Latency, ListRow, Toggle, UpdateButton, UsageBar } from "../../ui/Mobile";
+import { BarAction, Cell, CollapsingPage, ConfirmSheet, FieldCell, GlassButton, glyphs, Group, IconTile, Latency, PillButton, SwipeRow, TextBlockCell, Toggle, UsageBar } from "../../ui/Mobile";
 import { PaneSelection } from "../../ui/Material";
-import { nodes, type Node } from "../fixtures/home";
-import { activationError, combine, isUsed, nodesOf, profiles, setCombine, useProfile } from "../home/profiles";
-import { protocols, unsupported } from "../protocols";
-import { trafficLine, unlimited } from "../traffic";
-import { accountStore } from "../state/account";
-import type { JSX } from "nsh/types";
-import { zh as home } from "../zh";
+import type { Node } from "../fixtures/home";
+import type { AccountData } from "../fixtures/account";
 import type { Source } from "../fixtures/subscriptions";
-import { GLOBAL, overrideStore } from "../state/overrides";
+import { accountKey, activationError, byLatency, combine, isUsed, nodesOf, profiles, setCombine, setSortByLatency, sortByLatency, updateEverything, updateQueue, useProfile, type Profile } from "../home/profiles";
+import { nodeLabel } from "../home/label";
+import { protocols, unsupported } from "../protocols";
+import { accountStore } from "../state/account";
+import { check, GLOBAL, overrideStore } from "../state/overrides";
 import { subscriptionStore } from "../state/subscriptions";
+import { accountStrings } from "../strings/account";
 import { bilingual, common, say } from "../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
-import { ProviderAccounts, ProviderLogo } from "./Account";
-import { ago, BusinessError } from "../live";
-import { nodeLabel } from "../home/label";
+import { zh as home } from "../zh";
+import { BusinessError } from "../live";
+import { ProviderBadge, ProviderStack } from "./Account";
+import { marks } from "./marks";
+import { planDetail, planLine, regionSummary, sourceDetail, sourceLine, sourceTitle, type Detail } from "../state/subscriptionView";
+import { s as overrideWords } from "../desktop/subscriptions/strings";
 
 const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
 const words = bilingual(subscriptionStrings);
 const t = bilingual(phoneSubscriptionStrings);
-type Interval = keyof typeof t.intervals;
+const w = bilingual(accountStrings);
 
-const cities: Record<string, string> = { 香港: "HK", 东京: "JP", 新加坡: "SG", 台北: "TW", 洛杉矶: "US" };
-const flagOf = (label: string) => cities[Object.keys(cities).find(city => label.startsWith(city)) ?? ""] ?? null;
+const android = platform.os === "android";
+const tile = 28;
+const slot = 28;
+const shown = 4;
+
+function Spin(props: { on: boolean; children: JSX.Element }) {
+  const motion = createMotion();
+  effect(() => { if (props.on) motion.play("spin"); else motion.reset(); });
+  return <View style={motion.style}>{props.children}</View>;
+}
+
+export function TrailButton(props: { label: string; path: string; spinning?: boolean; onPress: () => void; testID?: string }) {
+  return <Button testID={props.testID} accessibilityLabel={props.label} onPress={props.onPress} disabled={props.spinning}
+    class="items-center justify-center active:opacity-60" style={{ width: slot, alignSelf: "stretch" }}>
+    <Spin on={!!props.spinning}><Glyph path={props.path} size={20} weight={1.9} color={token("primary")} /></Spin>
+  </Button>;
+}
+
+function Mark(props: { on: boolean }) {
+  return <View class="items-center justify-center" style={{ width: android ? 24 : slot }}>
+    <If when={props.on}>
+      <View testID="in-use" accessibilityLabel={words.inUse}><Glyph path={glyphs.check} size={20} weight={2.4} color={token("primary")} /></View>
+    </If>
+  </View>;
+}
+
+function Lead(props: { children: JSX.Element }) {
+  return <View class="items-center justify-center" style={{ width: tile, alignSelf: "stretch" }}>{props.children}</View>;
+}
+
+function Expander(props: { open: boolean; label: string; onPress: () => void; testID?: string }) {
+  return <Button testID={props.testID} accessibilityLabel={props.label} expanded={props.open} onPress={props.onPress}
+    class="items-center justify-center active:opacity-60" style={{ width: tile, alignSelf: "stretch" }}>
+    <Glyph path={props.open ? glyphs.down : glyphs.forward} size={android ? 20 : 17} weight={2} color={token("muted-foreground")} />
+  </Button>;
+}
+
+function ToggleRow(props: { title: string; note: string; path: string; tint: Parameters<typeof token>[0]; checked: boolean; onChange: (on: boolean) => void; divider?: boolean }) {
+  return <Cell title={props.title} note={props.note} divider={props.divider} tile={<IconTile path={props.path} tint={String(token(props.tint))} size={tile} />}
+    onPress={() => { feel.select(); props.onChange(!props.checked); }}
+    trailing={<Toggle checked={props.checked} label={props.title} onChange={props.onChange} />} />;
+}
 
 export function PhoneSubscriptions(props: {
   bottom: number; addProvider: () => void; openSource: (id: string) => void;
@@ -38,12 +82,27 @@ export function PhoneSubscriptions(props: {
   openProvider: (host: string) => void;
   inspect: (server: Node, subscription: string) => void;
   editSource?: (id: string) => void;
+  newNode?: (protocol: string) => void;
+  openOverride?: (scope: string) => void;
+  openRules?: () => void;
 }) {
   const store = subscriptionStore;
   const rows = () => store.listSubscriptions();
-  const name = (row: Source) => row.name || words.names[row.nameKey ?? 0];
-  const openSource = props.openSource;
-  const editSource = props.editSource;
+  const accounts = () => accountStore.listAccounts();
+  const count = () => profiles().length;
+  const open = signal<string[]>([]);
+  const whole = signal<string[]>([]);
+  const removing = signal<Source | null>(null);
+  const refreshing = signal<string[]>([]);
+  const error = signal("");
+  const pane = PaneSelection();
+  const opening = (title: string, go: () => void) => { pane?.choose(title); go(); };
+  const flip = (list: typeof open, key: string) => list.update(items => items.includes(key) ? items.filter(item => item !== key) : [...items, key]);
+  async function refresh(host: string) {
+    if (refreshing().includes(host)) return;
+    refreshing.update(list => [...list, host]);
+    try { await accountStore.refresh(host); } finally { refreshing.update(list => list.filter(item => item !== host)); }
+  }
   async function scan() {
     let value: string | null;
     try { value = await host.call("scanCode", null, { timeout: 0 }) as string | null; }
@@ -51,108 +110,143 @@ export function PhoneSubscriptions(props: {
     if (!value) return;
     if (/^https?:\/\//i.test(value)) props.openAdd(value); else props.openNodes(value);
   }
-
-  const accounts = () => accountStore.listAccounts();
-  const removing = signal<Source | null>(null);
-  const updateAll = () => Promise.all([
-    ...accountStore.listAccounts().map(account => accountStore.refresh(account.provider.host)),
-    ...store.listSubscriptions().filter(row => row.kind === "link").map(row => store.update(row)),
-  ]);
-  const refreshing = signal("");
-  async function refresh(host: string) {
-    refreshing.set(host);
-    try { await accountStore.refresh(host); } finally { refreshing.set(""); }
+  async function importFile() {
+    error.set("");
+    try { await store.importFile(words.formats); } catch (failure) { error.set(refusal(failure, words.unsupported)); }
   }
-  const open = signal<string[]>([]);
-  const pane = PaneSelection();
-  const opening = (title: string, go: () => void) => { pane?.choose(title); go(); };
-  const toggle = (key: string) => open.update(list => list.includes(key) ? list.filter(item => item !== key) : [...list, key]);
-  const providerRows = () => profiles().filter(item => item.key.startsWith("provider:"));
-  const count = () => providerRows().length + rows().length;
-  const inUse = (key: string) => isUsed(key);
+  const details = (key: string, title: string) => opening(title, () => props.openSource(key.startsWith("source:") ? key.slice(7) : key));
 
-  function Nodes(props: { key: string; count: number }) {
-    return <Each of={nodesOf(props.key, props.count)}>{server =>
-      <ListRow title={nodeLabel(server().name)} detail={server().edited ? `${server().protocol} · ${home.editedNode}` : server().protocol} inset={cardLayout.front + 5} divider right={cardLayout.right} compact onPress={server().editable === false ? undefined : () => inspect(server(), props.key)}
-        leading={<Flag code={server().region.code} size={22} ring={token("flag-ring")} />}
-        trailing={<View class="flex-row items-center gap-1">
-          <Latency value={server().latency} timeout={home.timeout} size={12} />
-          <If when={server().editable !== false}>
-            <InfoButton label={`${nodeLabel(server().name)} ${home.details}`} onPress={() => inspect(server(), props.key)} />
-          </If>
-        </View>} />
-    }</Each>;
-  }
-  const inspect = props.inspect;
-
-  function Head(props: {
-    keyName: string; title: string; stats: string; inUse: boolean; tags?: JSX.Element;
-    updating: boolean; update: () => void; info?: () => void;
-  }) {
-    const index = () => profiles().findIndex(item => item.key === props.keyName);
-    return <CardHead title={props.title} stats={props.stats} opened={open().includes(props.keyName)} toggle={() => toggle(props.keyName)}
-      chosen={props.inUse} chosenLabel={t.inUse} choose={index() < 0 ? undefined : () => useProfile(props.keyName)} open={props.info} openLabel={t.details} tags={props.tags}
-      trailing={<>
-        <UpdateButton label={t.update} updating={props.updating} onPress={props.update} />
-      </>} />;
-  }
-
-  function ProviderRow(props: { item: ReturnType<typeof profiles>[number]; first: boolean; openProvider: (host: string) => void }) {
-    const key = () => props.item.key;
-    const plan = () => accountStore.listAccounts().find(account => account.provider.host === props.item.host)?.subscriptions.find(sub => sub.id === props.item.plan);
-    const refreshing = () => !!plan()?.updating;
-    const stats = () => props.item.traffic ? trafficLine(props.item.traffic, t.traffic) : "";
-    const update = () => props.item.host != null && props.item.plan != null ? accountStore.updatePlan(props.item.host, props.item.plan) : Promise.resolve();
+  function Nodes(p: { keyName: string; count: number; title: string }) {
+    const list = () => byLatency(nodesOf(p.keyName, p.count));
+    const visible = () => whole().includes(p.keyName) ? list() : list().slice(0, shown);
+    const rest = () => list().length - visible().length;
     return <>
-      <ContextMenu title={props.item.title} items={[
-        { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
-        { id: "details", label: home.details, icon: "info.circle" },
-      ]} onSelect={({ id }) => id === "update" ? void update() : opening(props.item.title, () => props.openProvider(props.item.host ?? ""))}
-        trigger={<Head keyName={key()} title={props.item.title} stats={stats()} inUse={inUse(key())} updating={refreshing()} update={() => void update()}
-          info={() => props.openProvider(props.item.host ?? "")} />} />
-      <If when={open().includes(key())}><Nodes key={key()} count={props.item.nodes ?? nodes.length} /></If>
+      <Each of={visible()} key={node => node.name}>{node =>
+        <Cell title={nodeLabel(node().name)} note={node().edited ? `${node().protocol} · ${home.editedNode}` : node().protocol} divider
+          tile={<Lead><Flag code={node().region.code} size={22} ring={token("flag-ring")} /></Lead>}
+          trailing={<Latency value={node().latency} timeout={home.timeout} size={15} />}
+          onPress={node().editable === false ? undefined : () => props.inspect(node(), p.keyName)} />
+      }</Each>
+      <If when={rest() > 0}>
+        <Cell title={words.moreNodes(rest())} accent divider onPress={() => flip(whole, p.keyName)}
+          tile={<Lead><Text class="text-faint text-[15px] tracking-widest">···</Text></Lead>} />
+      </If>
+      <Cell testID="subscription-details" title={words.detailsRow} divider chevron onPress={() => details(p.keyName, p.title)}
+        tile={<IconTile path={glyphs.info} tint={token("tile-blue")} size={tile} />} />
     </>;
   }
 
-  function Row(props: { row: Source; first: boolean }) {
-    const row = () => props.row;
+  function PlanRow(p: { item: Profile; account: AccountData; divider: boolean }) {
+    const key = () => p.item.key;
+    const host = () => p.account.provider.host;
+    const plan = () => accountStore.listAccounts().find(account => account.provider.host === host())?.subscriptions.find(sub => sub.id === p.item.plan);
+    const line = () => plan() ? planLine(plan()!) : { text: p.item.usage ?? "", warn: false };
+    const update = () => p.item.plan != null ? void accountStore.updatePlan(host(), p.item.plan) : undefined;
+    const select = (id: string) => {
+      if (id === "details") details(key(), p.item.title);
+      else if (id === "update") update();
+      else if (id === "copy" && plan()?.url) void store.copy(plan()!.url!).catch(() => {});
+      else if (id === "override") props.openOverride?.(key());
+      else if (id === "rules") props.openRules?.();
+    };
+    return <>
+      <ContextMenu title={p.item.title} onSelect={({ id }) => select(id)} items={[
+        { id: "details", label: home.details, icon: "info.circle" },
+        { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
+        ...(plan()?.url ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
+        { id: "edit", label: "", inline: true, items: [
+          ...(props.openOverride ? [{ id: "override", label: words.editOverride, icon: "chevron.left.forwardslash.chevron.right" }] : []),
+          ...(props.openRules ? [{ id: "rules", label: words.rules, icon: "arrow.triangle.branch" }] : []),
+        ] },
+      ]} trigger={
+        <Cell title={p.item.title} count={words.nodes(p.item.nodes ?? 0)} note={line().text} warn={line().warn} divider={p.divider}
+          label={[p.item.title, words.nodes(p.item.nodes ?? 0), line().text].filter(Boolean).join(say(["，", ", "]))}
+          selected={isUsed(key())} onPress={() => { feel.select(); useProfile(key()); }}
+          tile={<Expander testID={`expand-${key()}`} open={open().includes(key())} label={open().includes(key()) ? t.collapse : t.expand} onPress={() => flip(open, key())} />}
+          trailing={<TrailButton label={`${t.update} ${p.item.title}`} path={glyphs.refresh} spinning={!!plan()?.updating} onPress={update} />}
+          mark={<Mark on={isUsed(key())} />} />
+      } />
+      <If when={open().includes(key())}><Nodes keyName={key()} count={p.item.nodes ?? 0} title={p.item.title} /></If>
+    </>;
+  }
+
+  function AccountGroup(p: { account: AccountData }) {
+    const host = () => p.account.provider.host;
+    const busy = () => refreshing().includes(host()) || updateQueue.running(accountKey(host()));
+    const plans = () => profiles().filter(item => item.key.startsWith("provider:") && item.host === host());
+    const info = () => opening(p.account.email, () => props.openProvider(host()));
+    return <Group title={p.account.provider.name} card class="mb-5">
+      <ContextMenu title={p.account.email} onSelect={({ id }) => id === "update" ? void refresh(host()) : info()} items={[
+        { id: "details", label: home.details, icon: "info.circle" },
+        { id: "update", label: w.refresh, icon: "arrow.triangle.2.circlepath" },
+      ]} trigger={
+        <Cell title={p.account.email} onPress={info}
+          note={busy() ? words.refreshingRow : p.account.limit ? words.devicesOnline(p.account.online, p.account.limit) : undefined}
+          tile={<Lead><ProviderBadge provider={p.account.provider} size={24} /></Lead>}
+          trailing={<>
+            <TrailButton label={`${w.refresh} ${p.account.email}`} path={glyphs.refresh} spinning={busy()} onPress={() => void refresh(host())} />
+            <TrailButton testID="provider-info" label={`${p.account.provider.name} ${home.details}`} path={glyphs.info} onPress={info} />
+          </>} />
+      } />
+      <Each of={plans()} key={item => item.key}>{item => <PlanRow item={item()} account={p.account} divider />}</Each>
+    </Group>;
+  }
+
+  function SourceRow(p: { row: Source; first: boolean }) {
+    const row = () => p.row;
     const key = () => `source:${row().id}`;
-    const host = () => row().url ? row().url!.split("/")[2] : row().filename ?? "";
-    const stats = () => row().traffic ? trafficLine(row().traffic!, t.traffic)
-      : [host(), row().inPool === false ? t.outside : ""].filter(Boolean).join(" · ");
+    const usable = () => profiles().some(item => item.key === key());
+    const line = () => sourceLine(row(), key());
+    const busy = () => row().state === "updating" || updateQueue.running(key());
+    const link = () => row().kind === "link";
     const items = () => [
-      { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
-      ...(row().url ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
-      ...(props.row.id !== "manual" && editSource ? [{ id: "edit", label: t.edit, icon: "pencil" }] : []),
       { id: "details", label: home.details, icon: "info.circle" },
-      { id: "remove", label: t.remove, icon: "trash", destructive: true },
+      ...(link() ? [{ id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" }] : []),
+      ...(row().url ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
+      { id: "edits", label: "", inline: true, items: [
+        ...(row().id !== "manual" && props.editSource ? [{ id: "edit", label: words.editInfo, icon: "pencil" }] : []),
+        ...(props.openOverride ? [{ id: "override", label: words.editOverride, icon: "chevron.left.forwardslash.chevron.right" }] : []),
+        ...(props.openRules && row().kind !== "text" ? [{ id: "rules", label: words.rules, icon: "arrow.triangle.branch" }] : []),
+        { id: "pool", label: t.pool, icon: "square.stack.3d.up", checked: row().inPool !== false },
+      ] },
+      { id: "danger", label: "", inline: true, items: [{ id: "remove", label: t.remove, icon: "trash", destructive: true }] },
     ];
     function select(id: string) {
-      if (id === "update") void store.update(row());
-      else if (id === "copy") void Clipboard.writeText(row().url ?? "");
-      else if (id === "edit") opening(name(row()), () => editSource?.(row().id));
-      else if (id === "details") opening(name(row()), () => openSource(row().id));
+      if (id === "details") details(key(), sourceTitle(row()));
+      else if (id === "update") void store.update(row());
+      else if (id === "copy") void store.copy(row().url ?? "").catch(() => {});
+      else if (id === "edit") opening(sourceTitle(row()), () => props.editSource?.(row().id));
+      else if (id === "override") props.openOverride?.(row().id);
+      else if (id === "rules") props.openRules?.();
+      else if (id === "pool") store.configure(row().id, { inPool: row().inPool === false });
       else if (id === "remove") removing.set(row());
     }
-    return <>
-      <ContextMenu title={name(row())} items={items()} onSelect={({ id }) => select(id)}
-        trigger={<SwipeRow remove={() => removing.set(row())}><Head keyName={key()} title={name(row())} stats={stats()} inUse={inUse(key())} updating={row().state === "updating"}
-          update={() => void store.update(row())} info={() => openSource(row().id)}
-          tags={<>
-            <If when={row().kind === "file"}><Chip label={t.fileTag} small /></If>
-            <If when={row().state === "broken"}><Chip label={t.brokenTag} tone="bad" small /></If>
-          </>} /></SwipeRow>} />
-      <If when={open().includes(key())}><Nodes key={key()} count={row().nodes} /></If>
-    </>;
+    return <Group card class="mb-3" title={p.first ? words.subscriptions : undefined}>
+      <ContextMenu title={sourceTitle(row())} items={items()} onSelect={({ id }) => select(id)} trigger={
+        <SwipeRow remove={() => removing.set(row())}>
+          <Cell title={sourceTitle(row())} count={words.nodes(row().nodes)} note={line().text} warn={line().warn}
+            label={[sourceTitle(row()), words.nodes(row().nodes), line().text].filter(Boolean).join(say(["，", ", "]))}
+            selected={isUsed(key())} onPress={usable() ? () => { feel.select(); useProfile(key()); } : () => details(key(), sourceTitle(row()))}
+            tile={<Expander testID={`expand-${key()}`} open={open().includes(key())} label={open().includes(key()) ? t.collapse : t.expand} onPress={() => flip(open, key())} />}
+            trailing={<If when={link()}>
+              <TrailButton label={`${t.update} ${sourceTitle(row())}`} path={glyphs.refresh} spinning={busy()} onPress={() => void store.update(row())} />
+            </If>}
+            mark={<Mark on={isUsed(key())} />} />
+        </SwipeRow>
+      } />
+      <If when={open().includes(key())}><Nodes keyName={key()} count={row().nodes} title={sourceTitle(row())} /></If>
+    </Group>;
   }
 
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={t.title} bottom={props.bottom} refresh={updateAll} actions={
+    <CollapsingPage title={t.title} bottom={props.bottom} refresh={() => updateEverything(refresh)} actions={
       <View class="flex-row gap-2">
-        <GlassButton label={t.scanLabel} round onPress={() => void scan()}>
-          <Glyph path={glyphs.scan} size={21} weight={2.1} color={token("foreground")} />
-        </GlassButton>
-        <GlassButton label={t.add} round onPress={() => props.openAddType()}>
+        <If when={rows().length}>
+          <GlassButton label={t.scanLabel} round onPress={() => void scan()}>
+            <Glyph path={glyphs.qr} size={21} weight={2} color={token("foreground")} />
+          </GlassButton>
+        </If>
+        <GlassButton testID="add-subscription" label={t.add} round onPress={() => props.openAddType()}>
           <Glyph path={glyphs.plus} size={22} weight={2.2} color={token("foreground")} />
         </GlassButton>
       </View>
@@ -160,138 +254,179 @@ export function PhoneSubscriptions(props: {
       <If when={activationError()}>
         <Text class="text-destructive text-[13px] px-8 pb-3" accessibilityLiveRegion="assertive">{activationError()}</Text>
       </If>
-      <If when={count() > 1}>
-        <Group class="mb-4">
-          <Cell title={t.combine} tile={<IconTile path={glyphs.layers} tint={token("tile-indigo")} />} onPress={() => { feel.select(); setCombine(!combine()); }}
-            trailing={<Toggle checked={combine()} label={t.combine} onChange={value => setCombine(value)} />} />
+      <If when={updateQueue.progress()}>
+        <Group card class="mb-5">
+          <Cell title={words.progress(updateQueue.progress()!.done + updateQueue.progress()!.running.length, updateQueue.progress()!.total)}
+            tile={<IconTile path={glyphs.refresh} tint={token("tile-blue")} size={tile} />} />
         </Group>
       </If>
-      <Each of={accounts()} key={account => account.provider.host}>{account => {
-        const plans = () => providerRows().filter(item => item.host === account().provider.host);
-        return <View class="mb-4">
-          <Group class="mb-3" title={account().provider.name}>
-            <ContextMenu title={account().email} items={[
-              { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
-              { id: "details", label: home.details, icon: "person.crop.circle" },
-            ]} onSelect={({ id }) => id === "update" ? void refresh(account().provider.host) : opening(account().email, () => props.openProvider(account().provider.host))}
-              trigger={<CardHead title={account().email} stats={t.accountNote} opened={false} chosen={false} chosenLabel=""
-                leading={<ProviderLogo provider={account().provider} size={22} round />}
-                open={() => props.openProvider(account().provider.host)} openLabel={t.details}
-                trailing={<UpdateButton label={t.update} updating={refreshing() === account().provider.host} onPress={() => void refresh(account().provider.host)} />} />} />
+      <If when={!updateQueue.progress() && count() > 0}>
+        <Group card class="mb-5">
+          <If when={count() > 1}>
+            <ToggleRow title={t.combine} note={words.mergeNote} path={marks.merge} tint="tile-indigo" checked={combine()} onChange={setCombine} />
+          </If>
+          <ToggleRow title={words.sort} note={words.sortNote} path={glyphs.sort} tint="tile-blue" checked={sortByLatency()} onChange={setSortByLatency} divider={count() > 1} />
+        </Group>
+      </If>
+      <Each of={accounts()} key={account => account.provider.host}>{account => <AccountGroup account={account()} />}</Each>
+      <If when={!accounts().length}>
+        <Group title={words.providers} card class="mb-5">
+          <Cell testID="sign-in-provider" title={words.signIn} chevron onPress={props.addProvider} tile={<ProviderStack size={20} />} />
+        </Group>
+      </If>
+      <If when={rows().length} else={<>
+        <Group title={words.subscriptions} card class="mb-5">
+          <Cell title={words.addSubscription} chevron onPress={() => props.openAddType()} tile={<IconTile path={glyphs.plus} tint={token("tile-green")} size={tile} />} />
+          <Cell title={words.scanImport} chevron divider onPress={() => void scan()} tile={<IconTile path={glyphs.qr} tint={token("tile-gray")} size={tile} />} />
+          <Cell title={words.importFile} chevron divider onPress={() => void importFile()} tile={<IconTile path={glyphs.file} tint={token("tile-blue")} size={tile} />} />
+        </Group>
+        <If when={!!error()}><Text class="text-destructive text-[13px] mx-8 -mt-3 mb-5">{error()}</Text></If>
+        <If when={props.newNode}>
+          <Group title={words.nodesRow}>
+            <Each of={protocols}>{(protocol, index) =>
+              <Cell title={protocol().label} chevron={!unsupported(protocol().id)} divider={index() > 0} onPress={() => props.newNode?.(protocol().id)}
+                disabled={unsupported(protocol().id)} note={unsupported(protocol().id) ? say(common.unsupported) : undefined} />
+            }</Each>
           </Group>
-          <Each of={plans()} key={item => item.key}>{item => <Group class="mb-3"><ProviderRow item={item()} first openProvider={props.openProvider} /></Group>}</Each>
-        </View>;
-      }}</Each>
-      <If when={!accounts().length}><ProviderAccounts add={props.addProvider} /></If>
-      <If when={rows().length} else={
-        <Group title={t.external}><Cell title={t.addTitle} accent onPress={() => props.openAddType()} /></Group>
-      }>
+        </If>
+      </>}>
         <View class="mb-4">
-          <Each of={rows()} key={row => row.id}>{(row, index) =>
-            <Group class="mb-3" title={index() === 0 ? t.external : undefined}><Row row={row()} first /></Group>
-          }</Each>
+          <Each of={rows()} key={row => row.id}>{(row, index) => <SourceRow row={row()} first={index() === 0} />}</Each>
         </View>
       </If>
       <If when={overrideStore.has(GLOBAL)}>
-        <Group title={t.overrides} note={t.overridesPhone}>
-          <Cell title={t.global} value={t.globalSet} tile={<IconTile path={glyphs.code} tint={token("tile-indigo")} />} />
+        <Group title={t.overrides}>
+          <Cell title={t.global} value={t.globalSet} chevron={!!props.openOverride} onPress={props.openOverride ? () => props.openOverride!(GLOBAL) : undefined}
+            tile={<IconTile path={glyphs.code} tint={token("tile-gray")} size={tile} />} />
         </Group>
       </If>
     </CollapsingPage>
     <ConfirmSheet open={!!removing()} icon={glyphs.trash} destructive confirm={t.deleteAction} cancel={t.cancel}
-      title={removing() ? t.deleteTitle(name(removing()!)) : ""} message={removing() ? t.deleteNote(removing()!.nodes) : undefined}
+      title={removing() ? t.deleteTitle(sourceTitle(removing()!)) : ""} message={removing() ? t.deleteNote(removing()!.nodes) : undefined}
       onClose={() => removing.set(null)} onConfirm={() => { const gone = removing(); removing.set(null); if (gone) void Promise.resolve(store.remove(gone.id)).catch(error => console.error(String(error))); }} />
   </View>;
 }
 
-export function SourcePage(props: { id: string; back: () => void; bottom: number; openEdit: () => void }) {
+export function ActionText(props: { label: string; onPress: () => void; testID?: string; disabled?: boolean }) {
+  return <Button testID={props.testID} accessibilityLabel={props.label} onPress={props.onPress} disabled={props.disabled}
+    class="h-11 justify-center pl-3 active:opacity-60 disabled:opacity-40">
+    <Text class="text-accent-foreground text-[15px]">{props.label}</Text>
+  </Button>;
+}
+
+export function SourcePage(props: { id: string; back: () => void; bottom: number; openEdit: () => void;
+  openOverride?: (scope: string) => void; openProvider?: (host: string) => void }) {
   const store = subscriptionStore;
-  const row = () => store.listSubscriptions().find(item => item.id === props.id) ?? null;
-  const title = () => row() ? row()!.name || words.names[row()!.nameKey ?? 0] : "";
+  const row = () => props.id.startsWith("provider:") ? null : store.listSubscriptions().find(item => item.id === props.id) ?? null;
+  const plan = () => props.id.startsWith("provider:") ? profiles().find(item => item.key === props.id) ?? null : null;
+  const detail = (): Detail | null => row() ? sourceDetail(row()!) : plan() ? planDetail(plan()!, host => props.openProvider?.(host)) : null;
   const removing = signal(false);
-  const used = () => {
-    const [value, total] = (row()?.usage ?? "").split("/").map(part => parseFloat(part));
-    return total ? value / total * 100 : null;
-  };
-  const source = () => row()?.url ? row()!.url!.split("/")[2] : row()?.filename ?? "";
-  const updated = () => !row() ? "" : row()!.state === "updating" ? words.updating : row()!.updatedAt ? ago(row()!.updatedAt!)
-    : row()!.updated < 0 ? t.whenNow : t.when[row()!.updated] ?? "";
+  const percent = () => detail()?.total ? Math.round((detail()!.used ?? 0) / detail()!.total! * 100) : null;
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={title()} back={props.back} bottom={props.bottom}>
-      <If when={row()}>
-        <Group note={[row()!.state === "broken" ? words.broken : row()!.state === "warning" ? words.warning : "",
-          row()!.droppedEdits ? home.droppedEdits(row()!.droppedEdits!) : ""].filter(Boolean).join(say(["", " "])) || undefined}>
-          <If when={row()!.usage}>
-            <View class="px-4 py-3 gap-2">
-              <If when={used() !== null}><UsageBar value={used()!} label={row()!.usage!} class="w-full" /></If>
-              <Text class="text-muted-foreground text-[13px]">{t.usage(row()!.usage!, row()!.expires ?? unlimited)}</Text>
+    <CollapsingPage title={detail()?.title ?? ""} back={props.back} bottom={props.bottom}>
+      <If when={detail()}>
+        <If when={detail()!.failed || detail()!.broken}>
+          <Group card class="mb-3">
+            <Cell title={words.failed} note={words.expiredLink} tile={<IconTile path={glyphs.alert} tint={token("tile-orange")} size={tile} />}
+              trailing={<Button testID="retry-update" accessibilityLabel={say(common.retry)} onPress={() => detail()!.update?.()} disabled={!detail()!.update || detail()!.updating}
+                class="h-11 justify-center pl-3 active:opacity-60"><Text class="text-accent-foreground text-[15px] font-semibold">{say(common.retry)}</Text></Button>} />
+          </Group>
+        </If>
+        <If when={detail()!.total}>
+          <Group card class="mb-3">
+            <Cell title={words.usage} note={detail()!.usage} value={`${percent()}%`} tile={<IconTile path={marks.chart} tint={token("tile-green")} size={tile} />} />
+            <View class="pb-3 -mt-1.5" style={{ paddingLeft: android ? 72 : 56, paddingRight: 16 }}>
+              <UsageBar value={percent() ?? 0} label={detail()!.usage ?? ""} class="w-full" />
             </View>
+          </Group>
+        </If>
+        <Group card class="mb-3" note={detail()!.dropped ? home.droppedEdits(detail()!.dropped!) : undefined}>
+          <Cell title={words.source} note={detail()!.source} chevron={!!detail()!.sourcePress} onPress={detail()!.sourcePress}
+            tile={<IconTile path={glyphs.link} tint={token("tile-blue")} size={tile} />}
+            trailing={<If when={!detail()!.sourcePress && (detail()!.url || ((detail()!.failed || detail()!.broken) && row()))}>
+              <If when={detail()!.failed || detail()!.broken} else={<ActionText testID="copy-link" label={words.copyShort} onPress={() => void store.copy(detail()!.url!).catch(() => {})} />}>
+                <ActionText testID="edit-link" label={words.editShort} onPress={props.openEdit} />
+              </If>
+            </If>} />
+          <Cell title={words.updatedAt} note={detail()!.updated} divider tile={<IconTile path={marks.clock} tint={token("tile-orange")} size={tile} />}
+            trailing={<If when={detail()!.update && !detail()!.failed && !detail()!.broken}>
+              <ActionText testID="update-now" label={words.updateNow} disabled={detail()!.updating} onPress={() => detail()!.update!()} />
+            </If>} />
+          <Cell title={words.nodesRow} note={regionSummary(detail()!.list, detail()!.nodes)} divider tile={<IconTile path={glyphs.apps} tint={token("tile-gray")} size={tile} />} />
+          <If when={detail()!.expires}>
+            <Cell title={words.expires} note={detail()!.expires} divider tile={<IconTile path={marks.calendar} tint={token("tile-red")} size={tile} />} />
           </If>
-          <Cell title={t.nodesRow} value={words.nodes(row()!.nodes)} divider={!!row()!.usage} />
-          <If when={source()}><Cell title={t.sourceRow} value={source()} divider /></If>
-          <Cell title={t.updatedRow} value={updated()} divider />
         </Group>
-        <Group note={[row()!.autoUpdate !== false && row()!.kind === "link" ? t.autoEvery(row()!.hours ?? 6) : "", t.poolNote].filter(Boolean).join(say(["", " "]))}>
-          <Cell title={t.update} accent disabled={row()!.kind !== "link" || row()!.state === "updating"} onPress={() => void store.update(row()!)} />
-          <Cell title={t.autoRow} divider trailing={<Toggle checked={row()!.autoUpdate !== false} label={t.autoRow} disabled={row()!.kind !== "link"}
-            onChange={value => store.configure(row()!.id, { autoUpdate: value, inPool: row()!.inPool })} />} />
-          <Cell title={t.pool} divider trailing={<Toggle checked={row()!.inPool !== false} label={t.pool}
-            onChange={value => store.configure(row()!.id, { autoUpdate: row()!.autoUpdate, inPool: value })} />} />
-        </Group>
-        <Group>
-          <Cell title={t.details} chevron onPress={props.openEdit} />
-          <If when={overrideStore.has(row()!.id)}>
-            <Cell title={t.overrideRow} value={t.globalSet} divider />
-          </If>
-          <If when={row()!.url}><Cell title={t.copy} accent divider onPress={() => void store.copy(row()!.url!)} /></If>
-        </Group>
-        <Group><Cell title={t.remove} destructive onPress={() => removing.set(true)} /></Group>
+        <If when={detail()!.setPool}>
+          <Group card class="mb-3">
+            <ToggleRow title={t.pool} note={words.poolNote} path={marks.pool} tint="tile-indigo" checked={!!detail()!.pool} onChange={on => detail()!.setPool!(on)} />
+          </Group>
+        </If>
+        <If when={props.openOverride || (row() && row()!.id !== "manual" && !detail()!.failed && !detail()!.broken)}>
+          <Group card class="mb-3">
+            <If when={props.openOverride}>
+              <Cell testID="edit-override" title={words.editOverride} note={overrideStore.has(detail()!.scope) ? t.globalSet : words.notSet} chevron
+                onPress={() => props.openOverride!(detail()!.scope)} tile={<IconTile path={glyphs.code} tint={token("tile-gray")} size={tile} />} />
+            </If>
+            <If when={row() && row()!.id !== "manual" && !detail()!.failed && !detail()!.broken}>
+              <Cell testID="edit-source" title={words.editInfo} chevron divider={!!props.openOverride} onPress={props.openEdit}
+                tile={<IconTile path={glyphs.pencil} tint={token("tile-orange")} size={tile} />} />
+            </If>
+          </Group>
+        </If>
+        <If when={detail()!.remove}>
+          <Group card class="mb-3">
+            <Cell testID="delete-subscription" title={t.remove} destructive onPress={() => removing.set(true)} tile={<IconTile path={glyphs.trash} tint={token("tile-red")} size={tile} />} />
+          </Group>
+        </If>
       </If>
     </CollapsingPage>
     <ConfirmSheet open={removing()} icon={glyphs.trash} destructive confirm={t.deleteAction} cancel={t.cancel}
-      title={t.deleteTitle(title())} message={row() ? t.deleteNote(row()!.nodes) : undefined}
+      title={t.deleteTitle(detail()?.title ?? "")} message={detail() ? t.deleteNote(detail()!.nodes) : undefined}
       onClose={() => removing.set(false)} onConfirm={() => { removing.set(false); void Promise.resolve(store.remove(props.id)).catch(error => console.error(String(error))); props.back(); }} />
   </View>;
 }
 
 function ErrorNote(props: { text: string }) {
-  return <If when={!!props.text}><Text class="text-destructive text-[13px] mx-8 -mt-5 mb-6">{props.text}</Text></If>;
+  return <If when={!!props.text}><Text class="text-destructive text-[13px] mx-8 -mt-3 mb-5" accessibilityLiveRegion="assertive">{props.text}</Text></If>;
 }
 
-function LinkField(props: { value: string; onChange: (value: string) => void; paste: () => void }) {
+function TextField(props: { testID: string; label: string; value: string; placeholder: string; onChange: (value: string) => void; url?: boolean;
+  paste?: () => void; onSubmit?: () => void }) {
   return <View class="min-h-[52px] flex-row items-center pl-4 pr-2.5 gap-2">
-    <Input testID="link-url" class="flex-1 h-[52px] text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={words.url} placeholder="https://"
-      keyboardType="url" autoCapitalize="none" value={props.value} onChange={({ value }) => props.onChange(value)} />
-    <If when={!!props.value} else={<PillButton label={t.pasteShort} icon={glyphs.paste} onPress={props.paste} />}>
-      <Button accessibilityLabel={t.clear} onPress={() => props.onChange("")} class="size-8 items-center justify-center active:opacity-60">
-        <Glyph path={glyphs.close} size={14} weight={2.4} color={token("muted-foreground")} />
-      </Button>
+    <Input testID={props.testID} class="flex-1 h-[52px] text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label}
+      placeholder={props.placeholder} keyboardType={props.url ? "url" : "default"} autoCapitalize="none" value={props.value}
+      onChange={({ value }) => props.onChange(value)} onSubmit={props.onSubmit} />
+    <If when={props.paste}>
+      <If when={!!props.value} else={<PillButton label={t.pasteShort} icon={glyphs.paste} onPress={() => props.paste!()} />}>
+        <Button accessibilityLabel={t.clear} onPress={() => props.onChange("")} class="size-8 items-center justify-center active:opacity-60">
+          <Glyph path={glyphs.close} size={14} weight={2.4} color={token("muted-foreground")} />
+        </Button>
+      </If>
     </If>
   </View>;
 }
 
 export function AddPage(props: {
-  prefill: string; back: () => void; bottom: number; choose: (request: Choice) => void; done?: () => void;
-  addProvider: () => void; openNodes: () => void;
+  prefill?: string; back: () => void; bottom: number; choose?: unknown; done?: () => void;
+  addProvider: () => void; openNodes: (prefill?: string) => void; newNode?: (protocol: string) => void; openLink?: () => void;
 }) {
   const store = subscriptionStore;
-  const url = signal(untracked(() => props.prefill));
+  const url = signal(untracked(() => props.prefill ?? ""));
   const name = signal("");
-  const auto = signal(true);
-  const pool = signal(true);
   const busy = signal(false);
   const error = signal("");
-  const interval = signal<Interval>("6h");
-  const intervals: Interval[] = ["1h", "6h", "12h", "24h"];
+  const nodeLinks = () => !/^https?:\/\//i.test(url().trim()) && store.inspectNodes(url()).length > 0;
   const preview = () => store.previewLink(url().trim());
   async function confirm() {
     busy.set(true);
     error.set("");
     try {
-      await store.importFromLink(url().trim(), name().trim(), auto(), pool(), parseInt(interval(), 10));
+      if (nodeLinks()) await store.importText(url(), name().trim() || t.imported);
+      else await store.importFromLink(url().trim(), name().trim());
       (props.done ?? props.back)();
     } catch (failure) {
-      error.set(refusal(failure, (failure as Error).message === "forbidden" ? words.forbidden : words.invalid));
+      error.set(refusal(failure, (failure as Error).message === "forbidden" ? words.forbidden : (failure as Error).message === "unsupported" ? words.unsupported : words.invalid));
     } finally {
       busy.set(false);
     }
@@ -300,12 +435,24 @@ export function AddPage(props: {
     const value = (await store.paste())?.trim();
     if (value) url.set(value);
   }
+  async function scan() {
+    let value: string | null;
+    try { value = await host.call("scanCode", null, { timeout: 0 }) as string | null; }
+    catch { value = store.scan(false); }
+    if (!value) return;
+    if (/^https?:\/\//i.test(value)) url.set(value); else props.openNodes(value);
+  }
+  async function importFile() {
+    error.set("");
+    try { await store.importFile(words.formats); (props.done ?? props.back)(); } catch (failure) { error.set(refusal(failure, words.unsupported)); }
+  }
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={t.linkPage} back={props.back} bottom={props.bottom} actions={
+    <CollapsingPage title={t.addTitle} back={props.back} bottom={props.bottom} actions={
       <BarAction testID="import-link" label={t.importAction} onPress={() => void confirm()} disabled={!url().trim()} busy={busy()} />
     }>
       <Group title={t.linkHeader}>
-        <LinkField value={url()} onChange={value => { url.set(value); error.set(""); }} paste={() => void paste()} />
+        <TextField testID="link-url" label={words.url} placeholder="https://" url value={url()} onChange={value => { url.set(value); error.set(""); }}
+          paste={() => void paste()} onSubmit={() => { if (url().trim()) void confirm(); }} />
         <If when={preview()}>
           <View class="min-h-11 flex-row items-center gap-2 px-4 py-2.5">
             <View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" />
@@ -315,48 +462,31 @@ export function AddPage(props: {
         </If>
       </Group>
       <ErrorNote text={error()} />
-      <Group title={t.info}>
-        <FieldCell label={t.name} value={name()} placeholder={preview() ? words.names[preview()!.nameKey] : t.optionalShort} onChange={value => name.set(value)} />
-        <Cell title={t.automatic} divider trailing={<Toggle checked={auto()} label={t.automatic} onChange={value => auto.set(value)} />} />
-        <If when={auto()}>
-          <Cell title={t.interval} value={t.intervals[interval()]} divider chevron onPress={() => props.choose({
-            title: t.interval, value: () => interval(), options: intervals.map(id => ({ id, label: t.intervals[id] })),
-            choose: id => interval.set(id as Interval),
-          })} />
-        </If>
-        <Cell title={t.pool} divider trailing={<Toggle checked={pool()} label={t.pool} onChange={value => pool.set(value)} />} />
+      <Group title={t.name}>
+        <TextField testID="link-name" label={t.name} placeholder={preview() ? words.names[preview()!.nameKey] : t.optionalShort} value={name()} onChange={name.set} />
       </Group>
+      <Group card class="mb-5">
+        <Cell title={words.signIn} chevron onPress={props.addProvider} tile={<IconTile path={glyphs.person} tint={token("tile-blue")} size={tile} />} />
+        <Cell title={words.importFile} chevron divider onPress={() => void importFile()} tile={<IconTile path={glyphs.file} tint={token("tile-blue")} size={tile} />} />
+        <Cell title={words.scanImport} chevron divider onPress={() => void scan()} tile={<IconTile path={glyphs.qr} tint={token("tile-gray")} size={tile} />} />
+      </Group>
+      <If when={props.newNode}>
+        <Group title={words.nodesRow}>
+          <Each of={protocols}>{(protocol, index) =>
+            <Cell title={protocol().label} chevron={!unsupported(protocol().id)} divider={index() > 0} onPress={() => props.newNode?.(protocol().id)}
+              disabled={unsupported(protocol().id)} note={unsupported(protocol().id) ? say(common.unsupported) : undefined} />
+          }</Each>
+        </Group>
+      </If>
     </CollapsingPage>
   </View>;
 }
 
 export function AddTypePage(props: {
-  back: () => void; bottom: number; addProvider: () => void; openLink: () => void; openNodes: () => void;
-  newNode: (protocol: string) => void;
+  back: () => void; bottom: number; addProvider: () => void; openLink: () => void; openNodes: (prefill?: string) => void;
+  newNode: (protocol: string) => void; done?: () => void;
 }) {
-  const store = subscriptionStore;
-  const error = signal("");
-  async function importFile() {
-    error.set("");
-    try { await store.importFile(words.formats); props.back(); } catch (failure) { error.set(refusal(failure, words.unsupported)); }
-  }
-  return <View class="flex-1 bg-background">
-    <CollapsingPage title={t.addTitle} back={props.back} bottom={props.bottom}>
-      <Group>
-        <Cell title={t.providerRow} chevron onPress={props.addProvider} tile={<IconTile path={glyphs.person} tint={token("tile-blue")} />} />
-        <Cell title={t.linkPage} chevron divider onPress={props.openLink} tile={<IconTile path={glyphs.link} tint={token("tile-indigo")} />} />
-        <Cell title={t.pasteNodes} chevron divider onPress={props.openNodes} tile={<IconTile path={glyphs.paste} tint={token("tile-green")} />} />
-        <Cell title={t.file} divider onPress={() => void importFile()} tile={<IconTile path={glyphs.file} tint={token("tile-orange")} />} />
-      </Group>
-      <Group title={t.manualNode}>
-        <Each of={protocols}>{(protocol, index) =>
-          <Cell title={protocol().label} chevron={!unsupported(protocol().id)} divider={index() > 0} onPress={() => props.newNode(protocol().id)}
-            disabled={unsupported(protocol().id)} note={unsupported(protocol().id) ? say(common.unsupported) : undefined} />
-        }</Each>
-      </Group>
-      <ErrorNote text={error()} />
-    </CollapsingPage>
-  </View>;
+  return <AddPage back={props.back} bottom={props.bottom} addProvider={props.addProvider} openNodes={props.openNodes} newNode={props.newNode} done={props.done} />;
 }
 
 export function NodesImportPage(props: { prefill: string; back: () => void; bottom: number; done: () => void }) {
@@ -401,12 +531,11 @@ export function NodesImportPage(props: { prefill: string; back: () => void; bott
           <Each of={found()}>{(label, index) => {
             const [title, protocol] = label().split(" · ");
             return <Cell title={title} note={protocol} divider={index() > 0}
-              tile={<If when={flagOf(title)} else={<IconTile path={glyphs.link} />}><Flag code={flagOf(title)!} size={30} ring={token("flag-ring")} /></If>}
-              trailing={<Glyph path={glyphs.check} size={16} weight={2.6} color={token("success")} />} />;
+              trailing={<Glyph path={glyphs.check} size={16} weight={2.6} color={token("primary")} />} />;
           }}</Each>
         </Group>
       </If>
-      <Group note={t.staticNote}>
+      <Group>
         <FieldCell label={t.saveAs} value={name() ?? t.imported} onChange={value => name.set(value)} />
       </Group>
     </CollapsingPage>
@@ -429,7 +558,7 @@ export function SourceEditPage(props: { id: string; back: () => void; bottom: nu
     }
   }
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={t.details} back={props.back} bottom={props.bottom} actions={
+    <CollapsingPage title={words.editInfo} back={props.back} bottom={props.bottom} actions={
       <BarAction testID="save-source" label={t.done} onPress={save} />
     }>
       <Group note={row?.url ? words.hint : undefined}>
@@ -439,6 +568,27 @@ export function SourceEditPage(props: { id: string; back: () => void; bottom: nu
         </If>
       </Group>
       <ErrorNote text={error()} />
+    </CollapsingPage>
+  </View>;
+}
+
+export function OverridePage(props: { scope: string; title: string; back: () => void; bottom: number }) {
+  const text = signal(untracked(() => overrideStore.read(props.scope)));
+  const tried = signal(false);
+  const problem = () => tried() ? check(text()) : null;
+  function save() {
+    tried.set(true);
+    if (check(text()) || !overrideStore.write(props.scope, text())) return;
+    props.back();
+  }
+  return <View class="flex-1 bg-background">
+    <CollapsingPage title={props.scope === GLOBAL ? t.global : words.editOverride} back={props.back} bottom={props.bottom} actions={
+      <BarAction testID="save-override" label={t.done} onPress={save} />
+    }>
+      <Group title={props.title || undefined} note={problem() ? undefined : overrideWords.overrideHelp}>
+        <TextBlockCell label="YAML" value={text()} placeholder="# prepend-rules:" onChange={value => { text.set(value); tried.set(false); }} />
+      </Group>
+      <ErrorNote text={problem() ? overrideWords.overrideError(problem()!.line, problem()!.reason) : ""} />
     </CollapsingPage>
   </View>;
 }

@@ -1,7 +1,16 @@
-import { Clipboard, signal, Text, View } from "nsh";
-import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, TextBlockCell, Toggle } from "../../ui/Mobile";
+import { Clipboard, effect, signal, Text, token, untracked, View } from "nsh";
+import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Latency, TextBlockCell, Toggle } from "../../ui/Mobile";
+import { Flag } from "../../ui/Flag";
 import type { Node } from "../fixtures/home";
-import { idOf, profiles } from "../home/profiles";
+import { businessHome } from "../home/business";
+import { nodeLabel } from "../home/label";
+import { idOf, isUsed, nodesOf, profiles } from "../home/profiles";
+import { business } from "../live";
+import type { NodeSettings } from "../protocols";
+import { bilingual } from "../strings/feedback";
+import { subscriptionStrings } from "../strings/subscriptions";
+import { marks } from "./marks";
+import { ActionText } from "./Subscriptions";
 import { choicesOf, createNodeDraft, failureText, fieldLabel, formSections, optionLabel, shownValue } from "../nodeForm";
 import { isRequired, protocols, protocolText, unsupported, type Field } from "../protocols";
 import { subscriptionStore } from "../state/subscriptions";
@@ -9,7 +18,7 @@ import { common, say } from "../strings/feedback";
 import { zh } from "../zh";
 
 export function NodePage(props: { server: Node | null; back: () => void; bottom: number; choose: (request: Choice) => void;
-  subscription?: string; protocol?: string; done?: () => void }) {
+  subscription?: string; protocol?: string; done?: () => void; saved?: (server: Node) => void }) {
   const node = props.server;
   const creating = node === null;
   const profile = idOf(props.subscription ?? "source:manual");
@@ -18,7 +27,6 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
   const form = createNodeDraft(node, profile, props.protocol ?? "ss", message => error.set(message));
   const draft = form.draft;
   const busy = signal(false);
-  const removing = signal(false);
   const restoring = signal(false);
 
   async function save() {
@@ -32,6 +40,7 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
       error.set(failureText(failure));
       return;
     } finally { busy.set(false); }
+    if (!creating) props.saved?.({ ...node, name: form.trimmed().name || node.name });
     (creating ? props.done ?? props.back : props.back)();
   }
   async function restore() {
@@ -42,13 +51,6 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
     try { await subscriptionStore.restoreNode(profile, node.name); }
     catch (failure) { error.set(failureText(failure)); return; }
     finally { busy.set(false); }
-    props.back();
-  }
-  async function remove() {
-    if (!node) return;
-    removing.set(false);
-    try { await subscriptionStore.removeManualNode(node.name); }
-    catch (failure) { error.set(failureText(failure)); return; }
     props.back();
   }
   function openChoice(field: Field) {
@@ -116,17 +118,97 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
           <If when={fromSubscription && node!.edited}>
             <Group><Cell title={zh.restoreNode} destructive onPress={() => restoring.set(true)} /></Group>
           </If>
-          <If when={!fromSubscription}>
-            <Group><Cell title={zh.deleteNode} destructive onPress={() => removing.set(true)} /></Group>
-          </If>
         </If>
       </If>
     </CollapsingPage>
-    <ConfirmSheet open={removing()} icon={glyphs.trash} destructive confirm={zh.deleteNode} cancel={say(common.cancel)}
-      title={node ? zh.deleteNodeTitle(node.name) : ""} message={zh.deleteNodeNote}
-      onClose={() => removing.set(false)} onConfirm={() => void remove()} />
     <ConfirmSheet open={restoring()} icon={glyphs.refresh} destructive confirm={zh.restoreAction} cancel={say(common.cancel)}
       title={node ? zh.restoreNodeTitle(node.name) : ""} message={zh.restoreNodeNote}
       onClose={() => restoring.set(false)} onConfirm={() => void restore()} />
+  </View>;
+}
+
+const words = bilingual(subscriptionStrings);
+const tile = 28;
+const testedAt = signal<Record<string, number>>({});
+const testing = signal<string[]>([]);
+const minutesSince = (at: number) => Math.floor((Date.now() - at) / 60_000);
+
+export function NodeDetailPage(props: { server: Node; subscription: string; back: () => void; bottom: number; edit: () => void }) {
+  const key = props.subscription;
+  const profile = () => profiles().find(item => item.key === key);
+  const node = () => nodesOf(key, profile()?.nodes ?? 0).find(item => item.name === props.server.name) ?? props.server;
+  const manual = key === "source:manual";
+  const settings = signal<NodeSettings | null>(null);
+  effect(() => {
+    const server = node();
+    untracked(() => void subscriptionStore.nodeSettings(idOf(key), server).then(found => settings.set(found)).catch(() => {}));
+  });
+  const removing = signal(false);
+  const error = signal("");
+  const name = () => props.server.name;
+  if (!business() && testedAt()[name()] === undefined) testedAt.update(all => ({ ...all, [name()]: Date.now() - 2 * 60_000 }));
+  const measuring = () => testing().includes(name()) || (business() ? businessHome().measuring(name()) && isUsed(key) : false);
+  async function test() {
+    if (testing().includes(name())) return;
+    testing.update(list => [...list, name()]);
+    try {
+      const api = business();
+      if (api) await api.Home.testNodes([name()]);
+      else await new Promise(resolve => setTimeout(resolve, 600));
+      testedAt.update(all => ({ ...all, [name()]: Date.now() }));
+    } catch (failure) { console.error(`node test: ${String(failure)}`); }
+    finally { testing.update(list => list.filter(item => item !== name())); }
+  }
+  if (business() && isUsed(key) && (testedAt()[name()] ?? 0) < Date.now() - 5 * 60_000) void test();
+  const tested = () => measuring() ? words.testing : testedAt()[name()] !== undefined ? words.tested(minutesSince(testedAt()[name()]!)) : words.untested;
+  const groups = () => business()
+    ? businessHome().groups().filter(group => group.regions.some(row => row.nodes.some(item => item.name === name()))).map(group => group.name)
+    : isUsed(key) ? zh.groups.slice(0, 3) : [];
+  const address = () => settings() && settings()!.server ? `${settings()!.server}:${settings()!.port}` : "";
+  async function remove() {
+    removing.set(false);
+    try { await subscriptionStore.removeManualNode(name()); }
+    catch (failure) { error.set(failureText(failure)); return; }
+    props.back();
+  }
+  return <View class="flex-1 bg-background">
+    <CollapsingPage title={nodeLabel(node().name)} back={props.back} bottom={props.bottom}>
+      <If when={!!error()}><Text class="text-destructive text-[13px] mx-8 mb-3" accessibilityLiveRegion="assertive">{error()}</Text></If>
+      <Group card class="mb-3">
+        <Cell title={nodeLabel(node().name)} note={words.from(profile()?.title ?? zh.manualSource)}
+          tile={<View class="items-center justify-center" style={{ width: tile, height: tile }}><Flag code={node().region.code} size={26} ring={token("flag-ring")} /></View>}
+          trailing={<Latency value={node().latency} timeout={zh.timeout} size={15} />} />
+      </Group>
+      <Group card class="mb-3">
+        <If when={address()}>
+          <Cell title={words.addressRow} note={address()} tile={<IconTile path={marks.pin} tint={token("tile-pink")} size={tile} />}
+            trailing={<ActionText testID="copy-address" label={words.copyShort} onPress={() => void Clipboard.writeText(address())} />} />
+        </If>
+        <Cell title={words.protocol} note={settings() ? protocolText(settings()!) : node().protocol} divider={!!address()}
+          tile={<IconTile path={glyphs.shield} tint={token("tile-indigo")} size={tile} />} />
+        <Cell title={words.region} note={`${node().region.name} · ${words.detected}`} divider tile={<IconTile path={glyphs.globe} tint={token("tile-blue")} size={tile} />} />
+        <Cell title={words.latency} note={tested()} divider tile={<IconTile path={glyphs.pulse} tint={token("tile-green")} size={tile} />}
+          trailing={<If when={business() ? isUsed(key) : true}><ActionText testID="test-node" label={words.test} disabled={measuring()} onPress={() => void test()} /></If>} />
+      </Group>
+      <If when={groups().length}>
+        <Group card class="mb-3">
+          <Cell title={words.groupsUsing} note={groups().join(words.listJoin)} tile={<IconTile path={marks.folder} tint={token("tile-orange")} size={tile} />} />
+        </Group>
+      </If>
+      <If when={node().editable !== false}>
+        <Group card class="mb-3">
+          <Cell testID="edit-node" title={words.editNode} note={manual ? undefined : words.editNote} chevron onPress={props.edit}
+            tile={<IconTile path={glyphs.pencil} tint={token("tile-orange")} size={tile} />} />
+        </Group>
+      </If>
+      <If when={manual}>
+        <Group card class="mb-3">
+          <Cell testID="delete-node" title={words.deleteNode} destructive onPress={() => removing.set(true)} tile={<IconTile path={glyphs.trash} tint={token("tile-red")} size={tile} />} />
+        </Group>
+      </If>
+    </CollapsingPage>
+    <ConfirmSheet open={removing()} icon={glyphs.trash} destructive confirm={zh.deleteNode} cancel={say(common.cancel)}
+      title={zh.deleteNodeTitle(name())} message={zh.deleteNodeNote}
+      onClose={() => removing.set(false)} onConfirm={() => void remove()} />
   </View>;
 }

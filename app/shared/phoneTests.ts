@@ -1,12 +1,11 @@
 import { expect, open, test } from "nsh/test";
 import { cities, nodes } from "./fixtures/home";
-import { phoneSubscriptionStrings } from "./strings/subscriptions";
 import { homeStrings } from "./zh";
+import { nodeLabel } from "./home/label";
 
 export function phoneTests(platform: "ios" | "android") {
   const zh = homeStrings.zh;
   const en = homeStrings.en;
-  const sub = phoneSubscriptionStrings.zh;
   const launch = (locale = "zh-CN", params: Record<string, unknown> = {}) => open("./App.tsx", { platform, width: platform === "ios" ? 390 : 412, height: 844,
     safeArea: { top: platform === "ios" ? 54 : 24, bottom: platform === "ios" ? 34 : 24, left: 0, right: 0 },
     locale, clock: {}, colorScheme: "light", host: { params: { samples: true, ...params } } });
@@ -115,11 +114,14 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.texts()).not.toContain(zh.action.off);
   });
 
-  test("a subscription's node keeps its edits on this device, is marked, and restores the subscription's settings", async () => {
+  test("a subscription's node opens its details, keeps its edits on this device, is marked, and restores the subscription's settings", async () => {
     const app = await launch("zh-CN", { tab: 4 });
-    await app.press(`label:${sub.expand} >> nth=0`);
-    const info = `label:${nodes[0].name} ${zh.details} >> nth=0`;
-    await app.press(info);
+    await app.press("id:expand-provider:Example Cloud:0");
+    const edit = async () => {
+      await app.press(`label:${nodeLabel(nodes[0].name)} >> nth=0`);
+      await app.press("id:edit-node");
+    };
+    await edit();
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-01.example.net");
     expect(app.texts().some(text => text.startsWith("这个节点来自订阅「") && !text.startsWith("这个节点来自订阅「」"))).toBe(true);
     expect(app.shows(`label:${zh.deleteNode}`)).toBe(false);
@@ -127,36 +129,54 @@ export function phoneTests(platform: "ios" | "android") {
     await app.clear(`label:${zh.serverRow}`);
     await app.type(`label:${zh.serverRow}`, "hk-edit.example.net");
     await app.press("id:save-node");
+    await app.waitFor("id:edit-node");
+    expect(app.shows("id:delete-node")).toBe(false);
+    await app.back();
     await app.waitFor(`text:${nodes[0].protocol} · ${zh.editedNode}`);
-    await app.press(info);
+    await edit();
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-edit.example.net");
     await app.press(`label:${zh.restoreNode}`);
     await app.press(`label:${zh.restoreNodeTitle(nodes[0].name)} >> label:${zh.restoreAction}`);
+    await app.waitFor("id:edit-node");
+    await app.back();
     await app.waitFor(`text:${nodes[0].protocol} · ${zh.editedNode}`, { state: "gone" });
-    await app.press(info);
+    await edit();
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-01.example.net");
+  });
+
+  test("a subscription's row expands four nodes in place, then the rest, then opens its details", async () => {
+    const app = await launch("zh-CN", { tab: 4 });
+    expect(app.count("id:subscription-details")).toBe(0);
+    await app.press("id:expand-source:main");
+    await app.waitFor("text:还有 20 个节点");
+    await app.press("text:还有 20 个节点");
+    await app.waitFor("text:还有 20 个节点", { state: "gone" });
+    await app.press("id:subscription-details");
+    await app.waitFor("id:delete-subscription");
+    await app.waitFor("id:update-now");
   });
 
   test("a node added by hand by its protocol opens for editing, saves and deletes after asking", async () => {
     const app = await launch("zh-CN", { tab: 4 });
-    await app.press(`label:${sub.add}`);
+    await app.press("id:add-subscription");
     await app.press("text:Trojan");
     await app.type(`label:${zh.nameRow}`, "家里");
     await app.type(`label:${zh.serverRow}`, "home.example.net");
     await app.type("label:密码", "example-password");
     await app.press("id:save-node");
-    await app.waitFor(`label:${zh.manualSource}`);
-    await app.press(`label:${zh.manualSource} >> label:${sub.expand}`);
-    await app.press(`label:家里 ${zh.details}`);
+    await app.waitFor("id:expand-source:manual");
+    await app.press("id:expand-source:manual");
+    await app.press("label:家里 >> nth=0");
+    await app.press("id:edit-node");
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "home.example.net");
     expect(app.enabled("id:save-node")).toBe(false);
     await app.clear(`label:${zh.nameRow}`);
     await app.type(`label:${zh.nameRow}`, "家里 2");
     await app.press("id:save-node");
-    await app.press(`label:家里 2 ${zh.details}`);
-    await app.press(`label:${zh.deleteNode}`);
+    await app.waitFor("text:家里 2");
+    await app.press("id:delete-node");
     await app.press(`label:${zh.deleteNodeTitle("家里 2")} >> label:${zh.deleteNode}`);
-    await app.waitFor(`label:${zh.manualSource}`, { state: "gone" });
+    await app.waitFor("id:expand-source:manual", { state: "gone" });
   });
 
   test("IPv6 is chosen from automatic, IPv4 only and prefer IPv6, and the group note explains the choice", async () => {
@@ -240,19 +260,27 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("label:名称");
   });
 
-  test("a provider's current plan updates now, and its automatic updates switch off with their interval", async () => {
+  test("a provider's current plan updates now, and has no automatic updates of its own", async () => {
     const app = await launch("zh-CN", { tab: 4 });
-    await app.press("label:user@example.com >> nth=0");
+    await app.press("id:provider-info");
     await app.waitFor("id:plan-update");
     await app.waitFor("text:2小时前");
     await app.press("id:plan-update");
     await app.waitFor("text:刚刚");
-    await app.press("text:更新间隔");
-    await app.press("text:每天");
-    await app.waitFor("text:自动更新每 24 小时一次。");
-    if (platform === "ios") return;
-    await app.press("label:自动更新");
-    await app.waitFor("text:更新间隔", { state: "gone" });
+    expect(app.shows("text:更新间隔")).toBe(false);
+    expect(app.shows("label:自动更新")).toBe(false);
+  });
+
+  test("the list's switches merge subscriptions by region and sort nodes by latency", async () => {
+    const app = await launch("zh-CN", { tab: 4 });
+    await app.waitFor("text:同时使用多个订阅");
+    await app.waitFor("text:节点按延迟排序");
+    await app.press("id:expand-provider:Example Cloud:0");
+    await app.press("text:还有 4 个节点");
+    const order = () => app.texts().filter(text => /^\d+ ms$|^超时$/.test(text));
+    await app.waitUntil(() => order().at(-1) === "超时");
+    await app.press("label:节点按延迟排序");
+    await app.waitUntil(() => order().at(-2) === "超时");
   });
 
   test("without the samples the app starts empty and offers a way in", async () => {

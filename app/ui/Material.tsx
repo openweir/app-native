@@ -104,7 +104,7 @@ export const PaneSelection = context<{ chosen: () => string | null; choose: (tit
 export function MaterialCell(props: {
   title: string; note?: string; value?: string; tile?: JSX.Element; trailing?: JSX.Element; external?: boolean;
   destructive?: boolean; accent?: boolean; divider?: boolean; onPress?: () => void; disabled?: boolean; label?: string;
-  selected?: boolean; testID?: string; card?: boolean; mark?: JSX.Element;
+  selected?: boolean; testID?: string; card?: boolean; mark?: JSX.Element; count?: string; warn?: boolean;
 }) {
   const below = () => !!props.value && !props.note;
   const pane = PaneSelection();
@@ -114,10 +114,14 @@ export function MaterialCell(props: {
     <If when={props.mark}><View class="w-6 items-center justify-center">{props.mark}</View></If>
     {props.tile}
     <View class="flex-1 gap-0.5 py-3">
-      <Text class="text-[16px] leading-6" style={{ fontWeight: props.card ? "500" : "400" }}
-        classList={{ "text-destructive": !!props.destructive, "text-accent-foreground": !!props.accent && !props.destructive,
-          "text-foreground": !props.destructive && !props.accent }}>{props.title}</Text>
-      <If when={props.note}><Text class="text-muted-foreground leading-5" style={{ fontSize: props.card ? 12 : 14 }}>{props.note!}</Text></If>
+      <View class="flex-row items-baseline gap-1.5">
+        <Text class="text-[16px] leading-6 shrink" style={{ fontWeight: props.card ? "500" : "400" }}
+          classList={{ "text-destructive": !!props.destructive, "text-accent-foreground": !!props.accent && !props.destructive,
+            "text-foreground": !props.destructive && !props.accent }}>{props.title}</Text>
+        <If when={props.count}><Text class="text-muted-foreground text-[12px]">{props.count!}</Text></If>
+      </View>
+      <If when={props.note}><Text class="leading-5" classList={{ "text-warning": !!props.warn, "text-muted-foreground": !props.warn }}
+        style={{ fontSize: props.card ? 12 : 14 }}>{props.note!}</Text></If>
       <If when={below()}><Text class="text-muted-foreground text-[14px] leading-5 line-clamp-2">{props.value!}</Text></If>
     </View>
     <If when={props.value && !below()}><Text class="text-muted-foreground text-[14px] line-clamp-1 shrink">{props.value!}</Text></If>

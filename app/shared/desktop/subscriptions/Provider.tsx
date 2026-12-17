@@ -1,12 +1,12 @@
 import { View } from "nsh";
-import { ActionRow, Badge, Button, Icon, IconButton, Label, MenuButton, metrics, narrow, os, Page, Row, Section, SelectRow, SwitchRow, ToolbarGroup } from "../../../ui/Desktop";
+import { ActionRow, Badge, Button, Icon, IconButton, Label, MenuButton, metrics, narrow, os, Page, Row, Section, ToolbarGroup } from "../../../ui/Desktop";
 import { Banner } from "../../../ui/DesktopInputs";
 import { Avatar, ItemRow, Meter, Spinner } from "../../../ui/DesktopItems";
 import type { AccountData, Entitlement } from "../../fixtures/account";
 import { accountStore, usable } from "../../state/account";
 import { accountStrings, phoneAccountStrings } from "../../strings/account";
 import { bilingual } from "../../strings/feedback";
-import { hourChoices, subscriptionStrings } from "../../strings/subscriptions";
+import { subscriptionStrings } from "../../strings/subscriptions";
 import { ago } from "../../live";
 import { planKey, planName, type SubscriptionsUi } from "./controller";
 import { popup } from "./List";
@@ -64,13 +64,6 @@ function Updates(props: { account: AccountData; plan: Entitlement }) {
         <Button id="provider-update" label={s.update} icon="refresh" size={os === "macos" ? "small" : "medium"} busy={!!plan().updating}
           caption={plan().updating ? s.updating : s.update} describe={s.join([s.update, planName(plan())])} onPress={update} />
       </Row>
-      <SwitchRow id="provider-auto" title={s.autoUpdate} icon="clock" checked={plan().autoUpdate !== false}
-        onChange={on => accountStore.configurePlan(host(), plan().id, { autoUpdate: on })} />
-      <If when={plan().autoUpdate !== false}>
-        <SelectRow id="provider-interval" title={s.interval} nested value={String(plan().hours ?? 12)}
-          options={hourChoices(plan().hours).map(hours => ({ value: String(hours), label: words.every(hours) }))}
-          onChange={value => accountStore.configurePlan(host(), plan().id, { hours: Number(value) })} />
-      </If>
     </Section>
   </>;
 }

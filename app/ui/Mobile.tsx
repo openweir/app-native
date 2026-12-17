@@ -327,15 +327,19 @@ export function Cell(props: {
   field?: boolean;
   card?: boolean;
   mark?: JSX.Element;
+  count?: string; warn?: boolean;
 }) {
   if (android) return MaterialCell(props);
   const body = () => <>
     <If when={props.divider}><View class="absolute top-0 right-4 h-[0.5px] bg-separator" style={{ left: props.inset ?? (props.tile ? 57 : 16) }} /></If>
     {props.tile}
     <View class="flex-1 gap-0.5 py-2.5">
-      <Text classList={{ "text-destructive": !!props.destructive, "text-accent-foreground": !!props.accent,
-        "text-foreground": !props.destructive && !props.accent }} style={{ fontSize: props.card ? 15 : 17, fontWeight: props.card ? "600" : "400" }}>{props.title}</Text>
-      <If when={props.note}><Text class="text-muted-foreground" style={{ fontSize: props.card ? fine : 13 }}>{props.note!}</Text></If>
+      <View class="flex-row items-baseline gap-1.5">
+        <Text class="shrink" classList={{ "text-destructive": !!props.destructive, "text-accent-foreground": !!props.accent,
+          "text-foreground": !props.destructive && !props.accent }} style={{ fontSize: props.card ? 15 : 17, fontWeight: props.card ? "600" : "400" }}>{props.title}</Text>
+        <If when={props.count}><Text class="text-faint text-[13px]">{props.count!}</Text></If>
+      </View>
+      <If when={props.note}><Text classList={{ "text-warning": !!props.warn, "text-muted-foreground": !props.warn }} style={{ fontSize: props.card ? fine : 13 }}>{props.note!}</Text></If>
     </View>
     <If when={props.value}><Text class="text-[17px] line-clamp-1 shrink" classList={{ "text-foreground": !!props.field, "text-muted-foreground": !props.field }}>{props.value!}</Text></If>
     {props.trailing}

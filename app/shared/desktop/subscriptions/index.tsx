@@ -1,10 +1,13 @@
 import { effect, keymap, signal, untracked, View } from "nsh";
-import { Notice, os, type Crumb } from "../../../ui/Desktop";
+import { Notice, type Crumb } from "../../../ui/Desktop";
 import { accountStore } from "../../state/account";
 import { subscriptionStore } from "../../state/subscriptions";
 import { accountStrings } from "../../strings/account";
+import { phoneSubscriptionStrings } from "../../strings/subscriptions";
+import { profiles } from "../../home/profiles";
 import { bilingual, common, say } from "../../strings/feedback";
 import type { DesktopApp, Route } from "../app";
+import { AddPage, addKeys } from "./Add";
 import { createSubscriptionsUi, sourceName } from "./controller";
 import { Dialogs } from "./Dialogs";
 import { SubscriptionList } from "./List";
@@ -15,6 +18,7 @@ import { SourcePage } from "./Source";
 import { s } from "./strings";
 
 const w = bilingual(accountStrings);
+const t = bilingual(phoneSubscriptionStrings);
 let loaded = false;
 
 export function SubscriptionsTab(props: { app: DesktopApp }) {
@@ -34,14 +38,18 @@ export function SubscriptionsTab(props: { app: DesktopApp }) {
     });
   });
 
-  const keys = os === "macos" ? { link: "mod+n", file: "mod+o", text: "mod+shift+v" } : { link: "ctrl+l", file: "ctrl+o", text: "ctrl+shift+v" };
+  const keys = addKeys;
   keymap.bind(keys.link, () => void ui.openLink(), { when: "notEditing" });
   keymap.bind(keys.file, () => void ui.importFile(), { when: "notEditing" });
   keymap.bind(keys.text, () => ui.nodesDialog.set(true), { when: "notEditing" });
 
   function label(route: Route) {
     if (route.id === "root") return s.title;
-    if (route.id === "source") { const row = subscriptionStore.listSubscriptions().find(item => item.id === route.arg); return row ? sourceName(row) : s.details; }
+    if (route.id === "source") {
+      const row = subscriptionStore.listSubscriptions().find(item => item.id === route.arg);
+      return row ? sourceName(row) : profiles().find(item => item.key === route.arg)?.title ?? s.details;
+    }
+    if (route.id === "add") return t.addTitle;
     if (route.id === "provider") return accountStore.listAccounts().find(item => item.provider.host === route.arg)?.provider.name ?? s.providers;
     if (route.id === "node") { const node = resolveNode(route.arg ?? "").node; return node ? node.name : s.node; }
     return w.login;
@@ -54,6 +62,7 @@ export function SubscriptionsTab(props: { app: DesktopApp }) {
       if (page.id === "provider") return <ProviderPage ui={ui} host={page.arg ?? ""} />;
       if (page.id === "signin") return <SignInPage ui={ui} address={page.arg} />;
       if (page.id === "source") return <SourcePage ui={ui} id={page.arg ?? ""} />;
+      if (page.id === "add") return <AddPage ui={ui} />;
       if (page.id === "node") return <NodeForm ui={ui} arg={page.arg ?? ""} parents={crumbs()} />;
       return <SubscriptionList ui={ui} loading={loading()} />;
     }}</Each>
