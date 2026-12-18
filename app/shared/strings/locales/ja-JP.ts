@@ -125,7 +125,6 @@ export default {
   "The routing template was updated to {date}.": "振り分けテンプレートを{date}版にアップデートしました。",
   "Couldn’t check right now. Try again later.": "現在確認できません。しばらくしてからもう一度お試しください。",
   "No subscription yet: plans can still be edited, and route traffic once you add one.": "サブスクリプションはまだありません。プランは編集でき、サブスクリプションを追加するとトラフィックの振り分けに使われます。",
-  "From the subscription “{name}”, updated with it. Copy it to make changes.": "サブスクリプション「{name}」のプランで、サブスクリプションと一緒に更新されます。変更するには複製してください。",
   "{rules} rules · {groups} groups": "ルール{rules}件 · グループ{groups}件",
   "New Plan": "新規プラン",
   "Duplicate Plan": "プランを複製",

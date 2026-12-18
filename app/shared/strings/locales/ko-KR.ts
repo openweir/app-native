@@ -125,7 +125,6 @@ export default {
   "The routing template was updated to {date}.": "라우팅 템플릿이 {date} 버전으로 업데이트되었습니다.",
   "Couldn’t check right now. Try again later.": "지금은 확인할 수 없습니다. 나중에 다시 시도하세요.",
   "No subscription yet: plans can still be edited, and route traffic once you add one.": "아직 구독이 없습니다. 플랜은 지금도 편집할 수 있으며, 구독을 추가하면 트래픽을 라우팅합니다.",
-  "From the subscription “{name}”, updated with it. Copy it to make changes.": "“{name}” 구독에서 가져왔으며 구독과 함께 업데이트됩니다. 변경하려면 복사본을 만드세요.",
   "{rules} rules · {groups} groups": "규칙 {rules}개 · 그룹 {groups}개",
   "New Plan": "새 플랜",
   "Duplicate Plan": "플랜 복제",
