@@ -1,9 +1,7 @@
 package compose
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -54,51 +52,10 @@ func nodeKey(mapping map[string]any) string {
 	return strings.ToLower(kind) + "://" + net.JoinHostPort(server, strconv.Itoa(int(port)))
 }
 
-type subscription struct {
-	proxies []map[string]any
-	profile map[string]any
-	read    *Normalized
-}
-
-func parseSubscription(data []byte) (*subscription, error) {
-	return parseWithTemplate(data, nil)
-}
-
-func parseWithTemplate(data []byte, template *rules.Client) (*subscription, error) {
-	if len(bytes.TrimSpace(data)) == 0 {
-		return nil, errors.New("the subscription is empty")
-	}
-	read, err := Normalize(data, template)
-	if err != nil {
-		return nil, err
-	}
-	proxies, err := proxyMappings(read.Profile["proxies"])
-	if err != nil {
-		return nil, err
-	}
-	return &subscription{proxies: proxies, profile: read.Profile, read: read}, nil
-}
-
-func proxyMappings(raw any) ([]map[string]any, error) {
-	if raw == nil {
-		return nil, nil
-	}
-	items, ok := raw.([]any)
-	if !ok {
-		return nil, errors.New("proxies must be a list")
-	}
-	out := make([]map[string]any, 0, len(items))
-	for _, item := range items {
-		if mapping, ok := item.(map[string]any); ok {
-			out = append(out, mapping)
-		}
-	}
-	return out, nil
-}
-
-func (s *subscription) named(yield func(name string, mapping map[string]any) bool) {
+func (s *Normalized) named(yield func(name string, mapping map[string]any) bool) {
 	seen := map[string]bool{}
-	for _, mapping := range s.proxies {
+	for _, item := range s.Profile["proxies"].([]any) {
+		mapping := item.(map[string]any)
 		name, _ := mapping["name"].(string)
 		if name == "" || seen[name] {
 			continue
@@ -110,8 +67,8 @@ func (s *subscription) named(yield func(name string, mapping map[string]any) boo
 	}
 }
 
-func (s *subscription) count(key string) int {
-	items, _ := s.profile[key].([]any)
+func (s *Normalized) count(key string) int {
+	items, _ := s.Profile[key].([]any)
 	return len(items)
 }
 
@@ -177,7 +134,7 @@ func Inspect(data []byte, infoPattern string, template *rules.Client, regionTabl
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := parseWithTemplate(data, template)
+	parsed, err := parseSubscription(data, template)
 	if err != nil {
 		return nil, err
 	}
@@ -185,12 +142,12 @@ func Inspect(data []byte, infoPattern string, template *rules.Client, regionTabl
 		GroupCount: uint32(parsed.count("proxy-groups")),
 		RuleCount:  uint32(parsed.count("rules")),
 	}
-	out.HasRules = parsed.read.Template == nil && parsed.read.HasRules()
+	out.HasRules = parsed.Template == nil && parsed.HasRules()
 	if out.HasRules {
 		routing, err := json.Marshal(map[string]any{
-			"proxy-groups":   parsed.profile["proxy-groups"],
-			"rules":          parsed.profile["rules"],
-			"rule-providers": parsed.profile["rule-providers"],
+			"proxy-groups":   parsed.Profile["proxy-groups"],
+			"rules":          parsed.Profile["rules"],
+			"rule-providers": parsed.Profile["rule-providers"],
 		})
 		if err != nil {
 			return nil, err
@@ -198,7 +155,7 @@ func Inspect(data []byte, infoPattern string, template *rules.Client, regionTabl
 		document := string(routing)
 		out.RoutingJson = &document
 	}
-	for _, warning := range parsed.read.Warnings {
+	for _, warning := range parsed.Warnings {
 		out.Warnings = append(out.Warnings, &controlpb.SourceWarning{Code: warning.Code, Detail: warning.Detail})
 	}
 	for name, mapping := range parsed.named {
@@ -241,7 +198,7 @@ func readPool(sources []Source, filter *nameMatcher, set *regionSet, nodeRegions
 	}
 	var nodes []*node
 	for index, source := range sources {
-		parsed, err := parseSubscription(source.YAML)
+		parsed, err := parseSubscription(source.YAML, nil)
 		if err != nil {
 			return nil, fmt.Errorf("subscription %q: %w", source.Name, err)
 		}
@@ -289,12 +246,7 @@ func namePool(nodes []*node, sources []Source, taken map[string]bool) (pool, mes
 		}
 		taken[name] = true
 		n.name = name
-		renamed := make(map[string]any, len(n.mapping))
-		for key, value := range n.mapping {
-			renamed[key] = value
-		}
-		renamed["name"] = name
-		n.mapping = renamed
+		n.mapping["name"] = name
 		if n.id != "" {
 			mesh = append(mesh, n)
 		} else {

@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/openweir/subconv"
+	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -31,21 +33,23 @@ const singBoxSubscription = `{
 }`
 
 func TestSingBoxSubscriptionsBecomeProfiles(t *testing.T) {
-	parsed, err := parseSubscription([]byte(singBoxSubscription))
+	parsed, err := Normalize([]byte(singBoxSubscription), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var names []string
-	for _, proxy := range parsed.proxies {
+	proxies := parsed.Profile["proxies"].([]any)
+	for _, item := range proxies {
+		proxy := item.(map[string]any)
 		names = append(names, proxy["name"].(string))
 	}
 	if !slices.Equal(names, []string{"香港 01", "Naive"}) {
 		t.Fatalf("proxies = %v", names)
 	}
-	if parsed.proxies[1]["type"] != "naive" {
-		t.Fatalf("Naive converted to %v", parsed.proxies[1]["type"])
+	if proxies[1].(map[string]any)["type"] != "naive" {
+		t.Fatalf("Naive converted to %v", proxies[1].(map[string]any)["type"])
 	}
-	profile := parsed.profile
+	profile := parsed.Profile
 	rules, _ := profile["rules"].([]any)
 	if len(rules) != 2 || rules[0] != "DOMAIN-SUFFIX,cn,DIRECT" || rules[1] != "MATCH,Proxy" {
 		t.Fatalf("rules = %v", rules)
@@ -56,8 +60,8 @@ func TestSingBoxSubscriptionsBecomeProfiles(t *testing.T) {
 	if _, ok := profile["sniffer"]; !ok {
 		t.Fatal("the base section is missing")
 	}
-	if parsed.read.Format != subconv.FormatSingBox || !parsed.read.HasRules() || parsed.read.Rules != nil {
-		t.Fatalf("read as %+v", parsed.read)
+	if parsed.Format != subconv.FormatSingBox || !parsed.HasRules() || parsed.Rules != nil {
+		t.Fatalf("read as %+v", parsed)
 	}
 }
 
@@ -172,6 +176,37 @@ var formats = map[string]subconv.Format{
 	"surge.conf": subconv.FormatSurge, "loon.conf": subconv.FormatLoon,
 	"shadowrocket.conf": subconv.FormatShadowrocket, "quantumultx.conf": subconv.FormatQuantumultX,
 	"sip008.json": subconv.FormatSIP008, "ssd.txt": subconv.FormatSSD,
+}
+
+func TestConvertedPartsMatchRenderedSubscription(t *testing.T) {
+	for name := range formats {
+		data, err := os.ReadFile(filepath.Join(formatsDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := subconv.Convert(data)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		raw, err := result.YAML()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want map[string]any
+		if err := yaml.Unmarshal(raw, &want); err != nil {
+			t.Fatal(err)
+		}
+		if want["proxies"] == nil {
+			want["proxies"] = []any{}
+		}
+		read, err := parseSubscription(data, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(read.Profile, want) {
+			t.Errorf("%s: converted parts differ from rendered YAML: got %#v, want %#v", name, read.Profile, want)
+		}
+	}
 }
 
 func TestFormats(t *testing.T) {

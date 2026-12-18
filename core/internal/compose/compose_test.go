@@ -542,14 +542,15 @@ func TestInspect(t *testing.T) {
 func TestPastedVLESSLinksKeepCredentialsAndTransport(t *testing.T) {
 	const uuid = "12345678-1234-1234-1234-123456789abc"
 	link := "vless://" + uuid + "@[2001:db8::1]:443?encryption=none&security=tls&sni=edge.example&type=ws&path=%2Fproxy#Tokyo"
-	parsed, err := parseSubscription([]byte(link + "\n"))
+	parsed, err := parseSubscription([]byte(link+"\n"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(parsed.proxies) != 1 {
-		t.Fatalf("got %d nodes", len(parsed.proxies))
+	proxies := parsed.Profile["proxies"].([]any)
+	if len(proxies) != 1 {
+		t.Fatalf("got %d nodes", len(proxies))
 	}
-	node := parsed.proxies[0]
+	node := proxies[0].(map[string]any)
 	if node["type"] != "vless" || node["uuid"] != uuid || node["server"] != "2001:db8::1" || node["servername"] != "edge.example" || node["tls"] != true || node["network"] != "ws" {
 		t.Fatalf("node fields were not preserved: %v", node)
 	}
