@@ -1,15 +1,15 @@
-import { feel } from "../../ui/feel";
+import { feel, unfold } from "../../ui/feel";
 import { createMotion, effect, host, platform, signal, Text, token, untracked, View } from "nsh";
 import { Button, Input, ContextMenu } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
 import { Flag } from "../../ui/Flag";
-import { BarAction, Cell, CollapsingPage, ConfirmSheet, FieldCell, GlassButton, glyphs, Group, IconTile, Latency, PillButton, SwipeRow, TextBlockCell, Toggle, UsageBar } from "../../ui/Mobile";
+import { BarAction, Cell, CollapsingPage, ConfirmSheet, FieldCell, GlassButton, glyphs, Group, GroupTitle, IconTile, Latency, PillButton, SwipeRow, TextBlockCell, Toggle, UsageBar } from "../../ui/Mobile";
 import { PaneSelection } from "../../ui/Material";
 import type { Node } from "../fixtures/home";
 import type { AccountData } from "../fixtures/account";
 import type { Source } from "../fixtures/subscriptions";
-import { accountKey, activationError, byLatency, combine, isUsed, nodesOf, profiles, setCombine, setSortByLatency, sortByLatency, updateEverything, updateQueue, useProfile, type Profile } from "../home/profiles";
+import { accountKey, activationError, byLatency, combine, idOf, isUsed, nodesOf, profiles, setCombine, setSortByLatency, sortByLatency, updateEverything, updateQueue, useProfile, type Profile } from "../home/profiles";
 import { nodeLabel } from "../home/label";
 import { protocols, unsupported } from "../protocols";
 import { accountStore } from "../state/account";
@@ -61,6 +61,19 @@ function Lead(props: { children: JSX.Element }) {
   return <View class="items-center justify-center" style={{ width: lead, alignSelf: "stretch" }}>{props.children}</View>;
 }
 
+/** A row as a held finger lifts it: on iOS clipped to the corners its card gives it there, so the
+ * lifted row keeps the card's shape. */
+function Lift(props: { top?: boolean; bottom?: boolean; children: JSX.Element }) {
+  const ios = platform.os === "ios";
+  const height = signal(0);
+  const radius = () => props.top && props.bottom && height() > 0 && height() <= 72 ? height() / 2 : 28;
+  const corner = (on?: boolean) => ios && on ? radius() : 0;
+  return <View class={ios ? "bg-list overflow-hidden" : ""}
+    onLayout={({ bounds }) => height.set(Math.round(bounds.size.height))}
+    style={{ borderTopLeftRadius: corner(props.top), borderTopRightRadius: corner(props.top),
+      borderBottomLeftRadius: corner(props.bottom), borderBottomRightRadius: corner(props.bottom) }}>{props.children}</View>;
+}
+
 function Expander(props: { open: boolean; label: string; onPress: () => void; testID?: string }) {
   return <Button testID={props.testID} accessibilityLabel={props.label} expanded={props.open} onPress={props.onPress}
     class="items-center justify-center active:opacity-60" style={{ width: tile, alignSelf: "stretch" }}>
@@ -96,7 +109,8 @@ export function PhoneSubscriptions(props: {
   const error = signal("");
   const pane = PaneSelection();
   const opening = (title: string, go: () => void) => { pane?.choose(title); go(); };
-  const flip = (list: typeof open, key: string) => list.update(items => items.includes(key) ? items.filter(item => item !== key) : [...items, key]);
+  const test = (key: string) => void subscriptionStore.test(idOf(key));
+  const flip = (list: typeof open, key: string) => { unfold(); list.update(items => items.includes(key) ? items.filter(item => item !== key) : [...items, key]); };
   async function refresh(host: string) {
     if (refreshing().includes(host)) return;
     refreshing.update(list => [...list, host]);
@@ -127,7 +141,7 @@ export function PhoneSubscriptions(props: {
     </>;
   }
 
-  function PlanRow(p: { item: Profile; account: AccountData; divider: boolean }) {
+  function PlanRow(p: { item: Profile; account: AccountData; last: boolean }) {
     const key = () => p.item.key;
     const host = () => p.account.provider.host;
     const plan = () => accountStore.listAccounts().find(account => account.provider.host === host())?.subscriptions.find(sub => sub.id === p.item.plan);
@@ -135,31 +149,37 @@ export function PhoneSubscriptions(props: {
     const update = () => p.item.plan != null ? void accountStore.updatePlan(host(), p.item.plan) : undefined;
     const select = (id: string) => {
       if (id === "details") details(key(), p.item.title);
+      else if (id === "test") test(key());
       else if (id === "update") update();
       else if (id === "copy" && plan()?.url) void store.copy(plan()!.url!).catch(() => {});
       else if (id === "override") props.openOverride?.(key());
       else if (id === "rules") props.openRules?.();
     };
     return <>
-      <ContextMenu title={p.item.title} onSelect={({ id }) => select(id)} items={[
-        { id: "details", label: home.details, icon: "info.circle" },
-        { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
-        ...(plan()?.url ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
-        { id: "edit", label: "", inline: true, items: [
-          ...(props.openOverride ? [{ id: "override", label: words.editOverride, icon: "chevron.left.forwardslash.chevron.right" }] : []),
-          ...(props.openRules ? [{ id: "rules", label: words.rules, icon: "arrow.triangle.branch" }] : []),
-        ] },
-      ]} trigger={
-        <Cell title={p.item.title} count={words.nodes(p.item.nodes ?? 0)} note={line().text} warn={line().warn} divider={p.divider}
-          label={[p.item.title, words.nodes(p.item.nodes ?? 0), line().text].filter(Boolean).join(say(["，", ", "]))}
-          selected={isUsed(key())} onPress={() => { feel.select(); useProfile(key()); }}
-          tile={<Expander testID={`expand-${key()}`} open={open().includes(key())} label={open().includes(key()) ? t.collapse : t.expand} onPress={() => flip(open, key())} />}
-          trailing={<>
-            <TrailButton label={`${t.update} ${p.item.title}`} path={glyphs.refresh} spinning={!!plan()?.updating} onPress={update} />
-            <TrailButton testID={`details-${key()}`} label={`${p.item.title} ${home.details}`} path={glyphs.info} onPress={() => details(key(), p.item.title)} />
-          </>}
-          mark={<Mark on={isUsed(key())} />} />
-      } />
+      <SwipeRow more={{ label: words.info, describe: `${p.item.title} ${words.info}`, tint: "gray", onPress: () => details(key(), p.item.title) }}
+        lead={[
+          { label: words.test, describe: `${p.item.title} ${words.test}`, tint: "indigo", onPress: () => test(key()) },
+          { label: words.renew, describe: `${p.item.title} ${words.renew}`, tint: "blue", onPress: update },
+        ]}>
+        <ContextMenu title={p.item.title} onSelect={({ id }) => select(id)} items={[
+          { id: "test", label: words.test, icon: "speedometer" },
+          { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
+          { id: "details", label: home.details, icon: "info.circle" },
+          ...(plan()?.url ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
+          { id: "edit", label: "", inline: true, items: [
+            ...(props.openOverride ? [{ id: "override", label: words.editOverride, icon: "chevron.left.forwardslash.chevron.right" }] : []),
+            ...(props.openRules ? [{ id: "rules", label: words.rules, icon: "arrow.triangle.branch" }] : []),
+          ] },
+        ]} trigger={
+          <Lift bottom={p.last && !open().includes(key())}>
+            <Cell title={p.item.title} count={words.nodes(p.item.nodes ?? 0)} note={line().text} warn={line().warn} divider fit
+              label={[p.item.title, words.nodes(p.item.nodes ?? 0), line().text].filter(Boolean).join(say(["，", ", "]))}
+              selected={isUsed(key())} onPress={() => { feel.select(); useProfile(key()); }}
+              tile={<Expander testID={`expand-${key()}`} open={open().includes(key())} label={open().includes(key()) ? t.collapse : t.expand} onPress={() => flip(open, key())} />}
+              mark={<Mark on={isUsed(key())} />} />
+          </Lift>
+        } />
+      </SwipeRow>
       <If when={open().includes(key())}><Nodes keyName={key()} count={p.item.nodes ?? 0} /></If>
     </>;
   }
@@ -174,15 +194,14 @@ export function PhoneSubscriptions(props: {
         { id: "details", label: home.details, icon: "info.circle" },
         { id: "update", label: w.refresh, icon: "arrow.triangle.2.circlepath" },
       ]} trigger={
-        <Cell title={p.account.email} onPress={info}
-          note={busy() ? words.refreshingRow : p.account.limit ? words.devicesOnline(p.account.online, p.account.limit) : undefined}
-          tile={<Lead><ProviderLogo provider={p.account.provider} size={lead} /></Lead>}
-          trailing={<>
-            <TrailButton label={`${w.refresh} ${p.account.email}`} path={glyphs.refresh} spinning={busy()} onPress={() => void refresh(host())} />
-            <TrailButton testID="provider-info" label={`${p.account.provider.name} ${home.details}`} path={glyphs.info} onPress={info} />
-          </>} />
+        <Lift top bottom={plans().length === 0}>
+          <Cell testID="provider-info" title={p.account.email} onPress={info} label={`${p.account.provider.name} ${p.account.email}`}
+            note={busy() ? words.refreshingRow : p.account.limit ? words.devicesOnline(p.account.online, p.account.limit) : t.accountNote}
+            tile={<Lead><ProviderLogo provider={p.account.provider} size={lead} /></Lead>}
+            trailing={<TrailButton label={`${w.refresh} ${p.account.email}`} path={glyphs.refresh} spinning={busy()} onPress={() => void refresh(host())} />} />
+        </Lift>
       } />
-      <Each of={plans()} key={item => item.key}>{item => <PlanRow item={item()} account={p.account} divider />}</Each>
+      <Each of={plans()} key={item => item.key}>{(item, index) => <PlanRow item={item()} account={p.account} last={index() === plans().length - 1} />}</Each>
     </Group>;
   }
 
@@ -194,8 +213,9 @@ export function PhoneSubscriptions(props: {
     const busy = () => row().state === "updating" || updateQueue.running(key());
     const link = () => row().kind === "link";
     const items = () => [
-      { id: "details", label: home.details, icon: "info.circle" },
+      { id: "test", label: words.test, icon: "speedometer" },
       ...(link() ? [{ id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" }] : []),
+      { id: "details", label: home.details, icon: "info.circle" },
       ...(row().url ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
       { id: "edits", label: "", inline: true, items: [
         ...(row().id !== "manual" && props.editSource ? [{ id: "edit", label: words.editInfo, icon: "pencil" }] : []),
@@ -207,6 +227,7 @@ export function PhoneSubscriptions(props: {
     ];
     function select(id: string) {
       if (id === "details") details(key(), sourceTitle(row()));
+      else if (id === "test") test(key());
       else if (id === "update") void store.update(row());
       else if (id === "copy") void store.copy(row().url ?? "").catch(() => {});
       else if (id === "edit") opening(sourceTitle(row()), () => props.editSource?.(row().id));
@@ -215,24 +236,28 @@ export function PhoneSubscriptions(props: {
       else if (id === "pool") store.configure(row().id, { inPool: row().inPool === false });
       else if (id === "remove") removing.set(row());
     }
-    return <Group card class="mb-3" title={p.first ? words.subscriptions : undefined}>
-      <ContextMenu title={sourceTitle(row())} items={items()} onSelect={({ id }) => select(id)} trigger={
-        <SwipeRow remove={() => removing.set(row())}>
-          <Cell title={sourceTitle(row())} count={words.nodes(row().nodes)} note={line().text} warn={line().warn}
-            label={[sourceTitle(row()), words.nodes(row().nodes), line().text].filter(Boolean).join(say(["，", ", "]))}
-            selected={isUsed(key())} onPress={usable() ? () => { feel.select(); useProfile(key()); } : () => details(key(), sourceTitle(row()))}
-            tile={<Expander testID={`expand-${key()}`} open={open().includes(key())} label={open().includes(key()) ? t.collapse : t.expand} onPress={() => flip(open, key())} />}
-            trailing={<>
-              <If when={link()}>
-                <TrailButton label={`${t.update} ${sourceTitle(row())}`} path={glyphs.refresh} spinning={busy()} onPress={() => void store.update(row())} />
-              </If>
-              <TrailButton testID={`details-${key()}`} label={`${sourceTitle(row())} ${home.details}`} path={glyphs.info} onPress={() => details(key(), sourceTitle(row()))} />
-            </>}
-            mark={<Mark on={isUsed(key())} />} />
+    return <>
+      <If when={p.first}><GroupTitle title={words.subscriptions} /></If>
+      <Group card class="mb-3">
+        <SwipeRow remove={() => removing.set(row())} label={`${sourceTitle(row())} ${say(["删除", "Delete"])}`}
+          more={{ label: words.info, describe: `${sourceTitle(row())} ${words.info}`, tint: "gray", onPress: () => details(key(), sourceTitle(row())) }}
+          lead={[
+            { label: words.test, describe: `${sourceTitle(row())} ${words.test}`, tint: "indigo", onPress: () => test(key()) },
+            ...(link() ? [{ label: words.renew, describe: `${sourceTitle(row())} ${words.renew}`, tint: "blue" as const, onPress: () => void store.update(row()) }] : []),
+          ]}>
+          <ContextMenu title={sourceTitle(row())} items={items()} onSelect={({ id }) => select(id)} trigger={
+            <Lift top bottom={!open().includes(key())}>
+              <Cell title={sourceTitle(row())} count={words.nodes(row().nodes)} note={line().text} warn={line().warn} fit
+                label={[sourceTitle(row()), words.nodes(row().nodes), line().text].filter(Boolean).join(say(["，", ", "]))}
+                selected={isUsed(key())} onPress={usable() ? () => { feel.select(); useProfile(key()); } : () => details(key(), sourceTitle(row()))}
+                tile={<Expander testID={`expand-${key()}`} open={open().includes(key())} label={open().includes(key()) ? t.collapse : t.expand} onPress={() => flip(open, key())} />}
+                mark={<Mark on={isUsed(key())} />} />
+            </Lift>
+          } />
         </SwipeRow>
-      } />
-      <If when={open().includes(key())}><Nodes keyName={key()} count={row().nodes} /></If>
-    </Group>;
+        <If when={open().includes(key())}><Nodes keyName={key()} count={row().nodes} /></If>
+      </Group>
+    </>;
   }
 
   return <View class="flex-1 bg-background">

@@ -3,6 +3,7 @@ import type { Entitlement } from "../fixtures/account";
 import type { Source } from "../fixtures/subscriptions";
 import { nodesOf, updateQueue, type Profile } from "../home/profiles";
 import { ago } from "../live";
+import { trafficLine, usageOf } from "../traffic";
 import { accountStore } from "./account";
 import { subscriptionStore } from "./subscriptions";
 import { accountStrings } from "../strings/account";
@@ -22,21 +23,17 @@ export const sourceHost = (row: Source) => row.url ? row.url.split("/")[2] : row
 export function planLine(plan: Entitlement): { text: string; warn: boolean } {
   if (plan.updating) return { text: words.updatingRow, warn: false };
   if (plan.updateFailed) return { text: words.failed, warn: true };
-  const usage = plan.total ? `${gb(plan.used)} / ${gb(plan.total)} GB` : "";
-  if (plan.status === "high") return { text: [usage, words.almostFull].filter(Boolean).join(" · "), warn: true };
-  if (plan.status === "expiring") return { text: [usage, w.expiring].filter(Boolean).join(" · "), warn: true };
-  return { text: [usage, words.expiresOn(shortDate(plan.expires))].filter(Boolean).join(" · "), warn: false };
+  const usage = usageOf(plan.upload ?? 0, plan.used - (plan.upload ?? 0), plan.total, plan.expires);
+  return { text: trafficLine(usage, t.traffic), warn: plan.status === "high" || plan.status === "expiring" };
 }
 
 export function sourceLine(row: Source, key = `source:${row.id}`): { text: string; warn: boolean } {
   if (row.state === "updating" || updateQueue.running(key)) return { text: words.updatingRow, warn: false };
   if (updateQueue.waiting(key)) return { text: words.waiting, warn: false };
-  const pool = row.inPool === false ? words.outside : "";
-  if (row.kind === "file") return { text: [words.localFile, updateQueue.progress() ? words.noUpdate : pool].filter(Boolean).join(" · "), warn: false };
   if (row.state === "warning") return { text: words.failed, warn: true };
   if (row.state === "broken") return { text: words.expiredLink, warn: true };
-  const usage = row.usage ? row.usage.replace(/\s*\/\s*∞$/, "") : "";
-  return { text: [usage, row.expires ? words.expiresOn(shortDate(row.expires)) : "", usage ? "" : sourceHost(row), pool].filter(Boolean).join(" · "), warn: false };
+  if (row.traffic) return { text: trafficLine(row.traffic, t.traffic), warn: false };
+  return { text: [sourceHost(row), row.inPool === false ? words.outside : ""].filter(Boolean).join(" · "), warn: false };
 }
 
 export function regionSummary(list: Node[], count: number) {

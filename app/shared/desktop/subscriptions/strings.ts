@@ -36,13 +36,13 @@ const zh = {
   copiedInfo: "已复制节点信息", copyShort: "复制", restoreShort: "还原…", deleteShort: "删除…", nodeDeleted: "已删除节点", showValue: (label: string) => `显示${label}`, hideValue: (label: string) => `隐藏${label}`, nodeSaved: "已保存节点", addNode: "添加", latency: (ms: number) => `${ms} ms`,
   providers: "服务商", logo: (name: string) => `${name} 的标志`, signOutAction: "退出登录", signOut: "退出登录…", signOutNote: "这个账户的订阅会从本机移除",
   profileNote: "账户资料与安全设置，在服务商网站上打开", plans: (count: number) => `此账户的订阅（${count}）`, current: "当前订阅", inUse: "使用中",
-  usageLine: (used: number, total: number, expires: string) => `${used} / ${total} GB · 到期 ${expires}`, trial: (expires: string) => `试用 · 到期 ${expires}`,
+  usageLine: (used: number, total: number, expires: string) => `${used} / ${total} GB · 到期 ${expires}`, trial: (expires: string) => `试用 · 到期 ${expires}`, trialOnly: "试用",
   step: (step: number) => `第 ${step} 步`, lastStep: "最后一步", back: "上一步", change: "更换", fromList: "从服务商列表选择", noAccount: "没有账号也能用：",
   method: "登录方式", resendIn: (seconds: number) => `重新发送（${seconds}）`, emptyAccount: "这个账户还没有订阅",
   emptyAccountBody: (email: string, name: string) => `${email} 在「${name}」还没有订阅。有了订阅后会自动出现在这里。`,
   twoBody: (name: string) => `打开验证器应用，输入「${name}」显示的 6 位验证码`,
   usePlan: (name: string) => `使用「${name}」`, join: (parts: string[]) => parts.filter(Boolean).join("，"), clearSearch: "清除搜索", tooMany: "尝试次数过多，请稍后再试，或改用邮箱验证码登录", attemptsLeft: (error: string, left: string) => `${error}，${left}`, signInTitle: (name: string) => `登录「${name}」`, fileTitle: "导入订阅文件", unreadable: (name: string) => `无法读取「${name}」`,
-  chooseNote: (name: string, email: string) => `${name} · ${email}`, signedIn: (name: string) => `已登录 ${name}`, addressHelp: "服务商的网站或面板地址",
+  signedIn: (name: string) => `已登录 ${name}`, addressHelp: "服务商的网站或面板地址",
 };
 
 const en: typeof zh = {
@@ -79,13 +79,13 @@ const en: typeof zh = {
   copiedInfo: "Node info copied", copyShort: "Copy", restoreShort: "Restore…", deleteShort: "Delete…", nodeDeleted: "Node deleted", showValue: label => `Show ${label}`, hideValue: label => `Hide ${label}`, nodeSaved: "Node saved", addNode: "Add", latency: ms => `${ms} ms`,
   providers: "Providers", logo: name => `${name} logo`, signOutAction: "Sign Out", signOut: "Sign Out…", signOutNote: "This account’s subscriptions will be removed from this device",
   profileNote: "Profile and security settings, on the provider’s website", plans: count => `Subscriptions (${count})`, current: "Current subscription", inUse: "In use",
-  usageLine: (used, total, expires) => `${used} / ${total} GB · Expires ${expires}`, trial: expires => `Trial · Expires ${expires}`,
+  usageLine: (used, total, expires) => `${used} / ${total} GB · Expires ${expires}`, trial: expires => `Trial · Expires ${expires}`, trialOnly: "Trial",
   step: step => `Step ${step}`, lastStep: "Last step", back: "Back", change: "Change", fromList: "Choose from the provider list", noAccount: "No account? ",
   method: "Sign in with", resendIn: seconds => `Resend (${seconds})`, emptyAccount: "This account has no subscriptions",
   emptyAccountBody: (email, name) => `${email} has no subscriptions with ${name} yet. They’ll appear here once it does.`,
   twoBody: name => `Enter the six-digit code ${name} shows in your authenticator app`,
   usePlan: name => `Use “${name}”`, join: parts => parts.filter(Boolean).join(", "), clearSearch: "Clear Search", tooMany: "Too many attempts. Try again later, or sign in with an email code.", attemptsLeft: (error, left) => `${error}. ${left}.`, signInTitle: name => `Sign In to ${name}`, fileTitle: "Import Subscription File", unreadable: name => `Couldn’t read “${name}”`,
-  chooseNote: (name, email) => `${name} · ${email}`, signedIn: name => `Signed in to ${name}`, addressHelp: "The provider’s website or panel address",
+  signedIn: name => `Signed in to ${name}`, addressHelp: "The provider’s website or panel address",
 };
 
 export const s = bilingual({ zh, en });

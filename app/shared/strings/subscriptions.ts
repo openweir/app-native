@@ -9,7 +9,7 @@ const zh = {
   hint: "修改地址后保留现有配置，下次更新使用新地址。", formats: "支持 OpenWeir、Clash / mihomo、sing-box、Surge、V2Ray 和 Base64 等常见格式的订阅", invalid: "请输入有效的订阅链接", forbidden: "无法导入：服务器返回 403，链接可能已过期或被重置", unsupported: "内容无法识别，请检查文件或节点链接", required: "请输入名称", warning: "上次更新失败，沿用之前的节点", broken: "链接已失效，请修改订阅地址", retry: "立即重试", empty: "还没有可用的订阅", login: "登录服务商", loading: "正在加载订阅…", nodes: (count: number) => `${count} 个节点`, recognized: (count: number) => `已识别 ${count} 个节点`, active: "使用中", expiry: "到期", local: "文件", names: ["Clash 配置", "备用订阅", "家里 NAS 配置"],
   mergeNote: "节点按地区合并", sort: "节点按延迟排序", sortNote: "延迟低的在前",
   devicesOnline: (online: number, limit: number) => `${online} / ${limit} 台设备在线`,
-  refreshingRow: "刷新中…", updatingRow: "更新中…", waiting: "等待更新", noUpdate: "不需要更新", localFile: "本地文件",
+  refreshingRow: "刷新中…", updatingRow: "更新中…", waiting: "等待更新", localFile: "本地文件",
   failed: "上次更新失败", expiredLink: "链接可能已过期", progress: (done: number, total: number) => `正在更新 ${done} / ${total}`,
   usage: "本期流量", updatedAt: "更新于", updateNow: "立即更新",
   copyShort: "复制", editShort: "编辑", editOverride: "编辑覆写", editInfo: "编辑名称和地址", editInfoMenu: "编辑名称和地址…", notSet: "未设置",
@@ -18,8 +18,8 @@ const zh = {
   providers: "服务商", subscriptions: "订阅", addSubscription: "添加订阅", scanImport: "扫码导入", importFile: "导入文件", signIn: "登录服务商",
   inUse: "正在使用", rules: "使用它的规则", search: "搜索这个订阅里的节点",
   from: (name: string) => `来自 ${name}`, addressRow: "地址", protocol: "协议", region: "地区", detected: "自动识别", latency: "延迟",
-  tested: (minutes: number) => minutes < 1 ? "刚刚测过" : `${minutes} 分钟前测过`, untested: "还没测过", test: "测速", testing: "测速中…",
-  almostFull: "用量快满了", expiresOn: (date: string) => `${date} 到期`, outside: "不加入节点池",
+  tested: (minutes: number) => minutes < 1 ? "刚刚测过" : `${minutes} 分钟前测过`, untested: "还没测过", test: "测速", testing: "测速中…", info: "详情", renew: "更新",
+  expiresOn: (date: string) => `${date} 到期`, outside: "不加入节点池",
   groupsUsing: "用在这些策略组", editNode: "编辑节点", editNote: "只改本机；更新订阅后仍然保留", deleteNode: "删除节点",
 };
 
@@ -35,7 +35,7 @@ const en: typeof zh = {
   hint: "The current configuration stays until the next update uses the new address.", formats: "Supports OpenWeir, Clash / mihomo, sing-box, Surge, V2Ray, Base64 and other common subscription formats", invalid: "Enter a valid subscription link", forbidden: "Import failed: 403. The link may have expired or changed.", unsupported: "Unrecognized file or node links", required: "Enter a name", warning: "The last update failed. Using the previous nodes", broken: "Link expired. Edit the subscription address.", retry: "Retry now", empty: "No subscriptions yet", login: "Sign in to a provider", loading: "Loading subscriptions…", nodes: nodeCount, recognized: count => `${nodeCount(count)} detected`, active: "In use", expiry: "Expires", local: "File", names: ["Clash configuration", "Backup", "Home NAS"],
   mergeNote: "Nodes merged by region", sort: "Sort Nodes by Latency", sortNote: "Lowest latency first",
   devicesOnline: (online, limit) => `${online} of ${limit} devices online`,
-  refreshingRow: "Refreshing…", updatingRow: "Updating…", waiting: "Waiting to update", noUpdate: "No updates needed", localFile: "Local file",
+  refreshingRow: "Refreshing…", updatingRow: "Updating…", waiting: "Waiting to update", localFile: "Local file",
   failed: "Last update failed", expiredLink: "The link may have expired", progress: (done, total) => `Updating ${done} of ${total}`,
   usage: "Usage", updatedAt: "Updated", updateNow: "Update Now",
   copyShort: "Copy", editShort: "Edit", editOverride: "Edit Override", editInfo: "Edit Name and Address", editInfoMenu: "Edit Name and Address…", notSet: "Not set",
@@ -44,8 +44,8 @@ const en: typeof zh = {
   providers: "Providers", subscriptions: "Subscriptions", addSubscription: "Add Subscription", scanImport: "Import from QR Code", importFile: "Import File", signIn: "Sign In to a Provider",
   inUse: "In use", rules: "Use Its Rules", search: "Search nodes in this subscription",
   from: name => `From ${name}`, addressRow: "Address", protocol: "Protocol", region: "Region", detected: "Auto-detected", latency: "Latency",
-  tested: minutes => minutes < 1 ? "Tested just now" : `Tested ${minutes} min ago`, untested: "Not tested yet", test: "Test", testing: "Testing…",
-  almostFull: "Almost used up", expiresOn: date => `Expires ${date}`, outside: "Not in node pool",
+  tested: minutes => minutes < 1 ? "Tested just now" : `Tested ${minutes} min ago`, untested: "Not tested yet", test: "Test", testing: "Testing…", info: "Info", renew: "Update",
+  expiresOn: date => `Expires ${date}`, outside: "Not in node pool",
   groupsUsing: "Used in These Groups", editNode: "Edit Node", editNote: "Changes stay on this device and are kept when the subscription updates", deleteNode: "Delete Node",
 };
 

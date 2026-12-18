@@ -94,7 +94,7 @@ export function subscriptionsTests(platform: Platform) {
     const app = await launch(platform, {}, { clipboard: "" });
     await show(app);
     await app.rightClick("id:source-main");
-    expect((app.menu() ?? []).map(item => item.label)).toEqual(["详细信息", "更新", "复制订阅链接", "编辑名称和地址…", "编辑覆写…", "使用它的规则", "加入节点池", "删除…"]);
+    expect((app.menu() ?? []).map(item => item.label)).toEqual(["测速", "更新", "详细信息", "复制订阅链接", "编辑名称和地址…", "编辑覆写…", "使用它的规则", "加入节点池", "删除…"]);
     await app.chooseMenuItem("复制订阅链接");
     await app.waitFor("text:已复制订阅链接");
     expect(app.clipboard()).toBe("https://sub.example.com/s/7f3a");
@@ -155,7 +155,7 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitUntil(() => name(app, "id:node-provider:Example Cloud:0-6").includes("超时"));
   });
 
-  test("subscriptions: a row's chevron lists every node, and its info button opens its details", async () => {
+  test("subscriptions: a row's chevron lists every node, and its menu tests, updates and opens its details", async () => {
     const app = await launch(platform);
     await show(app);
     expect(app.count("id:node-source:main-0")).toBe(0);
@@ -163,7 +163,9 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:node-source:main-0");
     expect(app.accessibility("id:source-main-nodes")?.expanded).toBe(true);
     await app.waitFor("id:node-source:main-23");
-    await app.press("id:source-main-info");
+    await app.rightClick("id:source-main");
+    expect(app.menu()?.slice(0, 3).map(item => item.label)).toEqual(["测速", "更新", "详细信息"]);
+    await app.chooseMenuItem("详细信息");
     await app.waitFor("id:source-page");
     await app.press("id:node-source:main-0");
     await app.waitFor("id:node-page");
@@ -365,8 +367,6 @@ export function subscriptionsTests(platform: Platform) {
     await app.clear("id:sign-in-secret");
     await app.type("id:sign-in-secret", "example");
     await app.press("id:sign-in-submit");
-    await app.waitFor("id:choose-plans");
-    await app.press("id:use-plan");
     await app.waitFor("id:provider-north.example.org");
   });
 

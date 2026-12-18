@@ -16,7 +16,7 @@ import type { Node } from "../fixtures/home";
 import type { Rule } from "../state/plans";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
-import { Choose, Directory, ProviderPage, SignIn, TwoFactor, type AccountRoute } from "./Account";
+import { Directory, ProviderPage, SignIn, TwoFactor, type AccountRoute } from "./Account";
 import { ConnectionPage, type ConnectionDetail, PhoneActivity } from "./Activity";
 import { PlanGroupPage, PlanPage, RoutingTab, shownGroup } from "./Routing";
 import { GroupPage, RulePage } from "./PlanEditor";
@@ -282,7 +282,6 @@ export function PhoneShell(props: {
       if (route === "providers") return <NavPage headerVisible={false}><Directory bottom={bottom()} push={push} back={() => nav.pop()} /></NavPage>;
       if (route === "signin") return <NavPage headerVisible={false}><SignIn bottom={bottom()} push={push} back={() => nav.pop()} done={done} /></NavPage>;
       if (route === "twofactor") return <NavPage headerVisible={false}><TwoFactor bottom={bottom()} push={push} back={() => nav.pop()} done={done} /></NavPage>;
-      if (route === "choose") return <NavPage headerVisible={false}><Choose bottom={bottom()} back={() => nav.pop()} done={done} /></NavPage>;
       return <NavPage headerVisible={false} headerBackTitle={zh.back}>
         <If when={home.tab() !== 0} else={
           <View class="flex-1">
