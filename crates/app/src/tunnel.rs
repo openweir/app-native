@@ -634,6 +634,7 @@ impl TunnelService {
     }
     pub async fn set_mode(&self, mode: Mode) -> Result<(), AppError> {
         let session = self.session.clone();
+        let library = self._shared._library.clone();
         self._shared
             .run(async move {
                 let mut pending = session.pending_mode.lock().await;
@@ -642,12 +643,14 @@ impl TunnelService {
                 *pending = Some(cancel);
                 session.state.send_modify(|state| state.mode = mode);
                 session.panel.show_mode(mode).await;
-                let backend = session.backend.clone();
                 tokio::spawn(async move {
                     tokio::select! {
                         biased;
                         _ = cancelled => {}
-                        _ = apply_mode(backend.as_ref(), mode) => {}
+                        _ = async {
+                            library.tunnel.wait_for_load().await;
+                            apply_mode(library.dependencies().backend.as_ref(), mode).await;
+                        } => {}
                     }
                 });
                 Ok(())

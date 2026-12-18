@@ -132,6 +132,7 @@ impl KernelBackend for Host {
         &self,
         config: &TunnelConfig,
     ) -> Result<Option<CompositionReport>, KernelError> {
+        self.gate().await;
         self.inner.reload(config).await
     }
     async fn set_mode(&self, mode: Mode) -> Result<(), KernelError> {
@@ -797,6 +798,29 @@ async fn stopped_core_takes_the_saved_mode_on_start() {
     assert_eq!(host.count("set_mode"), 0);
     assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Global);
     assert_eq!(snapshot(&app).mode, Mode::Global);
+}
+
+#[tokio::test]
+async fn a_mode_change_survives_an_in_flight_reload() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.connect().await.unwrap();
+    host.blocked.store(true, Ordering::Release);
+    let reload = {
+        let app = app.clone();
+        tokio::spawn(async move { app.tunnel.set_tun(true).await })
+    };
+    timeout(Duration::from_secs(4), host.entered.notified())
+        .await
+        .unwrap();
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    assert_eq!(snapshot(&app).mode, Mode::Direct);
+    let early = timeout(Duration::from_millis(100), mode_settled(&app)).await;
+    host.blocked.store(false, Ordering::Release);
+    host.release.notify_one();
+    reload.await.unwrap().unwrap();
+    mode_settled(&app).await;
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
+    assert!(early.is_err(), "mode acknowledged before reload finished");
 }
 
 #[tokio::test]
