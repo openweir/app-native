@@ -258,7 +258,20 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press("id:rule-create");
     await app.press("id:save-rule");
     await app.waitFor("text:命中第 1 条「openweir-rules.test」");
-    expect(label(app, "id:rule-0")).toBe("openweir-rules.test，域名后缀，节点选择");
+    expect(label(app, "id:rule-0")).toBe("openweir-rules.test，命中 · 域名后缀，节点选择");
+  });
+
+  test("a rule set's second line counts its rules, and the rule a website meets says so", async () => {
+    const app = await launch("zh-CN", { tab: 1 });
+    expect(label(app, "id:rule-1")).toBe("广告，128,405 条，广告拦截");
+    await app.type("id:rule-search", "doubleclick.net");
+    await app.waitFor("text:命中第 2 条「广告」");
+    expect(label(app, "id:rule-1")).toBe("广告，命中 · 128,405 条，广告拦截");
+    const english = await launch("en-US", { tab: 1 });
+    expect(label(english, "id:rule-1")).toBe("Ads, 128,405 rules, Ad Blocking");
+    await english.type("id:rule-search", "doubleclick.net");
+    await english.waitFor("text:Matches rule 2, “Ads”");
+    expect(label(english, "id:rule-1")).toBe("Ads, Matched · 128,405 rules, Ad Blocking");
   });
 
   test("a rule's details route it at once, and deleting it can be undone for five seconds", async () => {

@@ -92,8 +92,9 @@ export function RulesView(props: { page: RulesPage }) {
                 const index = () => item().index;
                 const rule = () => item().rule;
                 const lit = () => hit() === index();
-                return <TableRow id={`rule-${index()}`} label={[ruleName(rule()), ruleSummary(rule()), targetName(rule().target)].join("，")}
-                  onPress={() => order.press(() => open(index()))} onContextMenu={menu(index())} hit={lit()}
+                const summary = () => lit() ? `${t.hitWord} · ${ruleSummary(rule())}` : ruleSummary(rule());
+                return <TableRow id={`rule-${index()}`} label={[ruleName(rule()), summary(), targetName(rule().target)].join("，")}
+                  onPress={() => order.press(() => open(index()))} onContextMenu={menu(index())}
                   drag={draggable() ? order.row(index) : undefined} lifted={order.lifted(index())} offset={order.offset(index())} animate={order.dragging()}
                   actions={draggable() ? [{ name: "up", label: t.up }, { name: "down", label: t.down }] : undefined}
                   onAction={name => shift(index(), name === "up" ? -1 : 1)}

@@ -36,7 +36,7 @@ export function RulesControls() {
     <Section title="A list that reorders" note="Drag a grip; the last row stays" list>
       <Each of={rows()} key={row => row}>{(row, index) =>
         <TableRow label={row()} onPress={() => {}} grip={order.handle(index)} gripLabel={`Drag ${row()}`} lifted={order.lifted(index())} offset={order.offset(index())}
-          animate={order.dragging()} hit={index() === 1} trailing={<MenuButton iconOnly label={`More for ${row()}`} items={() => [{ label: "Edit…" }]} />}>
+          animate={order.dragging()} trailing={<MenuButton iconOnly label={`More for ${row()}`} items={() => [{ label: "Edit…" }]} />}>
           <Icon name="layers" size={16} tone="muted" />
           <View class="flex-1"><Label>{row()}</Label><Label size="small" tone="muted" mono>RULE-SET Example</Label></View>
           <Label>Proxy</Label>

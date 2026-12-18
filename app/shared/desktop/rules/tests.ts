@@ -94,10 +94,10 @@ export function rulesTests(platform: Platform) {
     const row = app.layout("id:rule-0")!;
     await app.drag("id:rule-1", { y: row.height * 2 });
     await app.clock!.runFor(300);
-    expect(label(app, "id:rule-3")).toBe("广告，规则集，广告拦截");
+    expect(label(app, "id:rule-3")).toBe("广告，128,405 条，广告拦截");
     await app.drag("id:rule-3", { y: -row.height * 3 });
     await app.clock!.runFor(300);
-    expect(label(app, "id:rule-0")).toBe("广告，规则集，广告拦截");
+    expect(label(app, "id:rule-0")).toBe("广告，128,405 条，广告拦截");
     await app.press("id:rule-0");
     await app.waitFor("id:rule-pane");
     expect(app.texts()).toContain("第 1 条");
@@ -107,7 +107,7 @@ export function rulesTests(platform: Platform) {
     const app = await rules(platform);
     await app.type("id:rule-search", "https://api.openai.com/v1");
     await app.waitFor(`text:api.openai.com 命中第 ${place("AI Suite") + 1} 条「AI 服务」`);
-    expect(label(app, `id:rule-${place("AI Suite")}`)).toBe("AI 服务，规则集，AI 服务");
+    expect(label(app, `id:rule-${place("AI Suite")}`)).toBe("AI 服务，命中 · 312 条，AI 服务");
     await app.press("id:rule-result-row");
     await app.waitFor("id:rule-pane");
     expect(app.texts()).toContain(`第 ${place("AI Suite") + 1} 条`);
@@ -128,8 +128,8 @@ export function rulesTests(platform: Platform) {
     await app.clear("id:rule-search");
     await app.type("id:rule-search", "youtube");
     await app.clock!.runFor(200);
-    expect(app.count("label:YouTube，规则集，YouTube")).toBe(1);
-    expect(app.count("label:Netflix，规则集，Netflix")).toBe(0);
+    expect(app.count("label:YouTube，97 条，YouTube")).toBe(1);
+    expect(app.count("label:Netflix，214 条，Netflix")).toBe(0);
     await app.type("id:rule-search", "zzz");
     await app.waitFor("text:没有匹配的规则");
   });
@@ -311,7 +311,7 @@ export function rulesTests(platform: Platform) {
     await app.press("label:实验室");
     await app.press("id:page-back");
     await app.clock!.runFor(300);
-    expect(label(app, "id:rule-1")).toBe("广告，规则集，实验室");
+    expect(label(app, "id:rule-1")).toBe("广告，128,405 条，实验室");
     await app.press(groupsTab);
     app.onDialog(dialog => dialog.title?.includes("实验室") ? "删除" : null);
     await app.rightClick("id:network-实验室");

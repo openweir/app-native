@@ -1,4 +1,4 @@
-import { signal } from "nsh";
+import { locale, signal } from "nsh";
 import type { TileColor } from "../ui/Tile";
 import { nodes } from "./fixtures/home";
 import { groupName } from "./fixtures/rules";
@@ -6,6 +6,7 @@ import { nodeLabel } from "./home/label";
 import { isAutomatic, kindName } from "./home/layout";
 import type { HomeState } from "./state";
 import { planStore, type Group, type Plan, type Rule } from "./state/plans";
+import { ruleSetSize } from "./state/ruleSets";
 import { bilingual, say } from "./strings/feedback";
 
 export interface TileLook { path: string; tint: TileColor }
@@ -71,17 +72,19 @@ export function kindLook(rule: Rule): TileLook {
   }
 }
 
+const grouped = (count: number) => new Intl.NumberFormat(locale()).format(count);
+
 const t = bilingual({
   zh: {
     kinds: { "RULE-SET": "规则集", "DOMAIN-SUFFIX": "域名后缀", DOMAIN: "完整域名", "DOMAIN-KEYWORD": "域名关键词", "IP-CIDR": "IP 段", "IP-CIDR6": "IPv6 段",
       GEOIP: "国家或地区 IP", GEOSITE: "网站分类", "DST-PORT": "目标端口", "PROCESS-NAME": "进程名" } as Record<string, string>,
-    port: "端口", everything: "以上规则都不匹配时",
+    port: "端口", everything: "以上规则都不匹配时", size: (count: number) => `${grouped(count)} 条`,
     iconNames: { pin: "定位针", briefcase: "公文包", house: "房子", plane: "飞机", game: "手柄", film: "影片", book: "书", globe: "地球" } as Record<string, string>,
   },
   en: {
     kinds: { "RULE-SET": "Rule Set", "DOMAIN-SUFFIX": "Domain Suffix", DOMAIN: "Domain", "DOMAIN-KEYWORD": "Domain Keyword", "IP-CIDR": "IP Range", "IP-CIDR6": "IPv6 Range",
       GEOIP: "Country IPs", GEOSITE: "Site Category", "DST-PORT": "Destination Port", "PROCESS-NAME": "Process Name" } as Record<string, string>,
-    port: "Port", everything: "When no rule above matches",
+    port: "Port", everything: "When no rule above matches", size: (count: number) => count === 1 ? "1 rule" : `${grouped(count)} rules`,
     iconNames: { pin: "Pin", briefcase: "Briefcase", house: "House", plane: "Plane", game: "Game Controller", film: "Film", book: "Book", globe: "Globe" } as Record<string, string>,
   },
 });
@@ -89,12 +92,13 @@ const t = bilingual({
 export const kindText = (kind: string) => t.kinds[kind] ?? kind;
 export const iconName = (id: string) => t.iconNames[id] ?? id;
 
-/** The second line of a rule in a list: what kind of rule it is. */
+/** The second line of a rule in a list: how many rules a rule set holds, else what kind of rule it is. */
 export function ruleSummary(rule: Rule) {
   if (rule.kind === "MATCH") return t.everything;
   if (rule.kind === "DST-PORT") return t.port;
   if (rule.kind === "GEOIP") return `GEOIP ${rule.value}`;
-  return kindText(rule.kind);
+  const size = rule.kind === "RULE-SET" ? ruleSetSize(rule.value) : undefined;
+  return size === undefined ? kindText(rule.kind) : t.size(size);
 }
 
 /** The home screen state the rules pages read live groups from; each shell sets it once. */
