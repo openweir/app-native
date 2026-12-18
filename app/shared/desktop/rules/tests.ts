@@ -259,12 +259,14 @@ export function rulesTests(platform: Platform) {
     expect(app.count("id:rule-other-row")).toBe(1);
   });
 
-  test("rules: checking for a template update says how it went under the plans", async () => {
+  test("rules: checking for a template update says how it went in a notice that goes away", async () => {
     const app = await rules(platform);
     await choose(app, "id:plan-default", "检查模板更新");
     await app.waitFor("text:正在检查分流模板的更新…");
     await app.clock!.runFor(1200);
     await app.waitFor("text:分流模板已是最新。");
+    await app.clock!.runFor(2500);
+    expect(app.count("text:分流模板已是最新。")).toBe(0);
   });
 
   test("rules: the rule route opens the new rule filled in, the rule going first", async () => {

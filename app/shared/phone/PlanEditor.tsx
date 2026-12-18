@@ -1,7 +1,7 @@
 import { platform, signal, token, untracked, View } from "nsh";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
-import { BarAction, CardRow, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Latency, Toggle } from "../../ui/Mobile";
+import { BarAction, CardRow, Cell, type Choice, CollapsingPage, FieldCell, glyphs, Group, IconTile, Latency, Toggle } from "../../ui/Mobile";
 import { groupName, ruleName } from "../fixtures/rules";
 import { templateRules } from "../fixtures/template.generated";
 import { kindLook, kindText, ruleSummary, type TileLook } from "../ruleLook";
@@ -11,15 +11,14 @@ import { bilingual } from "../strings/feedback";
 import { networkStore } from "../state/networks";
 import { zh } from "../zh";
 import { targetLabel } from "./Networks";
-import { groupIcon, groupUse, removeRule } from "./Rules";
+import { groupIcon, groupUse, removeGroup, removeRule } from "./Rules";
 
 const t = bilingual({
   zh: {
     rule: "规则详情", newRule: "新建规则", group: "策略组", newGroup: "新建策略组", done: "完成", save: "保存",
     match: "匹配", kind: "类型", content: "匹配内容", source: "来源", target: "去往", at: (at: number) => `第 ${at} 条`,
     noResolve: "不解析域名", noResolveNote: "按连接时的 IP 匹配，不为域名查询 DNS",
-    removeRule: "删除规则", removeGroup: "删除策略组", removeGroupTitle: (name: string) => `删除「${name}」？`,
-    removeNote: "删除后无法撤销。", remove: "删除", cancel: "取消",
+    removeRule: "删除规则", removeGroup: "删除策略组",
     name: "名称", groupKind: "类型", members: "成员", choose: "选择成员", allNodes: "包含所有节点", count: (n: number) => `${n} 项`,
     membersNote: "按顺序显示，第一项是默认选择。包含所有节点时，订阅里的节点排在这些成员之后。",
     inUse: (n: number) => `有 ${n} 条规则或策略组在用它，先改掉它们才能删除。`, nameTaken: "已有同名的策略组", nameEmpty: "请填写名称",
@@ -32,8 +31,7 @@ const t = bilingual({
     rule: "Rule Details", newRule: "New Rule", group: "Group", newGroup: "New Group", done: "Done", save: "Save",
     match: "Match", kind: "Type", content: "Value", source: "Source", target: "Route", at: (at: number) => `Rule ${at}`,
     noResolve: "No DNS Lookup", noResolveNote: "Matches the connection’s IP without looking the domain up",
-    removeRule: "Delete Rule", removeGroup: "Delete Group", removeGroupTitle: (name: string) => `Delete “${name}”?`,
-    removeNote: "This can't be undone.", remove: "Delete", cancel: "Cancel",
+    removeRule: "Delete Rule", removeGroup: "Delete Group",
     name: "Name", groupKind: "Type", members: "Members", choose: "Choose Members", allNodes: "Include All Nodes", count: (n: number) => n === 1 ? "1 item" : `${n} items`,
     membersNote: "Shown in order; the first is the default. With all nodes included, the subscription's nodes follow these members.",
     inUse: (n: number) => `${n} rules or groups use it. Change them before deleting it.`, nameTaken: "A group has this name", nameEmpty: "Enter a name",
@@ -133,11 +131,11 @@ export function RulePage(props: EditorProps & { index: number | null; prefill?: 
   </View>;
 }
 
-export function GroupPage(props: EditorProps & { name: string | null }) {
+/** A group's settings, or a new group; deleting one returns to the list, which offers to bring it back. */
+export function GroupPage(props: EditorProps & { name: string | null; removed: () => void }) {
   const store = planStore;
   const existing = props.name === null ? null : store.plan().groups.find(group => group.name === props.name) ?? null;
   const draft = signal<PlanGroup>(existing ? { ...existing, options: [...existing.options] } : { name: "", key: "", type: "select", options: [store.plan().groups[0]?.name ?? "DIRECT", "DIRECT"], nodes: true });
-  const remove = signal(false);
   const uses = () => existing ? store.uses(existing.name) : 0;
   const problem = () => {
     const name = draft().name.trim();
@@ -155,7 +153,7 @@ export function GroupPage(props: EditorProps & { name: string | null }) {
   }
   const set = (patch: Partial<PlanGroup>) => draft.update(group => ({ ...group, ...patch }));
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={existing ? groupName(existing.name) : t.newGroup} back={props.back} bottom={props.bottom} actions={<BarAction label={t.done} onPress={save} dimmed={!!problem()} />}>
+    <CollapsingPage title={existing ? groupName(existing.name) : t.newGroup} back={props.back} bottom={props.bottom} actions={<BarAction testID="save-group" label={t.done} onPress={save} dimmed={!!problem()} />}>
       <Group note={draft().name.trim() ? (problem() || undefined) : undefined}>
         <FieldCell label={t.name} value={draft().name} placeholder={t.newGroup} onChange={value => set({ name: value })} />
         <Cell title={t.groupKind} value={t.groupKinds[draft().type] ?? draft().type} chevron field divider onPress={() => props.choose({
@@ -174,12 +172,9 @@ export function GroupPage(props: EditorProps & { name: string | null }) {
       </Group>
       <If when={existing}>
         <Group note={uses() ? t.inUse(uses()) : undefined}>
-          <Cell title={t.removeGroup} destructive disabled={uses() > 0} onPress={() => remove.set(true)} />
+          <Cell testID="delete-group" title={t.removeGroup} destructive disabled={uses() > 0} onPress={() => { removeGroup(existing!.name); props.removed(); }} />
         </Group>
       </If>
     </CollapsingPage>
-    <ConfirmSheet open={remove()} title={t.removeGroupTitle(existing ? groupName(existing.name) : "")} message={t.removeNote} icon={glyphs.trash} destructive
-      confirm={t.remove} cancel={t.cancel} onClose={() => remove.set(false)}
-      onConfirm={() => { remove.set(false); if (existing) store.removeGroup(existing.name); props.back(); }} />
   </View>;
 }

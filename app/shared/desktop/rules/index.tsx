@@ -8,7 +8,7 @@ import { chosenProfile } from "../../home/profiles";
 import { subscriptionStore } from "../../state/subscriptions";
 import type { Plan, Rule } from "../../state/plans";
 import { common, language, say } from "../../strings/feedback";
-import { planLook, routingHome } from "../../ruleLook";
+import { checkTemplate, planLook, routingHome } from "../../ruleLook";
 import { zh } from "../../zh";
 import type { DesktopApp } from "../app";
 import { GateDialog, GroupDialog, NetworkDialog, PlanNameDialog, WarpDialog } from "./dialogs";
@@ -123,7 +123,7 @@ function planItems(page: RulesPage, id: string): MenuItem[] {
     { label: t.duplicate, onSelect: () => { focus(); page.naming.set("duplicate"); } },
     custom && { label: t.rename, onSelect: () => { focus(); page.naming.set("rename"); } },
     plan.builtin && { label: store.templateCheck() === "checking" ? t.checking : t.checkTemplate, disabled: store.templateCheck() === "checking",
-      onSelect: () => void store.checkTemplate() },
+      onSelect: () => void checkTemplate(page.feedback) },
     source && { label: t.renew, disabled: source.state === "updating", onSelect: () => void subscriptionStore.update(source) },
     custom && { type: "separator" },
     custom && { label: t.remove, destructive: true, onSelect: () => void removePlan(page, id) },
@@ -142,15 +142,12 @@ async function removePlan(page: RulesPage, id: string) {
   page.sync();
 }
 
-const templateNote = (page: RulesPage) => ({ idle: "", checking: t.templateChecking, latest: t.templateLatest,
-  updated: t.templateUpdated(page.store.templateDate()), failed: t.templateFailed })[page.store.templateCheck()];
-
 function PlanColumn(props: { page: RulesPage }) {
   const page = props.page;
   const store = page.store;
   return <Scroll class="shrink-0" style={{ width: os === "windows" ? 280 : os === "linux" ? 272 : 248 }}>
     <View style={{ gap: os === "windows" ? 12 : 14, paddingLeft: os === "windows" ? metrics.page : 16, paddingTop: os === "macos" ? 58 : os === "windows" ? 32 : 16, paddingBottom: 24 }}>
-      <Section id="plan-list" title={t.plansTitle} note={templateNote(page) || undefined} list
+      <Section id="plan-list" title={t.plansTitle} list
         actions={<IconButton id="plan-new" label={t.newPlan} icon="plus" tone="accent" onPress={() => page.naming.set("new")} />}>
         <Each of={sortedPlans(page)} key={plan => plan.id}>{plan =>
           <Row id={`plan-${plan().id}`} title={page.nameOf(plan().id)}
