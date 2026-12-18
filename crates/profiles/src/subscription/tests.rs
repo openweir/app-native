@@ -367,3 +367,29 @@ fn node_links_preserve_order_and_number_unique_lines() {
         assert_eq!(failure.message, "line 2");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn subscription_redirects_share_the_download_timeout() {
+    let client = net::HttpClient::from_handler(|request| {
+        Box::pin(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+            let response = http::Response::builder();
+            let response = if request.url().path() == "/sub" {
+                response.status(302).header("location", "/final")
+            } else {
+                response.status(200)
+            };
+            Ok(response.body(CONFIG).unwrap().into())
+        })
+    });
+    let fetcher = UrlFetcher::new(client, AGENT.into());
+    let started = tokio::time::Instant::now();
+    let failure = fetcher
+        .fetch(&url())
+        .await
+        .err()
+        .expect("download exceeded its budget");
+    assert_eq!(failure.code, ProfileCode::DownloadFailed);
+    assert_eq!(failure.message, "timeout");
+    assert_eq!(started.elapsed(), fetcher.policy.timeout);
+}

@@ -1658,6 +1658,7 @@ dependencies = [
  "base64 0.22.1",
  "client",
  "fancy-regex",
+ "http",
  "i18n",
  "icu_properties",
  "ipnet",

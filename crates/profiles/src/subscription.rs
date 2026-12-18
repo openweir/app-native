@@ -4,7 +4,7 @@ use icu_properties::{
     CodePointMapData,
     props::{GeneralCategory, GeneralCategoryGroup},
 };
-use net::{HeaderMap, Policy, Redirects, Request, Response};
+use net::{HeaderMap, Policy, Redirects, Request, Response, http_url};
 use reqwest::{Method, header};
 use sha2::{Digest, Sha256};
 use std::{collections::HashSet, fs::File, io::Read, path::Path, time::Duration};
@@ -70,6 +70,12 @@ impl UrlFetcher {
         if !http_url(url) {
             return Err(error(ProfileCode::InvalidUrl, "invalid subscription URL"));
         }
+        tokio::time::timeout(self.policy.timeout, self.follow(url, tag))
+            .await
+            .map_err(|_| error(ProfileCode::DownloadFailed, net::NetError::Timeout.code()))?
+    }
+
+    async fn follow(&self, url: &Url, tag: Option<&EntityTag>) -> Result<Response, ProfileError> {
         let mut target = url.clone();
         for _ in 0..=10 {
             let mut request = Request::new(Method::GET, target.clone());
@@ -396,13 +402,6 @@ pub(crate) fn read_config_file(path: &Path) -> Result<String, ProfileError> {
         })
         .map_err(|failure| error(ProfileCode::FileUnreadable, failure.to_string()))?;
     decode_config(&body)
-}
-
-fn http_url(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https")
-        && url.has_host()
-        && url.username().is_empty()
-        && url.password().is_none()
 }
 
 pub fn check_url(input: &str) -> Result<Url, ProfileError> {

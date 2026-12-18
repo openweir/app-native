@@ -272,7 +272,7 @@ impl Default for HttpClient {
     }
 }
 
-fn http_url(url: &Url) -> bool {
+pub fn http_url(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
         && url.has_host()
         && url.username().is_empty()
