@@ -19,7 +19,9 @@ type Tone = "ok" | "warn" | "bad" | "idle";
 const tones: Record<Entitlement["status"], Tone> = { valid: "ok", high: "warn", expiring: "warn", expired: "bad", disabled: "bad", reauth: "warn" };
 export const statusOf = (plan: Entitlement) => plan.status === "high" ? pa.high(Math.round(plan.used / plan.total * 100)) : (w as unknown as Record<string, string>)[plan.status] ?? w.valid;
 export const toneOf = (plan: Entitlement) => tones[plan.status];
-export const usageOf = (plan: Entitlement) => plan.total ? s.usageLine(plan.used, plan.total, plan.expires) : s.trial(plan.expires);
+export const usageOf = (plan: Entitlement) => plan.total
+  ? plan.expires ? s.usageLine(plan.used, plan.total, plan.expires) : `${plan.used} / ${plan.total} GB`
+  : plan.expires ? s.trial(plan.expires) : s.trialOnly;
 
 export function ProviderPage(props: { ui: SubscriptionsUi; host: string }) {
   const ui = props.ui;
@@ -84,9 +86,9 @@ function Plans(props: { ui: SubscriptionsUi; account: AccountData }) {
         <If when={current()!.total}>
           <View style={{ paddingHorizontal: metrics.inset, paddingBottom: metrics.inset }}><Meter value={current()!.used / current()!.total * 100} label={w.usage} /></View>
         </If>
-        <Row title={w.reset} value={current()!.reset} />
-        <Row title={w.expiry} value={current()!.expires} />
-        <Row title={w.devices} value={`${props.account.online} / ${props.account.limit} ${w.online}`} />
+        <If when={current()!.reset}><Row title={w.reset} value={current()!.reset} /></If>
+        <If when={current()!.expires}><Row title={w.expiry} value={current()!.expires} /></If>
+        <If when={props.account.limit}><Row title={w.devices} value={`${props.account.online} / ${props.account.limit} ${w.online}`} /></If>
       </Section>
       <Updates account={props.account} plan={current()!} />
     </If>

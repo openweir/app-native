@@ -148,7 +148,6 @@ function AccountRow(props: { ui: SubscriptionsUi; account: AccountData }) {
     onPress={open} onContextMenu={event => popup(props.ui.accountMenu(props.account), event)}
     trailing={<>
       <Refresh id={`account-${host()}-refresh`} label={s.refresh(props.account.provider.name)} busy={busy()} onPress={() => void props.ui.refresh(host())} />
-      <IconButton id={`account-${host()}-info`} label={s.join([props.account.provider.name, s.details])} icon="info" tone="primary" size={os === "macos" ? 22 : undefined} onPress={open} />
     </>} />;
 }
 
@@ -161,7 +160,7 @@ function Subscription(props: {
   const inUse = () => ui.isUsed(props.keyName);
   const press = (event?: PressEvent) => event?.clickCount === 2 ? props.details() : props.use();
   return <>
-    <ItemRow id={props.id} title={props.title} lines={props.line.text ? [{ text: props.line.text, tone: props.line.warn ? "warning" : undefined }] : []} expanded={open()}
+    <ItemRow id={props.id} title={props.title} lines={props.line.text ? [{ text: props.line.text, tone: props.line.warn ? "warning" : undefined, fit: true }] : []} expanded={open()}
       describe={s.join([props.title, words.nodes(props.count), inUse() ? words.inUse : "", props.line.text])}
       badges={<Label size="small" tone="muted">{words.nodes(props.count)}</Label>}
       leading={<Disclosure id={`${props.id}-nodes`} label={open() ? s.collapse(props.title) : s.expand(props.title)} open={open()} onPress={() => ui.toggle(props.keyName)} />}
@@ -170,7 +169,6 @@ function Subscription(props: {
         <If when={props.update}>
           <Refresh id={`${props.id}-update`} label={s.join([s.update, props.title])} busy={props.updating} onPress={() => props.update!()} />
         </If>
-        <IconButton id={`${props.id}-info`} label={s.join([props.title, s.details])} icon="info" tone="primary" size={os === "macos" ? 22 : undefined} onPress={() => props.details()} />
         <Used on={inUse()} />
       </>} />
     <If when={open()}><NodeRows ui={ui} subscription={props.keyName} count={props.count} /></If>

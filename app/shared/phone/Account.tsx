@@ -1,9 +1,9 @@
 import { effect, Image, platform, Scroll, signal, Text, token, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
-import { BackButton, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, type Choice, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageInsets, RadioMark } from "../../ui/Mobile";
+import { BackButton, CardAction, InBar, RowDivider, Cell, Chip, type ChipTone, type Choice, CollapsingPage, ConfirmSheet, DetailRoot, GlassButton, glassTile, glyphs, Group, IconTile, ModeSwitch, PageInsets } from "../../ui/Mobile";
 import { providers, type AccountData, type Entitlement, type Provider } from "../fixtures/account";
-import { accountStore, usable } from "../state/account";
+import { accountStore } from "../state/account";
 import { accountStrings, phoneAccountStrings } from "../strings/account";
 import { ago, business, BusinessError } from "../live";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
@@ -15,14 +15,14 @@ const ps = bilingual(phoneSubscriptionStrings);
 const words = bilingual(subscriptionStrings);
 const tones: Record<Entitlement["status"], ChipTone> = { valid: "ok", high: "warn", expiring: "warn", expired: "bad", disabled: "bad", reauth: "warn" };
 const status = (sub: Entitlement) => sub.status === "high" ? t.high(Math.round(sub.used / sub.total * 100)) : (w as Record<string, unknown>)[sub.status] as string ?? w.valid;
-const used = (sub: Entitlement) => t.used(sub.used, sub.total, sub.expires);
+const used = (sub: Entitlement) => sub.expires ? t.used(sub.used, sub.total, sub.expires) : `${sub.used} / ${sub.total} GB`;
 const planName = (sub: Entitlement) => sub.localName ?? sub.name ?? w.names[sub.id] ?? w.names[0];
 const listed = (account: AccountData) => account.subscriptions.filter(sub => sub.status !== "expired");
 const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
-export const signInFlow = { provider: signal<Provider | null>(null), email: signal(""), account: signal<AccountData | null>(null) };
+export const signInFlow = { provider: signal<Provider | null>(null), email: signal("") };
 
-export type AccountRoute = "providers" | "signin" | "twofactor" | "choose" | "settings";
+export type AccountRoute = "providers" | "signin" | "twofactor" | "settings";
 
 export function ProviderLogo(props: { provider: Provider; size?: number; round?: boolean }) {
   const size = () => props.size ?? 44;
@@ -46,7 +46,7 @@ export function ProviderLogo(props: { provider: Provider; size?: number; round?:
     </View>
   }>
   <If when={props.provider.host === "cloud.example"} else={
-    <View class="bg-field items-center justify-center" style={{ width: size(), height: size(), borderRadius: size() * 0.22 }}>
+    <View class="items-center justify-center" style={glassTile(size())}>
       <Text class="text-muted-foreground font-semibold" style={{ fontSize: size() * 0.42 }}>{props.provider.name.slice(0, 1)}</Text>
     </View>
   }>
@@ -255,10 +255,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
       const account = await accountStore.signIn(provider()!, email().trim(), method(), secret(), replacing.ask);
       signInFlow.email.set(email().trim());
       if (!account) props.push("twofactor");
-      else if (account.current === null && account.subscriptions.some(usable)) {
-        signInFlow.account.set(account);
-        props.push("choose");
-      } else props.done();
+      else props.done();
     } catch (failure) {
       error.set((failure as Error).message === "replaceDeclined" ? "" : refusal(failure, (failure as Error).message));
     } finally {
@@ -335,11 +332,8 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
     busy.set(true);
     error.set("");
     try {
-      const account = await accountStore.verifyFactor(value().trim(), recovery(), replacing.ask);
-      if (account.current === null && account.subscriptions.some(usable)) {
-        signInFlow.account.set(account);
-        props.push("choose");
-      } else props.done();
+      await accountStore.verifyFactor(value().trim(), recovery(), replacing.ask);
+      props.done();
     } catch (failure) {
       if ((failure as Error).message === "replaceDeclined") { props.back(); return; }
       error.set(refusal(failure, recovery() ? w.badRecovery : w.badCode));
@@ -385,45 +379,6 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
   </View>;
 }
 
-export function Choose(props: { back: () => void; done: () => void; bottom: number }) {
-  const insets = PageInsets();
-  const account = () => signInFlow.account() ?? accountStore.listAccounts()[0];
-  const chosen = signal<number | null>(account()?.subscriptions.find(usable)?.id ?? null);
-  function use() {
-    if (chosen() !== null) accountStore.choose(account()!.provider.host, chosen()!);
-    props.done();
-  }
-  return <View class="flex-1 bg-background">
-    <Header back={props.back} />
-    <Scroll class="flex-1" contentStyle={{ paddingBottom: props.bottom + 90, paddingLeft: insets.left(), paddingRight: insets.right() }}>
-      <View class="px-5 mt-4 mb-5 gap-1">
-        <Text class="text-foreground text-[30px] font-bold">{t.choose}</Text>
-        <Text class="text-muted-foreground text-[13px]">{t.chooseNote(account()!.provider.name, listed(account()!).length)}</Text>
-      </View>
-      <Group note={t.unusable}>
-        <Each of={listed(account()!)}>{(sub, index) =>
-          <Button accessibilityLabel={t.pair(planName(sub()), status(sub()))} role="radio" selected={chosen() === sub().id} disabled={!usable(sub())}
-            onPress={() => chosen.set(sub().id)} class="flex-row items-center gap-3 px-4 py-3 active:bg-foreground/5">
-            <If when={index() > 0}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
-            <View class="flex-1 gap-0.5">
-              <View class="flex-row items-center gap-2">
-                <Text class="text-foreground text-[16px] font-semibold">{planName(sub())}</Text>
-                <Chip label={status(sub())} tone={tones[sub().status]} />
-              </View>
-              <Text class="text-muted-foreground text-[13px]">{sub().total ? used(sub()) : t.expires(sub().expires)}</Text>
-            </View>
-            <RadioMark checked={chosen() === sub().id} />
-          </Button>
-        }</Each>
-      </Group>
-    </Scroll>
-    <View class="absolute flex-row gap-2.5" style={{ bottom: props.bottom, left: 16 + insets.left(), right: 16 + insets.right() }}>
-      <CardAction class="flex-1" variant="tinted" label={w.later} onPress={props.done} />
-      <CardAction class="flex-1" variant="primary" label={w.use} disabled={chosen() === null} onPress={use} />
-    </View>
-  </View>;
-}
-
 function PlanUpdates(props: { host: string; plan: Entitlement }) {
   const plan = () => props.plan;
   const updated = () => plan().updating ? words.updating : plan().updatedAt ? ago(plan().updatedAt!) : "—";
@@ -463,16 +418,16 @@ export function ProviderPage(props: { host: string; back: () => void; bottom: nu
         <Group title={t.allCount(listed(account()!).length)}>
           <Each of={listed(account()!)}>{(sub, index) =>
             <Cell title={planName(sub())} divider={index() > 0}
-              note={sub().total ? (sub().reset ? `${used(sub())} · ${w.reset} ${short(sub().reset)}` : used(sub())) : t.trial(sub().expires)}
+              note={sub().total ? (sub().reset ? `${used(sub())} · ${w.reset} ${short(sub().reset)}` : used(sub())) : sub().expires ? t.trial(sub().expires) : t.trialOnly}
               trailing={<Chip label={status(sub())} tone={tones[sub().status]} />} />
           }</Each>
         </Group>
         <If when={account()!.subscriptions.find(sub => sub.id === account()!.current)}>
           <PlanUpdates host={props.host} plan={account()!.subscriptions.find(sub => sub.id === account()!.current)!} />
         </If>
-        <Group>
-          <If when={account()!.limit}><Cell title={w.devices} value={`${account()!.online} / ${account()!.limit} ${w.online}`} /></If>
-        </Group>
+        <If when={account()!.limit}>
+          <Group><Cell title={w.devices} value={`${account()!.online} / ${account()!.limit} ${w.online}`} /></Group>
+        </If>
         <Group>
           <Cell title={t.profile} external onPress={() => void accountStore.openProvider(account()!.provider, "profile").catch(() => {})} />
         </Group>

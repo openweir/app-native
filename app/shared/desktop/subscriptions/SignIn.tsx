@@ -1,20 +1,18 @@
 import { cleanup, signal, untracked, View } from "nsh";
-import { Badge, Button, Field, Icon, IconButton, Label, metrics, os, Page, RadioList, Row, Section, Segmented, TextField } from "../../../ui/Desktop";
+import { Badge, Button, Field, Icon, IconButton, Label, metrics, os, Page, Row, Section, Segmented, TextField } from "../../../ui/Desktop";
 import { Banner } from "../../../ui/DesktopInputs";
 import { Avatar, ItemRow, Spinner } from "../../../ui/DesktopItems";
 import { SearchField } from "../../../ui/DesktopSearch";
 import type { AccountData, Provider } from "../../fixtures/account";
-import { useProfile } from "../../home/profiles";
-import { accountStore, usable } from "../../state/account";
+import { accountStore } from "../../state/account";
 import { accountStrings, phoneAccountStrings } from "../../strings/account";
 import { bilingual } from "../../strings/feedback";
-import { planKey, planName, type SubscriptionsUi } from "./controller";
-import { statusOf, toneOf, usageOf } from "./Provider";
+import type { SubscriptionsUi } from "./controller";
 import { s } from "./strings";
 
 const w = bilingual(accountStrings);
 const pa = bilingual(phoneAccountStrings);
-type Step = "list" | "manual" | "credentials" | "two" | "choose" | "empty";
+type Step = "list" | "manual" | "credentials" | "two" | "empty";
 
 const logo = (provider: Provider, size?: number) =>
   <Avatar initial={provider.name.slice(0, 1)} icon={provider.host === "cloud.example" ? "cloud" : undefined} image={provider.logo} size={size} />;
@@ -40,7 +38,6 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
   const recovery = signal(false);
   const code = signal("");
   const account = signal<AccountData | null>(null);
-  const chosen = signal<string>("");
   let timer: ReturnType<typeof setInterval> | undefined;
   cleanup(() => clearInterval(timer));
 
@@ -61,11 +58,6 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
   function signedIn(result: AccountData) {
     account.set(result);
     if (!result.subscriptions.length) { go("empty"); return; }
-    if (result.current === null && result.subscriptions.some(usable)) {
-      chosen.set(String(result.subscriptions.find(usable)!.id));
-      go("choose");
-      return;
-    }
     done(result);
   }
 
@@ -121,16 +113,6 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
     catch { error.set(recovery() ? w.badRecovery : w.badCode); }
     finally { busy.set(false); }
   }
-  function use() {
-    const result = account();
-    if (!result) return;
-    const plan = result.subscriptions.find(item => String(item.id) === chosen());
-    if (plan) {
-      accountStore.choose(result.provider.host, plan.id);
-      useProfile(planKey(result, plan));
-    }
-    done(result);
-  }
   async function refresh() {
     const result = account();
     if (!result || busy()) return;
@@ -146,8 +128,8 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
   const message = () => ({ badPassword: locked() ? s.tooMany : accountStore.remainingAttempts() !== null ? s.attemptsLeft(w.badPassword, w.attempts(accountStore.remainingAttempts()!)) : w.badPassword,
     badCode: w.badCode, sendFailed: w.sendFailed } as Record<string, string>)[error()] ?? "";
   const title = () => ({ list: w.login, manual: pa.manual, credentials: provider() ? s.signInTitle(provider()!.name) : w.login, two: w.two,
-    choose: w.choose, empty: s.emptyAccount })[step()];
-  const number = () => ({ list: s.step(1), manual: s.step(1), credentials: s.step(2), two: s.step(3), choose: s.lastStep, empty: s.lastStep })[step()];
+    empty: s.emptyAccount })[step()];
+  const number = () => ({ list: s.step(1), manual: s.step(1), credentials: s.step(2), two: s.step(3), empty: s.lastStep })[step()];
   const size = () => os === "macos" ? 34 : 36;
 
   return <Page title={w.login} parents={[{ label: s.title, onPress: () => ui.nav.popTo(1) }]} id="sign-in-page">
@@ -235,26 +217,14 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
         onPress={() => { recovery.update(on => !on); code.set(""); error.set(""); }} /></View>
     </If>
 
-    <If when={step() === "choose" && account()}>
-      <Label tone="muted">{s.chooseNote(account()!.provider.name, account()!.email)}</Label>
-      <Section list id="choose-plans">
-        <RadioList label={w.choose} value={chosen()} onChange={chosen.set}
-          options={account()!.subscriptions.filter(usable).map(plan => ({ value: String(plan.id), label: planName(plan), note: `${statusOf(plan)} · ${usageOf(plan)}` }))} />
-        <Each of={account()!.subscriptions.filter(plan => !usable(plan))}>{plan =>
-          <ItemRow title={planName(plan())} strong={false} lines={[{ text: usageOf(plan()) }]} disabled badges={<Badge label={statusOf(plan())} tone={toneOf(plan())} />}
-            leading={<View style={{ width: os === "macos" ? 16 : 20 }} />} />
-        }</Each>
-      </Section>
-    </If>
-
     <If when={step() === "empty" && account()}>
       <Label tone="muted">{s.emptyAccountBody(account()!.email, account()!.provider.name)}</Label>
     </If>
 
     <View class="flex-row items-center gap-2 mt-1">
-      <If when={trail().length && step() !== "choose" && step() !== "empty"}><Button id="sign-in-back" label={s.back} icon="chevronLeft" onPress={back} /></If>
+      <If when={trail().length && step() !== "empty"}><Button id="sign-in-back" label={s.back} icon="chevronLeft" onPress={back} /></If>
       <View class="flex-1" />
-      <If when={step() === "choose" || step() === "empty"} else={<Button id="sign-in-cancel" label={w.cancel} onPress={cancel} />}>
+      <If when={step() === "empty"} else={<Button id="sign-in-cancel" label={w.cancel} onPress={cancel} />}>
         <Button id="sign-in-later" label={w.later} onPress={() => done(account()!)} />
       </If>
       <If when={step() === "manual"}>
@@ -266,9 +236,6 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
       </If>
       <If when={step() === "two"}>
         <Button id="verify-factor" label={w.verify} variant="primary" busy={busy()} onPress={() => void verifyFactor()} />
-      </If>
-      <If when={step() === "choose"}>
-        <Button id="use-plan" label={w.use} variant="primary" disabled={!chosen()} onPress={use} />
       </If>
       <If when={step() === "empty"}>
         <Button id="refresh-account" label={w.refresh} icon="refresh" variant="primary" busy={busy()} onPress={() => void refresh()} />
