@@ -4,6 +4,7 @@ import type { Node, Region } from "../fixtures/home";
 import { mapPoint } from "../geo";
 import { business, codeOf, errorText, size, watched } from "../live";
 import { exitPlace } from "../state/place";
+import { longRate } from "../traffic";
 import { say, shown } from "../strings/feedback";
 
 export type Phase = "off" | "connecting" | "on" | "disconnecting" | "failed";
@@ -322,11 +323,10 @@ export function createBusinessHome() {
   const traffic = computed<TrafficView>(() => {
     second();
     const state = tunnel();
-    const rate = (value: number) => business()?.I18n.format.rate(value) ?? `${size(value)}/s`;
     const megabytes = (value: number) => value / 1048576;
     return {
       elapsed: clock(state.startedAtMs ? Date.now() - state.startedAtMs : 0),
-      down: rate(state.traffic.down), up: rate(state.traffic.up), bytesPerSecond: { down: state.traffic.down, up: state.traffic.up },
+      down: longRate(state.traffic.down), up: longRate(state.traffic.up), bytesPerSecond: { down: state.traffic.down, up: state.traffic.up },
       total: size(state.traffic.upTotal + state.traffic.downTotal),
       received: size(state.traffic.downTotal), sent: size(state.traffic.upTotal),
       samples: state.history.down.map((down, index) => ({ down: megabytes(down), up: megabytes(state.history.up[index] ?? 0) })),
