@@ -1,5 +1,5 @@
 import { signal, View, type Signal } from "nsh";
-import { ActionRow, Badge, Button, Field, FormDialog, Label, MenuButton, Mono, os, RadioList, Row, Section } from "../../../ui/Desktop";
+import { ActionRow, Button, Field, FormDialog, Label, MenuButton, Mono, os, RadioList, Row, Section } from "../../../ui/Desktop";
 import { Expander } from "../../../ui/DesktopForm";
 import { updateStore } from "../../state/updates";
 import { common, say } from "../../strings/feedback";
@@ -63,7 +63,6 @@ export function Advanced(props: { app: DesktopApp }) {
     if (!value.subscriptions.auto && !value.rules.auto) return t.off;
     return t.updatesValue(value.subscriptions.auto ? t.every(value.subscriptions.every) : t.off, value.rules.auto ? t.every(value.rules.every) : t.off);
   };
-  const running = () => snapshot().running;
 
   return <>
     <Section title={t.data}>
@@ -99,29 +98,6 @@ export function Advanced(props: { app: DesktopApp }) {
           ]} />
         </Row>}
       </If>
-    </Section>
-
-    <Section title={t.systemGroup[os]} id="settings-system">
-      {os === "macos" ? <Row title={t.extension} subtitle={t.extensionNote}>
-        <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
-        <If when={running()} else={<Button size="small" label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
-          <Button id="settings-deactivate" size="small" label={t.deactivate} describe={`${t.extension}，${t.deactivate}`} disabled={busy()} onPress={() => void s.service("disable")} />
-        </If>
-      </Row> : os === "windows" ? <>
-        <Row title={t.service} subtitle={t.serviceNote} icon="server">
-          <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
-          <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
-            <Button id="settings-restart" label={t.restartService} disabled={busy()} onPress={() => void s.service("restart")} />
-          </If>
-        </Row>
-        <ActionRow title={t.beforeUninstall} subtitle={t.beforeUninstallNote} icon="trash" label={t.removeService} disabled={busy() || !running()}
-          onPress={() => void s.service("uninstall")} />
-      </> : <Row title={t.daemon} subtitle={t.daemonNote} icon="server">
-        <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
-        <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
-          <Button id="settings-restart" label={t.restartShort} describe={`${t.daemon}，${t.restartShort}`} disabled={busy()} onPress={() => void s.service("restart")} />
-        </If>
-      </Row>}
     </Section>
 
     <Section>

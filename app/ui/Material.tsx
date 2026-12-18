@@ -4,7 +4,7 @@ import type { JSX } from "nsh/types";
 import { say } from "../shared/strings/feedback";
 import { Glyph } from "./Controls";
 import { feel } from "./feel";
-import { glyphs, Surface, type ActionVariant } from "./Mobile";
+import { glyphs, rowPress, Surface, type ActionVariant } from "./Mobile";
 
 const words = { cancel: ["取消", "Cancel"], back: ["返回", "Back"], show: ["显示", "Show"], hide: ["隐藏", "Hide"] } as const;
 
@@ -104,11 +104,12 @@ export const PaneSelection = context<{ chosen: () => string | null; choose: (tit
 export function MaterialCell(props: {
   title: string; note?: string; value?: string; tile?: JSX.Element; trailing?: JSX.Element; external?: boolean;
   destructive?: boolean; accent?: boolean; divider?: boolean; onPress?: () => void; disabled?: boolean; label?: string;
-  selected?: boolean; testID?: string; card?: boolean; mark?: JSX.Element; count?: string; warn?: boolean;
+  selected?: boolean; testID?: string; card?: boolean; mark?: JSX.Element; count?: string; warn?: boolean; fit?: boolean;
 }) {
   const below = () => !!props.value && !props.note;
   const pane = PaneSelection();
   const chosen = () => !!pane && !!props.onPress && pane.chosen() === props.title;
+  const press = rowPress(() => { pane?.choose(props.title); props.onPress?.(); });
   const body = () => <>
     <If when={props.divider}><Gap /></If>
     <If when={props.mark}><View class="w-6 items-center justify-center">{props.mark}</View></If>
@@ -121,7 +122,7 @@ export function MaterialCell(props: {
         <If when={props.count}><Text class="text-muted-foreground text-[12px]">{props.count!}</Text></If>
       </View>
       <If when={props.note}><Text class="leading-5" classList={{ "text-warning": !!props.warn, "text-muted-foreground": !props.warn }}
-        style={{ fontSize: props.card ? 12 : 14 }}>{props.note!}</Text></If>
+        style={{ fontSize: props.card ? 12 : 14, numberOfLines: props.fit ? 1 : 0 }} adjustsFontSizeToFit={props.fit} minimumFontScale={0.5}>{props.note!}</Text></If>
       <If when={below()}><Text class="text-muted-foreground text-[14px] leading-5 line-clamp-2">{props.value!}</Text></If>
     </View>
     <If when={props.value && !below()}><Text class="text-muted-foreground text-[14px] line-clamp-1 shrink">{props.value!}</Text></If>
@@ -129,7 +130,7 @@ export function MaterialCell(props: {
     <If when={props.external}><Glyph path={symbols.openInNew} size={20} weight={2} color={token("muted-foreground")} /></If>
   </>;
   return <If when={props.onPress} else={<View class="min-h-14 flex-row items-center gap-4 pl-4 pr-5" classList={{ "opacity-40": !!props.disabled }}>{body()}</View>}>
-    <Button testID={props.testID} onPress={() => { pane?.choose(props.title); props.onPress?.(); }} disabled={props.disabled} accessibilityLabel={props.label ?? props.title}
+    <Button testID={props.testID} onPress={press} disabled={props.disabled} accessibilityLabel={props.label ?? props.title}
       selected={props.selected || chosen()} android={ripple} class="min-h-14 flex-row items-center gap-4 pl-4 pr-5 disabled:opacity-40"
       style={chosen() ? { backgroundColor: token("chip-on") } : undefined}>{body()}</Button>
   </If>;

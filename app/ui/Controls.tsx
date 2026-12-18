@@ -3,6 +3,7 @@ import { Button } from "nsh/base";
 import { say } from "../shared/strings/feedback";
 import { Badge } from "./Desktop";
 import { feedback, type Skin } from "./skin";
+import { unfold } from "./feel";
 import { Flag } from "./Flag";
 import { icons } from "./tabIcons";
 
@@ -84,7 +85,8 @@ export function NodeRow(props: {
   const tone = () => props.latency === null || (props.latency ?? 0) > 300 ? "text-destructive" : (props.latency ?? 0) >= 100 ? "text-warning" : "text-success";
   const chevron = () => <Glyph size={12} path={props.expanded ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} color={token("muted-foreground")} weight={2} />;
   const row = (inset: number, lead: boolean) => <Button accessibilityLabel={[props.name, props.detail, props.trailing, delay()].filter(Boolean).join("，")}
-    selected={props.selected} expanded={props.onToggle ? undefined : props.expanded} disabled={props.disabled} onPress={props.onPress} android={{ ripple: {} }}
+    selected={props.selected} expanded={props.onToggle ? undefined : props.expanded} disabled={props.disabled}
+    onPress={() => { if (!props.onToggle && props.expanded !== undefined) unfold(); props.onPress(); }} android={{ ripple: {} }}
     onContextMenu={event => props.onContextMenu?.(event.pagePosition)}
     class={`flex-row items-center rounded-md gap-2 pr-2 ${feedback}`} classList={{ "flex-1": !lead }}
     style={{ minHeight: props.stacked ? props.skin.row + 6 : props.skin.row, paddingLeft: inset }}>
@@ -113,7 +115,7 @@ export function NodeRow(props: {
   </Button>;
   return <If when={props.onToggle} else={row(6 + (props.inset ?? 0), true)}>
     <View class="flex-row items-stretch gap-0.5" style={{ paddingLeft: props.inset ?? 0 }}>
-      <Button accessibilityLabel={props.toggleLabel ?? props.name} expanded={props.expanded} onPress={() => props.onToggle?.()} android={{ ripple: {} }}
+      <Button accessibilityLabel={props.toggleLabel ?? props.name} expanded={props.expanded} onPress={() => { unfold(); props.onToggle?.(); }} android={{ ripple: {} }}
         class={`items-center justify-center rounded-md ${feedback}`} style={{ width: 22 }}>{chevron()}</Button>
       {row(4, false)}
     </View>

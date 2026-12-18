@@ -1,4 +1,4 @@
-import { Button, os, Row, Section, SegmentRow, SelectRow, SwitchRow, ActionRow, type Option } from "../../../ui/Desktop";
+import { ActionRow, Badge, Button, os, Row, Section, SegmentRow, SelectRow, SwitchRow, type Option } from "../../../ui/Desktop";
 import { Expander, StatusDot, Swatches } from "../../../ui/DesktopForm";
 import { tunnelStore } from "../../state/tunnel";
 import { languages as languageList, type Language } from "../../strings/feedback";
@@ -27,7 +27,32 @@ export function General(props: { app: DesktopApp }) {
   const setLanguage = (language: Language) => s.save({ language });
   const reports = () => s.snapshot().reports;
   const components = () => s.snapshot().licences.filter(item => !item.startsWith("OpenWeir")).length;
+  const busy = () => s.busy();
+  const running = () => s.snapshot().running;
   return <>
+    <Section title={t.systemGroup[os]} id="settings-system">
+      {os === "macos" ? <Row title={t.extension} subtitle={t.extensionNote}>
+        <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
+        <If when={running()} else={<Button size="small" label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
+          <Button id="settings-deactivate" size="small" label={t.deactivate} describe={`${t.extension}，${t.deactivate}`} disabled={busy()} onPress={() => void s.service("disable")} />
+        </If>
+      </Row> : os === "windows" ? <>
+        <Row title={t.service} subtitle={t.serviceNote} icon="server">
+          <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
+          <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
+            <Button id="settings-restart" label={t.restartService} disabled={busy()} onPress={() => void s.service("restart")} />
+          </If>
+        </Row>
+        <ActionRow title={t.beforeUninstall} subtitle={t.beforeUninstallNote} icon="trash" label={t.removeService} disabled={busy() || !running()}
+          onPress={() => void s.service("uninstall")} />
+      </> : <Row title={t.daemon} subtitle={t.daemonNote} icon="server">
+        <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
+        <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
+          <Button id="settings-restart" label={t.restartShort} describe={`${t.daemon}，${t.restartShort}`} disabled={busy()} onPress={() => void s.service("restart")} />
+        </If>
+      </Row>}
+    </Section>
+
     <Section title={t.ui} id="settings-interface">
       {os === "macos" ? <>
         <SelectRow id="settings-language" title={t.language} options={languages()} value={prefs().language} onChange={setLanguage} />

@@ -118,11 +118,11 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.texts()).toContain(zh.count(3));
   });
 
-  test("the nodes page heads its list with mode, state, plan, groups and nodes, in Chinese and English", async () => {
+  test("the nodes page heads its list with its groups and nodes, in Chinese and English", async () => {
     const app = await launch();
     await app.press("id:nodes");
     await app.clock!.runFor(500);
-    expect(app.texts().some(text => /^智能 · 未连接 · 默认 · 5 个策略组 · \d+ 个节点$/.test(text))).toBe(true);
+    expect(app.texts().some(text => /^5 个策略组 · \d+ 个节点$/.test(text))).toBe(true);
     await app.back();
     await app.clock!.runFor(500);
     await app.press("id:connect");
@@ -130,11 +130,11 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press(`label:${zh.modes.global}`);
     await app.press("id:nodes");
     await app.clock!.runFor(500);
-    expect(app.texts().some(text => /^全局 · 已连接 · \d+ 个节点$/.test(text))).toBe(true);
+    expect(app.texts().some(text => /^\d+ 个节点$/.test(text))).toBe(true);
     const english = await launch("en-US");
     await english.press("id:nodes");
     await english.clock!.runFor(500);
-    expect(english.texts().some(text => /^Smart · Not connected · Default · 5 policy groups · \d+ nodes$/.test(text))).toBe(true);
+    expect(english.texts().some(text => /^5 policy groups · \d+ nodes$/.test(text))).toBe(true);
   });
 
   test("the home follows the language: English on an English device", async () => {
@@ -174,14 +174,18 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-01.example.net");
   });
 
-  test("a subscription's row expands every node in place, and its info button opens its details", async () => {
+  test("a subscription's row expands every node in place, and swiped either way it uncovers its actions", async () => {
     const app = await launch("zh-CN", { tab: 4 });
+    const row = "label:Clash 配置，24 个节点，↑:4.06G,↓:34.14G,总量:200.00G,到期:2026-12-31";
     expect(app.count("id:node-source:main-0")).toBe(0);
     await app.press("id:expand-source:main");
     await app.waitFor("id:node-source:main-23");
-    await app.press("id:details-source:main");
-    await app.waitFor("id:delete-subscription");
-    await app.waitFor("id:update-now");
+    await app.drag(row, { x: -120 });
+    await app.waitFor("label:Clash 配置 详情");
+    await app.waitFor("label:Clash 配置 删除");
+    await app.drag(row, { x: 280 });
+    await app.waitFor("label:Clash 配置 测速");
+    await app.waitFor("label:Clash 配置 更新");
   });
 
   test("a node added by hand by its protocol opens for editing, saves and deletes after asking", async () => {
@@ -207,29 +211,35 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("id:expand-source:manual", { state: "gone" });
   });
 
-  test("IPv6 is chosen from automatic, IPv4 only and prefer IPv6, and the group note explains the choice", async () => {
+  test("IPv6 is chosen from automatic, IPv4 only and prefer IPv6, each option saying what it does", async () => {
     const app = await launch("zh-CN", { tab: 5 });
-    await app.waitFor("text:网络支持 IPv6 时才用 IPv6，两者都能用时优先 IPv4。");
     await app.press("text:IPv6");
+    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
     await app.press("text:仅 IPv4");
-    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝。");
+    await app.clock!.runFor(400);
+    await app.waitFor("text:仅 IPv4");
     await app.press("text:IPv6");
     await app.press("text:优先 IPv6");
-    await app.waitFor("text:网络支持 IPv6 时优先用 IPv6。");
+    await app.clock!.runFor(400);
+    await app.waitFor("text:优先 IPv6");
   });
 
   const label = (app: Awaited<ReturnType<typeof launch>>, selector: string) => app.accessibility(selector)?.label ?? "";
 
-  test("a new plan starts from the chosen source, named after it until a name is typed; a blank plan keeps one rule", async () => {
+  test("a new plan starts from the chosen source and, left unnamed, is named after it; a blank plan keeps one rule", async () => {
     const app = await launch("zh-CN", { tab: 1 });
     await app.press("id:plan-row");
     await app.press("id:plan-new");
     await app.press("text:基于");
     await app.press("text:Clash 配置");
-    await app.waitUntil(() => app.value("label:方案名称") === "Clash 配置 副本");
+    await app.clock!.runFor(400);
+    expect(app.value("label:方案名称")).toBe("");
+    await app.press("id:save-plan");
+    await app.waitFor("text:Clash 配置 - 1");
+    await app.press("id:plan-new");
     await app.press("text:基于");
     await app.press("text:空白方案");
-    await app.waitUntil(() => app.value("label:方案名称") === "");
+    await app.clock!.runFor(400);
     await app.type("label:方案名称", "从零开始");
     await app.press("label:飞机");
     await app.press("id:save-plan");
