@@ -109,6 +109,21 @@ fn a_downloaded_table_replaces_the_bundled_one() {
     assert!(install(BUNDLED) && current().downloaded().is_none());
 }
 
+#[test]
+fn place_names_rank_by_original_length_then_table_order() {
+    let table = parse(r#"[
+        {"code":"AA","lon":0,"lat":0,"names":{"en":"A"},"words":["one","ab cd","东南"]},
+        {"code":"BB","lon":0,"lat":0,"names":{"en":"B"},"words":["two","abcd","north"],"codes":["BB"]},
+        {"code":"CC","lon":0,"lat":0,"names":{"en":"C"},"words":["central"],"last":true}
+    ]"#).unwrap();
+    assert_eq!(table.of("Two One"), "AA");
+    assert_eq!(table.of("Two ABCD"), "AA");
+    assert_eq!(table.of("xABCDef"), OTHER);
+    assert_eq!(table.of("东南 north"), "BB");
+    assert_eq!(table.of("central BB"), "BB");
+    assert_eq!(table.of("🇨🇨 central One"), "AA");
+}
+
 const CASES: &str = include_str!("../../../../resources/region-cases.json");
 
 fn cases() -> serde_json::Value {

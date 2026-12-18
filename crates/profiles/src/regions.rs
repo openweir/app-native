@@ -4,6 +4,7 @@
 
 use serde::Deserialize;
 use std::{
+    cmp::Reverse,
     collections::{HashMap, HashSet},
     sync::{Arc, LazyLock, Mutex, RwLock},
 };
@@ -52,14 +53,23 @@ impl Region {
     }
 }
 
+struct Word {
+    region: usize,
+    length: usize,
+    boundary: bool,
+    text: String,
+}
+
 pub struct Table {
+    words: HashMap<char, Vec<Word>>,
+    cache: Mutex<HashMap<String, String>>,
     regions: Vec<Region>,
     downloaded: Option<String>,
 }
 
 /// Reads a table as subconv writes it, refusing one the core would refuse.
 pub fn parse(raw: &str) -> Option<Table> {
-    let regions: Vec<Region> = serde_json::from_str(raw).ok()?;
+    let mut regions: Vec<Region> = serde_json::from_str(raw).ok()?;
     let mut seen = HashSet::new();
     let valid = !regions.is_empty()
         && regions.iter().all(|region| {
@@ -77,7 +87,34 @@ pub fn parse(raw: &str) -> Option<Table> {
                 && (-180.0..=180.0).contains(&region.lon)
                 && (-90.0..=90.0).contains(&region.lat)
         });
-    valid.then_some(Table {
+    if !valid {
+        return None;
+    }
+    let mut words: HashMap<char, Vec<Word>> = HashMap::new();
+    for (region, entry) in regions.iter_mut().enumerate() {
+        for word in std::mem::take(&mut entry.words) {
+            let length = word.chars().count();
+            let boundary = word.bytes().all(|b| b.is_ascii_alphabetic() || b == b' ');
+            let joined: String = word.split_whitespace().collect();
+            let mut index = |text: String| {
+                if let Some(first) = text.chars().next() {
+                    words.entry(first).or_default().push(Word {
+                        region,
+                        length,
+                        boundary,
+                        text,
+                    });
+                }
+            };
+            if joined != word {
+                index(joined);
+            }
+            index(word);
+        }
+    }
+    Some(Table {
+        words,
+        cache: Mutex::default(),
         regions,
         downloaded: None,
     })
@@ -85,13 +122,6 @@ pub fn parse(raw: &str) -> Option<Table> {
 
 static CURRENT: LazyLock<RwLock<Arc<Table>>> =
     LazyLock::new(|| RwLock::new(Arc::new(parse(BUNDLED).expect("bundled region table"))));
-static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
-
-#[derive(Default)]
-struct Cache {
-    generation: u64,
-    codes: HashMap<String, String>,
-}
 
 /// The table in use: the newest one installed, else the bundled one.
 pub fn current() -> Arc<Table> {
@@ -109,9 +139,6 @@ pub fn install(raw: &str) -> bool {
     };
     table.downloaded = (raw != BUNDLED).then(|| raw.into());
     *CURRENT.write().unwrap_or_else(|error| error.into_inner()) = Arc::new(table);
-    let mut cache = CACHE.lock().unwrap_or_else(|error| error.into_inner());
-    cache.generation += 1;
-    cache.codes.clear();
     true
 }
 
@@ -138,9 +165,30 @@ impl Table {
     /// any region but the last ones, then the longest place name of those regions, then a code
     /// standing as a word, then the place names of the last regions, and last their flags.
     pub fn of(&self, name: &str) -> &str {
+        if let Some(code) = self.flag(name, false) {
+            return code;
+        }
         let text = lower(name).split_whitespace().collect::<Vec<_>>().join(" ");
-        self.flag(name, false)
-            .or_else(|| self.longest(&text, false))
+        let mut best = [None; 2];
+        for (start, first) in text.char_indices() {
+            let Some(words) = self.words.get(&first) else {
+                continue;
+            };
+            for word in words {
+                let rank = (word.length, Reverse(word.region));
+                let slot = &mut best[self.regions[word.region].last as usize];
+                if slot.is_none_or(|old| rank > old)
+                    && text[start..].starts_with(&word.text)
+                    && (!word.boundary
+                        || boundary(text.as_bytes(), start, start + word.text.len(), false))
+                {
+                    *slot = Some(rank);
+                }
+            }
+        }
+        let code = |(_, Reverse(index)): (usize, Reverse<usize>)| self.regions[index].code.as_str();
+        best[0]
+            .map(code)
             .or_else(|| {
                 self.regions.iter().find_map(|region| {
                     region
@@ -150,32 +198,17 @@ impl Table {
                         .then_some(region.code.as_str())
                 })
             })
-            .or_else(|| self.longest(&text, true))
+            .or_else(|| best[1].map(code))
             .or_else(|| self.flag(name, true))
             .unwrap_or(OTHER)
     }
 
-    fn longest(&self, text: &str, last: bool) -> Option<&str> {
-        let mut best = None;
-        let mut size = 0;
-        for region in self.regions.iter().filter(|region| region.last == last) {
-            for word in &region.words {
-                let count = word.chars().count();
-                if count > size && says(text, word) {
-                    best = Some(region.code.as_str());
-                    size = count;
-                }
-            }
-        }
-        best
-    }
-
     fn flag(&self, name: &str, last: bool) -> Option<&str> {
-        let chars: Vec<char> = name.chars().collect();
-        let mut index = 0;
-        while index + 1 < chars.len() {
-            let (first, second) = (chars[index], chars[index + 1]);
-            if indicator(first) && indicator(second) {
+        let mut chars = name.chars().peekable();
+        while let Some(first) = chars.next() {
+            if indicator(first)
+                && let Some(second) = chars.next_if(|&c| indicator(c))
+            {
                 let code: String = [first, second]
                     .iter()
                     .map(|&char| char::from(b'A' + (char as u32 - 0x1F1E6) as u8))
@@ -183,9 +216,7 @@ impl Table {
                 if let Some(region) = self.flagged(&code).filter(|region| region.last == last) {
                     return Some(&region.code);
                 }
-                index += 1;
             }
-            index += 1;
         }
         None
     }
@@ -207,15 +238,10 @@ fn lower(text: &str) -> String {
         .collect()
 }
 
-fn says(text: &str, word: &str) -> bool {
-    let joined: String = word.split_whitespace().collect();
-    if !word
-        .bytes()
-        .all(|byte| byte.is_ascii_alphabetic() || byte == b' ')
-    {
-        return text.contains(word) || text.contains(&joined);
-    }
-    stands_alone(text, word, false) || stands_alone(text, &joined, false)
+fn boundary(name: &[u8], start: usize, end: usize, strict: bool) -> bool {
+    (start == 0 || !name[start - 1].is_ascii_alphabetic())
+        && (end == name.len()
+            || !(name[end].is_ascii_alphabetic() || strict && name[end].is_ascii_digit()))
 }
 
 fn indicator(char: char) -> bool {
@@ -226,36 +252,31 @@ fn indicator(char: char) -> bool {
 /// must not run into a digit either, as in the line name CN2.
 fn stands_alone(name: &str, code: &str, strict: bool) -> bool {
     let (name, code) = (name.as_bytes(), code.as_bytes());
-    let letter =
-        |byte: u8, digits: bool| byte.is_ascii_alphabetic() || digits && byte.is_ascii_digit();
     !code.is_empty()
-        && code.len() <= name.len()
-        && (0..=name.len() - code.len()).any(|start| {
-            let end = start + code.len();
-            &name[start..end] == code
-                && (start == 0 || !letter(name[start - 1], false))
-                && (end == name.len() || !letter(name[end], strict))
-        })
+        && name
+            .windows(code.len())
+            .enumerate()
+            .any(|(start, part)| part == code && boundary(name, start, start + code.len(), strict))
 }
 
 /// The code of the region a node's name places it in, [`OTHER`] when it names none.
 pub fn region_of(name: &str) -> String {
-    let lock = || CACHE.lock().unwrap_or_else(|error| error.into_inner());
-    let generation = {
-        let cache = lock();
-        if let Some(code) = cache.codes.get(name) {
-            return code.clone();
-        }
-        cache.generation
+    let table = current();
+    let lock = || {
+        table
+            .cache
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
     };
-    let code = current().of(name).to_owned();
-    let mut cache = lock();
-    if cache.generation == generation {
-        if cache.codes.len() >= 8192 {
-            cache.codes.clear();
-        }
-        cache.codes.insert(name.into(), code.clone());
+    if let Some(code) = lock().get(name) {
+        return code.clone();
     }
+    let code = table.of(name).to_owned();
+    let mut cache = lock();
+    if cache.len() >= 8192 {
+        cache.clear();
+    }
+    cache.insert(name.into(), code.clone());
     code
 }
 
