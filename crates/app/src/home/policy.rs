@@ -316,7 +316,7 @@ impl PolicyPanel {
             drop(snapshot);
             let mut config = configuration::read(&self.library).await.unwrap_or_default();
             snapshot = self.current.lock().await;
-            if snapshot.key != key {
+            if snapshot.key != key || self.library.tunnel.choice_key() != key {
                 return Ok(());
             }
             if let Some(key) = &snapshot.key
