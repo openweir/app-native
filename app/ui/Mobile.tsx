@@ -5,6 +5,7 @@ import { say, spoken } from "../shared/strings/feedback";
 import { Chip, type ChipTone } from "./Chip";
 import { Glyph } from "./Controls";
 import { feel, unfold } from "./feel";
+import { FieldColumn, FieldLabel } from "./FieldLabel";
 import { firstRow, readableSpan } from "./span";
 export { besideFolds, contentEdges, contentSpan, firstRow, railWidth, readableSpan, readableWidth, verticalBar } from "./span";
 import { AssistChip, floating, Gap, LargeTitle, MaterialAction, MaterialBar, MaterialButton, MaterialCell, MaterialDialog, MaterialField, PaneSelection,
@@ -299,7 +300,7 @@ export function Group(props: { title?: string; note?: string; children: JSX.Elem
   return <View class={`mx-4 ${props.card ? "mb-2" : "mb-7"} ${props.class ?? ""}`}>
     <If when={props.title}><Text class="text-muted-foreground text-[13px] px-4 mb-1.5">{props.title!}</Text></If>
     <View class={`overflow-hidden ${rows}`} style={{ borderRadius: radius() }}
-      onLayout={({ bounds }) => height.set(Math.round(bounds.size.height))}>{props.children}</View>
+      onLayout={({ bounds }) => height.set(Math.round(bounds.size.height))}><FieldColumn>{props.children}</FieldColumn></View>
     <If when={props.note}><Text class="text-muted-foreground text-[13px] px-4 mt-1.5">{props.note!}</Text></If>
   </View>;
 }
@@ -881,6 +882,8 @@ export function CollapsingPage(props: { title: string; actions?: JSX.Element; ba
   </View>;
 }
 
+export { FieldColumn, FieldLabel };
+
 export function FieldCell(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
   keyboardType?: "default" | "url" | "number-pad"; mono?: boolean;
@@ -888,10 +891,10 @@ export function FieldCell(props: {
 }) {
   if (android) return MaterialField(props);
   const shown = signal(false);
-  return <View class="min-h-11 flex-row items-center gap-3 px-4">
+  return <View class="min-h-11 flex-row items-center gap-4 px-4">
     <If when={props.divider}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
-    <Text class="text-foreground text-[17px]">{props.label}</Text>
-    <Input class={`flex-1 h-11 text-foreground text-[17px] text-right ${props.mono ? "font-mono" : ""}`} style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label}
+    <FieldLabel text={props.label} class="text-foreground text-[17px]" />
+    <Input class={`flex-1 h-11 text-foreground text-[17px] ${props.mono ? "font-mono" : ""}`} style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label}
       value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
       masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)}
       onBlur={() => props.onCommit?.()} onSubmit={() => props.onCommit?.()} />
@@ -909,10 +912,10 @@ export function TextBlockCell(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
 }) {
   if (android) return MaterialTextBlock(props);
-  return <View class="px-4 pt-2.5 pb-3 gap-1">
+  return <View class="flex-row items-start gap-4 px-4 py-2.5">
     <If when={props.divider}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
-    <Text class="text-foreground text-[17px]">{props.label}</Text>
-    <Input multiline class="min-h-16 text-foreground text-[13px] font-mono" style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label} value={props.value}
+    <FieldLabel text={props.label} class="text-foreground text-[17px] leading-[22px]" />
+    <Input multiline class="flex-1 min-h-16 text-foreground text-[13px] font-mono" style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label} value={props.value}
       placeholder={props.placeholder} autoCapitalize="none" autoCorrect={false} onChange={({ value }) => props.onChange(value)} />
   </View>;
 }

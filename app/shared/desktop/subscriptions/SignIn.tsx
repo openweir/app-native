@@ -1,4 +1,5 @@
 import { cleanup, signal, untracked, View } from "nsh";
+import { FieldColumn } from "../../../ui/FieldLabel";
 import { Badge, Button, Field, Icon, IconButton, Label, metrics, os, Page, Row, Section, Segmented, TextField } from "../../../ui/Desktop";
 import { Banner } from "../../../ui/DesktopInputs";
 import { Avatar, ItemRow, Spinner } from "../../../ui/DesktopItems";
@@ -177,6 +178,7 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
           trailing={<Button label={s.change} variant="ghost" size="small" describe={s.join([s.change, provider()!.name])} onPress={back} />} />
       </Section>
       <If when={provider()!.mode !== "web"} else={<Banner tone="info" title={w.web} />}>
+        <FieldColumn>
         <Field label={s.method}>
           <View class="flex-row"><Segmented label={s.method} wide value={method()} options={[{ value: "password", label: w.password }, { value: "emailCode", label: pa.emailCode }]}
             onChange={value => { method.set(value); secret.set(""); error.set(""); }} /></View>
@@ -204,6 +206,7 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
           <View class="flex-row"><Button label={pa.forgot} variant="ghost" size="small" icon="external"
             onPress={() => void accountStore.openProvider(provider()!, "forgot").catch(() => ui.feedback.show({ message: w.openFailed, error: true }))} /></View>
         </If>
+        </FieldColumn>
       </If>
     </If>
 

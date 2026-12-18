@@ -1720,4 +1720,5 @@ export default {
   "Couldn't check for updates": "Não foi possível verificar atualizações",
   "Version {version} Available": "Versão {version} disponível",
   "Check for Updates…": "Verificar atualizações…",
+  "Link": "Link",
 } satisfies Record<string, string>;

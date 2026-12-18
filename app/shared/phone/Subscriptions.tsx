@@ -4,8 +4,8 @@ import { Button, Input, ContextMenu } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
 import { Flag } from "../../ui/Flag";
-import { BarAction, Cell, CollapsingPage, ConfirmSheet, FieldCell, GlassButton, glyphs, Group, GroupTitle, IconTile, Latency, PillButton, SwipeRow, TextBlockCell, Toggle, UsageBar } from "../../ui/Mobile";
-import { PaneSelection } from "../../ui/Material";
+import { BarAction, Cell, CollapsingPage, ConfirmSheet, FieldCell, FieldLabel, GlassButton, glyphs, Group, GroupTitle, IconTile, Latency, PillButton, SwipeRow, TextBlockCell, Toggle, UsageBar } from "../../ui/Mobile";
+import { Gap, PaneSelection } from "../../ui/Material";
 import type { Node } from "../fixtures/home";
 import type { AccountData } from "../fixtures/account";
 import type { Source } from "../fixtures/subscriptions";
@@ -414,9 +414,11 @@ function ErrorNote(props: { text: string }) {
 }
 
 function TextField(props: { testID: string; label: string; value: string; placeholder: string; onChange: (value: string) => void; url?: boolean;
-  paste?: () => void; onSubmit?: () => void }) {
-  return <View class="min-h-[52px] flex-row items-center pl-4 pr-2.5 gap-2">
-    <Input testID={props.testID} class="flex-1 h-[52px] text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label}
+  paste?: () => void; onSubmit?: () => void; divider?: boolean }) {
+  return <View class="min-h-[52px] flex-row items-center pl-4 pr-2.5 gap-4">
+    <If when={props.divider}>{android ? <Gap /> : <View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" />}</If>
+    <FieldLabel text={props.label} class={android ? "text-foreground text-[16px]" : "text-foreground text-[17px]"} />
+    <Input testID={props.testID} class={`flex-1 h-[52px] text-foreground ${android ? "text-[16px]" : "text-[17px]"}`} style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label}
       placeholder={props.placeholder} keyboardType={props.url ? "url" : "default"} autoCapitalize="none" value={props.value}
       onChange={({ value }) => props.onChange(value)} onSubmit={props.onSubmit} />
     <If when={props.paste}>
@@ -472,8 +474,8 @@ export function AddPage(props: {
     <CollapsingPage title={t.addTitle} back={props.back} bottom={props.bottom} actions={
       <BarAction testID="import-link" label={t.importAction} onPress={() => void confirm()} disabled={!url().trim()} busy={busy()} />
     }>
-      <Group title={t.linkHeader}>
-        <TextField testID="link-url" label={words.url} placeholder="https://" url value={url()} onChange={value => { url.set(value); error.set(""); }}
+      <Group>
+        <TextField testID="link-url" label={t.linkRow} placeholder="https://" url value={url()} onChange={value => { url.set(value); error.set(""); }}
           paste={() => void paste()} onSubmit={() => { if (url().trim()) void confirm(); }} />
         <If when={preview()}>
           <View class="min-h-11 flex-row items-center gap-2 px-4 py-2.5">
@@ -482,11 +484,9 @@ export function AddPage(props: {
             <Text class="text-success text-[15px] flex-1">{t.recognized(words.names[preview()!.nameKey], preview()!.nodes, preview()!.remaining, preview()!.expires)}</Text>
           </View>
         </If>
+        <TextField testID="link-name" label={t.name} divider placeholder={preview() ? words.names[preview()!.nameKey] : t.optionalShort} value={name()} onChange={name.set} />
       </Group>
       <ErrorNote text={error()} />
-      <Group title={t.name}>
-        <TextField testID="link-name" label={t.name} placeholder={preview() ? words.names[preview()!.nameKey] : t.optionalShort} value={name()} onChange={name.set} />
-      </Group>
       <Group card class="mb-5">
         <Cell title={words.signIn} chevron onPress={props.addProvider} tile={<IconTile path={glyphs.person} tint={token("tile-blue")} size={tile} />} />
         <Cell title={words.importFile} chevron divider onPress={() => void importFile()} tile={<IconTile path={glyphs.file} tint={token("tile-blue")} size={tile} />} />

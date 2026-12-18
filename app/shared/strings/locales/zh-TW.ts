@@ -1720,4 +1720,5 @@ export default {
   "Couldn't check for updates": "暫時無法檢查更新",
   "Version {version} Available": "新版本 {version}",
   "Check for Updates…": "檢查更新…",
+  "Link": "連結",
 } satisfies Record<string, string>;

@@ -1720,4 +1720,5 @@ export default {
   "Couldn't check for updates": "アップデートを確認できませんでした",
   "Version {version} Available": "バージョン {version} があります",
   "Check for Updates…": "アップデートを確認…",
+  "Link": "リンク",
 } satisfies Record<string, string>;

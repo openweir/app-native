@@ -5,6 +5,7 @@ import { say } from "../shared/strings/feedback";
 import { Glyph } from "./Controls";
 import { feel } from "./feel";
 import { glyphs, rowPress, Surface, type ActionVariant } from "./Mobile";
+import { FieldColumn, FieldLabel } from "./FieldLabel";
 
 const words = { cancel: ["取消", "Cancel"], back: ["返回", "Back"], show: ["显示", "Show"], hide: ["隐藏", "Hide"] } as const;
 
@@ -90,7 +91,7 @@ export function MaterialGroup(props: { title?: string; note?: string; children: 
   return <View class={`${plain ? "" : "mx-4"} ${props.card ? "mb-2" : "mb-6"} ${props.class ?? ""}`}>
     <If when={props.title}><Text class="text-accent-foreground text-[14px] leading-5 font-medium px-4 pt-1 pb-2" role="header">{props.title!}</Text></If>
     <View class={plain ? "" : "overflow-hidden bg-list"} style={{ borderRadius: radius() }}
-      onLayout={({ bounds }) => { if (props.card) height.set(Math.round(bounds.size.height)); }}>{props.children}</View>
+      onLayout={({ bounds }) => { if (props.card) height.set(Math.round(bounds.size.height)); }}><FieldColumn>{props.children}</FieldColumn></View>
     <If when={props.note}><Text class="text-muted-foreground text-[14px] leading-5 px-4 pt-2">{props.note!}</Text></If>
   </View>;
 }
@@ -246,11 +247,11 @@ export function MaterialField(props: {
 }) {
   const shown = signal(false);
   const focused = signal(false);
-  return <View class="min-h-16 pl-4 pr-2 pt-2 pb-1 justify-center">
+  return <View class="min-h-14 pl-4 pr-2 flex-row items-center gap-4">
     <If when={props.divider}><Gap /></If>
-    <Text class="text-[12px] leading-4" classList={{ "text-accent-foreground": focused(), "text-muted-foreground": !focused() }}>{props.label}</Text>
-    <View class="flex-row items-center gap-1">
-      <Input class={`flex-1 h-10 text-foreground text-[16px] ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
+    <FieldLabel text={props.label} class={`text-[16px] ${focused() ? "text-accent-foreground" : "text-foreground"}`} />
+    <View class="flex-1 flex-row items-center gap-1">
+      <Input class={`flex-1 h-12 text-foreground text-[16px] ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
         style={{ placeholderColor: token("faint") }}
         value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
         masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)}
@@ -272,10 +273,10 @@ export function MaterialTextBlock(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
 }) {
   const focused = signal(false);
-  return <View class="pl-4 pr-4 pt-2 pb-2">
+  return <View class="pl-4 pr-4 py-3 flex-row items-start gap-4">
     <If when={props.divider}><Gap /></If>
-    <Text class="text-[12px] leading-4" classList={{ "text-accent-foreground": focused(), "text-muted-foreground": !focused() }}>{props.label}</Text>
-    <Input multiline class="min-h-16 pt-1 text-foreground text-[14px] font-mono" accessibilityLabel={props.label} value={props.value}
+    <FieldLabel text={props.label} class={`text-[16px] leading-6 ${focused() ? "text-accent-foreground" : "text-foreground"}`} />
+    <Input multiline class="flex-1 min-h-16 text-foreground text-[14px] font-mono" accessibilityLabel={props.label} value={props.value}
       style={{ placeholderColor: token("faint") }}
       placeholder={props.placeholder} autoCapitalize="none" autoCorrect={false} onChange={({ value }) => props.onChange(value)}
       onFocus={() => focused.set(true)} onBlur={() => focused.set(false)} />

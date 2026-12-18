@@ -1,4 +1,5 @@
 import { effect, signal, untracked, View } from "nsh";
+import { FieldColumn } from "../../../ui/FieldLabel";
 import { Button, Field, narrow, os, Page, Row, Section, TextField, ToolbarGroup } from "../../../ui/Desktop";
 import { protocols } from "../../protocols";
 import { subscriptionStore } from "../../state/subscriptions";
@@ -48,6 +49,7 @@ export function AddPage(props: { ui: SubscriptionsUi }) {
   return <Page title={t.addTitle} parents={[{ label: s.title, onPress: leave }]} id="add-page" actions={actions()} width="wide">
     <View class={narrow() ? "" : "flex-row items-start"} style={{ gap: os === "windows" ? 16 : 12 }}>
       <View class="flex-1 min-w-0" style={{ gap: 14, minWidth: 280, paddingTop: os === "macos" ? 4 : 0 }}>
+        <FieldColumn>
         <Field label={s.url} error={error()}
           help={preview() ? s.recognized(words.names[preview()!.nameKey], preview()!.nodes, preview()!.remaining, preview()!.expires) : undefined}>
           <TextField id="link-url" label={s.url} value={url()} placeholder="https://" invalid={!!error()} disabled={busy()}
@@ -57,6 +59,7 @@ export function AddPage(props: { ui: SubscriptionsUi }) {
           <TextField id="link-name" label={s.nameLabel} value={name()} disabled={busy()} placeholder={preview() ? words.names[preview()!.nameKey] : t.optionalShort}
             onChange={name.set} onSubmit={() => void submit()} />
         </Field>
+        </FieldColumn>
       </View>
       <View class="flex-1 min-w-0" style={{ gap: os === "windows" ? 4 : 12, minWidth: 280 }}>
         <Section list id="add-other">
