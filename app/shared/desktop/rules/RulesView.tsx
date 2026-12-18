@@ -22,14 +22,13 @@ export function ruleItems(page: RulesPage, index: number, open: () => void): Men
   const rule = page.store.plan().rules[index];
   if (!rule) return [];
   const fixed = rule.kind === "MATCH";
-  const locked = page.readOnly();
   return [
     { label: t.edit, onSelect: open },
-    { label: t.routeTo, disabled: locked, submenu: ruleTargets(page).map(id => ({ label: targetName(id), checked: rule.target === id,
+    { label: t.routeTo, submenu: ruleTargets(page).map(id => ({ label: targetName(id), checked: rule.target === id,
       onSelect: () => page.routeRule(index, id) })) },
     !fixed && { type: "separator" },
-    !fixed && { label: t.copyRule, disabled: locked, onSelect: () => page.duplicateRule(index) },
-    !fixed && { label: t.delete, destructive: true, disabled: locked, onSelect: () => page.deleteRule(index) },
+    !fixed && { label: t.copyRule, onSelect: () => page.duplicateRule(index) },
+    !fixed && { label: t.delete, destructive: true, onSelect: () => page.deleteRule(index) },
   ].filter(Boolean) as MenuItem[];
 }
 
@@ -57,7 +56,7 @@ export function RulesView(props: { page: RulesPage }) {
   const text = () => page.query().trim().toLowerCase();
   const listed = computed(() => rules().slice(0, -1).map((rule, index) => ({ rule, index }))
     .filter(({ rule }) => !!probe() || !text() || `${ruleName(rule)} ${rule.kind} ${rule.value} ${targetName(rule.target)} ${rule.target}`.toLowerCase().includes(text())));
-  const draggable = () => !text() && !page.readOnly();
+  const draggable = () => !text();
   const order = createReorder({ height: () => tableRow, count: last, scroller, enabled: draggable, move: (from, to) => store.moveRule(from, to) });
   const open = (index: number) => page.rule.set({ index });
   const fallback = () => rules()[last()];
@@ -76,7 +75,7 @@ export function RulesView(props: { page: RulesPage }) {
             <Row id="rule-result-row" icon="routes" title={`${probe()!.host} ${missed() ? t.missed : t.hitAt(hit()! + 1, ruleName(rules()[hit()!]))}`}
               value={targetName(rules()[hit()!].target)} chevron onPress={() => open(hit()!)} />
           </Section>
-          <If when={missed() && !page.readOnly() && !probe()!.ip}>
+          <If when={missed() && !probe()!.ip}>
             <Section id="rule-create" list>
               <Row id="rule-create-row" icon="plus" tone="accent" title={t.createFor(probe()!.host)} subtitle={t.prefilled(kindText("DOMAIN-SUFFIX"))} chevron
                 onPress={() => page.rule.set({ index: null, prefill: { kind: "DOMAIN-SUFFIX", value: probe()!.host } })} />
@@ -94,7 +93,7 @@ export function RulesView(props: { page: RulesPage }) {
                 const rule = () => item().rule;
                 const lit = () => hit() === index();
                 return <TableRow id={`rule-${index()}`} label={[ruleName(rule()), ruleSummary(rule()), targetName(rule().target)].join("，")}
-                  onPress={() => open(index())} onContextMenu={menu(index())} hit={lit()}
+                  onPress={() => order.press(() => open(index()))} onContextMenu={menu(index())} hit={lit()}
                   drag={draggable() ? order.row(index) : undefined} lifted={order.lifted(index())} offset={order.offset(index())} animate={order.dragging()}
                   actions={draggable() ? [{ name: "up", label: t.up }, { name: "down", label: t.down }] : undefined}
                   onAction={name => shift(index(), name === "up" ? -1 : 1)}

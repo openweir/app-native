@@ -6,7 +6,7 @@ import { Badge, Button, Field, FormDialog, Label, Row, Section, Segmented, Selec
 import { Banner, BannerText, Checkbox, CheckList } from "../../../ui/DesktopInputs";
 import { confirmAction } from "../../../ui/Feedback";
 import { groupName, ruleName, templateRules } from "../../fixtures/rules";
-import { blankSource, templateSource } from "../../state/planSources";
+import { blankSource, copyName } from "../../state/planSources";
 import { outbounds, type Rule } from "../../state/plans";
 import { language } from "../../strings/feedback";
 import { ruleFault } from "../../ruleMatch";
@@ -113,19 +113,20 @@ export function GroupDialog(props: { page: RulesPage }) {
 export function PlanNameDialog(props: { page: RulesPage }) {
   const page = props.page;
   const store = page.store;
-  const suggested = (from: string) => from === templateSource || from === blankSource ? "" : t.copyName(page.nameOf(from));
   const form = useDraft(() => page.naming(), mode => {
-    const from = mode === "duplicate" ? page.shown() : templateSource;
+    const from = mode === "duplicate" ? page.shown() : store.plans().find(plan => plan.builtin)?.id ?? "default";
     const subject = store.plans().find(plan => plan.id === page.shown());
     const icon = mode === "rename" && subject?.icon ? subject.icon : freeIcon(store.plans());
-    return { name: mode === "rename" ? page.nameOf(page.shown()) : suggested(from), from, typed: false, icon };
+    return { name: mode === "rename" ? page.nameOf(page.shown()) : "", from, icon };
   });
   const mode = () => form.last() ?? "new";
-  const sources = () => [{ value: templateSource, label: t.template }, ...store.plans().map(plan => ({ value: plan.id,
+  const sources = () => [...store.plans().map(plan => ({ value: plan.id,
     label: plan.readOnly ? t.tagged(page.nameOf(plan.id), t.subscriptionTag) : page.nameOf(plan.id) })), { value: blankSource, label: t.blank }];
-  const choose = (from: string) => form.set(form.draft().typed ? { from } : { from, name: suggested(from) });
+  const unnamed = () => copyName(form.draft().from === blankSource ? t.blank : page.nameOf(form.draft().from),
+    store.plans().map(plan => page.nameOf(plan.id)));
+  const named = () => form.draft().name.trim() || (mode() === "rename" ? "" : unnamed());
   const problem = () => {
-    const name = form.draft().name.trim();
+    const name = named();
     if (!name) return t.nameEmpty;
     const self = mode() === "rename" ? page.shown() : "";
     if (name === t.defaultPlan || store.plans().some(plan => plan.id !== self && !plan.builtin && plan.name === name)) return t.nameTaken;
@@ -136,7 +137,7 @@ export function PlanNameDialog(props: { page: RulesPage }) {
   async function save() {
     form.tried.set(true);
     if (problem()) return;
-    const name = form.draft().name.trim();
+    const name = named();
     if (mode() === "rename") store.rename(name, form.draft().icon);
     else await store.newPlan(name, form.draft().from, form.draft().icon);
     if (mode() !== "rename") page.show(store.current());
@@ -147,12 +148,12 @@ export function PlanNameDialog(props: { page: RulesPage }) {
     submit={{ label: mode() === "rename" ? t.renameAction : mode() === "duplicate" ? t.copy : t.create, onPress: save }}>
     <If when={form.draft()}>
       <Field label={t.name} error={shownProblem()}>
-        <TextField id="plan-name" label={t.name} value={form.draft().name} invalid={!!shownProblem()} placeholder={t.namePlaceholder}
-          onChange={name => form.set({ name, typed: true })} onSubmit={save} />
+        <TextField id="plan-name" label={t.name} value={form.draft().name} invalid={!!shownProblem()}
+          placeholder={mode() === "rename" ? t.namePlaceholder : unnamed()} onChange={name => form.set({ name })} onSubmit={save} />
       </Field>
       <If when={mode() !== "rename"}>
         <Field label={t.basedOn}>
-          <Select id="plan-from" label={t.basedOn} value={form.draft().from} options={sources()} onChange={choose} />
+          <Select id="plan-from" label={t.basedOn} value={form.draft().from} options={sources()} onChange={from => form.set({ from })} />
         </Field>
       </If>
       <Field label={t.icon}>

@@ -142,7 +142,6 @@ export function ConnectionPage(props: {
   const host = row.host.replace(/:\d+$/, "");
   const ip = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
   const prefill: Partial<Rule> = ip ? { kind: "IP-CIDR", value: `${host}/32`, noResolve: true } : { kind: "DOMAIN-SUFFIX", value: host };
-  const locked = () => planStore.readOnly(planStore.current());
   return <View class="flex-1 bg-background">
     <CollapsingPage title={row.host} back={props.back} bottom={props.bottom}>
       <Group note={t.connected(row.protocol)}>
@@ -156,8 +155,8 @@ export function ConnectionPage(props: {
         <Cell title={text("rate")} value={`↓ ${rate(row.rate)}`} divider />
         <Cell title={text("started")} value={t.lasted(row.started, clock(row.duration))} divider />
       </Group>
-      <Group note={locked() ? t.addRuleLocked : t.addRuleNote}>
-        <Cell testID="add-rule" title={ip ? t.addRuleIp : t.addRule} accent disabled={locked()} onPress={() => props.addRule(prefill)} />
+      <Group note={t.addRuleNote}>
+        <Cell testID="add-rule" title={ip ? t.addRuleIp : t.addRule} accent onPress={() => props.addRule(prefill)} />
       </Group>
       <Group><Cell title={t.close} destructive onPress={() => { void props.detail.close(); props.back(); }} /></Group>
     </CollapsingPage>

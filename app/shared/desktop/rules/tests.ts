@@ -27,34 +27,25 @@ export function rulesTests(platform: Platform) {
   test("rules: the page opens with the plans beside the rules", async () => {
     const app = await rules(platform);
     expect(app.count("id:rules-page")).toBe(1);
-    expect(app.texts()).toContain("默认方案");
-    expect(label(app, "id:plan-default")).toBe("默认方案，内置模板，当前");
-    expect(label(app, "id:plan-main-rules")).toBe("Clash 配置，来自订阅 · 只读");
+    expect(app.texts()).toContain("默认");
+    expect(label(app, "id:plan-default")).toBe("默认，内置模板，当前");
+    expect(label(app, "id:plan-main-rules")).toBe("Clash 配置，来自订阅");
     expect(label(app, "id:rule-0")).toBe("目标端口 22，端口，直连");
     expect(label(app, "id:rule-other-row")).toBe("其他流量，以上规则都不匹配时，其他");
     expect(app.count(`id:rule-${added}`)).toBe(0);
   });
 
-  test("rules: choosing a plan routes with it; a subscription's plan is read only, and copied to be changed (D189)", async () => {
+  test("rules: choosing a plan routes with it; changing a subscription's plan changes a copy of it in its place", async () => {
     const app = await rules(platform);
     await app.press("id:plan-main-rules");
     await app.clock!.runFor(300);
     expect(label(app, "id:plan-main-rules")).toContain("当前");
     expect(label(app, "id:rule-0")).toBe("openai.com，域名后缀，AI 服务");
-    expect(app.count("id:rules-add")).toBe(0);
-    await app.press("id:rule-0");
-    await app.waitFor("id:rule-pane");
-    expect(app.enabled("label:直连")).toBe(false);
-    expect(app.count("id:rule-more")).toBe(0);
-    await app.press("id:page-back");
-    await app.clock!.runFor(300);
-    await app.press("id:duplicate-plan");
-    await app.waitFor("id:plan-dialog");
-    expect(app.value("id:plan-name")).toBe("Clash 配置 副本");
-    await app.press("id:dialog-submit");
-    await app.clock!.runFor(400);
-    expect(label(app, "id:plan-plan-1")).toBe("Clash 配置 副本，自定义，当前");
     expect(app.count("id:rules-add")).toBe(1);
+    await choose(app, "id:rule-0", "删除");
+    expect(label(app, "id:plan-plan-1")).toBe("Clash 配置 - 1，自定义，当前");
+    expect(label(app, "id:plan-main-rules")).toBe("Clash 配置，来自订阅");
+    expect(label(app, "id:rule-0")).not.toBe("openai.com，域名后缀，AI 服务");
     await app.press("id:plan-default");
     await app.clock!.runFor(300);
     expect(label(app, "id:plan-default")).toContain("当前");
@@ -197,7 +188,7 @@ export function rulesTests(platform: Platform) {
     const app = await rules(platform);
     await app.press("id:plan-new");
     await app.waitFor("id:plan-dialog");
-    await app.type("id:plan-name", "默认方案");
+    await app.type("id:plan-name", "默认");
     await app.press("id:dialog-submit");
     await app.waitFor("text:已有同名的方案");
     await app.clear("id:plan-name");
@@ -230,24 +221,22 @@ export function rulesTests(platform: Platform) {
     expect(app.count("id:plan-plan-1")).toBe(0);
     expect(label(app, "id:plan-default")).toContain("当前");
     await choose(app, "id:rule-0", "删除");
-    expect(label(app, "id:plan-default")).toBe("默认方案，内置模板 · 已修改，当前");
-    answer = "恢复默认";
-    await choose(app, "id:plan-default", "恢复默认…");
-    expect(asked.some(text => text.includes("恢复默认方案？"))).toBe(true);
-    expect(label(app, "id:rule-0")).toBe("目标端口 22，端口，直连");
+    expect(label(app, "id:plan-plan-2")).toBe("默认 - 1，自定义，当前");
+    expect(label(app, "id:plan-default")).toBe("默认，内置模板");
+    expect(label(app, "id:rule-0")).not.toBe("目标端口 22，端口，直连");
   });
 
-  test("rules: a new plan starts from the chosen source and is named after it until a name is typed", async () => {
+  test("rules: a new plan starts from the chosen source and, left unnamed, is named after it", async () => {
     const app = await rules(platform);
     await app.press("id:plan-new");
     await app.waitFor("id:plan-dialog");
     expect(app.value("id:plan-name")).toBe("");
     await app.press("id:plan-from");
     await app.press("role:option[Clash 配置（订阅）]");
-    expect(app.value("id:plan-name")).toBe("Clash 配置 副本");
+    expect(app.value("id:plan-name")).toBe("");
     await app.press("id:dialog-submit");
     await app.clock!.runFor(400);
-    expect(label(app, "id:plan-plan-1")).toContain("当前");
+    expect(label(app, "id:plan-plan-1")).toBe("Clash 配置 - 1，自定义，当前");
     expect(label(app, "id:rule-0")).toBe("openai.com，域名后缀，AI 服务");
     await app.press("id:plan-new");
     await app.waitFor("id:plan-dialog");
