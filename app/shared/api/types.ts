@@ -587,7 +587,7 @@ export interface RuleSetSize { name: string; count: number }
 export interface RoutingModule {
   rules(): Promise<{ computed?: boolean; kind: string; payload: string; target: string }[]>;
   test(host: string, port: number, network: string): Promise<{ needsKernel?: boolean; matched: boolean; index: number; computed?: boolean; kind: string; payload: string; target: string; chain: string[]; resolvedIp: string }>;
-  ruleSets?(): Promise<Accessor<RuleSetSize[]>>;
+  ruleSets(): Promise<Accessor<RuleSetSize[]>>;
 }
 
 export interface MeshNetwork {
