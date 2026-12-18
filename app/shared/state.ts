@@ -138,7 +138,6 @@ export function createHome() {
     loneChosenIn: live.loneChosen,
     testRegion: live.testRegion,
     measuring: (name: string) => live.measuring(name),
-    stillApplying: (group: string) => live.stillApplying(group),
     globalAuto: () => isLive() ? live.globalAuto() : null,
     regionsChosen: () => isLive() ? live.regionsChosen(mode() === "global" ? "GLOBAL" : undefined) : [],
     testDelays: live.testDelays,

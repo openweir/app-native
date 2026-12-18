@@ -21,7 +21,6 @@ export interface LiveGroup {
   others: string[];
   node: Node | null;
   follow: string | null;
-  applying: boolean;
 }
 
 type Pick = { member: string } | { region: string; member: string | null };
@@ -99,8 +98,7 @@ export function createBusinessHome() {
       const others = group.autoMember ? [group.autoMember, ...group.others] : group.others;
       const pick = pending[group.name];
       return { name: group.name, kind: group.kind, now: pick?.member ?? group.now, selectable: group.selectable,
-        others, regions, node: null as Node | null, follow: pick ? "region" in pick ? pick.region : null : group.follow ?? null,
-        applying: group.applying ?? false };
+        others, regions, node: null as Node | null, follow: pick ? "region" in pick ? pick.region : null : group.follow ?? null };
     });
     for (const view of views) {
       let at: typeof view | undefined = view;
@@ -227,11 +225,11 @@ export function createBusinessHome() {
     finally { testing.set(false); }
   }
   const probing = signal<ReadonlySet<string>>(new Set());
-  async function testRegion(row: LiveRegion) {
+  /** Tests these nodes' delays, but those a test is already measuring. */
+  async function testNames(list: string[]) {
     const api = business();
-    if (!api || testing() || mode() === "direct") return;
-    const names = row.nodes.map(node => node.name).filter(name => !probing().has(name) && stale(name));
-    if (!names.length) return;
+    const names = list.filter(name => !probing().has(name));
+    if (!api || testing() || !names.length) return;
     probing.update(previous => new Set([...previous, ...names]));
     try { await api.Home.testNodes(names); }
     catch (error) { console.error(`node test: ${codeOf(error)}`); }
@@ -239,6 +237,10 @@ export function createBusinessHome() {
       tested(names);
       probing.update(previous => new Set([...previous].filter(name => !names.includes(name))));
     }
+  }
+  async function testRegion(row: LiveRegion) {
+    if (mode() === "direct") return;
+    await testNames(row.nodes.map(node => node.name).filter(stale));
   }
   const measuring = (name: string) => testing() || probing().has(name);
 
@@ -270,23 +272,14 @@ export function createBusinessHome() {
     await pickFor(group.name, { region: code, member: fastestOf(row.nodes)?.name ?? null }, () => business()?.Home.chooseRegion(group.name, code));
   }
 
-  const slow = signal<Record<string, true>>({});
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  effect(() => {
-    const busy = new Set(panel().groups.filter(group => group.applying).map(group => group.name));
-    untracked(() => {
-      for (const [name, timer] of timers) if (!busy.has(name)) { clearTimeout(timer); timers.delete(name); }
-      if (Object.keys(slow()).some(name => !busy.has(name))) slow.set(Object.fromEntries(Object.keys(slow()).filter(name => busy.has(name)).map(name => [name, true as const])));
-      for (const name of busy) if (!timers.has(name) && !slow()[name])
-        timers.set(name, setTimeout(() => { timers.delete(name); slow.update(previous => ({ ...previous, [name]: true })); }, 1000));
-    });
-  });
-  const stillApplying = (group: string) => !!slow()[group];
   const globalGroup = () => groups().find(item => item.name === GLOBAL);
   const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
   const regionGroups = computed(() => new Set(groups().flatMap(group => group.regions.flatMap(row => row.via ? [row.via] : []))));
   const regionGroup = (name: string) => regionGroups().has(name);
-  const listedGroups = computed(() => groups().filter(group => !regionGroups().has(group.name)));
+  /** A group the composer gathers one region's nodes into, picking among them by itself: its nodes are
+   * a region row of the groups holding it, so it isn't listed whether a group holds it or not. */
+  const regionShaped = (group: LiveGroup) => automatic.has(group.kind) && group.regions.length === 1 && group.regions[0].own && group.others.length === 0;
+  const listedGroups = computed(() => groups().filter(group => !regionGroups().has(group.name) && !regionShaped(group)));
   const globalAuto = () => globalGroup()?.others.find(name => automatic.has(groups().find(item => item.name === name)?.kind ?? "") && !regionGroup(name)) ?? null;
   async function chooseFastestGlobal() {
     if (!globalNodes().some(item => item.latency != null)) await testDelays(GLOBAL);
@@ -330,7 +323,7 @@ export function createBusinessHome() {
 
   const source = () => panel().source;
   return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, delayProgress, lastTest,
-    selectIn: select, chooseRegion, regionChosen, chooseLone, loneChosen, regionsChosen, traffic, source, regionOf, globalAuto, listedGroups, testRegion, measuring, stillApplying };
+    selectIn: select, chooseRegion, regionChosen, chooseLone, loneChosen, regionsChosen, traffic, source, regionOf, globalAuto, listedGroups, testRegion, testNames, measuring };
 }
 
 export type BusinessHome = ReturnType<typeof createBusinessHome>;

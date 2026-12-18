@@ -10,7 +10,7 @@ import { LiveServers } from "./desktop/LiveServers";
 import { home as words } from "./desktop/strings";
 import { nodes, regions, type Node } from "./fixtures/home";
 import { chosenProfile, combine, hasProfile, isUsed, profiles, usedProfiles, useProfile } from "./home/profiles";
-import { nodeSummary, planName } from "./home/summary";
+import { nodeSummary } from "./home/summary";
 import type { HomeState } from "./state";
 import { zh } from "./zh";
 
@@ -31,7 +31,7 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
   const testOff = () => live() && (!props.home.groups().length || busy());
   const name = () => !hasProfile() ? zh.noProfileTitle : combine() && usedProfiles().length > 1 ? zh.subscriptionsCount(usedProfiles().length) : chosenProfile()?.title ?? zh.profile;
   const detail = () => !hasProfile() ? "" : nodeSummary({
-    mode: props.home.mode(), phase: props.home.phase(), testing: busy(), progress: props.home.delayProgress(), plan: planName(),
+    mode: props.home.mode(), testing: busy(), progress: props.home.delayProgress(),
     groups: live() ? props.home.listedGroups().length : zh.groups.length, nodes: live() ? props.home.nodes().length : nodes.length,
   });
   function switchSubscription() {

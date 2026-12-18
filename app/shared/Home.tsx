@@ -1,10 +1,12 @@
 import { cleanup, effect, reservedRegions, safeArea, signal, token, View, windowSize, type JSX } from "nsh";
 import { Button, FormDialog, glass, Icon, Label, Segmented, os } from "../ui/Desktop";
 import { Status } from "../ui/Controls";
+import { unfold } from "../ui/feel";
 import type { Skin } from "../ui/skin";
 import type { DesktopApp } from "./desktop/app";
 import { home as words } from "./desktop/strings";
 import { nodes, traffic } from "./fixtures/home";
+import { nodeLabel } from "./home/label";
 import { hasProfile } from "./home/profiles";
 import { ExitMap, type MapRoom } from "./Map";
 import { besideFolds, contentEdges, firstRow } from "../ui/span";
@@ -202,15 +204,15 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
                 </View>
               </If>
               <If when={phase() === "failed" && !waiting() && fallback()}>
-                <Strip tone="warn" title={words.measured(fallback()!.name, fallback()!.latency ?? 0)}
-                  action={words.useInstead(fallback()!.name)} onAction={() => home.select(fallback()!)} />
+                <Strip tone="warn" title={words.measured(nodeLabel(fallback()!.name), fallback()!.latency ?? 0)}
+                  action={words.useInstead(nodeLabel(fallback()!.name))} onAction={() => home.select(fallback()!)} />
               </If>
               <If when={authorizing()}>
                 <Strip tone="warn" title={words.authorizing} body={words.authHint}
                   action={os === "macos" ? words.guide : words.why} onAction={() => os === "macos" ? guide.set(true) : why.set(true)} />
               </If>
               <Segmented wide label={zh.mode} options={(Object.keys(zh.modes) as Mode[]).map(mode => ({ value: mode, label: zh.modes[mode] }))}
-                value={home.mode()} onChange={mode => home.mode.set(mode)} />
+                value={home.mode()} onChange={mode => { unfold(); home.mode.set(mode); }} />
               <If when={authorizing() && os !== "macos"} else={
                 <If when={offline()} else={
                   <ConnectButton testID="connect" label={label()} status={title()} busy={busy()} danger={on()} primary={phase() === "off" || phase() === "failed"}

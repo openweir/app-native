@@ -104,12 +104,11 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
       : { width: area.right - area.left, height: canvas().height - (props.top ?? 0) - 190 };
     return fitExits(points, size, { zoom, floor: FIT_FLOOR, pad: { x: 64, y: 36 } });
   }, { equals: sameFit });
-  let framed = "";
+  let framed = false;
   effect(() => {
     const target = view();
-    const key = lit().map(region => region.index).join(",");
-    const glide = framed !== "" && key !== "" && key !== framed && !reduceMotion();
-    framed = key;
+    const glide = framed && !reduceMotion();
+    framed = true;
     const moves: [AnimatedValue, number][] = [[focusX, target.center[0]], [focusY, target.center[1]], [fit, target.scale]];
     for (const [value, to] of moves) {
       if (glide) void value.timing(to, { duration: FRAMING_MS });

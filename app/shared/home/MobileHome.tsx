@@ -1,5 +1,5 @@
 import { type AnimatedNode, AnimatedValue, cleanup, computed, effect, platform, reduceMotion, safeArea, signal, Text, token, untracked, View } from "nsh";
-import { feel } from "../../ui/feel";
+import { feel, unfold } from "../../ui/feel";
 import type { JSX } from "nsh/types";
 import { Button } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
@@ -129,15 +129,15 @@ export function MobileHome(props: MobileHomeProps) {
     return fitExits(shown, { width: free.right - free.left, height: free.bottom - free.top },
       { zoom: strip.zoom, floor: FIT_FLOOR, pad: { x: 72, y: 40 }, wrap: world.width });
   }, { equals: sameFit });
-  let framed = "";
+  const aim = { x: new AnimatedValue(0), y: new AnimatedValue(0) };
+  let framed = false;
   effect(() => {
-    const target = view();
-    const key = on() ? lit().map(region => region.index).join(",") : "";
-    const glide = framed !== "" && key !== "" && key !== framed && !reduceMotion();
-    framed = key;
-    const moves: [AnimatedValue, number][] = [[centre.x, target.center[0]], [centre.y, target.center[1]], [fit, target.scale]];
+    const target = view(), middle = focus();
+    const glide = framed && !reduceMotion();
+    framed = true;
+    const moves: [AnimatedValue, number][] = [[centre.x, target.center[0]], [centre.y, target.center[1]], [fit, target.scale], [aim.x, middle.x], [aim.y, middle.y]];
     for (const [value, to] of moves) {
-      if (glide) void value.timing(to, { duration: FRAMING_MS });
+      if (glide) void value.timing(to, { duration: FRAMING_MS, easing: "easeInOut" });
       else value.set(to);
     }
   });
@@ -209,7 +209,7 @@ export function MobileHome(props: MobileHomeProps) {
   }
 
   return <View class="flex-1 bg-background overflow-hidden" onLayout={({ bounds }) => { width.set(bounds.size.width); height.set(bounds.size.height); }}>
-    <StripMap regions={home.regions()} focus={focus()} anchor={centre} here={on() || busy() ? null : knownPoint()} lit={lit()} tone={tone()} pan={pan} onPanStart={hold} onPanEnd={release}
+    <StripMap regions={home.regions()} focus={aim} anchor={centre} here={on() || busy() ? null : knownPoint()} lit={lit()} tone={tone()} pan={pan} onPanStart={hold} onPanEnd={release}
       pinch={pinch} scale={scale} onPinchStart={hold} onPinchEnd={releasePinch} />
     <View class="absolute left-0 right-0 top-0 transition-colors duration-300 motion-reduce:transition-none"
       style={{ height: top() + 206, backgroundImage: `linear-gradient(${tone()}47, ${tone()}00)` }} />
@@ -220,10 +220,10 @@ export function MobileHome(props: MobileHomeProps) {
         const spot = () => tagged().get(region().index);
         const box = () => spot()?.box ?? null;
         const follow = (): [AnimatedNode, AnimatedNode] => {
-          const at = spot()?.dot, middle = focus(), point = nearest(region().point, view());
+          const at = spot()?.dot, point = nearest(region().point, view());
           if (!at) return [pan.x, pan.y];
-          return [centre.x.mul(-1).add(point[0]).mul(scale).mul(strip.zoom).add(middle.x).add(pan.x).sub(at.x),
-            centre.y.mul(-1).add(point[1]).mul(scale).mul(strip.zoom).add(middle.y).add(pan.y).sub(at.y)];
+          return [centre.x.mul(-1).add(point[0]).mul(scale).mul(strip.zoom).add(aim.x).add(pan.x).sub(at.x),
+            centre.y.mul(-1).add(point[1]).mul(scale).mul(strip.zoom).add(aim.y).add(pan.y).sub(at.y)];
         };
         const delay = () => latencyText(tag().latency);
         const shown = () => !moved() && !!box() && !!widths()[region().index];
@@ -308,7 +308,7 @@ function ConnectionCard(props: MobileHomeProps & { fallback: Node | undefined; r
   const across = () => !!props.row && !failed();
   return <View class="p-[17px] gap-3.5" classList={{ "flex-row items-center": across() }} style={liquid(22)}>
     <View classList={{ "flex-1": across() }}>
-      <ModeSwitch label={zh.mode} options={zh.modes} value={home.mode()} disabled={false} choose={(mode: Mode) => home.mode.set(mode)} />
+      <ModeSwitch label={zh.mode} options={zh.modes} value={home.mode()} disabled={false} choose={(mode: Mode) => { unfold(); home.mode.set(mode); }} />
     </View>
     <If when={failed()} else={
       <CardAction testID="connect" variant={on() ? "danger" : phase() === "off" ? "primary" : "tinted"}
@@ -321,7 +321,7 @@ function ConnectionCard(props: MobileHomeProps & { fallback: Node | undefined; r
       }>
         <View class="flex-row gap-2.5">
           <CardAction class="w-28" variant="tinted" icon={glyphs.retry} label={zh.action.failed} onPress={activate} />
-          <CardAction class="flex-1" testID="connect" variant="primary" label={`${zh.useInstead} ${props.fallback!.name}`}
+          <CardAction class="flex-1" testID="connect" variant="primary" label={`${zh.useInstead} ${nodeLabel(props.fallback!.name)}`}
             trailing={props.fallback!.latency === null ? undefined : `${props.fallback!.latency} ms`}
             onPress={() => home.select(props.fallback!)} />
         </View>

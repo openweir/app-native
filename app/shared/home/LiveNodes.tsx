@@ -2,20 +2,19 @@ import { createMotion, effect, signal, Text, token, untracked, View } from "nsh"
 import { Button, Input } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { Glyph } from "../../ui/Controls";
-import { feel } from "../../ui/feel";
+import { feel, unfold } from "../../ui/feel";
 import { Flag } from "../../ui/Flag";
 import { CardRow, Cell, CollapsingPage, GlassButton, glyphs, Group, Latency, Surface } from "../../ui/Mobile";
 import type { Node } from "../fixtures/home";
 import { errorText } from "../live";
 import type { HomeState } from "../state";
-import { latencyStore } from "../state/latency";
 import { say } from "../strings/feedback";
 import { zh } from "../zh";
 import { OTHER_REGION, type LiveGroup, type LiveRegion } from "./business";
 import { nodeLabel } from "./label";
 import { groupLayout, isAutomatic, kindName, leadRegion, lone } from "./layout";
 import { hasProfile } from "./profiles";
-import { nodeSummary, planName } from "./summary";
+import { nodeSummary } from "./summary";
 
 const best = (members: Node[]) => {
   const known = members.map(server => server.latency).filter((value): value is number => value !== null);
@@ -66,7 +65,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
   const listed = () => global() ? globalNodes().length > 0 : listedGroups().length > 0;
   const available = () => home.mode() !== "direct" && listed();
   const summary = () => nodeSummary({
-    mode: home.mode(), phase: home.phase(), testing: home.testing(), progress: home.delayProgress(), plan: planName(),
+    mode: home.mode(), testing: home.testing(), progress: home.delayProgress(),
     groups: listedGroups().length, nodes: global() ? globalNodes().length : home.nodes().length,
   });
   const query = signal("");
@@ -82,7 +81,6 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
     failed.set("");
     home.selectIn(group.name, name).catch(error => failed.set(errorText(error)));
   };
-  const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(latencyStore.value().method.toUpperCase()) : "";
   return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={zh.nodes} back={props.back} bottom={props.bottom} actions={<MeasureButton home={home} available={available()} />}
       refresh={available() ? () => void home.testDelays() : undefined}>
@@ -92,7 +90,6 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
         <If when={listed()} else={!hasProfile() ? <Empty title={zh.noProfileTitle} body={zh.noProfileBody} />
           : global() ? <Empty title={zh.noNodesTitle} body={zh.noNodesBody} /> : <Empty title={zh.noGroupsTitle} body={zh.noGroupsBody} />}>
           <Text class="text-muted-foreground text-[13px] px-8 pb-1.5 line-clamp-2" accessibilityLiveRegion="polite">{summary()}</Text>
-          <If when={fallback()}><Text class="text-muted-foreground text-[13px] px-8 pb-1.5">{fallback()}</Text></If>
           <If when={global()} else={
             <Group card>
               <Each of={listedGroups()} key={group => group.name}>{(group, index) =>
@@ -107,7 +104,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
             </If>
             <If when={home.globalAuto() && !query().trim()}>
               <Group card>
-                <CardRow flat check title={nodeLabel(home.globalAuto()!)} detail={autoChosen() && home.stillApplying(GLOBAL) ? zh.applying : autoNode() ? nodeLabel(autoNode()!.name) : undefined}
+                <CardRow flat check title={nodeLabel(home.globalAuto()!)} detail={autoNode() ? nodeLabel(autoNode()!.name) : undefined}
                   leading={<Icon path={glyphs.gauge} />}
                   chosen={autoChosen()} disabled={!globalGroup()?.selectable} onPress={() => choose(home.globalAuto()!)}
                   trailing={autoNode() ? <Latency value={autoNode()!.latency} timeout={zh.timeout} size={12} /> : undefined} />
@@ -118,7 +115,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
                 <Each of={shown()} key={server => server.name}>{(server, index) => {
                   const chosen = () => globalGroup()?.now === server().name;
                   return <CardRow flat check title={nodeLabel(server().name)} divider={index() > 0}
-                    detail={home.measuring(server().name) ? `${zh.measuring}…` : chosen() && home.stillApplying(GLOBAL) ? zh.applying : server().protocol}
+                    detail={home.measuring(server().name) ? `${zh.measuring}…` : server().protocol}
                     leading={<NodeMark code={server().region.code} />}
                     chosen={chosen()} disabled={!globalGroup()?.selectable} onPress={() => choose(server().name)}
                     trailing={<Latency value={server().latency} timeout={zh.timeout} size={12} />} />;
@@ -170,7 +167,6 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
     for (const row of layout().regions) if (lone(row) || isOpen(row)) untracked(() => void home.testRegion(row));
   });
   const settled = () => group()?.follow == null;
-  const applying = () => home.stillApplying(props.name);
   const choose = (proxy: string) => {
     const current = group();
     if (!current?.selectable || current.now === proxy && settled()) return;
@@ -198,13 +194,13 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
     const alone = lone(row);
     const chosen = () => alone ? !!group() && home.loneChosenIn(group()!, row) : settled() && group()?.now === server.name;
     return <CardRow flat check title={nodeLabel(server.name)} divider={divider}
-      detail={home.measuring(server.name) ? `${zh.measuring}…` : chosen() && applying() ? zh.applying : server.protocol}
+      detail={home.measuring(server.name) ? `${zh.measuring}…` : server.protocol}
       leading={<NodeMark code={row.region.code} />}
       chosen={chosen()} disabled={!group()?.selectable}
       onPress={() => alone ? chooseLone(row) : choose(server.name)} trailing={latency(server.latency)} />;
   };
   const regionDetail = (row: LiveRegion, count: number) => text() ? zh.results(count)
-    : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : chosenRow(row) && applying() ? zh.applying : zh.count(count);
+    : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : zh.count(count);
   const nothing = () => (!text() ? layout().members.length + layout().exits.length : 0) + shown().length === 0;
   return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={nodeLabel(props.name)} back={props.back} bottom={props.bottom}>
@@ -218,7 +214,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
             const chosen = () => settled() && group()?.now === name();
             const node = () => member(name())?.node ?? null;
             return <Group card>
-              <CardRow flat check title={nodeLabel(name())} detail={chosen() && applying() ? zh.applying : node() ? nodeLabel(node()!.name) : undefined}
+              <CardRow flat check title={nodeLabel(name())} detail={node() ? nodeLabel(node()!.name) : undefined}
                 leading={<Icon path={isAutomatic(member(name())?.kind) ? glyphs.gauge : glyphs.branch} />}
                 chosen={chosen()} disabled={!group()?.selectable} onPress={() => choose(name())}
                 trailing={node() ? latency(node()!.latency) : undefined} />
@@ -243,7 +239,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
           <Each of={layout().exits}>{name => {
             const chosen = () => settled() && group()?.now === name();
             return <Group card>
-              <CardRow flat check title={nodeLabel(name())} detail={chosen() && applying() ? zh.applying : name()}
+              <CardRow flat check title={nodeLabel(name())} detail={name()}
                 leading={<Icon path={name() === "REJECT" ? glyphs.close : glyphs.direct} />}
                 chosen={chosen()} disabled={!group()?.selectable} onPress={() => choose(name())} />
             </Group>;
@@ -256,7 +252,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
 }
 
 function Disclose(props: { open: boolean; name: string; onPress: () => void }): JSX.Element {
-  return <Button accessibilityLabel={props.open ? zh.hideNodes(props.name) : zh.showNodes(props.name)} expanded={props.open} onPress={props.onPress}
+  return <Button accessibilityLabel={props.open ? zh.hideNodes(props.name) : zh.showNodes(props.name)} expanded={props.open} onPress={() => { unfold(); props.onPress(); }}
     class="size-11 -m-[11px] items-center justify-center active:opacity-60" android={{ ripple: { borderless: true, radius: 22 } }}>
     <Icon path={props.open ? glyphs.down : glyphs.forward} />
   </Button>;
