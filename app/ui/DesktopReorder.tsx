@@ -28,6 +28,7 @@ export function createReorder(options: { height: () => number; count: () => numb
   let pointer = { from: 0, dy: 0, y: 0, start: 0 };
   let edges: { top: number; bottom: number } | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
+  let moved = false;
   cleanup(() => clearInterval(timer));
   const zone = 48;
   const target = () => {
@@ -48,6 +49,7 @@ export function createReorder(options: { height: () => number; count: () => numb
   const follows = (at: () => number) => ({
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (_: unknown, gesture: { y0: number }) => {
+      moved = true;
       const from = at();
       pointer = { from, dy: 0, y: gesture.y0, start: options.scroller?.offset() ?? 0 };
       drag.set({ from, dy: 0 });
@@ -84,10 +86,12 @@ export function createReorder(options: { height: () => number; count: () => numb
       ...follows(at),
     }).panHandlers,
     /** Drags the whole row once the pointer moves, leaving a click to the row's own press. */
-    row: (at: () => number): TouchProps => PanResponder.create({
+    row: (at: () => number): TouchProps => ({ ...PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, gesture) => allowed() && Math.abs(gesture.dy) > 3,
       ...follows(at),
-    }).panHandlers,
+    }).panHandlers, onTouchStartCapture: () => { moved = false; } }),
+    /** A row's click, unless the pointer that ends it dragged the row. */
+    press: (open: () => void) => { if (!moved) open(); },
   };
 }
 export type Reorder = ReturnType<typeof createReorder>;

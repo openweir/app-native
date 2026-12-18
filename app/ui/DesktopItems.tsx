@@ -4,6 +4,7 @@ import type { ContextMenuEvent, PressEvent } from "nsh/types";
 import { Glyph } from "./Controls";
 import { Icon, metrics as scale, os, type Tone } from "./Desktop";
 import type { IconName } from "./icons";
+import { unfold } from "./feel";
 
 const wash = "hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none";
 const toneText: Record<Tone, string> = {
@@ -11,7 +12,8 @@ const toneText: Record<Tone, string> = {
   success: "text-success", warning: "text-warning", info: "text-info", inverse: "text-primary-foreground",
 };
 
-export interface ItemLine { text: string; tone?: Tone; mono?: boolean }
+/** A line under a row's title; `fit` keeps it on one line, its font shrinking to fit. */
+export interface ItemLine { text: string; tone?: Tone; mono?: boolean; fit?: boolean }
 
 export function ItemRow(props: {
   title: string; badges?: JSX.Element; lines?: ItemLine[]; meter?: JSX.Element; leading?: JSX.Element; trailing?: JSX.Element;
@@ -36,7 +38,8 @@ export function ItemRow(props: {
         {props.badges}
       </View>
       <Each of={props.lines ?? []}>{line =>
-        <Text class={`${toneText[line().tone ?? "muted"]} ${line().mono ? "font-mono" : ""}`} style={{ fontSize: scale.small, numberOfLines: 2 }}>{line().text}</Text>
+        <Text class={`${toneText[line().tone ?? "muted"]} ${line().mono ? "font-mono" : ""}`} style={{ fontSize: scale.small, numberOfLines: line().fit ? 1 : 2 }}
+          adjustsFontSizeToFit={line().fit} minimumFontScale={0.5}>{line().text}</Text>
       }</Each>
       <If when={props.meter && os === "macos"}><View class="pt-1" style={{ width: 300, maxWidth: "100%" }}>{props.meter}</View></If>
     </View>
@@ -48,7 +51,7 @@ export function ItemRow(props: {
     <View testID={props.id} class="flex-row items-center" classList={{ "bg-foreground/5": !!props.nested }} style={pad()} onContextMenu={props.onContextMenu}>{body()}</View>
   }>
     <Pressable testID={props.id} accessibilityLabel={props.describe ?? [props.title, ...(props.lines ?? []).map(line => line.text)].join("，")}
-      disabled={props.disabled} selected={props.selected} expanded={props.expanded} onPress={(event?: PressEvent) => props.onPress?.(event)} onContextMenu={props.onContextMenu}
+      disabled={props.disabled} selected={props.selected} expanded={props.expanded} onPress={(event?: PressEvent) => { if (props.expanded !== undefined) unfold(); props.onPress?.(event); }} onContextMenu={props.onContextMenu}
       class={`flex-row items-center ${wash}`} classList={{ "bg-foreground/5": !!props.nested, "bg-accent": !!props.selected }} style={pad()}>{body()}</Pressable>
   </If>;
 }
@@ -57,7 +60,7 @@ const lane = os === "macos" ? 20 : 28;
 
 export function Disclosure(props: { label: string; open: boolean; onPress: () => void; id?: string }) {
   const side = () => lane;
-  return <Pressable testID={props.id} accessibilityLabel={props.label} expanded={props.open} onPress={props.onPress}
+  return <Pressable testID={props.id} accessibilityLabel={props.label} expanded={props.open} onPress={() => { unfold(); props.onPress(); }}
     class={`items-center justify-center shrink-0 ${wash}`} style={{ width: side(), height: side(), borderRadius: scale.round }}>
     <View class="transition-transform duration-150 motion-reduce:transition-none" classList={{ "rotate-90": props.open }}>
       <Icon name="chevronRight" size={os === "macos" ? 12 : 14} tone="muted" weight={2.2} />

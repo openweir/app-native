@@ -95,7 +95,6 @@ const more = bilingual({
     wifiOnly: "只在 Wi-Fi 下更新", wifiOnlyNote: "用蜂窝网络时不自动更新；手动更新不受影响。",
     tunnel: "隧道", diagnostics: "诊断", on: "开启", off: "关闭", latencyTitle: "延迟测试方式",
     notify: "断开时通知", notifyNote: "隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
-    generalNote: "实时活动：连接后在锁屏和灵动岛显示状态和「断开」。断开时通知：隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
   },
   en: {
     connectivity: "Connectivity Test", methods: { tcp: "TCP", icmp: "ICMP", connect: "CONNECT" },
@@ -125,7 +124,6 @@ const more = bilingual({
     rulesNote: "The routing template, rule sets and GeoIP / GeoSite data.",
     wifiOnly: "Update Only on Wi-Fi", wifiOnlyNote: "Nothing updates by itself over cellular; updating by hand still works.", diagnostics: "Diagnostics", on: "On", off: "Off", latencyTitle: "Latency Test",
     notify: "Notify on Disconnect", notifyNote: "When the tunnel drops by itself (no network, a node not answering), a notification says why.",
-    generalNote: "Live Activity: while connected, the Lock Screen and Dynamic Island show the status and Disconnect. Notify on Disconnect: when the tunnel drops by itself (no network, a node not answering), a notification says why.",
   },
 });
 
@@ -135,7 +133,6 @@ const droid = bilingual({
     alwaysOn: "始终开启的 VPN", alwaysOnValue: "在系统设置中开启", perApp: "分应用代理",
     status: "连接状态", statusTitle: "在通知栏显示连接状态",
     tile: "快捷设置", addTile: "添加快捷设置图块", tileNote: "下拉通知栏即可连接或断开。",
-    generalNote: "连接状态：连接时在通知栏和锁屏显示状态和「断开」。断开时通知：隧道自己断开时（网络中断、节点无响应），发通知说明原因。",
     cloud: "Google Drive 备份", restoreCloud: "从 Google Drive 恢复…",
   },
   en: {
@@ -143,7 +140,6 @@ const droid = bilingual({
     alwaysOn: "Always-On VPN", alwaysOnValue: "Turned on in system settings", perApp: "Per-App Proxy",
     status: "Connection Status", statusTitle: "Show Status in Notifications",
     tile: "Quick Settings", addTile: "Add Quick Settings Tile", tileNote: "Connect or disconnect from the notification shade.",
-    generalNote: "Connection Status: while connected, the notifications and the lock screen show the status and Disconnect. Notify on Disconnect: when the tunnel drops by itself (no network, a node not answering), a notification says why.",
     cloud: "Google Drive Backup", restoreCloud: "Restore from Google Drive…",
   },
 });
@@ -165,7 +161,7 @@ export function PhoneSettings(props: {
       tile={<IconTile path={row.path} tint={token(row.tint)} />} />;
   return <View class="flex-1 bg-background">
     <CollapsingPage title={text("title")} back={props.back} bottom={props.bottom}>
-      <Group>
+      <Group title={more.general}>
         <If when={android} else={
           <Cell title={more.profile} value={more.profiles[tunnelStore.profile()]} chevron disabled={tunnelStore.profile() === "installing"}
             tile={<IconTile path={glyphs.shieldOn} tint={token("tile-blue")} />} onPress={() => reinstalling.set(true)} />
@@ -173,29 +169,7 @@ export function PhoneSettings(props: {
           <Cell title={droid.permission} value={droid.permissions[tunnelStore.profile()]} tile={<IconTile path={glyphs.key} />}
             onPress={tunnelStore.profile() === "missing" ? () => tunnelStore.allow() : undefined} />
         </If>
-      </Group>
-      <Group title={more.network}>
-        <If when={android} else={<Entry title={more.onDemand} value={tunnelSummary.onDemand()} route="on-demand" path={glyphs.bolt} tint="tile-orange" />}>
-          <Cell title={droid.alwaysOn} value={droid.alwaysOnValue} external tile={<IconTile path={glyphs.bolt} />} onPress={() => tunnelStore.openSystemSettings()} />
-          <Entry title={droid.perApp} value={perAppSummary()} route="per-app" path={glyphs.apps} tint="tile-blue" divider />
-        </If>
-        <Entry title={more.tunnel} route="tunnel-options" path={glyphs.shieldOn} tint="tile-blue" divider />
-        <Entry title={more.proxy} value={tunnelSummary.proxy()} route="tunnel-proxy" path={glyphs.share} tint="tile-blue" divider />
-        <Entry title={networkSummary.networksTitle()} value={networkSummary.networks()} route="tunnel-networks" path={glyphs.mesh} tint="tile-green" divider />
-        <Entry title={networkSummary.exitsTitle()} value={networkSummary.exits()} route="tunnel-exits" path={glyphs.link} tint="tile-indigo" divider />
-      </Group>
-      <Group title={more.protocols} note={`${say(ipStackStrings[tunnelStore.value().ipStack].note)}${say(["。", "."])}`}>
-        <Entry title="TCP" route="tunnel-tcp" path={glyphs.tcp} tint="tile-indigo" />
-        <Entry title="UDP" value={tunnelSummary.udp()} route="tunnel-udp" path={glyphs.udp} tint="tile-cyan" divider />
-        <Entry title="DNS" value={dnsStore.value().mode === "fake-ip" ? "Fake-IP" : t.realIp} route="dns" path={glyphs.globe} tint="tile-indigo" divider />
-        <Entry title={t.tests} value={more.methods[latencyStore.value().method]} route="settings-latency" path={glyphs.gauge} tint="tile-red" divider />
-        <Cell title="IPv6" value={say(ipStackStrings[tunnelStore.value().ipStack].label)} chevron divider tile={<IconTile path={glyphs.route} tint={token("tile-green")} />}
-          onPress={() => props.choose({ title: "IPv6", value: () => tunnelStore.value().ipStack,
-            options: ipStacks.map(id => ({ id, label: say(ipStackStrings[id].label), detail: say(ipStackStrings[id].note) })),
-            choose: id => tunnelStore.set({ ipStack: id as IpStack }) })} />
-      </Group>
-      <Group title={more.general} note={android ? droid.generalNote : more.generalNote}>
-        <Cell title={text("appearance")} value={appearanceNames()[prefs().appearance]} chevron tile={<IconTile path={glyphs.moon} tint={token("tile-blue")} />}
+        <Cell title={text("appearance")} value={appearanceNames()[prefs().appearance]} chevron divider tile={<IconTile path={glyphs.moon} tint={token("tile-blue")} />}
           onPress={() => props.choose({ title: text("appearance"), value: () => prefs().appearance,
             options: (["system", "light", "dark"] as const).map(id => ({ id, label: appearanceNames()[id] })),
             choose: id => state.save({ appearance: id as "system" | "light" | "dark" }) })} />
@@ -213,6 +187,26 @@ export function PhoneSettings(props: {
           <Cell title={droid.addTile} accent tile={<IconTile path={glyphs.tiles} />} onPress={() => { if (host.available()) host.post("qs-tile"); }} />
         </Group>
       </If>
+      <Group title={more.network}>
+        <If when={android} else={<Entry title={more.onDemand} value={tunnelSummary.onDemand()} route="on-demand" path={glyphs.bolt} tint="tile-orange" />}>
+          <Cell title={droid.alwaysOn} value={droid.alwaysOnValue} external tile={<IconTile path={glyphs.bolt} />} onPress={() => tunnelStore.openSystemSettings()} />
+          <Entry title={droid.perApp} value={perAppSummary()} route="per-app" path={glyphs.apps} tint="tile-blue" divider />
+        </If>
+        <Entry title={more.tunnel} route="tunnel-options" path={glyphs.shieldOn} tint="tile-blue" divider />
+        <Entry title={more.proxy} value={tunnelSummary.proxy()} route="tunnel-proxy" path={glyphs.share} tint="tile-blue" divider />
+        <Entry title={networkSummary.networksTitle()} value={networkSummary.networks()} route="tunnel-networks" path={glyphs.mesh} tint="tile-green" divider />
+        <Entry title={networkSummary.exitsTitle()} value={networkSummary.exits()} route="tunnel-exits" path={glyphs.link} tint="tile-indigo" divider />
+      </Group>
+      <Group title={more.protocols}>
+        <Entry title="TCP" route="tunnel-tcp" path={glyphs.tcp} tint="tile-indigo" />
+        <Entry title="UDP" value={tunnelSummary.udp()} route="tunnel-udp" path={glyphs.udp} tint="tile-cyan" divider />
+        <Entry title="DNS" value={dnsStore.value().mode === "fake-ip" ? "Fake-IP" : t.realIp} route="dns" path={glyphs.globe} tint="tile-indigo" divider />
+        <Entry title={t.tests} value={more.methods[latencyStore.value().method]} route="settings-latency" path={glyphs.gauge} tint="tile-red" divider />
+        <Cell title="IPv6" value={say(ipStackStrings[tunnelStore.value().ipStack].label)} chevron divider tile={<IconTile path={glyphs.route} tint={token("tile-green")} />}
+          onPress={() => props.choose({ title: "IPv6", value: () => tunnelStore.value().ipStack,
+            options: ipStacks.map(id => ({ id, label: say(ipStackStrings[id].label), detail: say(ipStackStrings[id].note) })),
+            choose: id => tunnelStore.set({ ipStack: id as IpStack }) })} />
+      </Group>
       <Group title={more.data}>
         <Entry title={more.updates} value={updateStore.value().subscriptions.auto || updateStore.value().rules.auto ? more.on : more.off}
           route="settings-updates" path={glyphs.refresh} tint="tile-green" />

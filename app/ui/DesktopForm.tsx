@@ -3,6 +3,7 @@ import { Button as Pressable, Collapsible, NumberInput, Radio, RadioGroup } from
 import { Mark } from "./Controls";
 import { Icon, Label, metrics, os, Row, type Option } from "./Desktop";
 import type { IconName } from "./icons";
+import { unfold } from "./feel";
 
 const wash = "hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none";
 
@@ -21,7 +22,7 @@ export function Expander(props: { title: string; subtitle?: string; icon?: IconN
       <If when={props.subtitle}><Text class="text-muted-foreground" style={{ fontSize: metrics.small }}>{props.subtitle}</Text></If>
     </View>
     <If when={props.trailing}><View class="flex-row items-center gap-2 shrink-0">{props.trailing}</View></If>
-    <Pressable testID={props.id} accessibilityLabel={props.title} expanded={open()} onPress={() => open.update(value => !value)}
+    <Pressable testID={props.id} accessibilityLabel={props.title} expanded={open()} onPress={() => { unfold(); open.update(value => !value); }}
       class={`items-center justify-center ${wash}`} style={{ width: card ? 32 : 34, height: card ? 32 : 34, borderRadius: metrics.round }}>
       <View class="transition-transform duration-200 motion-reduce:transition-none" classList={{ "rotate-180": open() }}>
         <Icon name="chevronDown" size={card ? 14 : 16} tone={card ? "foreground" : "muted"} />
