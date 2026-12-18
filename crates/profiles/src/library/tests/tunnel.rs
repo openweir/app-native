@@ -487,6 +487,41 @@ async fn a_choice_is_saved_while_the_tunnel_is_busy() {
 }
 
 #[tokio::test]
+async fn the_latest_choice_wins_while_a_load_is_pending() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let tunnel = &scene.library.tunnel;
+    tunnel.start().await.unwrap();
+    let key = tunnel.choice_key().unwrap();
+    let global = || async {
+        host.kernel
+            .list_groups()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|group| group.name == "GLOBAL")
+            .unwrap()
+    };
+    let group = global().await;
+    let busy = scene.core().lock.lock().await;
+    tunnel.choose(&key, &group, "Tokyo").unwrap();
+    tokio::task::yield_now().await;
+    tunnel.choose(&key, &group, "DIRECT").unwrap();
+    drop(busy);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while !tunnel.pending_choices(&key).is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(global().await.now, "DIRECT");
+    assert_eq!(
+        tunnel.preview_config().unwrap().options.selections["GLOBAL"],
+        "DIRECT"
+    );
+}
+
+#[tokio::test]
 async fn saved_choices_travel_with_start_and_reload() {
     let (scene, host) = setup(RULES, true, false).await;
     let tunnel = &scene.library.tunnel;

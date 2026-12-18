@@ -169,6 +169,36 @@ func TestStartAndReloadApplySelectionsOverTheCache(t *testing.T) {
 	}
 }
 
+func TestChangedProfileRewritesTheSavedSelection(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	const group = "RELOAD-TEST"
+	profile := directProfile(0, "http://127.0.0.1/")
+	profile.Config = []byte(strings.ReplaceAll(string(profile.Config), "PROXY", group))
+	profile.Options.Selections = map[string]string{group: "direct-b"}
+	if _, err := engine.Start(profile); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Stop()
+	reload := func(want string) {
+		t.Helper()
+		if _, err := engine.Reload(profile); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := engine.GetGroup(group, 0); err != nil || got.GetNow() != want {
+			t.Fatalf("want %q, got %v, %v", want, got, err)
+		}
+	}
+	profile.Config = []byte(strings.ReplaceAll(string(profile.Config), "direct-b", "direct-c"))
+	profile.Options.Selections[group] = "direct-c"
+	reload("direct-c")
+	profile.Options.Selections = nil
+	reload("direct-c")
+	if err := engine.SelectProxy(group, "direct-a"); err != nil {
+		t.Fatal(err)
+	}
+	reload("direct-a")
+}
+
 func TestReloadMovesThePort(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	server := target(t)
