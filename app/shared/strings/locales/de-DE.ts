@@ -125,7 +125,6 @@ export default {
   "The routing template was updated to {date}.": "Die Routing-Vorlage wurde auf den Stand vom {date} aktualisiert.",
   "Couldn’t check right now. Try again later.": "Prüfung derzeit nicht möglich. Später erneut versuchen.",
   "No subscription yet: plans can still be edited, and route traffic once you add one.": "Noch kein Abo: Pläne lassen sich trotzdem bearbeiten und leiten den Datenverkehr, sobald Sie eines hinzufügen.",
-  "From the subscription “{name}”, updated with it. Copy it to make changes.": "Aus dem Abo „{name}“, wird mit ihm aktualisiert. Für Änderungen eine Kopie erstellen.",
   "{rules} rules · {groups} groups": "{rules} Regeln · {groups} Gruppen",
   "New Plan": "Neuer Plan",
   "Duplicate Plan": "Plan duplizieren",

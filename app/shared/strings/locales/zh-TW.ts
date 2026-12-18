@@ -125,7 +125,6 @@ export default {
   "The routing template was updated to {date}.": "分流範本已更新至 {date}。",
   "Couldn’t check right now. Try again later.": "暫時無法檢查，請稍後再試。",
   "No subscription yet: plans can still be edited, and route traffic once you add one.": "還沒有訂閱：方案仍可編輯，匯入訂閱後會依選取的方案分流。",
-  "From the subscription “{name}”, updated with it. Copy it to make changes.": "來自訂閱「{name}」，隨訂閱更新。如要修改，請複製一份。",
   "{rules} rules · {groups} groups": "{rules} 條規則 · {groups} 個策略群組",
   "New Plan": "新增方案",
   "Duplicate Plan": "複製方案",
