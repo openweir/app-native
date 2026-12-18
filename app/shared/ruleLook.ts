@@ -37,7 +37,6 @@ const paths = {
   routes: "M6 4v6a4 4 0 0 0 4 4h8 M14 10l4 4-4 4 M6 20v-3",
 };
 
-/** The icons a plan of the user's can have; the default plan and a subscription's keep their own. */
 export const planIcons: Record<string, TileLook> = {
   pin: { path: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z M12 12.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5z", tint: "tile-red" },
   briefcase: { path: "M4 8h16v11H4z M9 8V5.5h6V8 M4 13h16", tint: "tile-blue" },
@@ -56,7 +55,6 @@ export function planLook(plan: Pick<Plan, "builtin" | "readOnly" | "icon"> | und
   return (plan.icon && planIcons[plan.icon]) || { path: paths.list, tint: "tile-gray" };
 }
 
-/** The icon a new plan suggests: the first one no other plan has. */
 export function freeIcon(plans: Plan[]) {
   return planIconIds.find(id => !plans.some(plan => plan.icon === id)) ?? planIconIds[0];
 }
@@ -94,7 +92,6 @@ const t = bilingual({
 export const kindText = (kind: string) => t.kinds[kind] ?? kind;
 export const iconName = (id: string) => t.iconNames[id] ?? id;
 
-/** The second line of a rule in a list: how many rules a rule set holds, else what kind of rule it is. */
 export function ruleSummary(rule: Rule) {
   if (rule.kind === "MATCH") return t.everything;
   if (rule.kind === "DST-PORT") return t.port;
@@ -103,7 +100,6 @@ export function ruleSummary(rule: Rule) {
   return size === undefined ? kindText(rule.kind) : t.size(size);
 }
 
-/** Checks for a newer routing template and says how it went in a notice. */
 export async function checkTemplate(feedback: ReturnType<typeof createFeedback>) {
   const store = planStore;
   if (store.templateCheck() === "checking") return;
@@ -114,10 +110,8 @@ export async function checkTemplate(feedback: ReturnType<typeof createFeedback>)
     : { message: result === "updated" ? t.templateUpdated(store.templateDate()) : t.templateLatest });
 }
 
-/** The home screen state the rules pages read live groups from; each shell sets it once. */
 export const routingHome = signal<HomeState | null>(null);
 
-/** The kernel's kind of a plan group of each type. */
 export const groupKinds: Record<string, string> = { select: "Selector", "url-test": "URLTest", fallback: "Fallback", "load-balance": "LoadBalance" };
 const exits = new Set(["DIRECT", "REJECT"]);
 
@@ -127,7 +121,6 @@ export function groupIcon(name: string, kind?: string) {
   return isAutomatic(kind) ? paths.gauge : paths.list;
 }
 
-/** How a target shows in lists: its kind and what it uses now, and the latency of the node that carries its traffic. */
 export function groupUse(name: string): { kind?: string; detail: string; latency?: number | null } {
   if (exits.has(name)) return { detail: name };
   const home = routingHome();

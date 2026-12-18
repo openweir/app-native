@@ -9,7 +9,6 @@ export function bytes(value: number) {
   while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
   return index === 0 ? `${Math.round(value)}B` : `${value.toFixed(2)}${units[index]}`;
 }
-/** A live rate as the tray, the VPN notification and the Dynamic Island show it: K or M only, 0K when idle, at most four digits. */
 function rateParts(bytesPerSecond: number): [string, "K" | "M"] {
   let value = Math.max(0, bytesPerSecond) / 1024;
   let unit: "K" | "M" = "K";

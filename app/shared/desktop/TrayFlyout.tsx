@@ -11,7 +11,6 @@ import { nodeLabel } from "../home/label";
 import { longRate } from "../traffic";
 
 const size = { width: 320, height: 214 };
-/** While the flyout is open the core samples traffic for its rates, the window being hidden. */
 export const flyoutOpen = signal(false);
 
 export function openTrayFlyout(app: DesktopApp, at: { origin: { x: number; y: number }; size: { width: number; height: number } } | null, show: () => void) {

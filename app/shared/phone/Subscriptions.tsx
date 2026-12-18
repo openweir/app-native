@@ -61,8 +61,6 @@ function Lead(props: { children: JSX.Element }) {
   return <View class="items-center justify-center" style={{ width: lead, alignSelf: "stretch" }}>{props.children}</View>;
 }
 
-/** A row as a held finger lifts it: on iOS clipped to the corners its card gives it there, so the
- * lifted row keeps the card's shape. */
 function Lift(props: { top?: boolean; bottom?: boolean; children: JSX.Element }) {
   const ios = platform.os === "ios";
   const height = signal(0);

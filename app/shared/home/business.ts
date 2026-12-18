@@ -76,7 +76,6 @@ export function createBusinessHome() {
     }
     return region;
   }
-  /** The city a node in use in this region leaves from, once its exit is learned in this region. */
   function cityOf(code: string): number[] | null {
     for (const group of groups()) {
       if (group.node?.region.code !== code) continue;
@@ -227,7 +226,6 @@ export function createBusinessHome() {
     finally { testing.set(false); }
   }
   const probing = signal<ReadonlySet<string>>(new Set());
-  /** Tests these nodes' delays, but those a test is already measuring. */
   async function testNames(list: string[]) {
     const api = business();
     const names = list.filter(name => !probing().has(name));
@@ -278,8 +276,6 @@ export function createBusinessHome() {
   const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
   const regionGroups = computed(() => new Set(groups().flatMap(group => group.regions.flatMap(row => row.via ? [row.via] : []))));
   const regionGroup = (name: string) => regionGroups().has(name);
-  /** A group the composer gathers one region's nodes into, picking among them by itself: its nodes are
-   * a region row of the groups holding it, so it isn't listed whether a group holds it or not. */
   const regionShaped = (group: LiveGroup) => automatic.has(group.kind) && group.regions.length === 1 && group.regions[0].own && group.others.length === 0;
   const listedGroups = computed(() => groups().filter(group => !regionGroups().has(group.name) && !regionShaped(group)));
   const globalAuto = () => globalGroup()?.others.find(name => automatic.has(groups().find(item => item.name === name)?.kind ?? "") && !regionGroup(name)) ?? null;

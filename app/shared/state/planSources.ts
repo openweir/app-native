@@ -2,7 +2,6 @@ import type { Plan } from "./plans";
 
 export const templateSource = "template";
 
-/** A copy's name: the original's, then the first number no plan has taken, alike in every language. */
 export function copyName(name: string, taken: string[]) {
   for (let n = 1; ; n++) if (!taken.includes(`${name} - ${n}`)) return `${name} - ${n}`;
 }

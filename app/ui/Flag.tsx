@@ -5,7 +5,6 @@ const retries = signal(0);
 const asked = new Set<string>();
 let source: ((code: string) => Promise<string | null>) | undefined;
 
-/** Where flags come from: the app's flag cache, which downloads each one once. */
 export function flagsFrom(resolve: (code: string) => Promise<string | null>) {
   source = resolve;
   asked.clear();

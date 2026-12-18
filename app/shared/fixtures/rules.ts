@@ -55,7 +55,6 @@ const sampleSizes: Record<string, number> = {
   PROXY: 30412, "PROXY (IP)": 2275, Domestic: 109836, "Domestic IPs": 8718, LAN: 14,
 };
 
-/** How many rules a rule set holds in the samples. */
 export const sampleSetSize = (name: string) => sampleSizes[name] ?? 20 + [...name].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 1499, 0);
 
 export function matchHost(host: string, rules: TemplateRule[] = templateRules): TemplateRule | null {

@@ -52,8 +52,6 @@ export interface EditorProps { back: () => void; bottom: number; choose: (reques
 
 const tileOf = (look: TileLook) => <IconTile path={look.path} tint={token(look.tint)} />;
 
-/** A rule's details, or a new rule: what it matches, where it goes, and deleting it. A new rule goes
- * just before the last one, or first with `first`. */
 export function RulePage(props: EditorProps & { index: number | null; prefill?: Partial<Rule> | null; first?: boolean }) {
   const store = planStore;
   const index = props.index;
@@ -131,7 +129,6 @@ export function RulePage(props: EditorProps & { index: number | null; prefill?: 
   </View>;
 }
 
-/** A group's settings, or a new group; deleting one returns to the list, which offers to bring it back. */
 export function GroupPage(props: EditorProps & { name: string | null; removed: () => void }) {
   const store = planStore;
   const existing = props.name === null ? null : store.plan().groups.find(group => group.name === props.name) ?? null;

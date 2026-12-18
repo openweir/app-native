@@ -60,7 +60,6 @@ export function RoutingTab(props: {
   </View>;
 }
 
-/** The plans: a tap uses one, its menu copies, renames, checks or deletes it. */
 export function PlanPage(props: { back: () => void; bottom: number; skin: Skin; namePlan: (mode: PlanNaming) => void }) {
   const store = planStore;
   const feedback = createFeedback();
@@ -120,7 +119,6 @@ export function PlanPage(props: { back: () => void; bottom: number; skin: Skin; 
   </View>;
 }
 
-/** The group the rules page opened: the node panel's own group page, with a last row to edit the group. */
 export const shownGroup = signal("");
 
 const sampleGroups: Record<string, number> = { Proxy: 0, Auto: 1, Streaming: 2, "AI Suite": 3, Domestic: 4 };

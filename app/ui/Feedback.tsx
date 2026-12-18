@@ -56,8 +56,6 @@ export function Feedback(props: { skin: Skin; state: ReturnType<typeof createFee
 
 const spinner = "M12 3a9 9 0 1 1-9 9";
 
-/** A capsule of glass over the page's foot, as wide as its words: an undo or dismiss is a plain
- * word in the tint, and a wait spins before the message. */
 function Toast(props: { state: ReturnType<typeof createFeedback>; language: Language }) {
   const { notice, dismiss } = props.state;
   const motion = createMotion();

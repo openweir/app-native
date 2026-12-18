@@ -3,8 +3,6 @@ import { checkForUpdate, downloadUpdate, installAndRestart, shellInfo, type AppU
 import type * as Api from "../api/types";
 import { business, codeOf } from "../live";
 
-/** How an update arrives: macOS replaces itself, Android downloads and opens the system installer,
- * Windows and Linux download it in the browser, iOS opens the App Store. */
 export type UpdateWay = "install" | "android" | "browser" | "store";
 export interface UpdateOffer { version: string; current: string; notes: Api.NoteSection[]; way: UpdateWay }
 export type UpdatePhase =
@@ -15,15 +13,12 @@ export type UpdatePhase =
   | { kind: "permission" }
   | { kind: "failed"; error: string };
 
-/** Android's own installer in the app's host: it downloads the APK for the device from the first
- * folder that has it and hands it to the system, answering through `progress` and `result`. */
 export interface Installer { install(version: string, bases: string[]): void; cancel(): void }
 
 const os = platform.os;
 const skippedKey = "appUpdate.skipped";
 const checkedKey = "appUpdate.checked";
 
-/** The feeds in the order to try them: those that answered within three seconds, fastest first. */
 async function fastest(feeds: string[]) {
   const started = Date.now();
   const timed = await Promise.all(feeds.map(async (url, index) => {
@@ -41,7 +36,6 @@ async function fastest(feeds: string[]) {
   return timed.sort((a, b) => a.took - b.took || a.index - b.index);
 }
 
-/** App Store release notes are plain lines; each becomes an item. */
 const storeNotes = (text: string): Api.NoteSection[] => {
   const items = text.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*•·]|\d+[.)、])\s*/, "").trim()).filter(Boolean);
   return items.length ? [{ title: "", items }] : [];
@@ -70,8 +64,6 @@ function createAppUpdate() {
     else phase.set({ kind: "failed", error: error ?? "failed" });
   }
 
-  /** Whether this build can learn of a newer version at all: iOS once the build has its App Store id,
-   * the others once they were packaged with an update source. */
   function supported() {
     const api = business();
     if (!api) return true;
@@ -105,8 +97,6 @@ function createAppUpdate() {
     return { version: found.version, current, notes: found.notes ? api.About.parseReleaseNotes(found.notes) : [], way };
   }
 
-  /** Asks for a newer version. A quiet check (at launch, on schedule) shows nothing unless there is
-   * one the user did not skip; a check the user asked for also says when the app is up to date. */
   async function check(quiet = false): Promise<"found" | "latest" | "failed"> {
     if (checking() || phase().kind !== "idle" && phase().kind !== "failed") {
       if (offer()) shown.set(true);
@@ -183,7 +173,6 @@ function createAppUpdate() {
     }
   }
 
-  /** Stops a download; with nothing downloading, puts the prompt away until the next check. */
   function later() {
     if (phase().kind === "downloading") {
       installer?.cancel();
@@ -203,8 +192,6 @@ function createAppUpdate() {
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** Checks quietly a few seconds after launch, then every `every()` milliseconds while the app
-   * runs; `every()` null turns the automatic checks off. */
   function start(every: () => number | null) {
     const plan = async (gap: number | null) => {
       clearTimeout(timer);

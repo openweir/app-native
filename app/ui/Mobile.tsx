@@ -20,29 +20,22 @@ export { BackButton, InBar } from "./Material";
 const android = platform.os === "android";
 const tint = android ? "" : "active:bg-foreground/5 focus-visible:bg-foreground/5 ";
 const ripple = { ripple: {} };
-/** The row a view is in: how far it has slid aside, which its divider undoes to stay with the group,
- * and whether the touch now ending slid it or closed it, which is then no tap on the row. */
 const Slide = context<{ x: AnimatedNode; slid: () => boolean } | null>(null);
-/** How far a touch on a row went: on iOS one that goes as far as a list's own drag would is no press. */
 function travel() {
   let from: [number, number] | null = null, far = false;
   return {
     start: (e: GestureResponderEvent) => { from = [e.pageX, e.pageY]; far = false; },
     move: (e: GestureResponderEvent) => { if (!android && from && Math.hypot(e.pageX - from[0], e.pageY - from[1]) > 10) far = true; },
-    /** Whether the last touch went far, forgotten once read, so a press with no touch (a screen reader's) counts. */
     took: () => { const was = far; from = null; far = false; return was; },
   };
 }
 
-/** A row's press, unless the touch that ends it slid the row aside or went too far. `start` and `move` go on a view
- * around the row's button. */
 export function rowPress(press: () => void) {
   const slide = Slide();
   const moved = travel();
   return { start: moved.start, move: moved.move, press: () => { if (!moved.took() && !tookShut() && !slide?.slid()) press(); } };
 }
 
-/** A row's system menu. The menu draws its trigger in a tree of its own, so the row's slide goes in with it. */
 export function RowMenu(props: { title: string; items: ContextMenuProps["items"]; onSelect: (id: string) => void; trigger: JSX.Element }) {
   const slide = Slide();
   return <ContextMenu title={props.title} items={props.items} onSelect={({ id }) => props.onSelect(id)}
@@ -263,7 +256,6 @@ export function RadioMark(props: { checked: boolean; multiple?: boolean; size?: 
 
 export const Surface = context<"page" | "sheet" | "glass">("page");
 
-/** A group's title drawn on its own, as `Group` draws it, for a card that moves apart from its title. */
 export function GroupTitle(props: { title: string }) {
   if (android) return <Text class="text-accent-foreground text-[14px] leading-5 font-medium mx-4 px-4 pt-1 pb-2" role="header">{props.title}</Text>;
   return <Text class="text-muted-foreground text-[13px] mx-4 px-4 mb-1.5" role="header">{props.title}</Text>;
@@ -282,7 +274,6 @@ export function Group(props: { title?: string; note?: string; children: JSX.Elem
   </View>;
 }
 
-/** A tile of glass an icon stands on, as Settings draws them: the tile takes no color, the glyph on it does. */
 export function glassTile(size: number): ViewStyle {
   return { width: size, height: size, borderRadius: Math.round(size * 0.24), borderCurve: "continuous",
     glassEffect: "regular", backdropFilter: "blur(12px) saturate(1.6)" };
@@ -329,7 +320,6 @@ export function Cell(props: {
   card?: boolean;
   mark?: JSX.Element;
   count?: string; warn?: boolean;
-  /** The note stays on one line, its font shrinking to fit. */
   fit?: boolean;
 }) {
   if (android) return MaterialCell(props);
@@ -363,9 +353,7 @@ export function Cell(props: {
 export function ConfirmSheet(props: {
   open: boolean; title: string; message?: string; icon?: string; tint?: string; confirm: string; cancel?: string;
   destructive?: boolean; busy?: boolean; onClose: () => void; onConfirm: () => void; children?: JSX.Element;
-  /** Drawn in place of the icon's tile on iOS. */
   art?: JSX.Element;
-  /** A third, quieter choice: under the buttons on iOS, at the start of the actions on Android. */
   neutral?: { label: string; onPress: () => void };
 }) {
   if (android) return MaterialDialog(props);
@@ -542,8 +530,6 @@ export function createDragOrder(options: { height: number; count: () => number; 
       },
       onPanResponderTerminate: stop,
     }).panHandlers,
-    /** A row lifted by a long press, then dragged: the row keeps its tap for opening it, but not
-     * at the end of the touch that lifted it. */
     hold: (from: number) => {
       const pan = PanResponder.create({
         onMoveShouldSetPanResponderCapture: () => drag()?.from === from,
@@ -585,22 +571,14 @@ export function createDragOrder(options: { height: number; count: () => number; 
   };
 }
 
-/** What a row uncovers when it slides aside: a labelled button, tinted with one of the tile colors. */
 export interface SwipeAction { label: string; describe?: string; tint: keyof typeof swipeTints; onPress: () => void }
 const swipeTints = { gray: "bg-tile-gray", blue: "bg-tile-blue", orange: "bg-tile-orange", indigo: "bg-tile-indigo" };
 
-/** The row whose actions are uncovered: one at a time, as in an iOS list. */
 let openRow: { close: () => void } | null = null;
-/** Whether the touch going on began while a row stood open elsewhere: as on iOS, it only shuts that row. */
 let shutting = false;
-/** For a page's root, on every touch that reaches it: a touch outside the open row shuts the row, and is no press. */
 export function shutSwipe() { shutting = openRow !== null; openRow?.close(); }
 function tookShut() { const was = shutting; shutting = false; return was; }
 
-/** A row of a group that slides aside to uncover full-height buttons, as an iOS list's swipe actions: `more` and
- * `remove` at its end, `lead` at its start. The row follows the finger on the UI thread; a release settles open or
- * shut by where the finger was heading, and a drag far past the buttons spreads the outermost one over the row and
- * runs it. */
 export function SwipeRow(props: { remove?: () => void; label?: string; more?: SwipeAction; lead?: SwipeAction[];
   children: JSX.Element; class?: string; row?: boolean }) {
   const action = 84;
@@ -611,22 +589,17 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
   const revealed = signal(false);
   const width = signal(0);
   let slid = false;
-  /** Whether this touch began on the row standing open, and whether it has dragged it since. */
   let opened = false, panned = false;
   const across = () => width() || 390;
   const end = () => trailing() * action;
   const start = () => leading() * action;
-  /** How far a drag goes before the outermost button of that side takes the whole row. */
   const fullEnd = () => Math.max(end() + 60, across() * 0.55);
   const fullStart = () => Math.max(start() + 60, across() * 0.55);
-  /** Where the row is: with the finger as far as it goes on a side with buttons, a quarter as far on one without. One
-   * node for the row's life, so the views inside that hold it (a divider standing still) keep following it. */
   const shown: AnimatedNode = (() => {
     const far = 4000, least = untracked(trailing) ? -far : 0, most = untracked(leading) ? far : 0;
     if (least === most) return drag;
     return drag.interpolate({ inputRange: [least - far, least, most, most + far], outputRange: [least - far / 4, least, most, most + far / 4], extrapolate: "clamp" });
   })();
-  /** Where the uncovered `remove` starts: its share of the uncovered width, then all of it past `fullEnd`. */
   const removeAt = computed(() => {
     const row = across(), past = fullEnd();
     return shown.interpolate({ inputRange: [-2 * row, -(past + 16), -past, 0], outputRange: [-row, row - past - 16, row - past / Math.max(1, trailing()), row], extrapolate: "clamp" });
@@ -640,15 +613,11 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
     void glide(drag, to, "release", velocity)
       .then(({ finished }) => { if (finished && rest() === 0) revealed.set(false); });
   }
-  /** After the finger lifts, once the drag's own events (which come later than the touch's) are in: a tap on the open
-   * row shuts it; a touch that moved nothing hides the buttons again. */
   function lifted() {
     if (opened && !panned) settle(0);
     else if (!slid && rest() === 0) revealed.set(false);
   }
   const remove = () => { feel.tap("rigid"); settle(0); props.remove?.(); };
-  /** How far the first `lead` button is from its place at the row's start: it ends at its share of the uncovered
-   * width, then, past `fullStart`, where the row starts; its tint reaches back past the row's start. */
   const leadAt = computed(() => {
     const row = across(), past = fullStart();
     return shown.interpolate({ inputRange: [0, past, past + 16, 2 * row], outputRange: [-action, past / Math.max(1, leading()) - action, past + 16 - action, 2 * row - action], extrapolate: "clamp" });
@@ -669,7 +638,6 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
     if (rest() !== 0) return sideways;
     return !leading() ? { ...sideways, direction: "left" } : !trailing() ? { ...sideways, direction: "right" } : sideways;
   };
-  /** A button that keeps its tint across the gap that opens beside it as the row is pulled past the buttons. */
   const face = (label: string, describe: string, tint: string, onPress: () => void) => <>
     <View class={`absolute top-0 bottom-0 left-0 ${tint}`} style={{ right: -across() }} />
     <Button accessibilityLabel={describe} onPress={onPress} class="flex-1 items-center justify-center px-2 active:opacity-80">
@@ -783,7 +751,6 @@ export function InfoButton(props: { label: string; onPress: () => void }) {
   </Button>;
 }
 
-/** Rows a page that wraps another page adds after that page's own content; the pages inside it see none. */
 export const PageTail = context<(() => JSX.Element) | null>(null);
 
 export function CollapsingPage(props: { title: string; actions?: JSX.Element; back?: () => void; bottom: number; children: JSX.Element; scroll?: AnimatedValue;

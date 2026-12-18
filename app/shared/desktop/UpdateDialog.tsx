@@ -31,8 +31,6 @@ function Notes() {
   </View>;
 }
 
-/** The new-version prompt: macOS downloads and installs in place, then relaunches; Windows and
- * Linux download the update in the browser. */
 export function UpdateDialog() {
   const offer = () => appUpdate.offer();
   const phase = () => appUpdate.phase();

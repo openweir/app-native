@@ -18,7 +18,6 @@ const landShapes = () => parsedLand ??= land.map(data => new Path2D(data));
 export const latencyTone = (value: number | null) => value === null || value > 300 ? "destructive" : value >= 100 ? "warning" : "success";
 export const latencyText = (value: number | null | undefined) => value === undefined ? "" : value === null ? zh.timeout : `${value} ms`;
 
-/** An exit's label: the region when it was chosen as a region, else the node in use there; and that node's latency. */
 export function exitTag(home: HomeState, region: Region): { name: string; latency: number | null | undefined } {
   const viaRegion = home.isLive() ? home.regionsChosen().includes(region)
     : home.mode() === "global" ? home.chosenRegion() === region.index : [0, 1, 2, 3].some(group => home.chosenRegion(group) === region.index);
@@ -26,23 +25,17 @@ export function exitTag(home: HomeState, region: Region): { name: string; latenc
   return { name: viaRegion || !used ? region.name : nodeLabel(used.name), latency: used?.latency };
 }
 
-/** The current node's exit first, then the other exits. */
 export const currentFirst = (exits: readonly Region[], current: Region) =>
   [...exits.filter(region => region === current), ...exits.filter(region => region !== current)];
 
-/** How far a pinch may scale the map while the fingers are down; it springs back to the resting zoom when they lift. */
 const PINCH_MIN = 0.6, PINCH_MAX = 4;
-/** How far a pinch zooms: as far as the fingers go between the limits, and past them a quarter as far, as iOS Maps resists. */
 export const PINCH = { inputRange: [PINCH_MIN / 4, PINCH_MIN, PINCH_MAX, PINCH_MAX * 4], outputRange: [PINCH_MIN * 0.85, PINCH_MIN, PINCH_MAX, PINCH_MAX * 1.75] };
-/** The zoom a pinch shows at `factor`. */
 export function pinchScale(factor: number) {
   const [a, b, c, d] = PINCH.inputRange, [p, q, r, t] = PINCH.outputRange;
   const at = Math.min(d, Math.max(a, factor));
   return at < b ? p + (at - a) * (q - p) / (b - a) : at > c ? r + (at - c) * (t - r) / (d - c) : at;
 }
-/** Where a released pinch rests: within the limits. */
 export const pinchRest = (factor: number) => Math.min(PINCH_MAX, Math.max(PINCH_MIN, factor));
-/** How long the map waits, untouched, before it goes back to framing the exits. */
 export const IDLE_MS = 3000;
 export const FIT_FLOOR = 0.5;
 export const FRAMING_MS = 600;

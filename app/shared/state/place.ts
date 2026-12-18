@@ -47,7 +47,6 @@ export const localPoint = (): { point: number[] } => {
 export const knownPoint = () => located(knownPlace()) ? localPoint() : null;
 
 const exits = watched(api => api.Home.exitPlaces(), [] as Api.NodeExit[]);
-/** Where a node's traffic leaves, once learned: the map puts it at the city, else at its region. */
 export const exitPlace = (name: string): ExitPlace | null => {
   const exit = exits().find(item => item.name === name);
   if (!exit) return null;

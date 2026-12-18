@@ -68,7 +68,6 @@ const label = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
 
 export type RuleFault = "" | "empty" | "comma" | "domain" | "cidr" | "country" | "port";
 
-/** What is wrong with a rule's value for its kind, or "" when it is fine. */
 export function ruleFault(rule: Rule): RuleFault {
   if (rule.kind === "MATCH" || rule.kind === "RULE-SET") return "";
   const value = rule.value.trim();

@@ -8,7 +8,6 @@ import { updateWords as w } from "../strings/update";
 
 const android = platform.os === "android";
 
-/** The new version's notes: each section's title, then its items with a dot before each. */
 function Notes() {
   const notes = () => appUpdate.offer()?.notes ?? [];
   return <View class={android ? "px-4" : "rounded-[18px] bg-field px-4 py-3"} style={{ maxHeight: android ? 220 : 260 }}>
@@ -35,7 +34,6 @@ function Notes() {
   </View>;
 }
 
-/** Where the download or install has got to, under the notes. */
 function Status() {
   const phase = () => appUpdate.phase();
   const done = () => { const now = phase(); return now.kind === "downloading" ? now.done : null; };
@@ -56,8 +54,6 @@ function Status() {
   </If>;
 }
 
-/** The new-version prompt: iOS opens the App Store, Android downloads the update and hands it to
- * the system installer. */
 export function UpdatePrompt() {
   const offer = () => appUpdate.offer();
   const phase = () => appUpdate.phase().kind;

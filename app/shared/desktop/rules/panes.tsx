@@ -42,7 +42,6 @@ const targetNote = (id: string) => {
   return [use.detail === id ? "" : use.detail, latency].filter(Boolean).join(" · ") || undefined;
 };
 
-/** A rule's details or a new rule, over the whole page: what it matches beside where it goes. */
 export function RulePane(props: { page: RulesPage; back: Crumb }) {
   const page = props.page;
   const store = page.store;
@@ -124,8 +123,6 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
   </Page>;
 }
 
-/** A group's details over the whole page: its members as the node panel lists them, chosen in place, and
- * its settings a press away. A group the kernel doesn't run yet shows as the plan describes it. */
 export function GroupPane(props: { page: RulesPage; home: HomeState; skin: Skin; back: Crumb }) {
   const page = props.page;
   const store = page.store;
