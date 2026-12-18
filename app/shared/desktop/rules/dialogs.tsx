@@ -99,15 +99,13 @@ export function GroupDialog(props: { page: RulesPage }) {
       </Field>
       <Checkbox id="group-nodes" label={t.allNodes} note={t.allNodesNote} checked={form.draft().nodes} onChange={nodes => form.set({ nodes })} />
       <If when={tested(form.draft().type)}>
-        <View class="flex-row gap-3">
-          <View class="flex-1"><Field label={t.testUrl} error={shownProblem(urlProblem)}>
-            <TextField id="group-url" label={t.testUrl} mono value={form.draft().url ?? ""} invalid={!!shownProblem(urlProblem)} onChange={url => form.set({ url })} />
-          </Field></View>
-          <Field label={t.interval}>
-            <Select id="group-interval" label={t.interval} value={String(form.draft().interval ?? 300)} options={Object.keys(t.intervals).map(seconds => ({ value: seconds, label: t.intervals[seconds] }))}
-              onChange={seconds => form.set({ interval: Number(seconds) })} />
-          </Field>
-        </View>
+        <Field label={t.testUrl} error={shownProblem(urlProblem)}>
+          <TextField id="group-url" label={t.testUrl} mono value={form.draft().url ?? ""} invalid={!!shownProblem(urlProblem)} onChange={url => form.set({ url })} />
+        </Field>
+        <Field label={t.interval}>
+          <Select id="group-interval" label={t.interval} value={String(form.draft().interval ?? 300)} options={Object.keys(t.intervals).map(seconds => ({ value: seconds, label: t.intervals[seconds] }))}
+            onChange={seconds => form.set({ interval: Number(seconds) })} />
+        </Field>
       </If>
       <If when={existing() && uses() > 0}><Label size="small" tone="muted">{t.inUse(uses())}</Label></If>
     </If>
@@ -211,14 +209,12 @@ export function NetworkDialog(props: { page: RulesPage }) {
         <Segmented label={t.networkKind} wide value={draft().kind} options={kinds.map(kind => ({ value: kind, label: kindLabels[kind] }))}
           onChange={kind => form.set({ kind, secret: "" })} />
       </Field>
-      <View class="flex-row gap-3">
-        <View class="flex-1"><Field label={t.name} error={error("name")}>
-          <TextField id="network-name" label={t.name} value={draft().name} invalid={!!error("name")} placeholder={t.networkPlaceholder} onChange={name => form.set({ name })} />
-        </Field></View>
-        <View class="flex-1"><Field label={t.device} error={error("device")}>
-          <TextField id="network-device" label={t.device} value={draft().device} invalid={!!error("device")} onChange={device => form.set({ device })} />
-        </Field></View>
-      </View>
+      <Field label={t.name} error={error("name")}>
+        <TextField id="network-name" label={t.name} value={draft().name} invalid={!!error("name")} placeholder={t.networkPlaceholder} onChange={name => form.set({ name })} />
+      </Field>
+      <Field label={t.device} error={error("device")}>
+        <TextField id="network-device" label={t.device} value={draft().device} invalid={!!error("device")} onChange={device => form.set({ device })} />
+      </Field>
       <If when={draft().kind === "tailscale"}>
         <Field label={t.login}>
           <Segmented label={t.login} wide value={draft().login} options={[{ value: "browser", label: t.browserLogin }, { value: "key", label: t.keyLogin }]}
@@ -247,14 +243,12 @@ export function NetworkDialog(props: { page: RulesPage }) {
         </Field>
       </If>
       <If when={draft().kind === "easytier"}>
-        <View class="flex-row gap-3">
-          <View class="flex-1"><Field label={t.networkName} error={error("network")}>
-            <TextField id="network-net" label={t.networkName} value={draft().network} invalid={!!error("network")} onChange={network => form.set({ network })} />
-          </Field></View>
-          <View class="flex-1"><Field label={t.networkSecret} error={error("secret")}>
-            <TextField id="network-secret" label={t.networkSecret} value={draft().secret} masked invalid={!!error("secret")} onChange={secret => form.set({ secret })} />
-          </Field></View>
-        </View>
+        <Field label={t.networkName} error={error("network")}>
+          <TextField id="network-net" label={t.networkName} value={draft().network} invalid={!!error("network")} onChange={network => form.set({ network })} />
+        </Field>
+        <Field label={t.networkSecret} error={error("secret")}>
+          <TextField id="network-secret" label={t.networkSecret} value={draft().secret} masked invalid={!!error("secret")} onChange={secret => form.set({ secret })} />
+        </Field>
         <Field label={t.peers} help={t.peersHelp} error={error("peers")}>
           <TextField id="network-peers" label={t.peers} value={draft().peers} mono invalid={!!error("peers")} placeholder="tcp://public.example.com:11010" onChange={peers => form.set({ peers })} />
         </Field>
