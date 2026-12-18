@@ -1,9 +1,9 @@
 use super::{HttpClient, Method, Policy, Request, Response, Url};
 use std::sync::{
     Arc,
-    atomic::{AtomicU8, AtomicUsize, Ordering},
+    atomic::{AtomicUsize, Ordering},
 };
-use tokio::task::JoinSet;
+use tokio::{sync::Mutex, task::JoinSet};
 
 /// Copies of one file on several hosts. The first fetch asks them all at once and remembers the
 /// host that answered first; fetches meanwhile and later start there and go on in order.
@@ -11,12 +11,8 @@ pub struct Sources {
     client: HttpClient,
     policy: Arc<Policy>,
     first: AtomicUsize,
-    timing: AtomicU8,
+    timed: Mutex<bool>,
 }
-
-const UNTIMED: u8 = 0;
-const RACING: u8 = 1;
-const TIMED: u8 = 2;
 
 impl Sources {
     pub fn new(client: HttpClient, policy: Policy) -> Self {
@@ -24,7 +20,7 @@ impl Sources {
             client,
             policy: Arc::new(policy),
             first: AtomicUsize::new(0),
-            timing: AtomicU8::new(UNTIMED),
+            timed: Mutex::new(false),
         }
     }
 
@@ -35,14 +31,11 @@ impl Sources {
         f: impl AsyncFn(Response) -> Option<T>,
     ) -> Option<T> {
         if urls.len() > 1
-            && self
-                .timing
-                .compare_exchange(UNTIMED, RACING, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
+            && let Ok(mut timed) = self.timed.try_lock()
+            && !*timed
         {
             let answer = self.race(urls, &f).await;
-            let timing = if answer.is_some() { TIMED } else { UNTIMED };
-            self.timing.store(timing, Ordering::Release);
+            *timed = answer.is_some();
             return answer;
         }
         let first = self.first.load(Ordering::Relaxed);

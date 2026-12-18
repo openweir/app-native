@@ -344,3 +344,48 @@ async fn short_bodies_and_sensitive_failures() {
         Some(NetError::InvalidRequest)
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn cancelling_the_first_fetch_leaves_the_next_one_free_to_race() {
+    let client = HttpClient {
+        client: None,
+        mock: Some(Arc::new(|req| {
+            Box::pin(async move {
+                if req.url().path() == "/slow" {
+                    std::future::pending::<()>().await;
+                }
+                Ok(reply(200, "ok"))
+            })
+        })),
+    };
+    let sources = mirror::Sources::new(client, policy(Redirects::Never));
+    let slow = request().url().join("/slow").unwrap();
+    let fast = request().url().join("/fast").unwrap();
+    let budget = Duration::from_secs(1);
+    let get = async |urls: &[Url]| sources.first_answer(urls, async |r| Some(r.body)).await;
+    assert!(
+        tokio::time::timeout(budget, get(&[slow.clone(), slow.clone()]))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        tokio::time::timeout(budget, get(&[slow, fast]))
+            .await
+            .unwrap()
+            .unwrap(),
+        "ok"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cached_flags_do_not_follow_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("outside.svg");
+    std::fs::write(&target, FLAG).unwrap();
+    std::os::unix::fs::symlink(&target, dir.path().join("jp.svg")).unwrap();
+    let (client, _) = mock(|_| Err(NetError::Timeout));
+    let cache = FlagCache::new(dir.path().into(), client);
+    assert!(cache.image("JP").await.is_none());
+    assert_eq!(std::fs::read_to_string(target).unwrap(), FLAG);
+}

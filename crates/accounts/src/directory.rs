@@ -4,6 +4,7 @@ use icu_properties::{
     CodePointMapData,
     props::{GeneralCategory, GeneralCategoryGroup},
 };
+use net::cache::{read, save};
 use net::{HttpClient, Policy, Redirects, Request, Response};
 use product::ClientPlatform;
 use serde_json::Value;
@@ -12,7 +13,6 @@ use std::fmt::Write as _;
 use std::{
     collections::HashMap,
     fs,
-    io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock},
     time::Duration,
@@ -241,28 +241,6 @@ impl ProviderDirectory {
         .await
         .clone()
     }
-}
-
-fn read(path: &Path, limit: usize) -> Option<Vec<u8>> {
-    if !path.symlink_metadata().ok()?.is_file() {
-        return None;
-    }
-    let mut data = Vec::new();
-    fs::File::open(path)
-        .ok()?
-        .take(limit as u64 + 1)
-        .read_to_end(&mut data)
-        .ok()?;
-    (data.len() <= limit).then_some(data)
-}
-
-fn save(path: &Path, body: &[u8]) -> io::Result<()> {
-    let dir = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(dir)?;
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(body)?;
-    file.persist(path)?;
-    Ok(())
 }
 
 fn logo_type(body: &[u8]) -> Option<&'static str> {
