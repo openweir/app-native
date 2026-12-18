@@ -153,14 +153,16 @@ export function NodeDetailPage(props: { server: Node; subscription: string; back
     testing.update(list => [...list, name()]);
     try {
       const api = business();
-      if (api) await api.Home.testNodes([name()]);
+      if (api && isUsed(key)) await api.Home.testNodes([name()]);
+      else if (api) await subscriptionStore.test(idOf(key));
       else await new Promise(resolve => setTimeout(resolve, 600));
       testedAt.update(all => ({ ...all, [name()]: Date.now() }));
     } catch (failure) { console.error(`node test: ${String(failure)}`); }
     finally { testing.update(list => list.filter(item => item !== name())); }
   }
   if (business() && isUsed(key) && (testedAt()[name()] ?? 0) < Date.now() - 5 * 60_000) void test();
-  const tested = () => measuring() ? words.testing : testedAt()[name()] !== undefined ? words.tested(minutesSince(testedAt()[name()]!)) : words.untested;
+  const tested = () => measuring() ? words.testing : testedAt()[name()] !== undefined ? words.tested(minutesSince(testedAt()[name()]!))
+    : node().latency === undefined ? words.untested : "";
   const groups = () => business()
     ? businessHome().groups().filter(group => group.regions.some(row => row.nodes.some(item => item.name === name()))).map(group => group.name)
     : isUsed(key) ? zh.groups.slice(0, 3) : [];
@@ -188,7 +190,7 @@ export function NodeDetailPage(props: { server: Node; subscription: string; back
           tile={<IconTile path={glyphs.shield} tint={token("tile-indigo")} size={tile} />} />
         <Cell title={words.region} note={`${node().region.name} · ${words.detected}`} divider tile={<IconTile path={glyphs.globe} tint={token("tile-blue")} size={tile} />} />
         <Cell title={words.latency} note={tested()} divider tile={<IconTile path={glyphs.pulse} tint={token("tile-green")} size={tile} />}
-          trailing={<If when={business() ? isUsed(key) : true}><ActionText testID="test-node" label={words.test} disabled={measuring()} onPress={() => void test()} /></If>} />
+          trailing={<If when={!business() || !manual || isUsed(key)}><ActionText testID="test-node" label={words.test} disabled={measuring()} onPress={() => void test()} /></If>} />
       </Group>
       <If when={groups().length}>
         <Group card class="mb-3">
