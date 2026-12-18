@@ -1,4 +1,5 @@
 import { locale, signal } from "nsh";
+import type { createFeedback } from "../ui/Feedback";
 import type { TileColor } from "../ui/Tile";
 import { nodes } from "./fixtures/home";
 import { groupName } from "./fixtures/rules";
@@ -79,12 +80,14 @@ const t = bilingual({
     kinds: { "RULE-SET": "规则集", "DOMAIN-SUFFIX": "域名后缀", DOMAIN: "完整域名", "DOMAIN-KEYWORD": "域名关键词", "IP-CIDR": "IP 段", "IP-CIDR6": "IPv6 段",
       GEOIP: "国家或地区 IP", GEOSITE: "网站分类", "DST-PORT": "目标端口", "PROCESS-NAME": "进程名" } as Record<string, string>,
     port: "端口", everything: "以上规则都不匹配时", size: (count: number) => `${grouped(count)} 条`,
+    templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。", templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。",
     iconNames: { pin: "定位针", briefcase: "公文包", house: "房子", plane: "飞机", game: "手柄", film: "影片", book: "书", globe: "地球" } as Record<string, string>,
   },
   en: {
     kinds: { "RULE-SET": "Rule Set", "DOMAIN-SUFFIX": "Domain Suffix", DOMAIN: "Domain", "DOMAIN-KEYWORD": "Domain Keyword", "IP-CIDR": "IP Range", "IP-CIDR6": "IPv6 Range",
       GEOIP: "Country IPs", GEOSITE: "Site Category", "DST-PORT": "Destination Port", "PROCESS-NAME": "Process Name" } as Record<string, string>,
     port: "Port", everything: "When no rule above matches", size: (count: number) => count === 1 ? "1 rule" : `${grouped(count)} rules`,
+    templateChecking: "Checking for a newer routing template…", templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.",
     iconNames: { pin: "Pin", briefcase: "Briefcase", house: "House", plane: "Plane", game: "Game Controller", film: "Film", book: "Book", globe: "Globe" } as Record<string, string>,
   },
 });
@@ -99,6 +102,17 @@ export function ruleSummary(rule: Rule) {
   if (rule.kind === "GEOIP") return `GEOIP ${rule.value}`;
   const size = rule.kind === "RULE-SET" ? ruleSetSize(rule.value) : undefined;
   return size === undefined ? kindText(rule.kind) : t.size(size);
+}
+
+/** Checks for a newer routing template and says how it went in a notice. */
+export async function checkTemplate(feedback: ReturnType<typeof createFeedback>) {
+  const store = planStore;
+  if (store.templateCheck() === "checking") return;
+  feedback.show({ message: t.templateChecking, busy: true });
+  await store.checkTemplate();
+  const result = store.templateCheck();
+  feedback.show(result === "failed" ? { message: t.templateFailed, error: true }
+    : { message: result === "updated" ? t.templateUpdated(store.templateDate()) : t.templateLatest });
 }
 
 /** The home screen state the rules pages read live groups from; each shell sets it once. */

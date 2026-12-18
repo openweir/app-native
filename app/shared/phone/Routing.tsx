@@ -7,6 +7,7 @@ import { BarAction, Cell, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Gro
 import type { Skin } from "../../ui/skin";
 import { LiveGroupPage } from "../home/LiveNodes";
 import { NodeGroupPage } from "../home/MobileNodes";
+import { checkTemplate } from "../ruleLook";
 import type { HomeState } from "../state";
 import { planStore, type Rule } from "../state/plans";
 import { subscriptionStore } from "../state/subscriptions";
@@ -17,13 +18,11 @@ import { GroupsList, namingPlan, PlanCell, planNote, PlanTile, planTitle, routin
 const t = bilingual({
   zh: {
     duplicate: "复制", renew: "更新", rename: "重命名和图标", checkTemplate: "检查模板更新", checking: "正在检查…", remove: "删除",
-    templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。", templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。",
     removeTitle: (name: string) => `删除「${name}」？`, removeNote: "删除后改用默认方案。",
     removePlan: "删除方案", cancel: "取消", inUse: "当前", editGroup: "编辑策略组",
   },
   en: {
     duplicate: "Duplicate", renew: "Update", rename: "Rename and Icon", checkTemplate: "Check for Template Update", checking: "Checking…", remove: "Delete",
-    templateChecking: "Checking for a newer routing template…", templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.",
     removeTitle: (name: string) => `Delete “${name}”?`, removeNote: "The default plan is used instead.",
     removePlan: "Delete Plan", cancel: "Cancel", inUse: "Current", editGroup: "Edit Group",
   },
@@ -63,12 +62,11 @@ export function RoutingTab(props: {
 }
 
 /** The plans: a tap uses one, its menu copies, renames, checks or deletes it. */
-export function PlanPage(props: { back: () => void; bottom: number; namePlan: (mode: PlanNaming) => void }) {
+export function PlanPage(props: { back: () => void; bottom: number; skin: Skin; namePlan: (mode: PlanNaming) => void }) {
   const store = planStore;
+  const feedback = createFeedback();
   const confirming = signal<string | null>(null);
   const check = () => store.templateCheck();
-  const note = () => ({ idle: undefined, checking: t.templateChecking, latest: t.templateLatest,
-    updated: t.templateUpdated(store.templateDate()), failed: t.templateFailed })[check()];
   const name = (mode: PlanNaming, id: string) => { namingPlan.set(id); props.namePlan(mode); };
   const ordered = () => [...store.plans().filter(plan => !plan.readOnly), ...store.plans().filter(plan => plan.readOnly)];
   function select(id: string, action: string) {
@@ -76,7 +74,7 @@ export function PlanPage(props: { back: () => void; bottom: number; namePlan: (m
     if (!plan) return;
     if (action === "duplicate") name("duplicate", id);
     else if (action === "rename") name("rename", id);
-    else if (action === "check") void store.checkTemplate();
+    else if (action === "check") void checkTemplate(feedback);
     else if (action === "remove") confirming.set(id);
   }
   const confirmed = () => store.plans().find(plan => plan.id === confirming());
@@ -94,7 +92,7 @@ export function PlanPage(props: { back: () => void; bottom: number; namePlan: (m
         <Glyph path={glyphs.plus} size={22} weight={2.2} color={token("foreground")} />
       </GlassButton>
     }>
-      <Group note={note()}>
+      <Group>
         <Each of={ordered()} key={plan => plan.id}>{(plan, index) => {
           const chosen = () => store.current() === plan().id;
           const items = () => [
@@ -104,7 +102,7 @@ export function PlanPage(props: { back: () => void; bottom: number; namePlan: (m
             ...(!plan().builtin && !plan().readOnly ? [{ id: "remove", label: t.remove, icon: "trash", destructive: true }] : []),
           ];
           const source = () => subscriptionStore.listSubscriptions().find(row => row.id === plan().source?.id && row.kind === "link");
-          const renew = () => plan().builtin ? () => void store.checkTemplate() : source() ? () => void subscriptionStore.update(source()!) : null;
+          const renew = () => plan().builtin ? () => void checkTemplate(feedback) : source() ? () => void subscriptionStore.update(source()!) : null;
           return <SwipeRow lead={renew() ? [{ label: t.renew, describe: `${planTitle(plan())} ${t.renew}`, tint: "blue", onPress: renew()! }] : undefined}>
             <ContextMenu title={planTitle(plan())} items={items()} onSelect={({ id }) => select(plan().id, id)}
               trigger={<Cell testID={`plan-${plan().id}`} title={planTitle(plan())} tile={<PlanTile plan={plan()} />} divider={index() > 0}
@@ -117,6 +115,9 @@ export function PlanPage(props: { back: () => void; bottom: number; namePlan: (m
     </CollapsingPage>
     <ConfirmSheet open={confirming() !== null} title={t.removeTitle(planTitle(confirmed()))} message={t.removeNote} icon={glyphs.trash} destructive
       confirm={t.removePlan} cancel={t.cancel} onClose={() => confirming.set(null)} onConfirm={confirm} />
+    <PageFoot bottom={props.bottom}>
+      <Feedback skin={props.skin} state={feedback} language={language()} />
+    </PageFoot>
   </View>;
 }
 

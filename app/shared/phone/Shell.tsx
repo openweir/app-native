@@ -258,7 +258,7 @@ export function PhoneShell(props: {
       if (route === "dns-entry") return <NavPage headerVisible={false}><DnsEntryPage list={dnsEntry().list} index={dnsEntry().index} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "activity") return <NavPage headerVisible={false}><PhoneActivity home={home} skin={props.skin} bottom={bottom()} choose={choose}
         back={() => nav.pop()} openConnection={detail => { connection.set(detail); nav.push("connection"); }} /></NavPage>;
-      if (route === "plan") return <NavPage headerVisible={false}><PlanPage back={() => nav.pop()} bottom={bottom()} namePlan={namePlan} /></NavPage>;
+      if (route === "plan") return <NavPage headerVisible={false}><PlanPage back={() => nav.pop()} bottom={bottom()} skin={props.skin} namePlan={namePlan} /></NavPage>;
       if (route === "plan-name") return <NavPage headerVisible={false}><PlanNamePage mode={naming()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "plan-group") return <NavPage headerVisible={false}><PlanGroupPage home={home} back={() => nav.pop()} bottom={bottom()} editGroup={openGroup} /></NavPage>;
       if (route === "connection") return <NavPage headerVisible={false}><ConnectionPage detail={connection()!} back={() => nav.pop()} bottom={bottom()} addRule={ruleFor} /></NavPage>;
@@ -278,7 +278,7 @@ export function PhoneShell(props: {
       if (route === "add") return <NavPage headerVisible={false}><AddPage prefill={prefill()} back={() => nav.pop()} done={() => nav.popToRoot()} bottom={bottom()}
         addProvider={() => nav.push("providers")} openNodes={value => openNodes(value)} newNode={protocol => { node.set(null); newProtocol.set(protocol); nav.push("node"); }} /></NavPage>;
       if (route === "nodes-import") return <NavPage headerVisible={false}><NodesImportPage prefill={prefill()} back={() => nav.pop()} done={() => nav.popToRoot()} bottom={bottom()} /></NavPage>;
-      if (route === "group") return <NavPage headerVisible={false}><GroupPage name={group()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
+      if (route === "group") return <NavPage headerVisible={false}><GroupPage name={group()} back={() => nav.pop()} removed={() => nav.popToRoot()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "providers") return <NavPage headerVisible={false}><Directory bottom={bottom()} push={push} back={() => nav.pop()} /></NavPage>;
       if (route === "signin") return <NavPage headerVisible={false}><SignIn bottom={bottom()} push={push} back={() => nav.pop()} done={done} /></NavPage>;
       if (route === "twofactor") return <NavPage headerVisible={false}><TwoFactor bottom={bottom()} push={push} back={() => nav.pop()} done={done} /></NavPage>;

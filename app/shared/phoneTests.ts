@@ -313,6 +313,42 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("label:名称");
   });
 
+  test("a deleted group goes at once, back on the list, and can be brought back for five seconds", async () => {
+    const app = await launch("zh-CN", { tab: 1 });
+    await app.press("text:策略组 · 27");
+    await app.press("id:rules-add");
+    await app.type("label:名称", "游戏");
+    await app.press("id:save-group");
+    await app.waitFor("text:策略组 · 28");
+    await app.press("text:游戏");
+    await app.press("id:edit-group");
+    await app.press("id:delete-group");
+    await app.waitFor("text:已删除「游戏」");
+    expect(app.count("text:删除「游戏」？")).toBe(0);
+    await app.waitFor("text:策略组 · 27");
+    await app.press("label:撤销");
+    await app.waitFor("text:策略组 · 28");
+    await app.press("text:游戏");
+    await app.press("id:edit-group");
+    await app.press("id:delete-group");
+    await app.waitFor("text:已删除「游戏」");
+    await app.clock!.runFor(5500);
+    await app.waitFor("text:已删除「游戏」", { state: "gone" });
+    expect(app.count("text:游戏")).toBe(0);
+  });
+
+  test("checking for a template update says how it went in a notice that goes away", async () => {
+    const app = await launch("zh-CN", { tab: 1 });
+    await app.press("id:plan-row");
+    await app.drag("id:plan-default", { x: 280 });
+    await app.press("label:默认 更新");
+    await app.waitFor("text:正在检查分流模板的更新…");
+    await app.clock!.runFor(1200);
+    await app.waitFor("text:分流模板已是最新。");
+    await app.clock!.runFor(2500);
+    expect(app.count("text:分流模板已是最新。")).toBe(0);
+  });
+
   test("a provider's current plan updates now, and has no automatic updates of its own", async () => {
     const app = await launch("zh-CN", { tab: 4 });
     await app.press("id:provider-info");

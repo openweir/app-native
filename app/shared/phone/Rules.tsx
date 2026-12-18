@@ -5,7 +5,7 @@ import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
 import { BarAction, Cell, type Choice, CollapsingPage, createDragOrder, DragSlot, FieldCell, glyphs, Group, IconTile, Latency, RowDivider } from "../../ui/Mobile";
 import { createFeedback } from "../../ui/Feedback";
-import { baseGroups, ruleName } from "../fixtures/rules";
+import { baseGroups, groupName, ruleName } from "../fixtures/rules";
 import { freeIcon, groupIcon, groupUse, iconName, kindLook, type TileLook, kindText, planIconIds, planIcons, planLook, routingHome, ruleSummary } from "../ruleLook";
 import { readProbe, testRules } from "../ruleMatch";
 import { blankSource, copyName } from "../state/planSources";
@@ -71,6 +71,16 @@ export function removeRule(index: number) {
   if (!rule || rule.kind === "MATCH") return;
   store.removeRule(index);
   ruleFeedback()?.show({ message: t.removed(ruleName(rule)), seconds: 5, undo: () => store.insertRule(index, rule) });
+}
+
+/** Deletes a group of the plan in use that nothing routes to and offers to bring it back for five seconds. */
+export function removeGroup(name: string) {
+  const store = planStore;
+  const index = store.plan().groups.findIndex(group => group.name === name);
+  if (index < 0 || store.uses(name) > 0) return;
+  const group = store.plan().groups[index];
+  store.removeGroup(name);
+  ruleFeedback()?.show({ message: t.removed(groupName(name)), seconds: 5, undo: () => store.insertGroup(index, group) });
 }
 
 const rowHeight = android ? 64 : 54;
