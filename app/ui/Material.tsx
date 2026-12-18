@@ -3,7 +3,7 @@ import { Button, Dialog, Input, Radio, RadioGroup, Switch, Tab, Tabs } from "nsh
 import type { JSX } from "nsh/types";
 import { say } from "../shared/strings/feedback";
 import { Glyph } from "./Controls";
-import { feel } from "./feel";
+import { feel, refreshed } from "./feel";
 import { glyphs, rowPress, Surface, type ActionVariant } from "./Mobile";
 import { FieldColumn, FieldLabel } from "./FieldLabel";
 
@@ -198,6 +198,7 @@ export function MaterialAction(props: {
 }) {
   const fill = () => props.variant === "primary" ? token("primary") : props.variant === "danger" ? token("segment") : token("chip-on");
   const ink = () => token(props.variant === "primary" ? "primary-foreground" : props.variant === "danger" ? "destructive-label" : "foreground");
+  const fade = refreshed(() => props.label);
   return <Button testID={props.testID} accessibilityLabel={props.accessibilityLabel ?? props.label} accessibilityLiveRegion="polite"
     disabled={props.disabled} onPress={props.onPress} android={ripple}
     class={`h-14 px-6 rounded-[28px] active:rounded-[16px] flex-row items-center justify-center gap-2 disabled:opacity-40 ${props.class ?? ""}`}
@@ -207,7 +208,7 @@ export function MaterialAction(props: {
         <Glyph path={props.busy ? glyphs.spinner : props.icon!} size={22} weight={2} color={ink()} />
       </View>
     </If>
-    <If when={props.label}><Text class="text-[16px] font-medium line-clamp-1 shrink" style={{ color: ink() }}>{props.label}</Text></If>
+    <If when={props.label}><Text class="text-[16px] font-medium line-clamp-1 shrink" style={{ color: ink(), opacity: fade }}>{props.label}</Text></If>
     <If when={props.trailing}><Text class="text-[16px] line-clamp-1" style={{ color: ink() }}>{props.trailing!}</Text></If>
   </Button>;
 }

@@ -6,7 +6,7 @@ import { readLink } from "../links";
 import { createNavStack, NavPage as SystemPage, NavStack } from "nsh/base";
 import { Icon, TabBar } from "nsh/mobile";
 import { icons } from "../../ui/Controls";
-import { ChoicePage, contentSpan, DetailRoot, GlassTabs, railWidth, verticalBar, type Choice, type NavItem } from "../../ui/Mobile";
+import { ChoicePage, contentSpan, DetailRoot, GlassTabs, railWidth, shutSwipe, verticalBar, type Choice, type NavItem } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { MobileHome } from "../home/MobileHome";
 import { MobileNodes, NodeGroupPage } from "../home/MobileNodes";
@@ -213,7 +213,7 @@ export function PhoneShell(props: {
     const to = (bar.start + bar.end) / 2 - (across.start + across.end) / 2;
     untracked(() => { if (tab !== barTab) void glide(barShift, to); else barShift.set(to); barTab = tab; });
   });
-  return <View class="flex-1 bg-background">
+  return <View class="flex-1 bg-background" onTouchStart={shutSwipe}>
     <If when={props.wide && home.tab() === 0 && props.wideHome} else={
     <AdaptiveFrame layout={layout()} tab={home.tab()} tabs={tabs} select={index => select({ index })} list={tabPages}
       picked={() => nav.routes().length > 1 ? picked() : null} pick={title => picked.set(title)}>

@@ -1,4 +1,4 @@
-import { type AnimatedValue, LayoutAnimation, platform, reduceMotion } from "nsh";
+import { AnimatedValue, effect, LayoutAnimation, platform, reduceMotion, untracked } from "nsh";
 import { Haptics } from "nsh/mobile";
 
 const touch = platform.os === "ios" || platform.os === "android";
@@ -41,4 +41,18 @@ export function pop() { if (!reduceMotion()) LayoutAnimation.configureNext(poppi
 
 export function unfold() {
   if (!reduceMotion()) LayoutAnimation.configureNext(unfolding);
+}
+
+/** An opacity that fades in again whenever `key()` changes: text changed in place cross-fades, as on iOS. */
+export function refreshed(key: () => unknown): AnimatedValue {
+  const opacity = new AnimatedValue(1);
+  let last = untracked(key);
+  effect(() => {
+    const now = key();
+    if (now === last) return;
+    last = now;
+    opacity.set(0);
+    void opacity.timing(1, { duration: 200 });
+  });
+  return opacity;
 }

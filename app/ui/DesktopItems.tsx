@@ -1,7 +1,7 @@
 import { Image, signal, Text, token, View, type JSX } from "nsh";
 import { Button as Pressable, Progress } from "nsh/base";
 import type { ContextMenuEvent, PressEvent } from "nsh/types";
-import { Glyph } from "./Controls";
+import { Glyph, Turn } from "./Controls";
 import { Icon, metrics as scale, os, type Tone } from "./Desktop";
 import type { IconName } from "./icons";
 import { unfold } from "./feel";
@@ -62,9 +62,7 @@ export function Disclosure(props: { label: string; open: boolean; onPress: () =>
   const side = () => lane;
   return <Pressable testID={props.id} accessibilityLabel={props.label} expanded={props.open} onPress={() => { unfold(); props.onPress(); }}
     class={`items-center justify-center shrink-0 ${wash}`} style={{ width: side(), height: side(), borderRadius: scale.round }}>
-    <View class="transition-transform duration-150 motion-reduce:transition-none" classList={{ "rotate-90": props.open }}>
-      <Icon name="chevronRight" size={os === "macos" ? 12 : 14} tone="muted" weight={2.2} />
-    </View>
+    <Turn open={props.open}><Icon name="chevronRight" size={os === "macos" ? 12 : 14} tone="muted" weight={2.2} /></Turn>
   </Pressable>;
 }
 
