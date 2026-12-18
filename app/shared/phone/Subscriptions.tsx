@@ -35,7 +35,6 @@ const android = platform.os === "android";
 const tile = 28;
 const lead = android ? 24 : tile;
 const slot = 28;
-const shown = 4;
 
 function Spin(props: { on: boolean; children: JSX.Element }) {
   const motion = createMotion();
@@ -92,7 +91,6 @@ export function PhoneSubscriptions(props: {
   const accounts = () => accountStore.listAccounts();
   const count = () => profiles().length;
   const open = signal<string[]>([]);
-  const whole = signal<string[]>([]);
   const removing = signal<Source | null>(null);
   const refreshing = signal<string[]>([]);
   const error = signal("");
@@ -119,19 +117,13 @@ export function PhoneSubscriptions(props: {
 
   function Nodes(p: { keyName: string; count: number; title: string }) {
     const list = () => byLatency(nodesOf(p.keyName, p.count));
-    const visible = () => whole().includes(p.keyName) ? list() : list().slice(0, shown);
-    const rest = () => list().length - visible().length;
     return <>
-      <Each of={visible()} key={node => node.name}>{node =>
-        <Cell title={nodeLabel(node().name)} note={node().edited ? `${node().protocol} · ${home.editedNode}` : node().protocol} divider
+      <Each of={list()} key={node => node.name}>{(node, index) =>
+        <Cell testID={`node-${p.keyName}-${index()}`} title={nodeLabel(node().name)} note={node().edited ? `${node().protocol} · ${home.editedNode}` : node().protocol} divider
           tile={<Lead><Flag code={node().region.code} size={22} ring={token("flag-ring")} /></Lead>}
           trailing={<Latency value={node().latency} timeout={home.timeout} size={15} />}
           onPress={node().editable === false ? undefined : () => props.inspect(node(), p.keyName)} />
       }</Each>
-      <If when={rest() > 0}>
-        <Cell title={words.moreNodes(rest())} accent divider onPress={() => flip(whole, p.keyName)}
-          tile={<Lead><Text class="text-faint text-[15px] tracking-widest">···</Text></Lead>} />
-      </If>
       <Cell testID="subscription-details" title={words.detailsRow} divider chevron onPress={() => details(p.keyName, p.title)}
         tile={<IconTile path={glyphs.info} tint={token("tile-blue")} size={tile} />} />
     </>;

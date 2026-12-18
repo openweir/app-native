@@ -23,7 +23,6 @@ import { nodeRoute, planKey, planName, sourceName, type SubscriptionsUi } from "
 import { s } from "./strings";
 
 const words = bilingual(subscriptionStrings);
-const shown = 4;
 const box = os === "macos" ? 22 : os === "linux" ? 34 : 32;
 
 export const popup = (items: (MenuItem | false)[], event?: ContextMenuEvent) => void Menu.popup(items, event?.pagePosition);
@@ -47,23 +46,16 @@ function Refresh(props: { id?: string; label: string; busy: boolean; onPress: ()
   </If>;
 }
 
-export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; count: number; nodes?: Node[]; all?: boolean; open?: () => void }) {
-  const whole = signal(false);
+export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; count: number; nodes?: Node[]; open?: () => void }) {
   const list = () => props.nodes ?? byLatency(nodesOf(props.subscription, props.count));
-  const visible = () => props.all || whole() ? list() : list().slice(0, shown);
-  const rest = () => list().length - visible().length;
   return <>
-    <Each of={visible()} key={node => node.name}>{(node, index) =>
+    <Each of={list()} key={node => node.name}>{(node, index) =>
       <ItemRow nested lane strong={false} title={nodeLabel(node().name)} id={`node-${props.subscription}-${index()}`}
         lines={[{ text: node().edited ? `${node().protocol} · ${home.editedNode}` : node().protocol }]}
         describe={s.join([nodeLabel(node().name), node().edited ? home.editedNode : "", node().region.name, node().protocol, node().latency === undefined ? "" : node().latency === null ? home.timeout : s.latency(node().latency!)])}
         leading={<Flag code={node().region.code} size={18} />} trailing={<Latency value={node().latency} />}
         onPress={node().editable === false ? undefined : () => props.ui.nav.push("node", nodeRoute(props.subscription, node().name))} />
     }</Each>
-    <If when={rest() > 0}>
-      <ItemRow nested lane strong={false} id={`more-${props.subscription}`} title={words.moreNodes(rest())} onPress={() => whole.set(true)}
-        leading={<Label tone="muted">···</Label>} />
-    </If>
     <If when={props.open}>
       <ItemRow nested lane strong={false} id={`details-${props.subscription}`} title={words.detailsRow} chevron onPress={() => props.open!()}
         leading={<Icon name="info" size={os === "macos" ? 14 : 16} tone="muted" />} />

@@ -144,13 +144,11 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-01.example.net");
   });
 
-  test("a subscription's row expands four nodes in place, then the rest, then opens its details", async () => {
+  test("a subscription's row expands every node in place, then opens its details", async () => {
     const app = await launch("zh-CN", { tab: 4 });
     expect(app.count("id:subscription-details")).toBe(0);
     await app.press("id:expand-source:main");
-    await app.waitFor("text:还有 20 个节点");
-    await app.press("text:还有 20 个节点");
-    await app.waitFor("text:还有 20 个节点", { state: "gone" });
+    await app.waitFor("id:node-source:main-23");
     await app.press("id:subscription-details");
     await app.waitFor("id:delete-subscription");
     await app.waitFor("id:update-now");
@@ -276,7 +274,6 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("text:同时使用多个订阅");
     await app.waitFor("text:节点按延迟排序");
     await app.press("id:expand-provider:Example Cloud:0");
-    await app.press("text:还有 4 个节点");
     const order = () => app.texts().filter(text => /^\d+ ms$|^超时$/.test(text));
     await app.waitUntil(() => order().at(-1) === "超时");
     await app.press("id:sort-by-latency");

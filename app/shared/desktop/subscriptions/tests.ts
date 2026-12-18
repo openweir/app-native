@@ -148,7 +148,6 @@ export function subscriptionsTests(platform: Platform) {
     const app = await launch(platform);
     await show(app);
     await app.press("id:plan-cloud.example-0-nodes");
-    await app.press("id:more-provider:Example Cloud:0");
     await app.waitFor("id:node-provider:Example Cloud:0-7");
     expect(name(app, "id:node-provider:Example Cloud:0-6")).toContain("186");
     expect(name(app, "id:node-provider:Example Cloud:0-7")).toContain("超时");
@@ -156,17 +155,13 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitUntil(() => name(app, "id:node-provider:Example Cloud:0-6").includes("超时"));
   });
 
-  test("subscriptions: a row's chevron lists four nodes, the rest on request, then its details", async () => {
+  test("subscriptions: a row's chevron lists every node, then its details", async () => {
     const app = await launch(platform);
     await show(app);
     expect(app.count("id:node-source:main-0")).toBe(0);
     await app.press("id:source-main-nodes");
     await app.waitFor("id:node-source:main-0");
     expect(app.accessibility("id:source-main-nodes")?.expanded).toBe(true);
-    expect(app.count("id:node-source:main-3")).toBe(1);
-    expect(app.count("id:node-source:main-4")).toBe(0);
-    expect(name(app, "id:more-source:main")).toContain("还有 20 个节点");
-    await app.press("id:more-source:main");
     await app.waitFor("id:node-source:main-23");
     await app.press("id:details-source:main");
     await app.waitFor("id:source-page");

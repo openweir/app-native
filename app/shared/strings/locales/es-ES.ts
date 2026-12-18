@@ -718,8 +718,6 @@ export default {
   "No updates needed": "No necesita actualización",
   "Last update failed": "La última actualización falló",
   "The link may have expired": "Puede que el enlace haya caducado",
-  "1 more node": "1 nodo más",
-  "{count} more nodes": "{count} nodos más",
   "Subscription Details": "Detalles de la suscripción",
   "Edit Override": "Editar sobrescritura",
   "Edit Name and Address": "Editar nombre y dirección",

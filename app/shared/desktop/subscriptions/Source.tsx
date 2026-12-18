@@ -91,7 +91,7 @@ export function SourcePage(props: { ui: SubscriptionsUi; id: string }) {
     <SearchField id="source-search" label={words.search} placeholder={words.search} clearLabel={say(common.clear)} value={query()} onChange={query.set} />
     <If when={nodes().length} else={<Label tone="muted">{home.empty}</Label>}>
       <Section list id="source-nodes">
-        <NodeRows ui={ui} subscription={detail()!.key} count={detail()!.nodes} nodes={nodes()} all={!!query().trim()} />
+        <NodeRows ui={ui} subscription={detail()!.key} count={detail()!.nodes} nodes={nodes()} />
       </Section>
     </If>
   </View>;

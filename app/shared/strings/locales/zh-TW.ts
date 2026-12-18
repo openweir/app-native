@@ -718,8 +718,6 @@ export default {
   "No updates needed": "不需要更新",
   "Last update failed": "上次更新失敗",
   "The link may have expired": "連結可能已過期",
-  "1 more node": "還有 1 個節點",
-  "{count} more nodes": "還有 {count} 個節點",
   "Subscription Details": "訂閱詳情",
   "Edit Override": "編輯覆寫",
   "Edit Name and Address": "編輯名稱和位址",
