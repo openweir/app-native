@@ -27,6 +27,14 @@ mirror! {
     }
 }
 
+mirror! {
+    /// How many entries a rule set held when the kernel last loaded it.
+    RuleSetSize {
+        name: String,
+        count: f64,
+    }
+}
+
 /// Supported mesh state values.
 #[derive(Debug, Clone, PartialEq, Eq, Copy, PropEnum)]
 pub enum MeshState {
@@ -109,6 +117,23 @@ impl Routing {
             })
         })
         .await
+    }
+
+    /// Watch how many entries each rule set held when the kernel last loaded it, kept while it
+    /// is stopped.
+    pub async fn rule_sets() -> Signal<Vec<RuleSetSize>> {
+        match live::app() {
+            Some(app) => live::watch(app.tunnel.rule_sets(), |sizes| {
+                sizes
+                    .iter()
+                    .map(|size| RuleSetSize {
+                        name: size.name.clone(),
+                        count: f64::from(size.count),
+                    })
+                    .collect()
+            }),
+            None => signal(Vec::new()),
+        }
     }
 }
 

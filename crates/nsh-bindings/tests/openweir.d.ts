@@ -404,6 +404,12 @@ export interface Removal {
 /** Supported restore mode values. */
 export type RestoreMode = "replace" | "merge";
 
+/** How many entries a rule set held when the kernel last loaded it. */
+export interface RuleSetSize {
+  name: string;
+  count: number;
+}
+
 /** The rule a destination meets first, and the way it takes from the rule's target to its node. */
 export interface RuleTest {
   computed: boolean;
@@ -888,6 +894,8 @@ export interface RoutingModule {
   rules(): Promise<(KernelRule)[]>;
   /** Ask the kernel which rule of the active configuration a destination meets (a domain or an address; port 0 is 443; network "tcp" or "udp"). */
   test(host: string, port: number, network: string): Promise<RuleTest>;
+  /** Watch how many entries each rule set held when the kernel last loaded it, kept while it is stopped. */
+  ruleSets(): Promise<Accessor<(RuleSetSize)[]>>;
 }
 
 /** Routing native API. */

@@ -12,6 +12,7 @@ mod account_service;
 mod error;
 mod host;
 mod profile_service;
+mod rule_sets;
 mod sign_in;
 pub use sign_in::SignInFlow;
 mod runtime;
@@ -604,6 +605,7 @@ impl App {
     fn from_shared(shared: Arc<Shared>) -> Arc<Self> {
         let tunnel = TunnelService::new(shared.clone());
         shared.start_profile_tasks(&tunnel.session);
+        shared.start_rule_set_task();
         let tray = watch::Sender::new(false);
         Arc::new(Self {
             home: HomeService::new(tunnel.clone()),

@@ -187,6 +187,9 @@ impl KernelBackend for Host {
     async fn poll_logs(&self, level: LogLevel) -> Result<Vec<LogEntry>, KernelError> {
         self.inner.poll_logs(level).await
     }
+    async fn rule_set_sizes(&self) -> Result<Vec<client::RuleSetSize>, KernelError> {
+        self.inner.rule_set_sizes().await
+    }
 }
 struct Item(Option<AtomicBool>);
 impl LoginItem for Item {
@@ -1054,4 +1057,40 @@ async fn status_polling_tracks_window_visibility() {
         tokio::task::yield_now().await;
         assert_eq!(host.count("get_status"), before + 1);
     }
+}
+
+#[tokio::test]
+async fn rule_set_sizes_follow_each_load_and_outlast_the_tunnel() {
+    let (dir, host, app) = fixture().await;
+    let size = |name: &str, count| client::RuleSetSize {
+        name: name.into(),
+        count,
+    };
+    host.inner
+        .set_rule_set_sizes(vec![size("AdBlock", 128405), size("LAN", 14)]);
+    let mut sizes = app.tunnel.rule_sets();
+    assert!(sizes.borrow_and_update().is_empty());
+    app.tunnel.connect().await.unwrap();
+    timeout(
+        Duration::from_secs(5),
+        sizes.wait_for(|kept| *kept == [size("AdBlock", 128405), size("LAN", 14)]),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    app.tunnel.disconnect().await.unwrap();
+    host.inner.set_rule_set_sizes(vec![size("LAN", 15)]);
+    assert_eq!(app.tunnel.rule_sets().borrow().len(), 2);
+    app.tunnel.connect().await.unwrap();
+    timeout(
+        Duration::from_secs(5),
+        sizes.wait_for(|kept| *kept == [size("LAN", 15)]),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    app.tunnel.disconnect().await.unwrap();
+    drop(app);
+    let app = App::open(config(&dir, host)).unwrap();
+    assert_eq!(*app.tunnel.rule_sets().borrow(), [size("LAN", 15)]);
 }

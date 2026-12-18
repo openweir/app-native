@@ -61,6 +61,17 @@ pub(crate) fn fetched(reply: pb::FetchResponse) -> Fetched {
     }
 }
 
+pub(crate) fn rule_set_sizes(list: pb::ListProvidersResponse) -> Vec<RuleSetSize> {
+    list.providers
+        .into_iter()
+        .filter(|provider| provider.kind() == pb::ProviderKind::Rule)
+        .map(|provider| RuleSetSize {
+            name: provider.name,
+            count: provider.rule_count,
+        })
+        .collect()
+}
+
 fn unexpected() -> KernelError {
     KernelError {
         code: ErrorCode::InvalidRequest,
@@ -428,6 +439,16 @@ impl KernelBackend for ControlBackend {
                 })
             })
             .await?,
+        )
+    }
+    async fn rule_set_sizes(&self) -> Result<Vec<RuleSetSize>, KernelError> {
+        idle(
+            self.read(Method::ListProviders(Default::default()))
+                .await
+                .and_then(|response| match response.result {
+                    Some(Reply::ListProviders(list)) => Ok(rule_set_sizes(list)),
+                    _ => Err(unexpected()),
+                }),
         )
     }
     async fn poll_traffic(&self) -> Result<Vec<TrafficSample>, KernelError> {

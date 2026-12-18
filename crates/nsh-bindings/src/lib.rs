@@ -2061,7 +2061,9 @@ impl Desktop {
     }
 }
 mod routing;
-pub use routing::{KernelRule, MeshNetwork, MeshState, Networks, Plans, Routing, RuleTest};
+pub use routing::{
+    KernelRule, MeshNetwork, MeshState, Networks, Plans, Routing, RuleSetSize, RuleTest,
+};
 
 #[native_module("openweir")]
 fn native(registry: &mut Registry) {

@@ -297,6 +297,28 @@ rules:
 	}
 }
 
+func TestRuleProvidersReportHowManyRulesTheyHold(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	server := target(t)
+	profile := directProfile(porttest.Free(t), server.URL+"/generate_204", `rule-providers:
+  ads: {type: inline, behavior: domain, payload: [ads.example, +.tracker.example, doubleclick.example]}
+  lan: {type: inline, behavior: ipcidr, payload: [192.168.0.0/16, 10.0.0.0/8]}`)
+	if _, err := engine.Start(profile); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Stop()
+	counts := map[string]uint32{}
+	for _, provider := range mustQuery(engine.ListProviders()) {
+		if provider.GetKind() != controlpb.ProviderKind_PROVIDER_KIND_RULE {
+			t.Errorf("%s is not a rule provider", provider.GetName())
+		}
+		counts[provider.GetName()] = provider.GetRuleCount()
+	}
+	if len(counts) != 2 || counts["ads"] != 3 || counts["lan"] != 2 {
+		t.Errorf("rule counts = %v", counts)
+	}
+}
+
 func isListenError(err error) bool {
 	var opError *net.OpError
 	return errors.As(err, &opError) && opError.Op == "listen"

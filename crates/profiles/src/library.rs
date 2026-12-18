@@ -124,6 +124,7 @@ pub(super) struct Core {
     exits: networks::Exits,
     node_exits: watch::Sender<Arc<regions::Exits>>,
     fetched: watch::Sender<u64>,
+    loads: watch::Sender<u64>,
     profile_changes: std::sync::Mutex<Vec<tokio::sync::mpsc::UnboundedSender<ProfileList>>>,
     deps: LibraryDeps,
     lock: Arc<Mutex<updates::RefreshState>>,
@@ -161,6 +162,7 @@ impl Library {
             exits: Default::default(),
             node_exits: watch::Sender::new(Arc::new(node_exits)),
             fetched: watch::Sender::new(0),
+            loads: watch::Sender::new(0),
             profile_changes: Default::default(),
             deps,
             lock: Arc::new(Mutex::new(refresh)),
@@ -408,6 +410,7 @@ impl Core {
             config.options.system_proxy_enabled = status.system_proxy_enabled;
         }
         let report = self.deps.backend.reload(config).await?;
+        self.loaded();
         if matches!(config.source, ConfigSource::Composition(_)) {
             self.state.send_modify(|state| state.report = report);
         }

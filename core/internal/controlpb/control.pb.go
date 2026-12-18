@@ -4357,6 +4357,7 @@ type Provider struct {
 	Kind            ProviderKind           `protobuf:"varint,2,opt,name=kind,proto3,enum=openweir.control.v1.ProviderKind" json:"kind,omitempty"`
 	VehicleType     string                 `protobuf:"bytes,3,opt,name=vehicle_type,json=vehicleType,proto3" json:"vehicle_type,omitempty"`
 	UpdatedAtUnixMs uint64                 `protobuf:"varint,4,opt,name=updated_at_unix_ms,json=updatedAtUnixMs,proto3" json:"updated_at_unix_ms,omitempty"`
+	RuleCount       uint32                 `protobuf:"varint,5,opt,name=rule_count,json=ruleCount,proto3" json:"rule_count,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -4415,6 +4416,13 @@ func (x *Provider) GetVehicleType() string {
 func (x *Provider) GetUpdatedAtUnixMs() uint64 {
 	if x != nil {
 		return x.UpdatedAtUnixMs
+	}
+	return 0
+}
+
+func (x *Provider) GetRuleCount() uint32 {
+	if x != nil {
+		return x.RuleCount
 	}
 	return 0
 }
@@ -7083,12 +7091,14 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	"timeout_ms\x18\x03 \x01(\rR\ttimeoutMs\x122\n" +
 	"\x04test\x18\x04 \x01(\x0e2\x1e.openweir.control.v1.DelayTestR\x04test\".\n" +
 	"\x11TestDelayResponse\x12\x19\n" +
-	"\bdelay_ms\x18\x01 \x01(\rR\adelayMs\"\xa5\x01\n" +
+	"\bdelay_ms\x18\x01 \x01(\rR\adelayMs\"\xc4\x01\n" +
 	"\bProvider\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
 	"\x04kind\x18\x02 \x01(\x0e2!.openweir.control.v1.ProviderKindR\x04kind\x12!\n" +
 	"\fvehicle_type\x18\x03 \x01(\tR\vvehicleType\x12+\n" +
-	"\x12updated_at_unix_ms\x18\x04 \x01(\x04R\x0fupdatedAtUnixMs\"\x16\n" +
+	"\x12updated_at_unix_ms\x18\x04 \x01(\x04R\x0fupdatedAtUnixMs\x12\x1d\n" +
+	"\n" +
+	"rule_count\x18\x05 \x01(\rR\truleCount\"\x16\n" +
 	"\x14ListProvidersRequest\"T\n" +
 	"\x15ListProvidersResponse\x12;\n" +
 	"\tproviders\x18\x01 \x03(\v2\x1d.openweir.control.v1.ProviderR\tproviders\"b\n" +

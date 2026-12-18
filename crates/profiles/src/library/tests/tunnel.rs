@@ -385,6 +385,25 @@ async fn ip_stack_follows_start_and_pending_settings() {
 }
 
 #[tokio::test]
+async fn each_start_and_reload_of_the_core_is_announced() {
+    let (scene, _host) = setup(RULES, true, false).await;
+    let tunnel = &scene.library.tunnel;
+    let settings = scene.core().deps.settings.current();
+    let mut loads = tunnel.watch_loads();
+    tunnel.apply_settings(&settings).await.unwrap();
+    assert!(!loads.has_changed().unwrap());
+    tunnel.start().await.unwrap();
+    assert!(loads.has_changed().unwrap());
+    loads.mark_unchanged();
+    tunnel.apply_settings(&settings).await.unwrap();
+    assert!(loads.has_changed().unwrap());
+    loads.mark_unchanged();
+    tunnel.stop().await.unwrap();
+    tunnel.apply_settings(&settings).await.unwrap();
+    assert!(!loads.has_changed().unwrap());
+}
+
+#[tokio::test]
 async fn recovery_reloads_keep_the_users_switches_and_choices() {
     let (scene, host) = setup(RULES, true, false).await;
     let tunnel = &scene.library.tunnel;
