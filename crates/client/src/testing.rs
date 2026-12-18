@@ -143,6 +143,22 @@ fn links(text: &str, warnings: &mut Vec<SourceWarning>) -> Result<Value> {
     Ok(json!({"proxies":proxies}))
 }
 
+/// A region group's name, as the core gives it: the region's own, then its code when a node or
+/// another group has that name, then a number while that is taken too.
+fn region_name(base: &str, code: &str, named: &HashSet<String>) -> String {
+    if !named.contains(base) {
+        return base.into();
+    }
+    let coded = format!("{base} ({code})");
+    let mut name = coded.clone();
+    let mut number = 2;
+    while named.contains(&name) {
+        name = format!("{coded} {number}");
+        number += 1;
+    }
+    name
+}
+
 fn unique(taken: &mut HashSet<String>, original: &str, suffix: &str) -> String {
     let mut name = original.to_owned();
     if !taken.insert(name.clone()) {
@@ -279,26 +295,43 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
             node_count: 0,
         });
     }
+    let mut read = vec![];
+    for sub in &source.sources {
+        let (inspection, _) = subscription(&sub.yaml, filter.as_ref())
+            .map_err(|err| invalid(format!("subscription '{}': {}", sub.name, err.message)))?;
+        let pool: Vec<_> = inspection
+            .nodes
+            .into_iter()
+            .filter(|node| !node.info && !node.mesh)
+            .collect();
+        read.push((sub, pool));
+    }
+    let mut named = taken.clone();
+    named.extend(
+        read.iter()
+            .flat_map(|(_, pool)| pool.iter().map(|node| node.name.clone())),
+    );
+    named.extend(
+        list(&plan["groups"])
+            .iter()
+            .filter_map(|entry| entry["name"].as_str())
+            .map(String::from),
+    );
     for (code, zh, en, _) in REGIONS {
-        let name = if english { en } else { zh };
-        taken.insert(name.into());
+        let name = region_name(if english { en } else { zh }, code, &named);
+        named.insert(name.clone());
+        taken.insert(name.clone());
         groups.push(ComposedGroup {
             id: format!("region:{code}"),
-            name: name.into(),
+            name,
             kind: "region".into(),
             region: code.into(),
             node_count: 0,
         });
     }
     let mut nodes = vec![];
-    for sub in &source.sources {
-        let (inspection, _) = subscription(&sub.yaml, filter.as_ref())
-            .map_err(|err| invalid(format!("subscription '{}': {}", sub.name, err.message)))?;
-        for node in inspection
-            .nodes
-            .into_iter()
-            .filter(|node| !node.info && !node.mesh)
-        {
+    for (sub, pool) in read {
+        for node in pool {
             let name = unique(&mut taken, &node.name, &format!(" · {}", sub.name));
             let host = node.server.trim_end_matches('.').to_ascii_lowercase();
             let host = if host.contains(':') {
