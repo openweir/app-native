@@ -382,6 +382,7 @@ message Provider {
   ProviderKind kind = 2;
   string vehicle_type = 3;
   uint64 updated_at_unix_ms = 4;
+  uint32 rule_count = 5;
 }
 message ListProvidersRequest {}
 message ListProvidersResponse { repeated Provider providers = 1; }

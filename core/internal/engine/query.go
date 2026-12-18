@@ -417,6 +417,9 @@ func providerToProto(provider P.Provider, kind controlpb.ProviderKind) *controlp
 			out.UpdatedAtUnixMs = uint64(at.UnixMilli())
 		}
 	}
+	if rules, ok := provider.(P.RuleProvider); ok {
+		out.RuleCount = uint32(rules.Count())
+	}
 	return out
 }
 

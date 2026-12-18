@@ -297,6 +297,13 @@ pub struct Rule {
     pub entry_id: String,
 }
 
+/// How many entries a rule set the kernel loaded holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleSetSize {
+    pub name: String,
+    pub count: u32,
+}
+
 #[derive(Clone)]
 #[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
 pub struct PoolNode {

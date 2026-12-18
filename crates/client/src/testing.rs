@@ -757,6 +757,7 @@ pub enum Op {
     CloseConnection,
     CloseAllConnections,
     PollLogs,
+    RuleSetSizes,
     Claim,
     TakeOver,
     DeactivateExtension,
@@ -787,6 +788,7 @@ impl Op {
             Self::CloseConnection => "close_connection",
             Self::CloseAllConnections => "close_all_connections",
             Self::PollLogs => "poll_logs",
+            Self::RuleSetSizes => "rule_set_sizes",
             Self::Claim => "claim",
             Self::TakeOver => "take_over",
             Self::DeactivateExtension => "deactivate_extension",
@@ -808,6 +810,7 @@ struct State {
     ownership: Ownership,
     failures: HashMap<Op, VecDeque<KernelError>>,
     groups: Vec<ProxyGroup>,
+    rule_sets: Vec<RuleSetSize>,
     connections: Vec<Connection>,
     logs: Vec<LogEntry>,
     log_level: Option<LogLevel>,
@@ -848,6 +851,7 @@ impl FakeKernel {
                 fetches: HashMap::new(),
                 failures: HashMap::new(),
                 groups: vec![],
+                rule_sets: vec![],
                 connections: vec![],
                 logs: vec![],
                 log_level: None,
@@ -881,6 +885,10 @@ impl FakeKernel {
     }
     pub fn set_takeover(&self, takeover: Takeover) {
         lock(&self.state).takeover = takeover;
+    }
+    /// The rule sets the core holds while it runs.
+    pub fn set_rule_set_sizes(&self, sizes: Vec<RuleSetSize>) {
+        lock(&self.state).rule_sets = sizes;
     }
     fn operation(&self, op: Op) -> Result<MutexGuard<'_, State>> {
         let mut state = lock(&self.state);
@@ -1243,6 +1251,14 @@ impl KernelBackend for FakeKernel {
             }
         }
         Ok(())
+    }
+    async fn rule_set_sizes(&self) -> Result<Vec<RuleSetSize>> {
+        let state = self.operation(Op::RuleSetSizes)?;
+        Ok(if state.running() {
+            state.rule_sets.clone()
+        } else {
+            vec![]
+        })
     }
     async fn poll_traffic(&self) -> Result<Vec<TrafficSample>> {
         let mut state = self.operation(Op::PollTraffic)?;

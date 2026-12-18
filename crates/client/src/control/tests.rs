@@ -815,3 +815,41 @@ async fn service_host_reads_rules_matches_and_mesh_networks() {
     assert_eq!(matched.overrides, config().overrides);
     assert_eq!(login.name, "home");
 }
+
+#[tokio::test(start_paused = true)]
+async fn rule_set_sizes_come_from_the_rule_providers() {
+    let provider = |name: &str, kind: pb::ProviderKind, rule_count: u32| pb::Provider {
+        name: name.into(),
+        kind: kind.into(),
+        rule_count,
+        ..Default::default()
+    };
+    let (host, server) = setup([
+        Reply::ListProviders(pb::ListProvidersResponse {
+            providers: vec![
+                provider("airport", pb::ProviderKind::Proxy, 0),
+                provider("AdBlock", pb::ProviderKind::Rule, 128405),
+                provider("LAN", pb::ProviderKind::Rule, 14),
+            ],
+        }),
+        error("not_claimed"),
+    ]);
+    assert_eq!(
+        host.rule_set_sizes().await.unwrap(),
+        [
+            RuleSetSize {
+                name: "AdBlock".into(),
+                count: 128405
+            },
+            RuleSetSize {
+                name: "LAN".into(),
+                count: 14
+            },
+        ]
+    );
+    assert!(host.rule_set_sizes().await.unwrap().is_empty());
+    assert!(matches!(
+        methods(&server).as_slice(),
+        [Method::ListProviders(_), Method::ListProviders(_)]
+    ));
+}

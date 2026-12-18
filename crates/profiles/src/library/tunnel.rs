@@ -21,6 +21,12 @@ impl Drop for PreparedStart {
 }
 
 impl Core {
+    /// Notes that the kernel started or loaded a configuration again.
+    pub(super) fn loaded(&self) {
+        self.loads
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
+
     async fn read_stored(
         &self,
         routing: &RoutingState,
@@ -234,6 +240,10 @@ impl Tunnel {
     pub fn choice_events(&self) -> watch::Receiver<()> {
         self.choice_events.subscribe()
     }
+    /// Changes each time the kernel starts or loads a configuration again.
+    pub fn watch_loads(&self) -> watch::Receiver<u64> {
+        self.core.loads.subscribe()
+    }
     pub fn pending_choices(&self, key: &str) -> BTreeMap<String, String> {
         let mut pending = self.pending.lock().unwrap();
         pending.retain(|_, choice| !choice.cancel.is_closed());
@@ -311,6 +321,7 @@ impl Tunnel {
                 config.options.system_proxy_enabled,
             )
         })?;
+        core.loaded();
         core.state.send_modify(|state| state.report = report);
         Ok(())
     }
@@ -384,6 +395,7 @@ impl Tunnel {
                 config.options.system_proxy_enabled,
             )
         })?;
+        core.loaded();
         if matches!(config.source, ConfigSource::Composition(_)) {
             core.state.send_modify(|state| state.report = report);
         }

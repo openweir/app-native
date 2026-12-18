@@ -40,6 +40,10 @@ pub trait KernelBackend: Send + Sync + 'static {
         timeout_ms: u32,
     ) -> Result<u32, KernelError>;
     async fn health_check(&self, group: &str, test: DelayTest) -> Result<(), KernelError>;
+    /// How many entries each rule set the running kernel has loaded holds.
+    async fn rule_set_sizes(&self) -> Result<Vec<RuleSetSize>, KernelError> {
+        Ok(Vec::new())
+    }
     async fn poll_traffic(&self) -> Result<Vec<TrafficSample>, KernelError>;
     async fn poll_connections(&self) -> Result<Vec<Connection>, KernelError>;
     async fn close_connection(&self, id: &str) -> Result<(), KernelError>;

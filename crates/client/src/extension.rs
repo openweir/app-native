@@ -752,6 +752,16 @@ impl KernelBackend for ExtensionBackend {
         }))
         .await
     }
+    async fn rule_set_sizes(&self) -> Result<Vec<RuleSetSize>, KernelError> {
+        idle(
+            self.call(Method::ListProviders(Default::default()))
+                .await
+                .and_then(|response| match response {
+                    Reply::ListProviders(list) => Ok(crate::control::rule_set_sizes(list)),
+                    _ => Err(TransportError::Failed(unexpected())),
+                }),
+        )
+    }
     async fn poll_traffic(&self) -> Result<Vec<TrafficSample>, KernelError> {
         let session = self.native.current();
         let mut topic = session.traffic.lock().await;

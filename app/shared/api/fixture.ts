@@ -1,5 +1,6 @@
 import type { Plan } from "../state/plans";
 import { blankOf, blankSource } from "../state/planSources";
+import { sampleSetSize } from "../fixtures/rules";
 import { templateGroups, templateRules } from "../fixtures/template.generated";
 import { computed, signal } from "nsh";
 import type * as Api from "./types";
@@ -353,6 +354,11 @@ export function createFixture(): Api.OpenWeir {
     Routing: {
       async rules() { return []; },
       async test() { return { matched: false, index: -1, kind: "", payload: "", target: "", chain: [], resolvedIp: "" }; },
+      async ruleSets() {
+        const names = new Set(templateRules.filter(rule => rule.kind === "RULE-SET").map(rule => rule.value));
+        const sizes = [...names].map(name => ({ name, count: sampleSetSize(name) }));
+        return () => sizes;
+      },
     },
     Networks: {
       async status() { return []; }, async login() { return ""; },

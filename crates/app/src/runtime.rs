@@ -31,6 +31,7 @@ pub(super) struct Shared {
     pub foreground: watch::Sender<bool>,
     pub tray_rates: watch::Sender<bool>,
     pub page: watch::Sender<Page>,
+    pub rule_sets: watch::Sender<Vec<client::RuleSetSize>>,
     pub handle: Handle,
     runtime: Mutex<Option<Runtime>>,
     closed: tokio::sync::OnceCell<()>,
@@ -88,11 +89,13 @@ impl Shared {
             .enable_all()
             .build()
             .map_err(|_| AppError::new("runtime_failed", "Cannot start business runtime", false))?;
+        let rule_sets = watch::Sender::new(crate::rule_sets::load(&db));
         Ok(Self {
             db,
             foreground: watch::Sender::new(!config.launched_at_login),
             tray_rates: watch::Sender::new(false),
             page: watch::Sender::new(Page::Home),
+            rule_sets,
             events: broadcast::Sender::new(64),
             directory: Arc::new(accounts::directory::ProviderDirectory::new(
                 net::HttpClient::new(),
