@@ -46,7 +46,15 @@ impl State<'_> {
 #[derive(Clone, Copy, serde::Deserialize, Serialize)]
 pub struct Latency {
     pub delay_ms: u32,
+    /// Unix seconds.
     pub measured_at: f64,
+}
+
+impl Latency {
+    /// When it was measured, in Unix milliseconds.
+    pub fn measured_at_ms(&self) -> u64 {
+        (self.measured_at * 1000.0).round() as u64
+    }
 }
 
 #[derive(Default, serde::Deserialize, Serialize)]
@@ -64,6 +72,10 @@ impl Latencies {
     }
 
     pub fn delay(&self, key: &str, test: &str) -> Option<u32> {
-        Some(self.0.get(key)?.get(test)?.delay_ms)
+        Some(self.latency(key, test)?.delay_ms)
+    }
+
+    pub fn latency(&self, key: &str, test: &str) -> Option<Latency> {
+        self.0.get(key)?.get(test).copied()
     }
 }

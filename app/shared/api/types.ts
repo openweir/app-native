@@ -73,6 +73,7 @@ export interface Node {
   name: string
   kind: string
   delayMs?: number | null
+  testedAt?: number | null
   selected: boolean
 }
 
@@ -442,6 +443,7 @@ export interface Plans {
 
 export interface ProfileNode {
   delayMs?: number | null
+  testedAt?: number | null
   name: string
   protocol: string
   region: string

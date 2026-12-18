@@ -353,6 +353,8 @@ mirror! {
         name: String,
         kind: String,
         delay_ms: Option<f64>,
+        /// When the delay was measured, in Unix milliseconds.
+        tested_at: Option<f64>,
         selected: bool,
     }
 }
@@ -430,6 +432,8 @@ mirror! {
     /// A saved proxy available without a running tunnel.
     ProfileNode {
         delay_ms: Option<f64>,
+        /// When the delay was measured, in Unix milliseconds.
+        tested_at: Option<f64>,
         /// Proxy name in the source profile.
         name: String,
         /// Proxy type from the configuration.
@@ -1118,6 +1122,7 @@ impl Profiles {
                 .into_iter()
                 .map(|node| ProfileNode {
                     delay_ms: node.delay_ms.map(f64::from),
+                    tested_at: node.tested_at.map(|at| at as f64),
                     name: node.name,
                     protocol: node.protocol,
                     region: node.region,

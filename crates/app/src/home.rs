@@ -47,6 +47,7 @@ fn group_view(
                     name: proxy.name.clone(),
                     kind: proxy.kind.clone(),
                     delay_ms: proxy.delay(test),
+                    tested_at: None,
                     selected: proxy.name == group.now,
                 };
                 match by_region.iter_mut().find(|region| region.code == code) {
