@@ -9,6 +9,21 @@ private let infoKey = "info"
 private let snapshotKey = "snapshot"
 private let reportGrace: TimeInterval = 5
 
+func readSnapshot(_ url: URL) throws -> Data {
+  let limit = 64 * 1024 * 1024
+  let tooLarge = ManagerError(
+    result: OPENWEIR_MANAGER_TOO_LARGE, message: "The iCloud snapshot exceeds 64 MiB")
+  let file = try FileHandle(forReadingFrom: url)
+  defer { try? file.close() }
+  let size = try file.seekToEnd()
+  guard size <= limit else { throw tooLarge }
+  try file.seek(toOffset: 0)
+  let data = try file.read(upToCount: Int(size) + 1) ?? Data()
+  guard data.count <= limit else { throw tooLarge }
+  guard data.count == size else { throw ManagerError.failed("The iCloud snapshot changed while reading") }
+  return data
+}
+
 final class CloudBackup {
   static let shared = CloudBackup()
 
@@ -119,7 +134,7 @@ final class CloudBackup {
           guard let url = (record[snapshotKey] as? CKAsset)?.fileURL else {
             return .failure(ManagerError.failed("The snapshot \(name) in iCloud has no content"))
           }
-          return Result { try Data(contentsOf: url) }
+          return Result { try readSnapshot(url) }
         }
       }
       operation.fetchRecordsResultBlock = { result in

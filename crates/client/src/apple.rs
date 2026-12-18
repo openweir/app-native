@@ -125,6 +125,7 @@ impl Bindings {
             MANAGER_NOT_SIGNED_IN => (ErrorCode::Other("not_signed_in".into()), false),
             MANAGER_NOT_FOUND => (ErrorCode::Other("backup_missing".into()), false),
             MANAGER_QUOTA_EXCEEDED => (ErrorCode::Other("cloud_full".into()), false),
+            MANAGER_TOO_LARGE => (ErrorCode::Other("too_large".into()), false),
             MANAGER_UNREACHABLE => (ErrorCode::Other("cloud_unreachable".into()), true),
             MANAGER_FAILED => (default, true),
             _ => (default, true),
@@ -710,6 +711,11 @@ void openweir_manager_free(void *pointer) {
             std::slice::from_ref(&id)
         );
         assert_eq!(manager.icloud_download(&id).await.unwrap(), data);
+        manager.fail_next(MANAGER_TOO_LARGE);
+        assert_eq!(
+            manager.icloud_download(&id).await.unwrap_err().code(),
+            "too_large"
+        );
         manager.icloud_delete(&id).await.unwrap();
         for missing in [&id, "missing"] {
             assert_eq!(
