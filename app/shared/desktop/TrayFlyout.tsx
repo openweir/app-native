@@ -8,7 +8,7 @@ import { zh } from "../zh";
 import type { DesktopApp } from "./app";
 import { shell } from "./strings";
 import { nodeLabel } from "../home/label";
-import { longRate } from "../traffic";
+import { idleRate, longRate } from "../traffic";
 
 const size = { width: 320, height: 214 };
 export const flyoutOpen = signal(false);
@@ -28,6 +28,7 @@ function Flyout(props: { app: DesktopApp; show: () => void }) {
   const on = () => phase() === "on";
   const busy = () => phase() === "connecting" || phase() === "disconnecting";
   const tone = () => token(on() ? "success" : busy() ? "info" : "destructive").slice(0, 7);
+  const rates = () => home.traffic().bytesPerSecond;
   const detail = () => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${nodeLabel(home.node().name)}`;
   const open = () => { Window.get("tray-flyout")?.close(); props.show(); };
   flyoutOpen.set(true);
@@ -42,7 +43,10 @@ function Flyout(props: { app: DesktopApp; show: () => void }) {
       <Status label={on() && home.mode() === "direct" ? zh.modes.direct : zh.title[phase()]} tone={tone()} skin={skin} busy={busy()} protected={on()} failed={phase() === "failed"} />
       <View class="flex-row items-center gap-2">
         <Label size="small" tone="muted" lines={1} class="flex-1">{on() || phase() === "connecting" ? detail() : zh.unprotected}</Label>
-        <If when={on()}><Label size="small" tone="muted" class="tabular-nums">{`↓ ${longRate(home.traffic().bytesPerSecond.down)} · ↑ ${longRate(home.traffic().bytesPerSecond.up)}`}</Label></If>
+        <If when={on()}>
+          <Label size="small" tone={idleRate(rates().down) ? "muted" : "accent"} class="tabular-nums">{`↓ ${longRate(rates().down)}`}</Label>
+          <Label size="small" tone={idleRate(rates().up) ? "muted" : "warning"} class="tabular-nums">{`↑ ${longRate(rates().up)}`}</Label>
+        </If>
       </View>
     </View>
     <Segmented wide label={zh.mode} options={(Object.keys(zh.modes) as Mode[]).map(mode => ({ value: mode, label: zh.modes[mode] }))}
