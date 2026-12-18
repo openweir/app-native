@@ -4,7 +4,7 @@ import { feel } from "../../ui/feel";
 import { BarAction, CardRow, Cell, type Choice, CollapsingPage, FieldCell, glyphs, Group, IconTile, Latency, Toggle } from "../../ui/Mobile";
 import { groupName, ruleName } from "../fixtures/rules";
 import { templateRules } from "../fixtures/template.generated";
-import { kindLook, kindText, ruleSummary, type TileLook } from "../ruleLook";
+import { kindLook, kindText, ruleSize, ruleSummary, type TileLook } from "../ruleLook";
 import { ruleFault } from "../ruleMatch";
 import { outbounds, planStore, type Group as PlanGroup, type Rule } from "../state/plans";
 import { bilingual } from "../strings/feedback";
@@ -89,7 +89,8 @@ export function RulePage(props: EditorProps & { index: number | null; prefill?: 
       actions={fresh ? <BarAction testID="save-rule" label={t.save} onPress={save} /> : undefined}>
       <If when={!fresh}>
         <Group class="mb-5">
-          <Cell tile={tileOf(kindLook(rule()))} title={ruleName(rule())} note={match() ? ruleSummary(rule()) : t.at(index! + 1)} />
+          <Cell tile={tileOf(kindLook(rule()))} title={ruleName(rule())} note={match() ? ruleSummary(rule()) : t.at(index! + 1)}
+            value={match() ? undefined : ruleSize(rule())} />
         </Group>
       </If>
       <If when={!match()}>

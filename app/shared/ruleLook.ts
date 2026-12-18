@@ -96,8 +96,13 @@ export function ruleSummary(rule: Rule) {
   if (rule.kind === "MATCH") return t.everything;
   if (rule.kind === "DST-PORT") return t.port;
   if (rule.kind === "GEOIP") return `GEOIP ${rule.value}`;
+  return ruleSize(rule) ?? kindText(rule.kind);
+}
+
+/** How many entries a rule's rule set holds, when that is known. */
+export function ruleSize(rule: Rule) {
   const size = rule.kind === "RULE-SET" ? ruleSetSize(rule.value) : undefined;
-  return size === undefined ? kindText(rule.kind) : t.size(size);
+  return size === undefined ? undefined : t.size(size);
 }
 
 export async function checkTemplate(feedback: ReturnType<typeof createFeedback>) {

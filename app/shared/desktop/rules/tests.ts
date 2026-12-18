@@ -102,6 +102,7 @@ export function rulesTests(platform: Platform) {
     await app.press("id:rule-0");
     await app.waitFor("id:rule-pane");
     expect(app.texts()).toContain("第 1 条");
+    expect(app.texts()).toContain("广告 · 128,405 条");
   });
 
   test("rules: one field searches the rules and tests which rule a website meets", async () => {
