@@ -2530,6 +2530,7 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+ "socket2",
  "tempfile",
  "tokio",
  "url",
@@ -4720,6 +4721,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "url",
 ]
 
 [[package]]
