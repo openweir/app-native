@@ -718,8 +718,6 @@ export default {
   "No updates needed": "업데이트 필요 없음",
   "Last update failed": "마지막 업데이트 실패",
   "The link may have expired": "링크가 만료되었을 수 있습니다",
-  "1 more node": "노드 1개 더 보기",
-  "{count} more nodes": "노드 {count}개 더 보기",
   "Subscription Details": "구독 세부 정보",
   "Edit Override": "오버라이드 편집",
   "Edit Name and Address": "이름 및 주소 편집",
