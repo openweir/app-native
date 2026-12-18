@@ -63,7 +63,12 @@ async fn proxy(port: u16, target: &TcpListener) -> (TcpStream, TcpStream) {
         assert!(response.len() < 4096);
     }
     assert!(response.starts_with(b"HTTP/1.1 200"));
-    (stream, target.accept().await.unwrap().0)
+    let mut byte = [0];
+    let peer = tokio::select! {
+        accepted = target.accept() => accepted.unwrap().0,
+        result = stream.peek(&mut byte) => panic!("CONNECT to {address} returned 200 but the target never connected: {result:?}"),
+    };
+    (stream, peer)
 }
 
 async fn transfer(stream: &mut TcpStream, peer: &mut TcpStream) {
@@ -189,11 +194,20 @@ async fn connected() -> (DevService, TempDir, Arc<App>, u16) {
     options.platform = ClientPlatform::MacOs;
     options.launched_at_login = false;
     let app = App::open(options).unwrap();
+    // A live GEO download can reapply the configuration in the middle of a CONNECT.
+    store::Profiles(&app.shared.db)
+        .write_override(None, "dns: {fake-ip-filter: [], nameserver-policy: null}")
+        .unwrap();
     app.set_foreground(true);
+    let probe = listener().await;
     let port = free_port();
     app.settings
         .update(SettingsPatch {
             mixed_port: Some(port),
+            url_test_url: Some(format!(
+                "http://{}/generate_204",
+                probe.local_addr().unwrap()
+            )),
             ..Default::default()
         })
         .await
@@ -264,13 +278,15 @@ async fn mode_and_node_steer_traffic() {
     let backend = service.backend();
     let check = async |expected: &str| {
         let target = listener().await;
+        let destination = target.local_addr().unwrap().to_string();
         let (mut stream, mut peer) = proxy(port, &target).await;
         transfer(&mut stream, &mut peer).await;
         app.activity
             .connections()
             .wait_for(|rows| {
-                rows.iter()
-                    .any(|row| row.chains.iter().any(|name| name == expected))
+                rows.iter().any(|row| {
+                    row.destination == destination && row.chains.iter().any(|name| name == expected)
+                })
             })
             .await
             .unwrap();
@@ -299,13 +315,15 @@ async fn import_check_connect_and_proxy() {
     timeout(Duration::from_secs(15), async {
         let mut flows = app.activity.connections();
         let target = listener().await;
+        let destination = target.local_addr().unwrap().to_string();
         let (mut stream, mut peer) = proxy(port, &target).await;
         transfer(&mut stream, &mut peer).await;
         transfer(&mut peer, &mut stream).await;
         flows
             .wait_for(|rows| {
-                rows.iter()
-                    .any(|row| row.chains.iter().any(|name| name == "second"))
+                rows.iter().any(|row| {
+                    row.destination == destination && row.chains.iter().any(|name| name == "second")
+                })
             })
             .await
             .unwrap();
