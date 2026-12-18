@@ -265,19 +265,13 @@ func (d *Dispatcher) dispatch(ctx context.Context, caller peer.Identity, request
 func (d *Dispatcher) hostMethod(ctx context.Context, request *controlpb.Request) *controlpb.Response {
 	switch method := request.Method.(type) {
 	case *controlpb.Request_Validate:
-		validate := method.Validate
-		profile := admission.Profile{
-			Config:      []byte(validate.GetConfigYaml()),
-			Composition: compose.FromMessage(validate.GetComposition()),
-			Overrides:   overrides(validate.GetOverrides()),
-		}
-		return d.applied(d.engine.Validate(profile))
+		return d.applied(d.engine.Validate(draftProfile(method.Validate)))
 	case *controlpb.Request_Start:
 		if !d.currentIntent(ctx) {
 			return engineFailure(context.Canceled)
 		}
 		start := method.Start
-		profile, response := d.profile(start.GetConfigYaml(), start.GetComposition(), start.GetOverrides(), start.GetOptions())
+		profile, response := d.profile(start, start.GetOptions())
 		if response != nil {
 			return response
 		}
@@ -338,7 +332,7 @@ func (d *Dispatcher) reload(ctx context.Context, reload *controlpb.ReloadRequest
 	if !d.currentIntent(ctx) {
 		return engineFailure(context.Canceled)
 	}
-	profile, response := d.profile(reload.GetConfigYaml(), reload.GetComposition(), reload.GetOverrides(), reload.GetOptions())
+	profile, response := d.profile(reload, reload.GetOptions())
 	if response != nil {
 		return response
 	}
@@ -399,7 +393,7 @@ func (d *Dispatcher) resume(ctx context.Context) error {
 	if start == nil || d.Running() {
 		return nil
 	}
-	profile, response := d.profile(start.GetConfigYaml(), start.GetComposition(), start.GetOverrides(), start.GetOptions())
+	profile, response := d.profile(start, start.GetOptions())
 	if response != nil {
 		return errors.New(response.GetError().GetMessage())
 	}
@@ -434,15 +428,26 @@ func (d *Dispatcher) applied(report *controlpb.CompositionReport, err error) *co
 	return &controlpb.Response{Result: &controlpb.Response_Composition{Composition: report}}
 }
 
-func overrides(sources []string) [][]byte {
-	out := make([][]byte, len(sources))
-	for i, source := range sources {
-		out[i] = []byte(source)
-	}
-	return out
+type profileSource interface {
+	GetConfigYaml() string
+	GetComposition() *controlpb.Composition
+	GetOverrides() []string
 }
 
-func (d *Dispatcher) profile(configYAML string, source *controlpb.Composition, overrideYAML []string, options *controlpb.RunOptions) (admission.Profile, *controlpb.Response) {
+func draftProfile(source profileSource) admission.Profile {
+	edits := source.GetOverrides()
+	overrides := make([][]byte, len(edits))
+	for i, edit := range edits {
+		overrides[i] = []byte(edit)
+	}
+	return admission.Profile{
+		Config:      []byte(source.GetConfigYaml()),
+		Composition: compose.FromMessage(source.GetComposition()),
+		Overrides:   overrides,
+	}
+}
+
+func (d *Dispatcher) profile(source profileSource, options *controlpb.RunOptions) (admission.Profile, *controlpb.Response) {
 	run, response := runOptions(options)
 	if response != nil {
 		return admission.Profile{}, response
@@ -452,12 +457,9 @@ func (d *Dispatcher) profile(configYAML string, source *controlpb.Composition, o
 			return admission.Profile{}, response
 		}
 	}
-	return admission.Profile{
-		Config:      []byte(configYAML),
-		Composition: compose.FromMessage(source),
-		Overrides:   overrides(overrideYAML),
-		Options:     run,
-	}, nil
+	profile := draftProfile(source)
+	profile.Options = run
+	return profile, nil
 }
 
 var tunStacks = map[controlpb.TunStack]string{
@@ -739,10 +741,7 @@ func (d *Dispatcher) matchRule(match *controlpb.MatchRuleRequest) *controlpb.Res
 		return failure(CodeInvalidRequest, "match_rule's network is tcp or udp")
 	}
 	if match.Source != nil {
-		profile, response := d.draftProfile(match.GetConfigYaml(), match.GetComposition(), match.GetOverrides(), nil)
-		if response != nil {
-			return response
-		}
+		profile := draftProfile(match)
 		request.Draft = &profile
 	}
 	matched, err := d.engine.MatchRule(request)
@@ -750,19 +749,6 @@ func (d *Dispatcher) matchRule(match *controlpb.MatchRuleRequest) *controlpb.Res
 		return engineFailure(err)
 	}
 	return &controlpb.Response{Result: &controlpb.Response_MatchRule{MatchRule: matched}}
-}
-
-func (d *Dispatcher) draftProfile(configYAML string, source *controlpb.Composition, overrideYAML []string, options *controlpb.RunOptions) (admission.Profile, *controlpb.Response) {
-	run, response := runOptions(options)
-	if response != nil {
-		return admission.Profile{}, response
-	}
-	return admission.Profile{
-		Config:      []byte(configYAML),
-		Composition: compose.FromMessage(source),
-		Overrides:   overrides(overrideYAML),
-		Options:     run,
-	}, nil
 }
 
 func (d *Dispatcher) subscribe(ctx context.Context, caller peer.Identity, kind topic, level controlpb.LogLevel) *controlpb.Response {
