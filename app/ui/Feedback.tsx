@@ -14,7 +14,7 @@ export async function confirmAction(language: Language, title: string, descripti
   return result.action === "confirm";
 }
 
-type Notice = { message: string; undo?: () => void; error?: boolean; busy?: boolean; seconds?: number };
+type Notice = { message: string; undo?: () => void; error?: boolean; busy?: boolean };
 
 export function createFeedback() {
   const notice = signal<Notice | null>(null);
@@ -29,7 +29,7 @@ export function createFeedback() {
     clearTimeout(timer);
     if (!notice()) pop();
     notice.set(next);
-    if (!next.error && !next.busy) timer = setTimeout(dismiss, next.seconds ? next.seconds * 1000 : next.undo ? 8000 : 2000);
+    if (!next.error && !next.busy) timer = setTimeout(dismiss, next.undo ? 5000 : 2000);
   }
   return { notice, show, dismiss };
 }

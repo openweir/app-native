@@ -67,7 +67,7 @@ export function removeRule(index: number) {
   const rule = store.plan().rules[index];
   if (!rule || rule.kind === "MATCH") return;
   store.removeRule(index);
-  ruleFeedback()?.show({ message: t.removed(ruleName(rule)), seconds: 5, undo: () => store.insertRule(index, rule) });
+  ruleFeedback()?.show({ message: t.removed(ruleName(rule)), undo: () => store.insertRule(index, rule) });
 }
 
 export function removeGroup(name: string) {
@@ -76,7 +76,7 @@ export function removeGroup(name: string) {
   if (index < 0 || store.uses(name) > 0) return;
   const group = store.plan().groups[index];
   store.removeGroup(name);
-  ruleFeedback()?.show({ message: t.removed(groupName(name)), seconds: 5, undo: () => store.insertGroup(index, group) });
+  ruleFeedback()?.show({ message: t.removed(groupName(name)), undo: () => store.insertGroup(index, group) });
 }
 
 const rowHeight = android ? 64 : 54;

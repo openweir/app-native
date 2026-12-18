@@ -43,7 +43,7 @@ export function createRulesPage() {
       if (!removed || removed.kind === "MATCH") return;
       const plan = shown();
       store.removeRule(index);
-      feedback.show({ message: t.deleted(ruleName(removed)), seconds: 5, undo: () => {
+      feedback.show({ message: t.deleted(ruleName(removed)), undo: () => {
         if (shown() !== plan) viewed.set(plan);
         store.view(plan === store.current() ? null : plan);
         store.insertRule(index, removed);
@@ -65,7 +65,7 @@ export function createRulesPage() {
       const plan = shown();
       if (groupShown() === name) groupShown.set(null);
       store.removeGroup(name);
-      feedback.show({ message: t.deleted(groupName(name)), seconds: 5, undo: () => {
+      feedback.show({ message: t.deleted(groupName(name)), undo: () => {
         if (shown() !== plan) viewed.set(plan);
         store.view(plan === store.current() ? null : plan);
         store.insertGroup(at, removed);
