@@ -7,7 +7,7 @@ import { groupName, ruleName, templateRules } from "../../fixtures/rules";
 import type { LiveGroup, LiveRegion } from "../../home/business";
 import { nodeLabel } from "../../home/label";
 import { errorText } from "../../live";
-import { groupKinds, groupUse, kindText, ruleSummary } from "../../ruleLook";
+import { groupKinds, groupUse, kindText, ruleSize, ruleSummary } from "../../ruleLook";
 import { ruleFault } from "../../ruleMatch";
 import type { HomeState } from "../../state";
 import type { Rule } from "../../state/plans";
@@ -94,7 +94,8 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
           <If when={!match()} else={<Row title={ruleName(rule())} subtitle={t.lastNote} />}>
             <If when={fresh()} else={<>
               <Row id="rule-kind" title={t.kind} value={kindText(rule().kind)} />
-              <Row id="rule-content" title={rule().kind === "RULE-SET" ? t.source : t.content} value={rule().kind === "RULE-SET" ? ruleName(rule()) : rule().value} />
+              <Row id="rule-content" title={rule().kind === "RULE-SET" ? t.source : t.content}
+                value={rule().kind === "RULE-SET" ? [ruleName(rule()), ruleSize(rule())].filter(Boolean).join(" · ") : rule().value} />
               <If when={rule().noResolve}><Row title={t.noResolve} subtitle={t.noResolveNote} /></If>
             </>}>
               <SelectRow id="rule-kind" title={t.kind} value={draft().kind} options={kinds.map(kind => ({ value: kind, label: kindText(kind) }))} onChange={chooseKind} />
