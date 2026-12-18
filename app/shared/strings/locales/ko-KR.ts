@@ -1720,4 +1720,5 @@ export default {
   "Couldn't check for updates": "업데이트를 확인할 수 없습니다",
   "Version {version} Available": "{version} 버전 사용 가능",
   "Check for Updates…": "업데이트 확인…",
+  "Link": "링크",
 } satisfies Record<string, string>;

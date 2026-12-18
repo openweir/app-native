@@ -2,6 +2,7 @@ import { context, Scroll, signal, Text, token, View, windowSize, type JSX, type 
 import { Button as Pressable, Dialog as BaseDialog, Input, Radio, RadioGroup, Select as BaseSelect, Switch, TitleBar } from "nsh/base";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Glyph } from "./Controls";
+import { FieldColumn, FieldLabel } from "./FieldLabel";
 import type { createFeedback } from "./Feedback";
 import { paths, type IconName } from "./icons";
 import { look, type Look } from "./look";
@@ -417,13 +418,17 @@ export function FieldRow(props: { title: string; subtitle?: string; icon?: IconN
   </Row>;
 }
 
+/** A labelled control: the label inline at the start, the inputs of one form lined up after the labels (macOS sets labels against them, as AppKit forms do). */
 export function Field(props: { label: string; help?: string; error?: string; children: JSX.Element }) {
-  return <View class="gap-1.5">
-    <Label size={os === "linux" ? "small" : "body"} tone={os === "linux" ? "muted" : "foreground"} weight={os === "linux" ? "bold" : "regular"}>{props.label}</Label>
-    {props.children}
-    <If when={props.error} else={<If when={props.help}><Label size="small" tone="muted">{props.help}</Label></If>}>
-      <Text accessibilityLiveRegion="polite" class="text-destructive" style={{ fontSize: scale.small }}>{props.error}</Text>
-    </If>
+  const control = os === "linux" ? 34 : scale.control;
+  return <View class="flex-row items-start gap-3">
+    <FieldLabel text={props.label} class="text-foreground" size={scale.body} end={os === "macos"} top={Math.max(0, Math.round((control - scale.body * 1.3) / 2))} />
+    <View class="flex-1 gap-1.5">
+      {props.children}
+      <If when={props.error} else={<If when={props.help}><Label size="small" tone="muted">{props.help}</Label></If>}>
+        <Text accessibilityLiveRegion="polite" class="text-destructive" style={{ fontSize: scale.small }}>{props.error}</Text>
+      </If>
+    </View>
   </View>;
 }
 
@@ -484,7 +489,7 @@ export function FormDialog(props: { title: string; open: boolean; onClose: () =>
     <Scroll class="shrink">
       <View style={{ padding: os === "windows" ? 24 : os === "linux" ? 18 : 20, paddingTop: os === "linux" ? 4 : undefined, gap: os === "windows" ? 12 : 16 }}>
         <If when={os !== "linux"}><Text role="header" class="text-foreground font-semibold" style={{ fontSize: os === "windows" ? 20 : 15 }}>{props.title}</Text></If>
-        {props.children}
+        <FieldColumn>{props.children}</FieldColumn>
       </View>
     </Scroll>
     <If when={os === "windows"}>
