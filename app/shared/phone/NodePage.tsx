@@ -160,8 +160,9 @@ export function NodeDetailPage(props: { server: Node; subscription: string; back
     } catch (failure) { console.error(`node test: ${String(failure)}`); }
     finally { testing.update(list => list.filter(item => item !== name())); }
   }
-  if (business() && isUsed(key) && (testedAt()[name()] ?? 0) < Date.now() - 5 * 60_000) void test();
-  const tested = () => measuring() ? words.testing : testedAt()[name()] !== undefined ? words.tested(minutesSince(testedAt()[name()]!))
+  const lastTested = () => Math.max(testedAt()[name()] ?? 0, node().testedAt ?? 0) || undefined;
+  if (business() && isUsed(key) && (lastTested() ?? 0) < Date.now() - 5 * 60_000) void test();
+  const tested = () => measuring() ? words.testing : lastTested() !== undefined ? words.tested(minutesSince(lastTested()!))
     : node().latency === undefined ? words.untested : "";
   const groups = () => business()
     ? businessHome().groups().filter(group => group.regions.some(row => row.nodes.some(item => item.name === name()))).map(group => group.name)

@@ -93,7 +93,7 @@ export function createBusinessHome() {
     const views = raw.map(group => {
       const regions = group.regions.map(row => {
         const region = regionOf(row.code);
-        const nodes = row.nodes.map(item => ({ region, name: item.name, protocol: item.kind, latency: item.delayMs ?? null }));
+        const nodes = row.nodes.map(item => ({ region, name: item.name, protocol: item.kind, latency: item.delayMs ?? null, testedAt: item.testedAt ?? null }));
         return { region, nodes, via: null as string | null, own: true };
       });
       const others = group.autoMember ? [group.autoMember, ...group.others] : group.others;
@@ -210,7 +210,8 @@ export function createBusinessHome() {
   const lastTest = signal<Api.DelayResult | null>(null);
   const delayProgress = watched(async api => api.Home.delayProgress(), { done: 0, total: 0 } satisfies Api.DelayProgress);
   const testedAt = new Map<string, number>();
-  const stale = (name: string) => Date.now() - (testedAt.get(name) ?? 0) > 5 * 60_000;
+  const keptTimes = computed(() => new Map(panel().groups.flatMap(group => group.regions.flatMap(row => row.nodes.map(node => [node.name, node.testedAt ?? 0] as const)))));
+  const stale = (name: string) => Date.now() - Math.max(testedAt.get(name) ?? 0, keptTimes().get(name) ?? 0) > 5 * 60_000;
   const tested = (names: string[]) => { const at = Date.now(); for (const name of names) testedAt.set(name, at); };
   async function testDelays(group?: string) {
     const api = business();
