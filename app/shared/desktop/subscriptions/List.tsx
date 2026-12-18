@@ -36,12 +36,12 @@ export function Latency(props: { value: number | null | undefined }) {
 
 function Used(props: { on: boolean }) {
   return <View class="items-center justify-center" style={{ width: box }}>
-    <If when={props.on}><Icon name="check" size={os === "macos" ? 13 : 15} tone="primary" weight={2.2} /></If>
+    <If when={props.on}><Icon name="check" size={15} tone="primary" weight={2.2} /></If>
   </View>;
 }
 
 function Refresh(props: { id?: string; label: string; busy: boolean; onPress: () => void }) {
-  return <If when={props.busy} else={<IconButton id={props.id} label={props.label} icon="refresh" tone="primary" size={os === "macos" ? 22 : undefined} onPress={props.onPress} />}>
+  return <If when={props.busy} else={<IconButton id={props.id} label={props.label} icon="refresh" tone="primary" size={os === "macos" ? 22 : undefined} iconSize={15} onPress={props.onPress} />}>
     <Spinner label={props.label} box={box} tone="accent" />
   </If>;
 }

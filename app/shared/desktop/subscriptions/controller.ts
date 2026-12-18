@@ -125,7 +125,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
       row.kind !== "text" && { label: s.rules, onSelect: () => app.go(1) },
       { label: s.pool, checked: row.inPool !== false, onSelect: () => store.configure(row.id, { inPool: row.inPool === false }) },
       { type: "separator" },
-      { label: s.remove, onSelect: () => void remove(row) },
+      { label: s.remove, destructive: true, onSelect: () => void remove(row) },
     ];
   }
   function planMenu(account: AccountData, plan: Entitlement, page = false): (MenuItem | false)[] {
@@ -147,7 +147,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
       { label: w.refresh, disabled: refreshing().includes(account.provider.host), onSelect: () => void refresh(account.provider.host) },
       { label: `${w.profile}…`, onSelect: () => void openProfile(account) },
       { type: "separator" },
-      { label: s.signOut, onSelect: () => void signOut(account) },
+      { label: s.signOut, destructive: true, onSelect: () => void signOut(account) },
     ];
   }
   async function openProfile(account: AccountData) {
