@@ -4,7 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager.NameNotFoundException
 import android.net.ProxyInfo
 import android.net.VpnService
@@ -12,6 +15,23 @@ import android.os.*
 import openweir.control.v1.Control.*
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.roundToInt
+
+private fun rate(bytesPerSecond: Long): String {
+    val bytes = bytesPerSecond.coerceAtLeast(0)
+    if (bytes < 1000) return "$bytes B/s"
+    var value = bytes / 1024.0
+    var unit = 0
+    while (unit < 2 && value.roundToInt() >= 1000) {
+        value /= 1024
+        unit++
+    }
+    val number = if (value < 10) {
+        val tenths = (value * 10).roundToInt()
+        if (tenths == 100) "10" else "${tenths / 10}.${tenths % 10}"
+    } else value.roundToInt().coerceAtMost(9999).toString()
+    return "$number ${"KMG"[unit]}B/s"
+}
 
 internal object Core {
     init { System.loadLibrary("openweir") }
@@ -42,9 +62,7 @@ class TunnelService : VpnService() {
         val data = message.data
         if (message.what == STATUS) {
             phone = data
-            if (tun != null && data.getString("phase") == "on") {
-                startForeground(1, notification("Connected"))
-            }
+            if (tunnelOn) connected() else stopMeter()
             return
         }
         if (message.what == SETTINGS) {
@@ -83,7 +101,7 @@ class TunnelService : VpnService() {
                         val request = Request.parseFrom(bytes)
                         require(request.protocolVersion == VERSION)
                         val response = dispatch(withNetworkSettings(request))
-                        if (request.hasStart() && !response.hasError()) startForeground(1, notification("Connected"))
+                        if (request.hasStart() && !response.hasError()) connected()
                         response.toByteArray()
                     }
                     else -> error("Unknown operation")
@@ -172,12 +190,93 @@ class TunnelService : VpnService() {
         }
     }
 
+    private val tunnelOn get() = tun != null && phone.getString("phase") == "on"
+    private var content = "Connected"
+    private var watchingScreen = false
+    private var metering = false
+    private var subscription: Long? = null
+    private var quiet = 0
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) stopMeter() else updateMeter()
+        }
+    }
+
+    private fun connected() {
+        if (!watchingScreen) {
+            val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) }
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, null, worker, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(screen, filter, null, worker)
+            watchingScreen = true
+        }
+        updateMeter()
+        startForeground(1, notification(content))
+    }
+
+    private fun updateMeter() {
+        if (!tunnelOn || !phone.getBoolean("live") || getSystemService(PowerManager::class.java)?.isInteractive != true) {
+            stopMeter()
+        } else if (!metering) {
+            metering = true
+            tick.run()
+        }
+    }
+
+    private fun show(text: String) {
+        if (content == text) return
+        content = text
+        if (tunnelOn) getSystemService(NotificationManager::class.java).notify(1, notification(text))
+    }
+
+    private fun unsubscribe() {
+        val id = subscription ?: return
+        subscription = null
+        runCatching { dispatch(command().setUnsubscribe(UnsubscribeRequest.newBuilder().setSubscriptionId(id)).build()) }
+    }
+
+    private fun stopMeter(shuttingDown: Boolean = false) {
+        metering = false
+        worker.removeCallbacks(tick)
+        unsubscribe()
+        quiet = 0
+        if (shuttingDown) content = "Connected" else show("Connected")
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            runCatching { sample() }.onFailure {
+                unsubscribe()
+                quiet = 0
+                show("Connected")
+            }
+            worker.postDelayed(this, if (quiet >= 5) 5000L else 1000L)
+        }
+    }
+
+    private fun sample() {
+        val id = subscription
+        if (id == null) {
+            val response = dispatch(command().setSubscribeTraffic(SubscribeTrafficRequest.getDefaultInstance()).build())
+            check(response.hasSubscribe())
+            subscription = response.subscribe.subscriptionId
+            return
+        }
+        val response = dispatch(command().setPollEvents(PollEventsRequest.newBuilder().setSubscriptionId(id)).build())
+        check(response.hasPollEvents())
+        val traffic = response.pollEvents.eventsList.lastOrNull { it.hasTraffic() }?.traffic ?: return
+        val down = traffic.downBytesPerSecond
+        val up = traffic.upBytesPerSecond
+        quiet = if (down <= 0 && up <= 0) quiet + 1 else 0
+        show("↓ ${rate(down)} · ↑ ${rate(up)}")
+    }
+
     private fun notification(text: String, ongoing: Boolean = true): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("vpn", "VPN", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "vpn").setContentTitle("OpenWeir").setContentText(text)
-            .setContentIntent(open).setSmallIcon(R.drawable.tunnel).setOngoing(ongoing).apply {
+            .setContentIntent(open).setSmallIcon(R.drawable.mark).setColor(0xFF365FF5.toInt()).setOngoing(ongoing).apply {
+                if (ongoing) setOnlyAlertOnce(true)
                 if (ongoing && phone.getBoolean("live") && phone.getString("phase") == "on") {
                     setSubText(listOf("region", "node").map { phone.getString(it, "") }.filter { it.isNotEmpty() }.joinToString(" · "))
                     val since = phone.getLong("since")
@@ -187,6 +286,11 @@ class TunnelService : VpnService() {
     }
 
     private fun shutdown() {
+        if (watchingScreen) {
+            unregisterReceiver(screen)
+            watchingScreen = false
+        }
+        stopMeter(shuttingDown = true)
         tun?.use {
             Core.detach()
             Core.service = null
