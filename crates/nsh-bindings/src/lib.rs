@@ -429,6 +429,7 @@ mirror! {
 mirror! {
     /// A saved proxy available without a running tunnel.
     ProfileNode {
+        delay_ms: Option<f64>,
         /// Proxy name in the source profile.
         name: String,
         /// Proxy type from the configuration.
@@ -444,6 +445,7 @@ mirror! {
 mirror! {
     /// Profile metadata without configuration or subscription URLs.
     ProfileRow {
+        latency_revision: f64,
         id: String,
         name: String,
         kind: ProfileKind,
@@ -1092,6 +1094,19 @@ impl Profiles {
         })
         .await
     }
+    /// Measure every node of a saved profile.
+    pub async fn test(id: String) -> Result<DelayResult, String> {
+        let result = live::app()
+            .ok_or("unavailable")?
+            .profiles
+            .test(id)
+            .await
+            .map_err(live::code)?;
+        Ok(DelayResult {
+            method: result.method,
+            fallback: result.fallback,
+        })
+    }
     /// List saved proxies in configuration order.
     pub async fn nodes(id: String) -> Result<Vec<ProfileNode>, String> {
         run(|host| async move {
@@ -1102,6 +1117,7 @@ impl Profiles {
                 .await?
                 .into_iter()
                 .map(|node| ProfileNode {
+                    delay_ms: node.delay_ms.map(f64::from),
                     name: node.name,
                     protocol: node.protocol,
                     region: node.region,

@@ -436,6 +436,23 @@ fn the_panel_follows_the_mode() {
     let global = panel(Mode::Global, &groups(), DelayTest::Connect);
     assert_eq!(global.groups.len(), 1);
     assert_eq!(global.groups[0].name, "GLOBAL");
+    let mut held = groups();
+    held[3].proxies.push(Proxy {
+        name: "Auto".into(),
+        kind: "URLTest".into(),
+        delay_ms: None,
+        icmp_delay_ms: None,
+        tcp_delay_ms: None,
+    });
+    let global = panel(Mode::Global, &held, DelayTest::Connect);
+    assert_eq!(
+        global
+            .groups
+            .iter()
+            .map(|group| group.name.as_str())
+            .collect::<Vec<_>>(),
+        ["GLOBAL", "Auto"]
+    );
     assert_eq!(smart().groups.len(), 3);
 }
 #[tokio::test]
@@ -805,6 +822,10 @@ async fn offline_targeted_icmp_uses_the_saved_method_or_tcp_fallback() {
         .await
         .unwrap();
     offline(&app).await;
+    let id = app.shared._library.state().borrow().list.profiles[0]
+        .id
+        .clone();
+    latency_revision(&app, &id, 1).await;
     app.shared
         ._settings
         .update(store::SettingsPatch {
@@ -919,4 +940,188 @@ async fn turning_latency_sorting_off_lists_nodes_in_subscription_order() {
     .await
     .unwrap()
     .unwrap();
+}
+
+pub(super) async fn latency_revision(app: &App, id: &store::ProfileId, expected: u64) {
+    let mut view = app.profiles.view();
+    let updated = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        view.wait_for(|view| {
+            view.rows
+                .iter()
+                .any(|row| row.id == id.as_str() && row.latency_revision >= expected)
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        updated
+            .rows
+            .iter()
+            .find(|row| row.id == id.as_str())
+            .unwrap()
+            .latency_revision,
+        expected
+    );
+}
+
+#[tokio::test]
+async fn stored_delay_follows_the_endpoint_across_plans_pool_changes_and_restart() {
+    let dir = TempDir::new();
+    let host = Arc::new(Host::default());
+    let app = App::open(config(&dir, host.clone())).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let path = dir.file(
+        "first.yaml",
+        &format!(
+            "proxies: [{{name: Tokyo, type: ss, server: 127.0.0.1, port: {port}}}]
+proxy-groups: [{{name: Pick, type: select, proxies: [Tokyo]}}]
+rules: ['MATCH,Pick']\n"
+        ),
+    );
+    let library = &app.shared._library;
+    let first = library.profiles.import_file(&path).await.unwrap().profiles[0]
+        .id
+        .clone();
+    latency_revision(&app, &first, 1).await;
+    let delay = library.profiles.nodes(&first).await.unwrap()[0]
+        .delay_ms
+        .unwrap();
+    assert!(delay > 0);
+    drop(listener);
+    let check = |panel: &HomePanel| {
+        assert!(
+            panel
+                .groups
+                .iter()
+                .flat_map(|g| &g.regions)
+                .flat_map(|r| &r.nodes)
+                .any(|node| node.name == "Tokyo" && node.delay_ms == Some(delay))
+        );
+    };
+    let key = library.tunnel.choice_key();
+    library
+        .profiles
+        .use_plan("subscription", &[])
+        .await
+        .unwrap();
+    assert_ne!(key, library.tunnel.choice_key());
+    check(&offline_group(&app, |name| name == "Pick").await);
+    library.profiles.use_plan("default", &[]).await.unwrap();
+    let path = dir.file(
+        "second.yaml",
+        "proxies: [{name: London, type: ss, server: 127.0.0.1, port: 1}]\n",
+    );
+    let second = library
+        .profiles
+        .import_file(&path)
+        .await
+        .unwrap()
+        .profiles
+        .into_iter()
+        .find(|p| p.id != first)
+        .unwrap()
+        .id;
+    latency_revision(&app, &second, 1).await;
+    library.profiles.set_in_pool(&second, false).await.unwrap();
+    app.tunnel.session.panel.refresh(false, true).await.unwrap();
+    check(&app.home.panel().borrow());
+    let result = app.profiles.test(second.as_str().into()).await.unwrap();
+    assert!(result.fallback);
+    assert_eq!(result.method, "tcp");
+    latency_revision(&app, &second, 2).await;
+    assert_eq!(
+        library.profiles.nodes(&second).await.unwrap()[0].delay_ms,
+        Some(0)
+    );
+    library.profiles.set_in_pool(&second, true).await.unwrap();
+    latency_revision(&app, &second, 3).await;
+    app.tunnel.session.panel.refresh(false, true).await.unwrap();
+    check(&app.home.panel().borrow());
+    drop(app);
+    let app = App::open(config(&dir, host)).unwrap();
+    check(&offline(&app).await);
+    assert_eq!(
+        app.shared._library.profiles.nodes(&first).await.unwrap()[0].delay_ms,
+        Some(delay)
+    );
+}
+
+#[tokio::test]
+async fn live_import_update_and_enable_each_probe_once() {
+    let (dir, host, app) = fixture().await;
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    let profiles = &app.shared._library.profiles;
+    profiles.use_plan("default", &[]).await.unwrap();
+    let path = dir.file(
+        "extra.yaml",
+        "proxies: [{name: Tokyo, type: ss, server: 127.0.0.1, port: 1234}]\n",
+    );
+    let before = host.count("test_delay");
+    let list = profiles.import_file(&path).await.unwrap();
+    let id = &list.profiles.iter().find(|p| p.name == "extra").unwrap().id;
+    latency_revision(&app, id, 1).await;
+    assert_eq!(host.count("test_delay"), before + 1);
+    std::fs::write(
+        &path,
+        "proxies: [{name: Tokyo, type: ss, server: 127.0.0.1, port: 4321}]\n",
+    )
+    .unwrap();
+    profiles.update(id).await.unwrap();
+    latency_revision(&app, id, 2).await;
+    assert_eq!(host.count("test_delay"), before + 2);
+    assert!(
+        store::Latencies::read(&app.shared.db)
+            .unwrap()
+            .delay(&regions::key("ss", "127.0.0.1", 1234), "connect")
+            .is_none()
+    );
+    profiles.set_enabled(id, false).await.unwrap();
+    profiles.set_enabled(id, true).await.unwrap();
+    latency_revision(&app, id, 3).await;
+    assert_eq!(host.count("test_delay"), before + 3);
+    assert!(profiles.nodes(id).await.unwrap()[0].delay_ms.unwrap() > 0);
+
+    app.tunnel.session.panel.quiet().await;
+    let composed = app
+        .shared
+        ._library
+        .state()
+        .borrow()
+        .report
+        .as_ref()
+        .unwrap()
+        .nodes
+        .iter()
+        .find(|node| node.source_id == id.as_str())
+        .unwrap()
+        .name
+        .clone();
+    assert_ne!(composed, "Tokyo");
+    let tcp = host
+        .test_delay(&composed, DelayTest::Tcp, "", 1000)
+        .await
+        .unwrap();
+    app.tunnel.session.panel.refresh(true, true).await.unwrap();
+    app.shared
+        ._settings
+        .update(store::SettingsPatch {
+            delay_test: Some("tcp".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(profiles.nodes(id).await.unwrap()[0].delay_ms, Some(tcp));
+    app.tunnel.disconnect().await.unwrap();
+    assert!(
+        offline(&app)
+            .await
+            .groups
+            .iter()
+            .flat_map(|group| &group.regions)
+            .flat_map(|region| &region.nodes)
+            .any(|node| node.name == composed && node.delay_ms == Some(tcp))
+    );
 }

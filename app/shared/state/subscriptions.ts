@@ -7,7 +7,7 @@ import { Clipboard, computed, effect, Picker, signal, untracked } from "nsh";
 import { mkdir, unlink, writeFile } from "fs/promises";
 import process from "process";
 import { sources, type Source } from "../fixtures/subscriptions";
-import { business, call, watched } from "../live";
+import { business, call, preferences, watched } from "../live";
 
 export function incomingLink(raw: string) {
   if (!/^(openweir:\/\/|clash:\/\/install-config\?)/i.test(raw)) return raw;
@@ -68,7 +68,8 @@ export function createSubscriptions(initial = samples ? sources : []) {
   const savedNodes = signal<Record<string, Node[]>>({});
   const listed = new Map<string, string>();
   const savedNode = (entry: Api.ProfileNode): Node =>
-    ({ name: entry.name, protocol: protocolLabel(entry.protocol), region: businessHome().regionOf(entry.region), edited: entry.edited, editable: entry.editable });
+    ({ name: entry.name, protocol: protocolLabel(entry.protocol), region: businessHome().regionOf(entry.region), edited: entry.edited, editable: entry.editable,
+      latency: entry.delayMs == null ? undefined : entry.delayMs > 0 ? entry.delayMs : null });
   const sampleEdits = signal<Record<string, Record<string, NodeSettings>>>({});
   const editedLists = new Map<string, { base: Node[]; edits: Record<string, NodeSettings>; list: Node[] }>();
   function withSampleEdits(id: string, base: Node[]): Node[] {
@@ -93,11 +94,12 @@ export function createSubscriptions(initial = samples ? sources : []) {
     const api = business();
     if (!api) return;
     const rows = profileView().rows;
+    const test = preferences()?.delayTest ?? "";
     const present = new Set(rows.map(row => row.id));
     for (const id of [...listed.keys()]) if (!present.has(id)) listed.delete(id);
     untracked(() => savedNodes.update(all => Object.fromEntries(Object.entries(all).filter(([id]) => present.has(id)))));
     for (const row of rows) {
-      const stamp = `${row.updatedAt}:${row.proxyCount ?? ""}:${row.status}`;
+      const stamp = `${row.updatedAt}:${row.proxyCount ?? ""}:${row.status}:${row.latencyRevision}:${test}`;
       if (listed.get(row.id) !== stamp) relist(api, row.id, stamp);
     }
   });
@@ -185,6 +187,13 @@ export function createSubscriptions(initial = samples ? sources : []) {
     if (api) return call(() => api.Profiles.edit(id, { name, url: url ?? null }));
     patch(id, url === undefined ? { name } : { name, url });
   }
+  /** Tests a subscription's nodes, enabled or not; the results are kept with them. */
+  async function test(id: string) {
+    const api = business();
+    if (!api) return;
+    try { await api.Profiles.test(id); }
+    catch (error) { console.error(`test ${id}: ${String(error)}`); }
+  }
   async function update(row: Source) {
     const api = business();
     if (api) {
@@ -205,7 +214,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
   async function copy(url: string) {
     if (await Clipboard.writeText(url) === "failed") throw new Error("clipboard");
   }
-  return { listSubscriptions: () => rows(), addManualNode,
+  return { listSubscriptions: () => rows(), addManualNode, test,
     manualNodes: manualList,
     savedNodes: (id: string): Node[] | undefined => savedNodes()[id],
     withSampleEdits,

@@ -262,6 +262,7 @@ pub struct Usage {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProfileRow {
+    pub latency_revision: u64,
     pub id: String,
     pub name: String,
     pub kind: ProfileKind,
@@ -601,18 +602,19 @@ impl App {
     }
 
     fn from_shared(shared: Arc<Shared>) -> Arc<Self> {
-        shared.start_profile_tasks();
         let tunnel = TunnelService::new(shared.clone());
+        shared.start_profile_tasks(&tunnel.session);
         let tray = watch::Sender::new(false);
         Arc::new(Self {
             home: HomeService::new(tunnel.clone()),
             settings: SettingsService::new(tunnel.clone(), tray.subscribe()),
             desktop: DesktopService::new(tunnel.clone(), tray),
             activity: ActivityService::new(shared.clone(), tunnel.session.subscribe_state()),
-            tunnel,
             profiles: ProfilesService {
+                session: tunnel.session.clone(),
                 _shared: shared.clone(),
             },
+            tunnel,
             accounts: AccountsService {
                 _shared: shared.clone(),
             },
@@ -671,6 +673,7 @@ pub use home::{DelayResult, HomeService, PolicyPanel};
 pub use net::place::Place;
 
 pub struct ProfilesService {
+    session: Arc<tunnel::Session>,
     _shared: Arc<Shared>,
 }
 pub struct AccountsService {

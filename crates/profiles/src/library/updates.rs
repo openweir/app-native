@@ -142,6 +142,7 @@ impl Profiles {
                 .map(|profile| refresh.request(profile, true))
                 .collect::<Vec<_>>();
             core.state.send_replace(LibraryState {
+                latency_revisions: BTreeMap::new(),
                 dropped_edits: nodes::dropped(&core.store(), &list)?,
                 list,
                 routing,

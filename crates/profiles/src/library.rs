@@ -1,6 +1,6 @@
 use super::*;
 use client::{
-    Composition, CompositionSource, ConfigSource, KernelError, Mode, PerAppProxy,
+    Composition, CompositionSource, ConfigSource, ErrorCode, KernelError, Mode, PerAppProxy,
     PlatformTunnelOptions, RunState, TunStack, TunnelConfig,
 };
 use store::{Plan, ProfileKind, Routing, RoutingPatch};
@@ -9,6 +9,7 @@ use tokio::sync::Mutex;
 mod account_ops;
 mod configured_rules;
 mod imports;
+mod latency;
 mod manual;
 mod networks;
 mod nodes;
@@ -123,6 +124,7 @@ pub(super) struct Core {
     exits: networks::Exits,
     node_exits: watch::Sender<Arc<regions::Exits>>,
     fetched: watch::Sender<u64>,
+    profile_changes: std::sync::Mutex<Vec<tokio::sync::mpsc::UnboundedSender<ProfileList>>>,
     deps: LibraryDeps,
     lock: Arc<Mutex<updates::RefreshState>>,
     state: watch::Sender<LibraryState>,
@@ -159,9 +161,11 @@ impl Library {
             exits: Default::default(),
             node_exits: watch::Sender::new(Arc::new(node_exits)),
             fetched: watch::Sender::new(0),
+            profile_changes: Default::default(),
             deps,
             lock: Arc::new(Mutex::new(refresh)),
             state: watch::Sender::new(LibraryState {
+                latency_revisions: BTreeMap::new(),
                 list,
                 routing,
                 dropped_edits,
@@ -170,6 +174,7 @@ impl Library {
                 accounts,
             }),
         });
+        core.follow_template()?;
         Ok(Self {
             profiles: Profiles { core: core.clone() },
             accounts: Accounts { core: core.clone() },
@@ -180,6 +185,20 @@ impl Library {
                 proxy_unavailable: watch::Sender::new(false),
             },
         })
+    }
+
+    /// Delivers every saved list in order, including transitions a watch receiver can coalesce.
+    pub fn profile_changes(
+        &self,
+    ) -> (
+        ProfileList,
+        tokio::sync::mpsc::UnboundedReceiver<ProfileList>,
+    ) {
+        let core = &self.profiles.core;
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut observers = core.profile_changes.lock().unwrap();
+        observers.push(tx);
+        (core.state.borrow().list.clone(), rx)
     }
 
     pub fn state(&self) -> watch::Receiver<LibraryState> {
@@ -368,7 +387,17 @@ impl Core {
     }
 
     async fn reload_if_running(&self, config: &mut TunnelConfig) -> Result<bool, ProfileError> {
-        let status = self.deps.backend.get_status().await?;
+        let status = match self.deps.backend.get_status().await {
+            Err(error)
+                if matches!(
+                    error.code,
+                    ErrorCode::OwnedByOtherUser | ErrorCode::ServiceUnavailable
+                ) =>
+            {
+                return Ok(false);
+            }
+            status => status?,
+        };
         if !status.running_or_recovering() {
             return Ok(false);
         }
@@ -400,8 +429,13 @@ impl Core {
                 ..Default::default()
             })?;
         }
+        state
+            .latency_revisions
+            .retain(|id, _| state.list.profiles.iter().any(|p| &p.id == id));
         let list = state.list.clone();
+        let mut observers = self.profile_changes.lock().unwrap();
         self.state.send_replace(state);
+        observers.retain(|tx| tx.send(list.clone()).is_ok());
         Ok(list)
     }
 }

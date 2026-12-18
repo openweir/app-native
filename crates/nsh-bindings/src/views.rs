@@ -203,6 +203,7 @@ mod tests {
                 active: None,
                 suggested: None,
                 rows: vec![app::ProfileRow {
+                    latency_revision: 0,
                     id: "subscription".into(),
                     name: "Plan".into(),
                     kind: app::ProfileKind::Provider,

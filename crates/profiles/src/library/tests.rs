@@ -1008,6 +1008,47 @@ async fn a_plan_keeps_its_icon_through_copies_and_edits() {
 }
 
 #[tokio::test]
+async fn an_unedited_default_plan_follows_a_newer_template_on_opening() {
+    let mut scene = Scene::new(RULES, "zh-CN");
+    scene.import().await;
+    scene.start().await;
+    let original = scene.library.profiles.get_plan("default").await.unwrap();
+    let routing = Routing(&scene.core().deps.db);
+    let mut older = routing
+        .plans()
+        .unwrap()
+        .into_iter()
+        .find(|plan| plan.id == "default")
+        .unwrap();
+    older.groups[0].name = format!("\u{1F680} {}", older.groups[0].name);
+    routing.put_plan(&older).unwrap();
+    assert_ne!(
+        scene.library.profiles.get_plan("default").await.unwrap(),
+        original
+    );
+    scene.reopen();
+    assert_eq!(
+        scene.library.profiles.get_plan("default").await.unwrap(),
+        original
+    );
+    let edited = scene.library.profiles.get_plan("default").await.unwrap();
+    let mut edited: serde_json::Value = serde_json::from_str(&edited).unwrap();
+    edited["rules"].as_array_mut().unwrap().remove(0);
+    scene
+        .library
+        .profiles
+        .update_plan("default", &edited.to_string())
+        .await
+        .unwrap();
+    let kept = scene.library.profiles.get_plan("default").await.unwrap();
+    scene.reopen();
+    assert_eq!(
+        scene.library.profiles.get_plan("default").await.unwrap(),
+        kept
+    );
+}
+
+#[tokio::test]
 async fn blank_plan_keeps_only_the_catch_all_and_reachable_groups() {
     let scene = Scene::new(NODES, "en-US");
     let profiles = &scene.library.profiles;

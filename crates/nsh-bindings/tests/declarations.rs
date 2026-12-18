@@ -25,6 +25,7 @@ async fn profile_changes_require_an_open_library() {
     use nsh_bindings::Profiles;
     assert!(Profiles::set_enabled("test".into(), true).await.is_err());
     assert!(Profiles::set_in_pool("test".into(), false).await.is_err());
+    assert!(Profiles::test("manual".into()).await.is_err());
     assert!(Profiles::nodes("manual".into()).await.is_err());
     assert!(Profiles::add_manual_node("{}".into()).await.is_err());
     assert!(

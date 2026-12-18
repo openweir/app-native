@@ -134,6 +134,7 @@ export interface Usage {
 }
 
 export interface ProfileRow {
+  latencyRevision: number
   id: string
   name: string
   kind: ProfileKind
@@ -440,6 +441,7 @@ export interface Plans {
 }
 
 export interface ProfileNode {
+  delayMs?: number | null
   name: string
   protocol: string
   region: string
@@ -453,6 +455,7 @@ export interface Profiles {
   addManualNode(document: string): Promise<void>
   editManualNode(name: string, document: string): Promise<void>
   removeManualNode(name: string): Promise<void>
+  test(id: string): Promise<DelayResult>
   nodes(id: string): Promise<ProfileNode[]>
   node(id: string, name: string): Promise<string>
   editNode(id: string, name: string, document: string): Promise<void>

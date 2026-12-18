@@ -77,6 +77,30 @@ impl Core {
             None => Ok(plans::default_plan("默认")),
         }
     }
+    /// Brings a default plan nobody edited back to the template, so a newer template reaches the
+    /// copy saved when it was first chosen.
+    pub(super) fn follow_template(&self) -> Result<(), ProfileError> {
+        if State(&self.deps.db)
+            .get::<f64>("plan-edited:default")?
+            .is_some()
+        {
+            return Ok(());
+        }
+        let store = Routing(&self.deps.db);
+        let Some(saved) = store.plans()?.into_iter().find(|plan| plan.id == "default") else {
+            return Ok(());
+        };
+        let base = self.base_plan()?;
+        if plans::view(&saved) != plans::view(&base) || saved.rule_providers != base.rule_providers
+        {
+            store.put_plan(&Plan {
+                egress: saved.egress,
+                icon: saved.icon,
+                ..base
+            })?;
+        }
+        Ok(())
+    }
     fn catalog(&self) -> Result<Vec<Plan>, ProfileError> {
         let mut plans = Routing(&self.deps.db).plans()?;
         if !plans.iter().any(|plan| plan.id == "default") {
