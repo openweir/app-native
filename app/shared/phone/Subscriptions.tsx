@@ -1,10 +1,10 @@
 import { feel, unfold } from "../../ui/feel";
 import { createMotion, effect, host, platform, signal, Text, token, untracked, View } from "nsh";
-import { Button, Input, ContextMenu } from "nsh/base";
+import { Button, Input } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { Glyph, Turn } from "../../ui/Controls";
 import { Flag } from "../../ui/Flag";
-import { BarAction, Cell, CollapsingPage, ConfirmSheet, FieldCell, FieldLabel, GlassButton, glyphs, Group, GroupTitle, IconTile, Latency, PillButton, SwipeRow, TextBlockCell, Toggle, UsageBar } from "../../ui/Mobile";
+import { BarAction, Cell, CollapsingPage, ConfirmSheet, FieldCell, FieldLabel, GlassButton, glyphs, Group, GroupTitle, IconTile, Latency, PillButton, RowMenu, SwipeRow, TextBlockCell, Toggle, UsageBar } from "../../ui/Mobile";
 import { Gap, PaneSelection } from "../../ui/Material";
 import type { Node } from "../fixtures/home";
 import type { AccountData } from "../fixtures/account";
@@ -161,7 +161,7 @@ export function PhoneSubscriptions(props: {
           { label: words.test, describe: `${p.item.title} ${words.test}`, tint: "indigo", onPress: () => test(key()) },
           { label: words.renew, describe: `${p.item.title} ${words.renew}`, tint: "blue", onPress: update },
         ]}>
-        <ContextMenu title={p.item.title} onSelect={({ id }) => select(id)} items={[
+        <RowMenu title={p.item.title} onSelect={select} items={[
           { id: "test", label: words.test, icon: "speedometer" },
           { id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" },
           { id: "details", label: home.details, icon: "info.circle" },
@@ -190,7 +190,7 @@ export function PhoneSubscriptions(props: {
     const plans = () => profiles().filter(item => item.key.startsWith("provider:") && item.host === host());
     const info = () => opening(p.account.email, () => props.openProvider(host()));
     return <Group title={p.account.provider.name} card class="mb-5">
-      <ContextMenu title={p.account.email} onSelect={({ id }) => id === "update" ? void refresh(host()) : info()} items={[
+      <RowMenu title={p.account.email} onSelect={id => id === "update" ? void refresh(host()) : info()} items={[
         { id: "details", label: home.details, icon: "info.circle" },
         { id: "update", label: w.refresh, icon: "arrow.triangle.2.circlepath" },
       ]} trigger={
@@ -245,7 +245,7 @@ export function PhoneSubscriptions(props: {
             { label: words.test, describe: `${sourceTitle(row())} ${words.test}`, tint: "indigo", onPress: () => test(key()) },
             ...(link() ? [{ label: words.renew, describe: `${sourceTitle(row())} ${words.renew}`, tint: "blue" as const, onPress: () => void store.update(row()) }] : []),
           ]}>
-          <ContextMenu title={sourceTitle(row())} items={items()} onSelect={({ id }) => select(id)} trigger={
+          <RowMenu title={sourceTitle(row())} items={items()} onSelect={select} trigger={
             <Lift top bottom={!open().includes(key())}>
               <Cell title={sourceTitle(row())} count={words.nodes(row().nodes)} note={line().text} warn={line().warn} fit
                 label={[sourceTitle(row()), words.nodes(row().nodes), line().text].filter(Boolean).join(say(["，", ", "]))}
