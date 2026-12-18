@@ -615,7 +615,8 @@ let openRow: { close: () => void } | null = null;
 
 /** A row of a group that slides aside to uncover full-height buttons, as an iOS list's swipe actions: `more` and
  * `remove` at its end, `lead` at its start. The row follows the finger on the UI thread; a release settles open or
- * shut by where the finger was heading, and a drag far past the buttons spreads `remove` over the row and removes it. */
+ * shut by where the finger was heading, and a drag far past the buttons spreads the outermost one over the row and
+ * runs it. */
 export function SwipeRow(props: { remove?: () => void; label?: string; more?: SwipeAction; lead?: SwipeAction[];
   children: JSX.Element; class?: string; row?: boolean }) {
   const action = 84;
@@ -629,16 +630,18 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
   const across = () => width() || 390;
   const end = () => trailing() * action;
   const start = () => leading() * action;
-  /** How far a drag goes before `remove` takes the whole row. */
-  const full = () => Math.max(end() + 60, across() * 0.55);
+  /** How far a drag goes before the outermost button of that side takes the whole row. */
+  const fullEnd = () => Math.max(end() + 60, across() * 0.55);
+  const fullStart = () => Math.max(start() + 60, across() * 0.55);
   const shown = computed(() => {
-    const least = props.remove ? -across() : -end(), most = start(), far = across();
+    const least = trailing() ? -across() : 0, most = leading() ? across() : 0, far = across();
+    if (least === most) return drag;
     return drag.interpolate({ inputRange: [least - far, least, most, most + far], outputRange: [least - far / 4, least, most, most + far / 4], extrapolate: "clamp" });
   });
-  /** Where the uncovered `remove` starts: its share of the uncovered width, then all of it once the drag passes `full`. */
+  /** Where the uncovered `remove` starts: its share of the uncovered width, then all of it past `fullEnd`. */
   const removeAt = computed(() => {
-    const row = across(), past = full();
-    return shown().interpolate({ inputRange: [-2 * row, -(past + 16), -past, 0], outputRange: [-row, row - past - 16, row - past / trailing(), row], extrapolate: "clamp" });
+    const row = across(), past = fullEnd();
+    return shown().interpolate({ inputRange: [-2 * row, -(past + 16), -past, 0], outputRange: [-row, row - past - 16, row - past / Math.max(1, trailing()), row], extrapolate: "clamp" });
   });
   const me = { close: () => settle(0) };
   cleanup(() => { if (openRow === me) openRow = null; });
@@ -650,15 +653,21 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
       .then(({ finished }) => { if (finished && rest() === 0) revealed.set(false); });
   }
   const remove = () => { feel.tap("rigid"); settle(0); props.remove?.(); };
+  /** How far the first `lead` button is from its place at the row's start: it ends at its share of the uncovered
+   * width, then, past `fullStart`, where the row starts; its tint reaches back past the row's start. */
+  const leadAt = computed(() => {
+    const row = across(), past = fullStart();
+    return shown().interpolate({ inputRange: [0, past, past + 16, 2 * row], outputRange: [-action, past / Math.max(1, leading()) - action, past + 16 - action, 2 * row - action], extrapolate: "clamp" });
+  });
   const run = (item: SwipeAction) => { feel.select(); settle(0); item.onPress(); };
   function release(e: PanEvent) {
     if (e.cancelled) return settle(rest());
     const at = e.value?.x ?? 0;
-    if (props.remove && at <= -full()) return remove();
+    if (trailing() && at <= -fullEnd()) return props.remove ? remove() : run(props.more!);
+    if (leading() && at >= fullStart()) return run(props.lead![0]);
     const heading = at + e.velocity.x * 0.15;
-    const from = rest();
-    if (trailing() && from <= 0 && heading < -end() / 2) settle(-end(), e.velocity.x);
-    else if (leading() && from >= 0 && heading > start() / 2) settle(start(), e.velocity.x);
+    if (trailing() && heading < -end() / 2) settle(-end(), e.velocity.x);
+    else if (leading() && heading > start() / 2) settle(start(), e.velocity.x);
     else settle(0, e.velocity.x);
   }
   const activation = (): PanActivation => {
@@ -676,11 +685,19 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
   return <If when={trailing() + leading() > 0} else={props.children}>
     <View class={`flex-row overflow-hidden ${props.class ?? ""}`} onLayout={({ bounds }) => width.set(bounds.size.width)}>
       <If when={revealed()}>
-        <Each of={props.lead ?? []}>{(item, index) =>
-          <View class="absolute top-0 bottom-0 left-0" style={{ width: action, left: index() * action, translate: [shown().sub(start()).mul(index() / leading()), 0] }}>
+        <Each of={(props.lead ?? []).slice(1)}>{(item, index) =>
+          <View class="absolute top-0 bottom-0 left-0" style={{ width: action, left: (index() + 1) * action, translate: [shown().sub(start()).mul((index() + 1) / leading()), 0] }}>
             {face(item().label, item().describe ?? item().label, swipeTints[item().tint], () => run(item()))}
           </View>
         }</Each>
+        <If when={props.lead?.length}>
+          <View class="absolute top-0 bottom-0 left-0" style={{ width: action, translate: [leadAt(), 0] }}>
+            <View class={`absolute top-0 bottom-0 right-0 ${swipeTints[props.lead![0].tint]}`} style={{ left: -2 * across() }} />
+            <Button accessibilityLabel={props.lead![0].describe ?? props.lead![0].label} onPress={() => run(props.lead![0])} class="flex-1 items-center justify-center px-2 active:opacity-80">
+              <Text class="text-primary-foreground text-[15px] font-medium text-center" style={{ numberOfLines: 1 }} adjustsFontSizeToFit minimumFontScale={0.5}>{props.lead![0].label}</Text>
+            </Button>
+          </View>
+        </If>
         <If when={props.more}>
           <View class="absolute top-0 bottom-0" style={{ width: action, right: end() - action, translate: [shown().add(end()), 0] }}>
             {face(props.more!.label, props.more!.describe ?? props.more!.label, swipeTints[props.more!.tint], () => run(props.more!))}
@@ -698,7 +715,8 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
         pan={{ x: drag }} panActivation={activation()} onPanEnd={release}
         onPanStart={() => { slid = true; revealed.set(true); }}
         onTouchStartCapture={() => { slid = rest() !== 0; revealed.set(true); if (openRow && openRow !== me) openRow.close(); if (slid) settle(0); }}
-        onTouchEnd={() => { if (!slid && rest() === 0) revealed.set(false); }}>
+        onTouchEnd={() => { if (!slid && rest() === 0) revealed.set(false); }}
+        onTouchCancel={() => setTimeout(() => { if (!slid && rest() === 0) revealed.set(false); }, 100)}>
         <Slide.Provider value={{ get x() { return shown(); }, slid: () => slid }}>{props.children}</Slide.Provider>
       </View>
     </View>
