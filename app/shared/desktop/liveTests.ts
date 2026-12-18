@@ -20,6 +20,7 @@ export function liveTests(platform: Platform) {
     expect(app.count("id:first-use")).toBe(0);
     await app.press("id:connect");
     await app.clock!.runFor(1200);
+    expect(app.texts().some(text => text.includes("↓ 64 KB/s") && text.includes("↑ 4.0 KB/s"))).toBe(true);
     await app.press("label:规则");
     await app.clock!.runFor(600);
     expect(label(app, "id:plan-default")).toContain("当前");
