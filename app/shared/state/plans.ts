@@ -246,5 +246,4 @@ export function createPlans() {
   };
 }
 
-export type PlanStore = ReturnType<typeof createPlans>;
 export const planStore = createPlans();

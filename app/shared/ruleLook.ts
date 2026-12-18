@@ -36,7 +36,6 @@ const paths = {
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   routes: "M6 4v6a4 4 0 0 0 4 4h8 M14 10l4 4-4 4 M6 20v-3",
 };
-export const lookPaths = paths;
 
 /** The icons a plan of the user's can have; the default plan and a subscription's keep their own. */
 export const planIcons: Record<string, TileLook> = {

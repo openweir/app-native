@@ -8,7 +8,7 @@ import { feel, glide, refreshed, unfold } from "./feel";
 import { FieldColumn, FieldLabel } from "./FieldLabel";
 import { firstRow, readableSpan } from "./span";
 export { besideFolds, contentEdges, contentSpan, firstRow, railWidth, readableSpan, readableWidth, verticalBar } from "./span";
-import { AssistChip, floating, Gap, LargeTitle, MaterialAction, MaterialBar, MaterialButton, MaterialCell, MaterialDialog, MaterialField, PaneSelection,
+import { AssistChip, floating, Gap, LargeTitle, MaterialAction, MaterialBar, MaterialButton, MaterialCell, MaterialDialog, MaterialField,
   MaterialGroup, MaterialIcon, MaterialIconButton, MaterialMark, MaterialSwitch, MaterialTextBlock, MaterialTextButton, SegmentedButtons, symbols } from "./Material";
 
 const words = { cancel: ["取消", "Cancel"], close: ["关闭", "Close"], done: ["完成", "Done"], back: ["返回", "Back"],
@@ -247,8 +247,6 @@ export function Latency(props: { value: number | null | undefined; timeout: stri
   </If>;
 }
 
-export type RowAccessory = "open" | "closed" | "blank" | "none";
-
 export function RadioMark(props: { checked: boolean; multiple?: boolean; size?: number }) {
   if (android) return MaterialMark(props);
   return <If when={props.multiple} else={
@@ -261,50 +259,6 @@ export function RadioMark(props: { checked: boolean; multiple?: boolean; size?: 
       <If when={props.checked}><Glyph path={glyphs.check} size={Math.round((props.size ?? 22) * 0.55)} weight={3} color={token("primary-foreground")} /></If>
     </View>
   </If>;
-}
-
-export function ListRow(props: {
-  title: string; detail?: string; inset: number; header?: boolean; strong?: boolean;
-  leading?: JSX.Element; trailing?: JSX.Element; accessory?: RowAccessory; divider?: boolean;
-  onPress?: () => void; disabled?: boolean; label?: string; expanded?: boolean; selected?: boolean;
-  radio?: boolean;
-  onToggle?: () => void;
-  right?: number;
-  compact?: boolean;
-}) {
-  const accessory = () => props.accessory ?? "none";
-  const right = () => props.right ?? 16;
-  const slot = () => props.compact ? 30 : 32;
-  const textStart = () => props.inset + (accessory() !== "none" ? 22 : 0) + (props.radio ? slot() + 8 : 0) + (props.leading ? slot() + 8 : 0);
-  return <Button onPress={() => { if (props.expanded !== undefined && !props.onToggle) unfold(); props.onPress?.(); }} disabled={props.disabled || !props.onPress}
-    accessibilityLabel={props.label ?? spoken(...[props.title, props.detail].filter((part): part is string => !!part))}
-    expanded={props.expanded} selected={props.selected} android={ripple}
-    class={`${android ? "min-h-14 py-1" : props.compact ? "min-h-12 py-1" : "min-h-12 py-1"} flex-row items-center gap-2 ${tint}transition-colors duration-150 motion-reduce:transition-none ${rowSurface()}`}
-    style={{ paddingLeft: props.inset, paddingRight: right() }}>
-    <If when={props.divider}><RowDivider left={textStart()} /></If>
-    <If when={accessory() === "open" || accessory() === "closed" || accessory() === "blank"}>
-      <If when={props.onToggle && accessory() !== "blank"} else={
-        <View class="w-3.5 items-center">
-          <If when={accessory() !== "blank"}>
-            <Turn open={accessory() === "open"}><Glyph path={glyphs.forward} size={16} weight={2} color={token("faint")} /></Turn>
-          </If>
-        </View>
-      }>
-        <Button accessibilityLabel={props.expanded ? say(words.collapse) : say(words.expand)} expanded={props.expanded} onPress={() => { unfold(); props.onToggle?.(); }}
-          class="w-9 -ml-[11px] -mr-[11px] self-stretch items-center justify-center active:opacity-60">
-          <Turn open={accessory() === "open"}><Glyph path={glyphs.forward} size={16} weight={2} color={token("faint")} /></Turn>
-        </Button>
-      </If>
-    </If>
-    <If when={props.radio}><View class="items-center justify-center" style={{ width: slot() }}><RadioMark checked={!!props.selected} /></View></If>
-    <If when={props.leading}><View class="items-center justify-center" style={{ width: slot() }}>{props.leading}</View></If>
-    <View class="flex-1 gap-0.5">
-      <Text class="text-foreground line-clamp-1"
-        style={{ fontSize: props.header || props.compact || android ? 16 : 15, fontWeight: props.header || props.strong ? android ? "500" : "600" : props.leading && !props.compact ? "500" : "400" }}>{props.title}</Text>
-      <If when={props.detail}><Text class="text-muted-foreground line-clamp-1" style={{ fontSize: android ? 12 : props.compact ? fine : 11 }}>{props.detail!}</Text></If>
-    </View>
-    {props.trailing}
-  </Button>;
 }
 
 export const Surface = context<"page" | "sheet" | "glass">("page");
@@ -779,18 +733,6 @@ export function DragSlot(props: { height: number; offset: number; lifted: boolea
 
 export const cardLayout = { front: 11, column: 40, text: 54, right: 14 };
 
-export function UpdateButton(props: { label: string; updating: boolean; onPress: () => void }) {
-  if (android) return MaterialIconButton({ get label() { return props.label; }, path: glyphs.refresh, onPress: () => props.onPress(),
-    get disabled() { return props.updating; }, get spinning() { return props.updating; } });
-  return <Button accessibilityLabel={props.label} disabled={props.updating} onPress={props.onPress} class="size-8 items-center justify-center active:opacity-60">
-    <View class={props.updating ? "animate-spin" : ""}>
-      <If when={props.updating} else={<Glyph path={glyphs.refresh} size={26} weight={1.3} color={token("accent-foreground")} />}>
-        <Glyph path={glyphs.spinner} size={21} weight={1.6} color={token("accent-foreground")} />
-      </If>
-    </View>
-  </Button>;
-}
-
 export function CardRow(props: {
   title: string; detail?: string; leading?: JSX.Element;
   opened?: boolean; toggle?: () => void; chosen?: boolean; chosenLabel?: string;
@@ -834,55 +776,11 @@ export function CardRow(props: {
   </Button></View>;
 }
 
-export function CardHead(props: {
-  title: string; stats: string; opened: boolean; toggle?: () => void; chosen: boolean; chosenLabel: string;
-  choose?: () => void; open?: () => void; openLabel?: string; tags?: JSX.Element; trailing?: JSX.Element; leading?: JSX.Element;
-}) {
-  const pane = PaneSelection();
-  const showing = () => !!pane && !!props.open && pane.chosen() === props.title;
-  const openPage = () => { pane?.choose(props.title); props.open?.(); };
-  return <Button accessibilityLabel={props.title} selected={props.chosen} disabled={!props.choose && !props.open && !props.toggle}
-    onPress={() => { if (props.choose) { feel.select(); props.choose(); } else if (props.open) openPage(); else props.toggle?.(); }}
-    class={`flex-row items-center ${android ? "min-h-16 py-1" : "py-1.5 active:bg-foreground/5"}`} android={ripple}
-    style={{ paddingLeft: cardLayout.front, paddingRight: cardLayout.right, backgroundColor: showing() ? token("chip-on") : undefined }}>
-    <If when={props.leading} else={
-      <If when={props.toggle} else={<View style={{ width: cardLayout.column }} />}>
-        <Button accessibilityLabel={props.opened ? say(words.collapse) : say(words.expand)} expanded={props.opened} onPress={() => { unfold(); props.toggle?.(); }}
-          class="self-stretch items-center justify-center active:opacity-60" style={{ width: cardLayout.column }} android={{ ripple: { borderless: true, radius: 20 } }}>
-          <Disclosure open={props.opened} />
-        </Button>
-      </If>
-    }>
-      <View class="items-center justify-center" style={{ width: cardLayout.column }}>{props.leading}</View>
-    </If>
-    <View class="flex-1 gap-0.5" style={{ paddingLeft: cardLayout.text - cardLayout.front - cardLayout.column }}>
-      <View class="min-h-5 flex-row items-center gap-2">
-        <Text class="text-foreground text-[16px] line-clamp-1 shrink" style={{ fontWeight: android ? "500" : "400" }}>{props.title}</Text>
-        <If when={props.chosen}><Chip label={props.chosenLabel} tone="ok" small /></If>
-        {props.tags}
-      </View>
-      <Text class="text-muted-foreground line-clamp-1" adjustsFontSizeToFit minimumFontScale={android ? 0.8 : 0.85} style={{ fontSize: android ? 11 : 9 }}>{props.stats}</Text>
-    </View>
-    <View class="flex-row items-center ml-2">
-      {props.trailing}
-      <If when={props.open}><InfoButton label={`${props.title} ${props.openLabel ?? ""}`} onPress={openPage} /></If>
-    </View>
-  </Button>;
-}
-
 export function InfoButton(props: { label: string; onPress: () => void }) {
   if (android) return MaterialIconButton({ get label() { return props.label; }, path: glyphs.info, onPress: () => props.onPress() });
   return <Button accessibilityLabel={props.label} onPress={props.onPress} class="size-8 items-center justify-center active:opacity-60">
     <Glyph path={glyphs.info} size={23} weight={1.46} color={token("accent-foreground")} />
   </Button>;
-}
-
-export function DragHandle(props: { handlers?: TouchProps; label: string }) {
-  return <If when={props.handlers} else={<View class="w-10" />}>
-    <View {...props.handlers!} accessibilityLabel={props.label} class="w-10 self-stretch items-center justify-center pl-1">
-      <Glyph path={glyphs.grip} size={18} weight={3} color={token("faint")} />
-    </View>
-  </If>;
 }
 
 /** Rows a page that wraps another page adds after that page's own content; the pages inside it see none. */
@@ -1014,19 +912,6 @@ export function TextBlockCell(props: {
     <Input multiline class="flex-1 min-h-16 text-foreground text-[13px] font-mono" style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label} value={props.value}
       placeholder={props.placeholder} autoCapitalize="none" autoCorrect={false} onChange={({ value }) => props.onChange(value)} />
   </View>;
-}
-
-export function GlassGroup(props: { children: JSX.Element }) {
-  if (android) return <View class="flex-row items-center">{props.children}</View>;
-  return <View class="h-11 flex-row items-center px-1" style={liquid(22)}>{props.children}</View>;
-}
-
-export function BarIcon(props: { label: string; path: string; onPress: () => void; weight?: number }) {
-  if (android) return MaterialButton({ get label() { return props.label; }, onPress: () => props.onPress(), round: true,
-    children: <Glyph path={props.path} size={24} weight={2} color={token("foreground")} /> });
-  return <Button accessibilityLabel={props.label} onPress={props.onPress} class={`size-10 rounded-full items-center justify-center ${press}`}>
-    <Glyph path={props.path} size={21} weight={props.weight ?? 2.1} color={token("foreground")} />
-  </Button>;
 }
 
 export interface Choice {

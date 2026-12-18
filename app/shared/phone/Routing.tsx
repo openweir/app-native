@@ -2,7 +2,7 @@ import { cleanup, signal, token, View } from "nsh";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
 import { createFeedback, Feedback } from "../../ui/Feedback";
-import { BarAction, Cell, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageFoot, PageTail, RowMenu, SwipeRow } from "../../ui/Mobile";
+import { Cell, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageFoot, PageTail, RowMenu, SwipeRow } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { LiveGroupPage } from "../home/LiveNodes";
 import { NodeGroupPage } from "../home/MobileNodes";

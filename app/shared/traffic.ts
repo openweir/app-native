@@ -20,7 +20,6 @@ function rateParts(bytesPerSecond: number): [string, "K" | "M"] {
 }
 export const shortRate = (bytesPerSecond: number) => rateParts(bytesPerSecond).join("");
 export const longRate = (bytesPerSecond: number) => { const [number, unit] = rateParts(bytesPerSecond); return `${number} ${unit}B/s`; };
-export const idleRate = (bytesPerSecond: number) => rateParts(bytesPerSecond)[0] === "0";
 export function day(seconds: number) {
   const date = new Date(seconds * 1000);
   const two = (value: number) => String(value).padStart(2, "0");
@@ -33,9 +32,6 @@ export function usageOf(upload: number, download: number, total: number, expires
   return { upload: upload * GB, download: download * GB, total: total * GB, expire: expires ? Date.parse(`${expires}T00:00:00`) / 1000 : 0 };
 }
 
-export function fileLine(updated: number, size: number, words: { updated: string; size: string }) {
-  return `${words.updated}:${day(updated)},${words.size}:${bytes(size)}`;
-}
 export function utf8Size(text: string) {
   let size = 0;
   for (const letter of text) {

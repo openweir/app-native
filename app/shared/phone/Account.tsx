@@ -109,17 +109,6 @@ export function ProviderStack(props: { size: number }) {
   </View>;
 }
 
-export function ProviderAccounts(props: { add: () => void }) {
-  return <Button accessibilityLabel={t.login} onPress={props.add} class="mx-4 mb-5 rounded-2xl bg-list px-4 py-3.5 flex-row items-center gap-3 active:bg-foreground/5">
-    <IconTile path={glyphs.person} tint={token("primary")} size={40} />
-    <View class="flex-1">
-      <Text class="text-foreground text-[17px] font-semibold">{t.login}</Text>
-      <Text class="text-muted-foreground text-[13px]">{w.intro}</Text>
-    </View>
-    <Glyph path={glyphs.forward} size={14} weight={2.4} color={token("faint")} />
-  </Button>;
-}
-
 export function Directory(props: { root?: boolean; bottom: number; push: (route: AccountRoute) => void; back?: () => void; subscriptions?: () => void }) {
   const insets = PageInsets();
   const list = signal<Provider[] | null>(null);

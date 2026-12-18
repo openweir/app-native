@@ -343,5 +343,4 @@ export function createNetworks() {
   };
 }
 
-export type NetworkStore = ReturnType<typeof createNetworks>;
 export const networkStore = createNetworks();

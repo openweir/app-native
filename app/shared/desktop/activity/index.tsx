@@ -10,7 +10,6 @@ import { Table, TableSkeleton, type TableColumn } from "../../../ui/DesktopTable
 import { confirmAction } from "../../../ui/Feedback";
 import { levels, type Connection, type LogEntry } from "../../fixtures/activity";
 import { activityLogging } from "../../state/activity";
-import { planStore } from "../../state/plans";
 import { common, language, say } from "../../strings/feedback";
 import type { DesktopApp } from "../app";
 import { createActivityState, hostOf, type ActivityState, type Protocol, type SortKey } from "./state";

@@ -51,8 +51,6 @@ const en: typeof zh = {
 
 export const subscriptionStrings = { zh, en };
 
-export const hourChoices = (current?: number) => [...new Set([1, 6, 12, 24, ...(current && current > 0 ? [current] : [])])].sort((a, b) => a - b);
-
 const phoneZh = {
   title: "订阅", count: (count: number) => `${count} 份外部订阅`, external: "订阅", add: "添加", scanLabel: "扫码添加",
   provider: "添加服务商…", link: "从链接导入…", file: "导入文件…", text: "导入节点…",
