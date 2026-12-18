@@ -274,7 +274,6 @@ function Strip(props: { tone: "warn" | "info"; title: string; body?: string; act
 function ConnectButton(props: { testID: string; label: string; status: string; busy?: boolean; disabled?: boolean; danger?: boolean; primary?: boolean; onPress: () => void }) {
   return <View accessibilityLiveRegion="polite">
     <Button id={props.testID} size="large" wide variant={props.primary ? "primary" : props.danger ? "stop" : "secondary"} icon={props.busy ? "refresh" : "power"}
-      describe={spoken(props.status, props.label)} label={props.label} disabled={props.disabled} onPress={props.onPress}
-      caption={props.label} />
+      describe={spoken(props.status, props.label)} label={props.label} disabled={props.disabled} onPress={props.onPress} fade />
   </View>;
 }
