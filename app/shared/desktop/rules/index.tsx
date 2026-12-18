@@ -93,7 +93,8 @@ function PlanPage(props: { page: RulesPage; fold: boolean }) {
           <Label tone="muted">{t.plan}</Label>
           <Select id="plan-picker" label={t.plan} value={store.current()} onChange={page.use} width={180}
             options={sortedPlans(page).map(plan => ({ value: plan.id, label: page.nameOf(plan.id) }))} />
-          <MenuButton iconOnly id="plan-menu" label={t.planMenu} items={() => planItems(page, store.current())} />
+          <MenuButton iconOnly id="plan-menu" label={t.planMenu}
+            items={() => [{ label: t.newPlan, onSelect: () => page.naming.set("new") }, { type: "separator" }, ...planItems(page, store.current())]} />
         </View>
       </If>
       <If when={page.tab() === "rules"}><RulesView page={page} /></If>
