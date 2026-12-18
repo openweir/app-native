@@ -1,9 +1,8 @@
 import { cleanup, signal, token, View } from "nsh";
-import { ContextMenu } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
 import { createFeedback, Feedback } from "../../ui/Feedback";
-import { BarAction, Cell, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageFoot, PageTail, SwipeRow } from "../../ui/Mobile";
+import { BarAction, Cell, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageFoot, PageTail, RowMenu, SwipeRow } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { LiveGroupPage } from "../home/LiveNodes";
 import { NodeGroupPage } from "../home/MobileNodes";
@@ -104,7 +103,7 @@ export function PlanPage(props: { back: () => void; bottom: number; skin: Skin; 
           const source = () => subscriptionStore.listSubscriptions().find(row => row.id === plan().source?.id && row.kind === "link");
           const renew = () => plan().builtin ? () => void checkTemplate(feedback) : source() ? () => void subscriptionStore.update(source()!) : null;
           return <SwipeRow lead={renew() ? [{ label: t.renew, describe: `${planTitle(plan())} ${t.renew}`, tint: "blue", onPress: renew()! }] : undefined}>
-            <ContextMenu title={planTitle(plan())} items={items()} onSelect={({ id }) => select(plan().id, id)}
+            <RowMenu title={planTitle(plan())} items={items()} onSelect={id => select(plan().id, id)}
               trigger={<Cell testID={`plan-${plan().id}`} title={planTitle(plan())} tile={<PlanTile plan={plan()} />} divider={index() > 0}
                 selected={chosen()} label={[planTitle(plan()), planNote(plan()), chosen() ? t.inUse : ""].filter(Boolean).join("，")}
                 onPress={() => { if (!chosen()) { feel.select(); void store.use(plan().id); } }}

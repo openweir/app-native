@@ -110,7 +110,7 @@ export function MaterialCell(props: {
   const below = () => !!props.value && !props.note;
   const pane = PaneSelection();
   const chosen = () => !!pane && !!props.onPress && pane.chosen() === props.title;
-  const press = rowPress(() => { pane?.choose(props.title); props.onPress?.(); });
+  const press = rowPress(() => { pane?.choose(props.title); props.onPress?.(); }).press;
   const body = () => <>
     <If when={props.divider}><Gap /></If>
     <If when={props.mark}><View class="w-6 items-center justify-center">{props.mark}</View></If>
