@@ -20,11 +20,13 @@ struct Rates(HashMap<String, Window>);
 
 impl Rates {
     fn track(&mut self, connections: Vec<Connection>, now: Instant) -> Vec<ConnectionRow> {
-        let mut old = std::mem::take(&mut self.0);
+        let mut old = std::mem::replace(&mut self.0, HashMap::with_capacity(connections.len()));
         connections
             .into_iter()
             .map(|flow| {
-                let mut window = old.remove(&flow.id).unwrap_or_default();
+                let (key, mut window) = old
+                    .remove_entry(&flow.id)
+                    .unwrap_or_else(|| (flow.id.clone(), Window::new()));
                 if window.len() == 4 {
                     window.pop_front();
                 }
@@ -38,7 +40,7 @@ impl Rates {
                         0
                     }
                 };
-                self.0.insert(flow.id.clone(), window);
+                self.0.insert(key, window);
                 ConnectionRow {
                     id: flow.id,
                     host: flow.host,
@@ -208,13 +210,12 @@ impl Buffer {
         let next_seq = self.cursor().seq;
         let first = self.lines.front().map_or(self.next, |line| line.seq);
         let needle = query.trim().to_lowercase();
+        let offset = |seq: u64| seq.saturating_sub(first).min(self.lines.len() as u64) as usize;
         let rows = self
             .lines
-            .iter()
+            .range(offset(since.min(next_seq))..offset(next_seq))
             .filter(|line| {
-                line.seq >= since
-                    && line.seq < next_seq
-                    && line.level as u8 >= level as u8
+                line.level as u8 >= level as u8
                     && (needle.is_empty() || line.message.to_lowercase().contains(&needle))
             })
             .cloned()

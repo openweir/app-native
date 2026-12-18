@@ -322,3 +322,19 @@ async fn repeated_hidden_log_reads() {
     );
     assert_eq!(host.count("poll_logs"), 60);
 }
+
+#[test]
+fn log_cursors_outside_the_retained_window_are_clamped() {
+    let mut buffer = lines();
+    let cursor = buffer.next;
+    buffer.paused_at = Some(cursor);
+    buffer.extend(vec![entry(Info, "new"); LIMIT + 1]);
+    let old = buffer.page(0, Debug, "");
+    assert!(old.rows.is_empty() && old.truncated);
+    assert_eq!(old.next_seq, cursor);
+    buffer.paused_at = None;
+    let ahead = buffer.page(u64::MAX, Info, "");
+    assert!(ahead.rows.is_empty() && !ahead.truncated);
+    assert_eq!(ahead.next_seq, buffer.next);
+    assert_eq!(buffer.page(buffer.next - 2, Info, "new").rows.len(), 2);
+}
