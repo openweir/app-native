@@ -201,11 +201,12 @@ function GroupMembers(props: GroupMembersProps & {
   const text = () => props.text ?? "";
   const chosenRow = (row: LiveRegion) => home.regionChosenIn(props.group, row);
   const lead = untracked(() => leadRegion(props.group, chosenRow));
-  const layout = () => groupLayout(props.group, lead);
+  const unfolded = lead?.open ? lead.code : null;
+  const layout = () => groupLayout(props.group, lead?.code ?? null);
   const opened = signal<Record<string, boolean>>({});
   const shown = () => layout().regions.map(row => ({ row, nodes: text() ? row.nodes.filter(server => props.matches?.(row, server) ?? true) : row.nodes }))
     .filter(item => item.nodes.length > 0);
-  const isOpen = (row: LiveRegion) => row.own && (!!text() || (opened()[row.region.code] ?? row.region.code === lead));
+  const isOpen = (row: LiveRegion) => row.own && (!!text() || (opened()[row.region.code] ?? row.region.code === unfolded));
   effect(() => {
     if (text()) return;
     for (const row of layout().regions) if (lone(row) || isOpen(row)) untracked(() => void home.testRegion(row));
