@@ -104,7 +104,7 @@ function Networks(props: { page: RulesPage }) {
     { label: network.enabled ? t.turnOff : t.turnOn, onSelect: () => networkStore.setEnabled(network.id, !network.enabled) },
     ...(network.kind === "tailscale" ? [{ label: `${t.resetIdentity}…`, onSelect: () => void resetIdentity(network) }] : []),
     { type: "separator" },
-    { label: `${t.delete}…`, onSelect: () => void removeNetwork(network) },
+    { label: `${t.delete}…`, destructive: true, onSelect: () => void removeNetwork(network) },
   ];
   const tone = (status: Network["status"]) => status === "online" ? "ok" : status === "waiting" ? "warn" : status === "off" ? "idle" : "info";
   return <Section title={t.networks} note={t.networksNote} list>

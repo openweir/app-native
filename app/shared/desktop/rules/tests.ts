@@ -269,6 +269,17 @@ export function rulesTests(platform: Platform) {
     expect(app.count("text:分流模板已是最新。")).toBe(0);
   });
 
+  test("rules: in a narrow window the plan menu still starts a new plan", async () => {
+    const app = await open("./App.tsx", { platform, width: 760, height: 820, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true } } });
+    await app.press("label:规则");
+    await app.clock!.runFor(600);
+    expect(app.count("id:plan-list")).toBe(0);
+    await app.press("id:plan-menu");
+    expect(app.menu()?.[0]?.label).toBe("新建方案…");
+    await app.chooseMenuItem("新建方案…");
+    await app.waitFor("id:plan-dialog");
+  });
+
   test("rules: the rule route opens the new rule filled in, the rule going first", async () => {
     const app = await open("../shared/desktop/rules/routeHarness.tsx", { platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, host: { params: { samples: true } } });
     await app.press("id:route-domain");
