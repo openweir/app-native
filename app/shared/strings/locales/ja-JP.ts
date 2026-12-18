@@ -718,7 +718,6 @@ export default {
   "No updates needed": "更新は不要",
   "Last update failed": "前回の更新に失敗しました",
   "The link may have expired": "リンクの有効期限が切れている可能性があります",
-  "Subscription Details": "サブスクリプションの詳細",
   "Edit Override": "オーバーライドを編集",
   "Edit Name and Address": "名前とアドレスを編集",
   "Edit Name and Address…": "名前とアドレスを編集…",

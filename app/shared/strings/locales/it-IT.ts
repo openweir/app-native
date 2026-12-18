@@ -718,7 +718,6 @@ export default {
   "No updates needed": "Nessun aggiornamento necessario",
   "Last update failed": "Ultimo aggiornamento non riuscito",
   "The link may have expired": "Il link potrebbe essere scaduto",
-  "Subscription Details": "Dettagli abbonamento",
   "Edit Override": "Modifica override",
   "Edit Name and Address": "Modifica nome e indirizzo",
   "Edit Name and Address…": "Modifica nome e indirizzo…",
