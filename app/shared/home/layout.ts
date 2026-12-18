@@ -20,9 +20,16 @@ export function groupLayout(group: LiveGroup | undefined, lead: string | null): 
   return { members, regions, exits };
 }
 
-export function leadRegion(group: LiveGroup | undefined, chosen: (row: LiveRegion) => boolean): string | null {
+export interface Lead { code: string; open: boolean }
+
+/** The region listed first: the one chosen whole, else the one holding the node in use. It starts open
+ * to show that node, and shut when what the group chose is the region's own region group, unless it is
+ * the group's only region. */
+export function leadRegion(group: LiveGroup | undefined, chosen: (row: LiveRegion) => boolean): Lead | null {
   const row = group?.regions.find(item => chosen(item) || item.own && item.nodes.some(node => node.name === group.now));
-  return row?.region.code ?? null;
+  if (!row) return null;
+  const only = group!.regions.filter(item => item.own).length === 1;
+  return { code: row.region.code, open: only || row.via === null || !chosen(row) };
 }
 
 const kindNames: Record<string, readonly [string, string]> = {

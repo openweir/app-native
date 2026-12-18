@@ -287,6 +287,36 @@ export function liveTests(platform: Platform) {
     expect(app.count("text:1 个结果")).toBe(0);
   });
 
+  test("live: a region chosen through its region group starts shut; the region of a node chosen on its own starts open", async () => {
+    const app = await launch(platform, { regionGroups: true });
+    await app.clock!.runFor(600);
+    const singapore = "label:Singapore，2 个节点，64 ms";
+    const second = "label:Singapore 02，Trojan，88 ms";
+    const reopen = async () => {
+      const labels: string[] = [];
+      const walk = (node: AccessibilityNode) => { if (node.label?.startsWith("Proxy，")) labels.push(node.label); node.children.forEach(walk); };
+      walk(app.accessibility()!);
+      expect(labels.length).toBe(1);
+      await app.press(`label:${labels[0]}`);
+      await app.clock!.runFor(300);
+      await app.press(`label:${labels[0]}`);
+      await app.clock!.runFor(300);
+    };
+    await app.press(singapore);
+    await app.clock!.runFor(2000);
+    await reopen();
+    expect(app.accessibility(singapore)?.selected).toBe(true);
+    expect(app.count("label:展开Singapore的节点")).toBe(1);
+    expect(app.count(second)).toBe(0);
+    await app.press("label:展开Singapore的节点");
+    await app.clock!.runFor(300);
+    await app.press(second);
+    await app.clock!.runFor(2000);
+    await reopen();
+    expect(app.count("label:收起Singapore的节点")).toBe(1);
+    expect(app.accessibility(second)?.selected).toBe(true);
+  });
+
   test("live: 全局 first tests and picks the fastest node, then keeps the node chosen; the list counts its groups and nodes", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);

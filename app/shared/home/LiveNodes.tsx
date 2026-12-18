@@ -155,12 +155,13 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
   const opened = signal<Record<string, boolean>>({});
   const chosenRow = (row: LiveRegion) => !!group() && home.regionChosenIn(group()!, row);
   const lead = untracked(() => leadRegion(group(), chosenRow));
-  const layout = () => groupLayout(group(), lead);
+  const unfolded = lead?.open ? lead.code : null;
+  const layout = () => groupLayout(group(), lead?.code ?? null);
   const text = () => query().trim().toLowerCase();
   const matches = (row: LiveRegion, server: Node) => `${row.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text());
   const shown = () => layout().regions.map(row => ({ row, nodes: text() ? row.nodes.filter(server => matches(row, server)) : row.nodes }))
     .filter(item => item.nodes.length > 0);
-  const isOpen = (row: LiveRegion) => row.own && (!!text() || (opened()[row.region.code] ?? row.region.code === lead));
+  const isOpen = (row: LiveRegion) => row.own && (!!text() || (opened()[row.region.code] ?? row.region.code === unfolded));
   const toggle = (row: LiveRegion) => { feel.select(); opened.update(previous => ({ ...previous, [row.region.code]: !isOpen(row) })); };
   effect(() => {
     if (text()) return;
