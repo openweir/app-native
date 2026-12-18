@@ -536,14 +536,9 @@ export function NodesImportPage(props: { prefill: string; back: () => void; bott
     <CollapsingPage title={t.textTitle} back={props.back} bottom={props.bottom} actions={
       <BarAction testID="import-nodes" label={t.importAction} onPress={() => void confirm()} disabled={found().length === 0} busy={busy()} />
     }>
-      <Group title={t.lines}>
-        <View>
-          <Input multiline class="h-[148px] px-4 py-3 text-foreground text-[13px] font-mono" accessibilityLabel={t.lines}
-            autoCapitalize="none" value={text()} onChange={({ value }) => { text.set(value); error.set(""); }} />
-          <If when={!text()}>
-            <View class="absolute right-2.5 bottom-2.5"><PillButton label={t.pasteShort} icon={glyphs.paste} onPress={() => void paste()} /></View>
-          </If>
-        </View>
+      <Group>
+        <TextBlockCell label={t.nodesRow} value={text()} placeholder={t.lines} height={128} onChange={value => { text.set(value); error.set(""); }}
+          accessory={<If when={!text()}><PillButton label={t.pasteShort} icon={glyphs.paste} onPress={() => void paste()} /></If>} />
       </Group>
       <ErrorNote text={error()} />
       <If when={found().length > 0}>

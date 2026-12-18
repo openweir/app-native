@@ -272,15 +272,17 @@ export function MaterialField(props: {
 
 export function MaterialTextBlock(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
+  height?: number; accessory?: JSX.Element;
 }) {
   const focused = signal(false);
   return <View class="pl-4 pr-4 py-3 flex-row items-start gap-4">
     <If when={props.divider}><Gap /></If>
     <FieldLabel text={props.label} class={`text-[16px] leading-6 ${focused() ? "text-accent-foreground" : "text-foreground"}`} />
     <Input multiline class="flex-1 min-h-16 text-foreground text-[14px] font-mono" accessibilityLabel={props.label} value={props.value}
-      style={{ placeholderColor: token("faint") }}
+      style={{ placeholderColor: token("faint"), ...(props.height ? { minHeight: props.height } : {}) }}
       placeholder={props.placeholder} autoCapitalize="none" autoCorrect={false} onChange={({ value }) => props.onChange(value)}
       onFocus={() => focused.set(true)} onBlur={() => focused.set(false)} />
+    <View class="absolute right-3 bottom-3">{props.accessory}</View>
     <View class="absolute left-0 right-0 bottom-0 h-0.5 bg-primary" style={{ opacity: focused() ? 1 : 0,
       transitionProperty: "opacity", transitionDuration: reduceMotion() ? 0 : motion.effect }} />
   </View>;
