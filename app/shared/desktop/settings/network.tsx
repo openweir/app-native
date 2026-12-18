@@ -93,7 +93,7 @@ export function DnsPage(props: { app: DesktopApp }) {
   function menu(list: DnsList, index: number) {
     void Menu.popup([
       { label: t.edit, onSelect: () => edit(list, index) },
-      { label: t.delete, disabled: !removable(list), onSelect: () => void remove(list, index) },
+      { label: t.delete, destructive: true, disabled: !removable(list), onSelect: () => void remove(list, index) },
     ]);
   }
   function saveRange() {

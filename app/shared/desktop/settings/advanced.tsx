@@ -94,7 +94,7 @@ export function Advanced(props: { app: DesktopApp }) {
           <Button size={rowButton} label={t.fromCloud} disabled={busy() || !hasCloud()} onPress={() => void startRestore(props.app, "cloud")} />
           <MenuButton iconOnly id="settings-cloud-more" label={t.more(cloudName)} items={() => [
             os === "macos" ? { label: t.turnOff, disabled: busy(), onSelect: () => void s.session(false) } : { label: t.signOut, disabled: busy(), onSelect: () => void s.session(false) },
-            { label: t.removeCloud, disabled: busy() || !hasCloud(), onSelect: () => void s.remove() },
+            { label: t.removeCloud, destructive: true, disabled: busy() || !hasCloud(), onSelect: () => void s.remove() },
           ]} />
         </Row>}
       </If>
