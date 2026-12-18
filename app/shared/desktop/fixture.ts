@@ -48,6 +48,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
         return { matched: index < 2, index, kind: ["DomainSuffix", "IPCIDR", "Match"][index], payload: "", target: index === 1 ? "DIRECT" : target,
           chain: index === 1 ? ["DIRECT"] : [target, route()?.now ?? ""], resolvedIp: "" };
       },
+      ruleSets: () => base.Routing.ruleSets(),
     },
     Settings: {
       ...base.Settings,
