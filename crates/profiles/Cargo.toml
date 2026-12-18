@@ -30,6 +30,8 @@ fancy-regex = "0.20"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+bytes.workspace = true
+http-body = "1"
 http = "1"
 testkit.workspace = true
 tempfile = "3"

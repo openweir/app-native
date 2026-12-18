@@ -273,11 +273,18 @@ impl HttpProviderApi {
             headers,
             scrub,
         };
-        let reply = self
-            .client
-            .send(request, &policy)
-            .await
-            .map_err(|failure| error(Unreachable, failure.code()))?;
+        let reply = if download {
+            self.client
+                .download(
+                    request,
+                    &policy,
+                    tokio::time::Instant::now() + policy.timeout,
+                )
+                .await
+        } else {
+            self.client.send(request, &policy).await
+        }
+        .map_err(|failure| error(Unreachable, failure.code()))?;
         match (endpoint, reply.status) {
             (Endpoint::Captcha, 404) | (Endpoint::SignOut(_), 401) => Ok(reply),
             (_, 200) if reply.truncated => Err(error(

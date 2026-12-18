@@ -18,7 +18,7 @@ const (
 
 const (
 	HeaderSize       = 12
-	MaxRequestBytes  = 16 << 20
+	MaxRequestBytes  = 21 << 20
 	MaxResponseBytes = 8 << 20
 )
 

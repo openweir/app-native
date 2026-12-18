@@ -98,3 +98,17 @@ func TestSkipKeepsTheHeadAndFindsTheNextFrame(t *testing.T) {
 		t.Fatalf("truncated skip = %v, want io.ErrUnexpectedEOF", err)
 	}
 }
+
+func TestSubscriptionRequestLimit(t *testing.T) {
+	const limit = 21 << 20
+	for _, size := range []uint32{20 << 20, limit, limit + 1} {
+		n, err := ReadHeader(bytes.NewReader(header(t, KindRequest, size)), KindRequest)
+		if size > limit {
+			if !errors.Is(err, ErrInvalidHeader) {
+				t.Fatalf("accepted request of %d bytes", size)
+			}
+		} else if err != nil || n != int(size) {
+			t.Fatalf("request of %d bytes: got %d, %v", size, n, err)
+		}
+	}
+}

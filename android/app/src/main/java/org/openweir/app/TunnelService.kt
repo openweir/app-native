@@ -81,7 +81,7 @@ class TunnelService : VpnService() {
         var preparing = false
         try {
             socket.transfer(data.getLong("deadline")) { input, output ->
-                val bytes = input.frame(16 shl 20)
+                val bytes = input.frame(21 shl 20)
                 val reply = when (operation) {
                     "prepare" -> {
                         if (tun == null) {
