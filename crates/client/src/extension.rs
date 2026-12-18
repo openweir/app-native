@@ -35,6 +35,7 @@ pub(crate) mod abi {
         MANAGER_UNREACHABLE = 10,
         MANAGER_BUSY = 11,
         MANAGER_CANCELLED = 12,
+        MANAGER_TOO_LARGE = 13,
         TUNNEL_NOT_CONFIGURED = 0,
         TUNNEL_INVALID = 1,
         TUNNEL_DISCONNECTED = 2,

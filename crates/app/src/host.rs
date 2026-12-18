@@ -5,13 +5,23 @@ use client::{ErrorCode, KernelError};
 struct ManagerCloud(Arc<client::ManagerLibrary>);
 
 #[cfg(all(feature = "apple-manager", target_os = "macos"))]
+fn cloud_error(error: client::TransportError) -> backup::BackupError {
+    use backup::BackupError;
+    match error.code() {
+        "too_large" => BackupError::TooLarge,
+        "backup_missing" => BackupError::NotFound,
+        "not_signed_in" => BackupError::NotSignedIn,
+        "cloud_full" => BackupError::Full,
+        "cloud_unreachable" => BackupError::Unreachable,
+        _ => BackupError::Unavailable,
+    }
+}
+
+#[cfg(all(feature = "apple-manager", target_os = "macos"))]
 #[async_trait::async_trait]
 impl ICloudLibrary for ManagerCloud {
     async fn status(&self) -> Result<Option<String>, backup::BackupError> {
-        self.0
-            .icloud_status()
-            .await
-            .map_err(|_| backup::BackupError::Unavailable)
+        self.0.icloud_status().await.map_err(cloud_error)
     }
     async fn save(&self, data: Vec<u8>) -> Result<String, backup::BackupError> {
         let info = backup::Snapshot::decode(&data)?.info();
@@ -19,14 +29,10 @@ impl ICloudLibrary for ManagerCloud {
         self.0
             .icloud_save_with_info(data, metadata.to_string())
             .await
-            .map_err(|_| backup::BackupError::Unavailable)
+            .map_err(cloud_error)
     }
     async fn list(&self) -> Result<Vec<backup::BackupEntry>, backup::BackupError> {
-        let records = self
-            .0
-            .icloud_records()
-            .await
-            .map_err(|_| backup::BackupError::Unavailable)?;
+        let records = self.0.icloud_records().await.map_err(cloud_error)?;
         let mut entries = Vec::new();
         for (id, metadata) in records {
             let value: serde_json::Value = serde_json::from_str(&metadata).unwrap_or_default();
@@ -54,16 +60,10 @@ impl ICloudLibrary for ManagerCloud {
         Ok(entries)
     }
     async fn download(&self, id: &str) -> Result<Vec<u8>, backup::BackupError> {
-        self.0
-            .icloud_download(id)
-            .await
-            .map_err(|_| backup::BackupError::Unavailable)
+        self.0.icloud_download(id).await.map_err(cloud_error)
     }
     async fn delete(&self, id: &str) -> Result<(), backup::BackupError> {
-        self.0
-            .icloud_delete(id)
-            .await
-            .map_err(|_| backup::BackupError::Unavailable)
+        self.0.icloud_delete(id).await.map_err(cloud_error)
     }
 }
 
