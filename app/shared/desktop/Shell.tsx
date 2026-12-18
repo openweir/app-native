@@ -17,7 +17,7 @@ import { RulesTab } from "./rules";
 import { SettingsTab } from "./settings";
 import { shell } from "./strings";
 import { desktopName } from "../../ui/look";
-import { openTrayFlyout } from "./TrayFlyout";
+import { flyoutOpen, openTrayFlyout } from "./TrayFlyout";
 import { SubscriptionsTab } from "./subscriptions";
 import { nodeLabel } from "../home/label";
 import { appUpdate } from "../state/appUpdate";
@@ -45,6 +45,17 @@ function trayIcon(phase: string, waiting: boolean) {
   return svg(`<path d="${markPath}" fill="${ink}" opacity="${faint && !dot ? 0.5 : 1}"/>${dot ? `<circle cx="84" cy="84" r="14" fill="${os === "macos" ? "black" : dot}"/>` : ""}`);
 }
 
+/** A rate in at most five characters, as the iOS Dynamic Island shows it: 512B, 2.4K, 128K, 1.2M. */
+function shortRate(bytes: number) {
+  if (bytes < 1000) return `${Math.max(0, Math.round(bytes))}B`;
+  const units = ["K", "M", "G"];
+  let value = bytes / 1024, unit = 0;
+  while (Math.round(value) >= 1000 && unit < units.length - 1) { value /= 1024; unit++; }
+  const tenths = Math.round(value * 10);
+  const number = value < 10 ? (tenths === 100 ? "10" : `${Math.floor(tenths / 10)}.${tenths % 10}`) : `${Math.min(Math.round(value), 9999)}`;
+  return number + units[unit];
+}
+
 export function useSystem(app: DesktopApp) {
   appUpdate.start(updateEvery);
   let pending: Promise<"quit" | "cancelled"> | undefined;
@@ -68,6 +79,13 @@ export function useSystem(app: DesktopApp) {
   const toggleLabel = computed(() => home.phase() === "on" ? shell.disconnect : home.phase() === "connecting" ? shell.cancel : home.phase() === "failed" ? shell.retry : shell.connect);
   const detail = computed(() => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${nodeLabel(home.node().name)}`);
   const status = computed(() => home.phase() === "on" && home.mode() === "direct" ? zh.modes.direct : zh.title[home.phase()]);
+  const ratesShown = computed(() => os !== "windows" && app.settings.prefs().tray && app.settings.prefs().trayRates);
+  const rates = computed(() => {
+    if (!ratesShown() || home.phase() !== "on") return "";
+    const { down, up } = home.traffic().bytesPerSecond;
+    const pad = (text: string) => text.padStart(5, "\u2007");
+    return `↓${pad(shortRate(down))} ↑${pad(shortRate(up))}`;
+  });
   const modes = (): MenuItem[] => (Object.keys(zh.modes) as (keyof typeof zh.modes)[]).map(mode => ({
     label: zh.modes[mode], checked: home.mode() === mode, onSelect: () => home.mode.set(mode),
   }));
@@ -106,6 +124,7 @@ export function useSystem(app: DesktopApp) {
   effect(() => Tray.set(!app.settings.prefs().tray ? null : {
     icon: trayIcon(home.phase(), app.authorizing() || app.offline()),
     tooltip: shell.trayTitle(status(), home.phase() === "on" || home.phase() === "connecting" ? detail() : zh.unprotected),
+    title: rates() ? [{ text: rates() }] : undefined,
     menu: [
       { label: shell.trayTitle(status(), home.phase() === "on" || home.phase() === "connecting" ? detail() : zh.unprotected), disabled: true },
       { label: toggleLabel(), disabled: home.phase() === "disconnecting", onSelect: home.activate },
@@ -121,6 +140,7 @@ export function useSystem(app: DesktopApp) {
   const pageOf = { 0: "home", 1: "home", 2: "activity", 4: "profiles", 5: "settings" } as const;
   effect(() => business()?.App.setPage(pageOf[home.tab() as Entry] ?? "home"));
   effect(() => (business() as DesktopBusiness | null)?.Desktop?.setTrayAvailable(app.settings.prefs().tray));
+  effect(() => (business() as DesktopBusiness | null)?.Desktop?.setTrayRates(ratesShown() || flyoutOpen()));
 
   const background = () => app.settings.prefs().background;
   effect(() => {

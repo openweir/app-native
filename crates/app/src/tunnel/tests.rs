@@ -987,10 +987,25 @@ async fn hidden_the_status_is_read_less_often_but_the_uptime_still_counts() {
     app.tunnel.refresh().await.unwrap();
     assert_eq!(start, snapshot(&app).started_at_ms);
     assert_eq!(
-        pace(false, Phase::Connected, false),
+        pace(false, false, false, Phase::Connected, false),
         Duration::from_secs(30)
     );
-    assert_eq!(pace(true, Phase::Connected, false), Duration::from_secs(1));
+    assert_eq!(
+        pace(true, false, false, Phase::Connected, false),
+        Duration::from_secs(1)
+    );
+    assert_eq!(
+        pace(false, true, false, Phase::Connected, false),
+        Duration::from_secs(1)
+    );
+    assert_eq!(
+        pace(false, true, true, Phase::Connected, false),
+        Duration::from_secs(5)
+    );
+    assert_eq!(
+        pace(false, true, false, Phase::Idle, false),
+        Duration::from_secs(30)
+    );
 }
 #[tokio::test]
 async fn session_tracks_the_traffic_history() {

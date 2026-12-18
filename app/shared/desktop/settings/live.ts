@@ -11,12 +11,13 @@ const unsupported = () => new BusinessError("unsupported_method");
 const versions = signal<Api.Versions | null>(null);
 export const liveKernel = () => versions()?.core.split("+")[0];
 
-type DesktopPreferences = Pick<Preferences, "tray" | "auto" | "frequency" | "refresh">;
-const keys = ["tray", "auto", "frequency", "refresh"] as const;
-const desktopDefaults: DesktopPreferences = { tray: os !== "linux", auto: defaults.auto, frequency: defaults.frequency, refresh: defaults.refresh };
+type DesktopPreferences = Pick<Preferences, "tray" | "trayRates" | "auto" | "frequency" | "refresh">;
+const keys = ["tray", "trayRates", "auto", "frequency", "refresh"] as const;
+const desktopDefaults: DesktopPreferences = { tray: os !== "linux", trayRates: defaults.trayRates, auto: defaults.auto, frequency: defaults.frequency, refresh: defaults.refresh };
 function restored(stored: Record<string, unknown>): DesktopPreferences {
   return {
     tray: typeof stored.tray === "boolean" ? stored.tray : desktopDefaults.tray,
+    trayRates: typeof stored.trayRates === "boolean" ? stored.trayRates : desktopDefaults.trayRates,
     auto: typeof stored.auto === "boolean" ? stored.auto : desktopDefaults.auto,
     frequency: stored.frequency === "weekly" || stored.frequency === "daily" ? stored.frequency : desktopDefaults.frequency,
     refresh: stored.refresh === "six" || stored.refresh === "daily" ? stored.refresh : desktopDefaults.refresh,

@@ -45,7 +45,7 @@ export const regionNamed = (name: string) => regions.find(region => name.include
 export const usage = { used: 128.85, total: 644.25 };
 export const traffic = {
   elapsed: "01:24:08", down: "12.4 MB/s", up: "860 KB/s", total: "5.2 GB",
-  received: "4.9 GB", sent: "327 MB",
+  received: "4.9 GB", sent: "327 MB", bytesPerSecond: { down: 13002342, up: 880640 },
   samples: [2, 4, 3, 8, 6, 7, 4, 10, 9, 14, 8, 5, 7, 11, 9, 12.4].map((down, index) => ({
     down, up: [0.5, 1, 1.2, 0.7, 1.5, 0.8, 1.6, 0.86][index % 8],
   })),
