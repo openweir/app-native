@@ -33,6 +33,7 @@ export function ServerHeader(props: { home: HomeState; header?: boolean; app?: D
   const detail = () => !hasProfile() ? "" : nodeSummary({
     mode: props.home.mode(), testing: busy(), progress: props.home.delayProgress(),
     groups: live() ? props.home.listedGroups().length : zh.groups.length, nodes: live() ? props.home.nodes().length : nodes.length,
+    tested: props.home.testedMinutes(),
   });
   function switchSubscription() {
     const items: MenuItem[] = profiles().map(item => ({ label: item.title, checked: isUsed(item.key), onSelect: () => useProfile(item.key) }));

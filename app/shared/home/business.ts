@@ -211,6 +211,20 @@ export function createBusinessHome() {
   const testedAt = new Map<string, number>();
   const keptTimes = computed(() => new Map(panel().groups.flatMap(group => group.regions.flatMap(row => row.nodes.map(node => [node.name, node.testedAt ?? 0] as const)))));
   const stale = (name: string) => Date.now() - Math.max(testedAt.get(name) ?? 0, keptTimes().get(name) ?? 0) > 5 * 60_000;
+  const minute = signal(0);
+  effect(() => {
+    if (lifecycle() === "background") return;
+    minute.set(Date.now());
+    const timer = setInterval(() => minute.set(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  });
+  /** Whole minutes since the latest delay test the business layer keeps, none before the first. */
+  const testedMinutes = () => {
+    minute();
+    let at = 0;
+    for (const value of keptTimes().values()) at = Math.max(at, value);
+    return at ? Math.max(0, Math.floor((Date.now() - at) / 60_000)) : null;
+  };
   const tested = (names: string[]) => { const at = Date.now(); for (const name of names) testedAt.set(name, at); };
   async function testDelays(group?: string) {
     const api = business();
@@ -321,7 +335,8 @@ export function createBusinessHome() {
 
   const source = () => panel().source;
   return { tunnel, tunnelPhase, groups, nodes, regions, mode, setMode, phase, problem, notice, activate, testing, testDelays, delayProgress, lastTest,
-    selectIn: select, chooseRegion, regionChosen, chooseLone, loneChosen, regionsChosen, traffic, source, regionOf, globalAuto, listedGroups, testRegion, testNames, measuring };
+    selectIn: select, chooseRegion, regionChosen, chooseLone, loneChosen, regionsChosen, traffic, source, regionOf, globalAuto, listedGroups, testRegion, testNames, measuring,
+    testedMinutes };
 }
 
 export type BusinessHome = ReturnType<typeof createBusinessHome>;

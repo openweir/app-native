@@ -143,6 +143,7 @@ export function createHome() {
     testDelays: live.testDelays,
     testing: () => live.testing(),
     delayProgress: () => isLive() ? live.delayProgress() : null,
+    testedMinutes: () => isLive() ? live.testedMinutes() : null,
     lastTest: () => isLive() ? live.lastTest() : null,
     previewing: () => isLive() && live.source() === "configuration",
   };

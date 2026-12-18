@@ -237,7 +237,7 @@ export function liveTests(platform: Platform) {
   test("live: a region of one node is that node's row; a node the group holds is picked in the group itself, a region row picks its region group; a row shows chosen at once, before the core applies it", async () => {
     const app = await launch(platform, { regionGroups: true });
     await app.clock!.runFor(600);
-    expect(app.texts()).toContain("2 个策略组 · 4 个节点");
+    expect(app.texts()).toContain("2 个策略组 · 4 个节点 · 2 分钟前测速");
     for (const name of ["JP-Auto", "SG-Auto", "US-Auto"]) expect(app.count(`text:${name}`)).toBe(0);
     expect(app.count("text:1 个节点")).toBe(0);
     expect(app.count("label:展开Tokyo的节点")).toBe(0);
@@ -320,13 +320,13 @@ export function liveTests(platform: Platform) {
   test("live: 全局 first tests and picks the fastest node, then keeps the node chosen; the list counts its groups and nodes", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
-    expect(app.texts()).toContain("1 个策略组 · 2 个节点");
+    expect(app.texts().some(text => text.startsWith("1 个策略组 · 2 个节点"))).toBe(true);
     await app.press("id:connect");
     await app.clock!.runFor(1200);
     await app.press("label:全局");
     await app.clock!.runFor(1200);
-    expect(app.texts()).not.toContain("1 个策略组 · 2 个节点");
-    expect(app.texts()).toContain("2 个节点");
+    expect(app.texts().some(text => text.startsWith("1 个策略组"))).toBe(false);
+    expect(app.texts()).toContain("2 个节点 · 刚刚测速");
     expect(app.accessibility("label:Singapore，Proxy，64 ms")?.selected).toBe(true);
     await app.press("label:Tokyo，Proxy，147 ms");
     await app.clock!.runFor(600);
@@ -337,6 +337,6 @@ export function liveTests(platform: Platform) {
     expect(app.accessibility("label:Tokyo，Proxy，147 ms")?.selected).toBe(true);
     await app.press("label:直连");
     await app.clock!.runFor(600);
-    expect(app.texts()).not.toContain("2 个节点");
+    expect(app.texts().some(text => text.startsWith("2 个节点"))).toBe(false);
   });
 }

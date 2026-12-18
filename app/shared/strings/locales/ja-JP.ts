@@ -713,6 +713,8 @@ export default {
   "Auto-detected": "自動検出",
   "Tested just now": "たった今テスト済み",
   "Tested {minutes} min ago": "{minutes} 分前にテスト済み",
+  "Tested {hours} h ago": "{hours} 時間前にテスト済み",
+  "Tested {days} d ago": "{days} 日前にテスト済み",
   "Not tested yet": "まだテストしていません",
   "Test": "テスト",
   "Testing…": "テスト中…",

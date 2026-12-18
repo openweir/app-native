@@ -6,6 +6,8 @@ export interface NodeSummary {
   progress: { done: number; total: number } | null;
   groups: number;
   nodes: number;
+  /** Whole minutes since the latest delay test, none before the first. */
+  tested?: number | null;
 }
 
 export function nodeSummary(view: NodeSummary) {
@@ -16,5 +18,6 @@ export function nodeSummary(view: NodeSummary) {
     view.testing ? progress : "",
     smart ? zh.groupCount(view.groups) : "",
     view.mode === "direct" ? "" : zh.count(view.nodes),
+    view.testing || view.mode === "direct" || view.tested == null ? "" : zh.testedAgo(view.tested),
   ].filter(Boolean).join(" · ");
 }
