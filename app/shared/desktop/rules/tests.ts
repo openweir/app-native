@@ -80,7 +80,9 @@ export function rulesTests(platform: Platform) {
     await app.clock!.runFor(300);
     expect(label(app, `id:rule-${added + 1}`)).toBe("example.org，域名后缀，节点选择");
     await choose(app, `id:rule-${added + 1}`, "删除");
-    await app.clock!.runFor(5200);
+    await app.clock!.runFor(4500);
+    expect(app.count("label:撤销")).toBe(1);
+    await app.clock!.runFor(700);
     expect(app.count("label:撤销")).toBe(0);
     await app.rightClick("id:rule-other-row");
     expect(app.menu()?.some(item => item.label === "删除")).toBe(false);

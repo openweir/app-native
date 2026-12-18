@@ -332,7 +332,9 @@ export function phoneTests(platform: "ios" | "android") {
     await app.press("id:edit-group");
     await app.press("id:delete-group");
     await app.waitFor("text:已删除「游戏」");
-    await app.clock!.runFor(5500);
+    await app.clock!.runFor(4500);
+    expect(app.count("text:已删除「游戏」")).toBe(1);
+    await app.clock!.runFor(1000);
     await app.waitFor("text:已删除「游戏」", { state: "gone" });
     expect(app.count("text:游戏")).toBe(0);
   });
