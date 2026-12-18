@@ -37,8 +37,8 @@ fn stored(
     endpoints: &HashMap<String, profiles::NodeAddress>,
     name: &str,
     test: client::DelayTest,
-) -> Option<u32> {
-    delays.delay(&endpoints.get(name)?.key(), method(test))
+) -> Option<store::Latency> {
+    delays.latency(&endpoints.get(name)?.key(), method(test))
 }
 
 pub struct PolicyPanel {
@@ -149,6 +149,7 @@ impl PolicyPanel {
                         r.nodes.iter().min_by_key(|node| {
                             let delay = node.delay_ms.or_else(|| {
                                 stored(&delays, &snapshot.config.endpoints, &node.name, test)
+                                    .map(|kept| kept.delay_ms)
                             });
                             delay.filter(|v| *v > 0).unwrap_or(u32::MAX)
                         })
@@ -213,8 +214,12 @@ impl PolicyPanel {
                 .flat_map(|group| &mut group.regions)
                 .flat_map(|region| &mut region.nodes)
             {
-                if node.delay_ms.is_none() {
-                    node.delay_ms = stored(&delays, &snapshot.config.endpoints, &node.name, test);
+                let Some(kept) = stored(&delays, &snapshot.config.endpoints, &node.name, test)
+                else {
+                    continue;
+                };
+                if *node.delay_ms.get_or_insert(kept.delay_ms) == kept.delay_ms {
+                    node.tested_at = Some(kept.measured_at_ms());
                 }
             }
         }

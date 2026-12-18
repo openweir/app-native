@@ -840,8 +840,8 @@ async fn offline_targeted_icmp_uses_the_saved_method_or_tcp_fallback() {
     assert!(!progress.has_changed().unwrap());
     let panel = app.home.panel().borrow().clone();
     let nodes = &panel.groups[0].regions[0].nodes;
-    assert!(nodes[0].delay_ms.is_some());
-    assert!(nodes[1].delay_ms.is_none());
+    assert!(nodes[0].delay_ms.is_some() && nodes[0].tested_at.is_some());
+    assert!(nodes[1].delay_ms.is_none() && nodes[1].tested_at.is_none());
 }
 
 #[test]
@@ -986,10 +986,9 @@ rules: ['MATCH,Pick']\n"
         .id
         .clone();
     latency_revision(&app, &first, 1).await;
-    let delay = library.profiles.nodes(&first).await.unwrap()[0]
-        .delay_ms
-        .unwrap();
-    assert!(delay > 0);
+    let measured = library.profiles.nodes(&first).await.unwrap().remove(0);
+    let (delay, tested_at) = (measured.delay_ms.unwrap(), measured.tested_at);
+    assert!(delay > 0 && tested_at.is_some());
     drop(listener);
     let check = |panel: &HomePanel| {
         assert!(
@@ -998,7 +997,9 @@ rules: ['MATCH,Pick']\n"
                 .iter()
                 .flat_map(|g| &g.regions)
                 .flat_map(|r| &r.nodes)
-                .any(|node| node.name == "Tokyo" && node.delay_ms == Some(delay))
+                .any(|node| node.name == "Tokyo"
+                    && node.delay_ms == Some(delay)
+                    && node.tested_at == tested_at)
         );
     };
     let key = library.tunnel.choice_key();
@@ -1043,9 +1044,10 @@ rules: ['MATCH,Pick']\n"
     drop(app);
     let app = App::open(config(&dir, host)).unwrap();
     check(&offline(&app).await);
+    let kept = app.shared._library.profiles.nodes(&first).await.unwrap();
     assert_eq!(
-        app.shared._library.profiles.nodes(&first).await.unwrap()[0].delay_ms,
-        Some(delay)
+        (kept[0].delay_ms, kept[0].tested_at),
+        (Some(delay), tested_at)
     );
 }
 

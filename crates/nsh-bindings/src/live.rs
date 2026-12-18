@@ -638,6 +638,7 @@ mod tests {
                         name: "a".into(),
                         kind: "Trojan".into(),
                         delay_ms: Some(42),
+                        tested_at: Some(1_800_000_000_000),
                         selected: true,
                     }],
                 }],
@@ -652,6 +653,10 @@ mod tests {
             ("GLOBAL", Some("auto"))
         );
         assert_eq!(group.regions[0].nodes[0].delay_ms, Some(42.0));
+        assert_eq!(
+            group.regions[0].nodes[0].tested_at,
+            Some(1_800_000_000_000.0)
+        );
         assert_eq!(group.others, ["DIRECT"]);
     }
 

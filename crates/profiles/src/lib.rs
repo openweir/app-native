@@ -181,6 +181,8 @@ pub struct LibraryState {
 #[derive(Debug, PartialEq, Eq)]
 pub struct ProfileNode {
     pub delay_ms: Option<u32>,
+    /// When the delay was measured, in Unix milliseconds.
+    pub tested_at: Option<u64>,
     pub name: String,
     pub protocol: String,
     pub region: String,

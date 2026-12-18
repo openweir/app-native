@@ -169,7 +169,7 @@ fn fallback(
     text: &str,
     pattern: &str,
     exits: &crate::regions::Exits,
-    delay: impl Fn(&str) -> Option<u32>,
+    latency: impl Fn(&str) -> Option<store::Latency>,
 ) -> Result<Vec<ProfileNode>, ProfileError> {
     let filter = if pattern.is_empty() {
         None
@@ -189,8 +189,10 @@ fn fallback(
         }
         let (server, port) = address(node).unwrap_or_default();
         let key = crate::regions::key(kind, server, port);
+        let kept = latency(&key);
         result.push(ProfileNode {
-            delay_ms: delay(&key),
+            delay_ms: kept.map(|kept| kept.delay_ms),
+            tested_at: kept.map(|kept| kept.measured_at_ms()),
             name: name.into(),
             protocol: kind.into(),
             region: region(&exits.region(name, &key)),
@@ -228,7 +230,7 @@ impl Profiles {
             .deps
             .settings
             .with(|settings| settings.delay_test.clone());
-        let delay = |key: &str| latencies.delay(key, &test);
+        let latency = |key: &str| latencies.latency(key, &test);
         let mut nodes = if let Some(inspection) = state.inspections.get(id) {
             let config = clash(&apply(&text, &edits)).unwrap_or_default();
             let names: BTreeMap<_, _> = proxies(&config)
@@ -251,8 +253,10 @@ impl Profiles {
                         (None, "") => crate::regions::OTHER,
                         (None, code) => code,
                     };
+                    let kept = latency(&key);
                     ProfileNode {
-                        delay_ms: delay(&key),
+                        delay_ms: kept.map(|kept| kept.delay_ms),
+                        tested_at: kept.map(|kept| kept.measured_at_ms()),
                         name: node.name.clone(),
                         protocol: protocol(&node.kind),
                         region: region(code),
@@ -266,7 +270,7 @@ impl Profiles {
                 &apply(&text, &edits),
                 Core::info_filter(&state.routing),
                 &core.node_exits(),
-                delay,
+                latency,
             )?
         };
         for node in &mut nodes {

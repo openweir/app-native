@@ -41,6 +41,7 @@ impl From<&app::HomePanel> for HomePanel {
                                     name: node.name.clone(),
                                     kind: node.kind.clone(),
                                     delay_ms: node.delay_ms.map(f64::from),
+                                    tested_at: node.tested_at.map(|at| at as f64),
                                     selected: node.selected,
                                 })
                                 .collect(),

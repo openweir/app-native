@@ -8,6 +8,7 @@ use store::{
 use subscription::{Download, Fetched};
 use testkit::{FakeClock, FakeKernel, Op};
 
+mod latency;
 mod placing;
 mod provider_library;
 mod tunnel;

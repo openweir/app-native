@@ -194,6 +194,8 @@ pub struct Node {
     pub name: String,
     pub kind: String,
     pub delay_ms: Option<u32>,
+    /// When the kept delay was measured, in Unix milliseconds.
+    pub tested_at: Option<u64>,
     pub selected: bool,
 }
 

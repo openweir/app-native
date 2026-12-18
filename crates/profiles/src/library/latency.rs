@@ -2,6 +2,10 @@ use super::*;
 use std::collections::{HashMap, HashSet};
 use store::{Latencies, Latency};
 
+/// How far a kernel-reported delay that has not changed may move its kept time before it is
+/// written again, in seconds.
+const RESTAMP_AFTER: f64 = 60.0;
+
 impl Core {
     pub(super) fn addresses_for(
         &self,
@@ -73,7 +77,12 @@ impl Profiles {
         let prune = results.is_empty();
         let mut changed = HashSet::new();
         for ((key, test), result) in results {
-            if kernel && saved.delay(&key, test) == Some(result.delay_ms) {
+            if kernel
+                && saved.latency(&key, test).is_some_and(|kept| {
+                    kept.delay_ms == result.delay_ms
+                        && result.measured_at - kept.measured_at <= RESTAMP_AFTER
+                })
+            {
                 continue;
             }
             changed.insert(key.clone());

@@ -45,7 +45,7 @@ export function createFixture(): Api.OpenWeir {
   const mode = signal<Api.Mode>("rule");
   const selected = signal("Tokyo");
   const globalSelected = signal("DIRECT");
-  const measured = signal(false);
+  const measuredAt = signal(0);
   const regions = [
     { code: "JP", name: "Tokyo", lon: 139.7, lat: 35.7 },
     { code: "SG", name: "Singapore", lon: 103.8, lat: 1.3 },
@@ -188,6 +188,7 @@ export function createFixture(): Api.OpenWeir {
     publish(rows);
   }
   const delays = new Map<string, number>();
+  const testedAt = new Map<string, number>();
   const Profiles: Api.Profiles = {
     async setInPool(id, inPool) { change(id, { inPool }); },
     async setEnabled(id, on) {
@@ -197,10 +198,12 @@ export function createFixture(): Api.OpenWeir {
     },
     async nodes(id) {
       return proxiesOf(id).map(node => ({ name: String(node.name), protocol: String(node.type), edited: !!edits.get(id)?.has(String(node.name)), editable: true,
-        region: regions.find(region => String(node.name).startsWith(region.name))?.code ?? "", delayMs: delays.get(String(node.name)) ?? null }));
+        region: regions.find(region => String(node.name).startsWith(region.name))?.code ?? "", delayMs: delays.get(String(node.name)) ?? null,
+        testedAt: testedAt.get(String(node.name)) ?? null }));
     },
     async test(id) {
-      proxiesOf(id).forEach((node, index) => delays.set(String(node.name), 40 + index * 12));
+      const at = Date.now();
+      proxiesOf(id).forEach((node, index) => { delays.set(String(node.name), 40 + index * 12); testedAt.set(String(node.name), at); });
       change(id, { latencyRevision: (profiles().rows.find(row => row.id === id)?.latencyRevision ?? 0) + 1 });
       return { method: "connect", fallback: false };
     },
@@ -314,7 +317,7 @@ export function createFixture(): Api.OpenWeir {
           return { source: started() ? "kernel" : "configuration", mode: mode(), groups: mode() === "direct" ? [] : [{
             name: global ? "GLOBAL" : "Proxy", kind: "Selector", now, follow: null, applying: false, selectable: true, others: global ? ["DIRECT"] : [],
             regions: regions.map(({ code, name }, index) => ({ code, nodes: [{ name, kind: "Proxy",
-              selected: name === now, delayMs: measured() ? [147, 64][index] : null }] })),
+              selected: name === now, delayMs: measuredAt() ? [147, 64][index] : null, testedAt: measuredAt() || null }] })),
           }] };
         });
       },
@@ -326,7 +329,7 @@ export function createFixture(): Api.OpenWeir {
       },
       async testNodes() { return this.testDelays(); },
       async testDelays() {
-        measured.set(true);
+        measuredAt.set(Date.now());
         const method = preferences().delayTest;
         return { method: started() ? method : "tcp", fallback: !started() && method !== "tcp" };
       },
@@ -394,10 +397,11 @@ export function createFixture(): Api.OpenWeir {
 
 export function withRegionGroups(api: Api.OpenWeir, applyAfterMs = 1500) {
   const now = signal<Record<string, string>>({ Proxy: "Auto", Auto: "Singapore 01", "JP-Auto": "Tokyo 01", "SG-Auto": "Singapore 01", "US-Auto": "Los Angeles 01" });
-  const tokyo = { code: "JP", nodes: [{ name: "Tokyo 01", kind: "Vless", selected: false, delayMs: 147 }] };
-  const singapore = { code: "SG", nodes: [{ name: "Singapore 01", kind: "Trojan", selected: false, delayMs: 64 },
-    { name: "Singapore 02", kind: "Trojan", selected: false, delayMs: 88 }] };
-  const states = { code: "US", nodes: [{ name: "Los Angeles 01", kind: "Hysteria2", selected: false, delayMs: 182 }] };
+  const testedAt = Date.now() - 2 * 60_000;
+  const tokyo = { code: "JP", nodes: [{ name: "Tokyo 01", kind: "Vless", selected: false, delayMs: 147, testedAt }] };
+  const singapore = { code: "SG", nodes: [{ name: "Singapore 01", kind: "Trojan", selected: false, delayMs: 64, testedAt },
+    { name: "Singapore 02", kind: "Trojan", selected: false, delayMs: 88, testedAt }] };
+  const states = { code: "US", nodes: [{ name: "Los Angeles 01", kind: "Hysteria2", selected: false, delayMs: 182, testedAt }] };
   const panel = computed<Api.HomePanel>(() => ({ source: "kernel", mode: "rule", groups: [
     { name: "Proxy", kind: "Selector", now: now().Proxy, selectable: true, autoMember: "Auto", regions: [tokyo, singapore], others: ["JP-Auto", "SG-Auto", "US-Auto", "DIRECT"], follow: null, applying: false },
     { name: "Auto", kind: "URLTest", now: now().Auto, selectable: false, regions: [tokyo, singapore, states], others: [], follow: null, applying: false },

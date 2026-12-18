@@ -266,6 +266,8 @@ export interface Node {
   name: string;
   kind: string;
   delayMs: number | null;
+  /** When the delay was measured, in Unix milliseconds. */
+  testedAt: number | null;
   selected: boolean;
 }
 
@@ -320,6 +322,8 @@ export type ProfileKind = "link" | "manual" | "file" | "provider";
 /** A saved proxy available without a running tunnel. */
 export interface ProfileNode {
   delayMs: number | null;
+  /** When the delay was measured, in Unix milliseconds. */
+  testedAt: number | null;
   /** Proxy name in the source profile. */
   name: string;
   /** Proxy type from the configuration. */
