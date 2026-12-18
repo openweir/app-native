@@ -9,7 +9,7 @@ import { levels, type Connection, type LogEntry } from "../fixtures/activity";
 import type { HomeState } from "../state";
 import { business } from "../live";
 import { createActivity } from "../state/activity";
-import { planStore, type Rule } from "../state/plans";
+import { type Rule } from "../state/plans";
 import { phoneActivityStrings } from "../strings/activity";
 import { zh } from "../zh";
 import { bilingual, common, say, shown } from "../strings/feedback";

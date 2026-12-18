@@ -19,9 +19,6 @@ const setNames: Record<string, readonly [string, string]> = {
   "AI Suite": ["AI 服务", "AI services"], miHoYo: ["米哈游", "miHoYo"],
 };
 
-const behaviors: Record<string, readonly [string, string]> = {
-  domain: ["域名", "Domains"], ipcidr: ["IP 段", "IP ranges"], classical: ["混合", "Mixed"],
-};
 
 export function groupName(name: string) {
   const key = templateGroups.find(group => group.name === name)?.key ?? name;
@@ -29,11 +26,6 @@ export function groupName(name: string) {
   return pair ? say(pair) : key;
 }
 
-const kindNames: Record<string, [string, string]> = {
-  "DOMAIN": ["域名", "Domain"], "DOMAIN-SUFFIX": ["域名后缀", "Domain suffix"], "DOMAIN-KEYWORD": ["域名关键词", "Domain keyword"],
-  "IP-CIDR": ["IP 段", "IP range"], "IP-CIDR6": ["IPv6 段", "IPv6 range"], "GEOIP": ["IP 归属地", "IP location"],
-  "GEOSITE": ["网站分类", "Site category"], "PROCESS-NAME": ["进程", "Process"], "DST-PORT": ["目标端口", "Destination port"],
-};
 
 export function ruleName(rule: TemplateRule) {
   if (rule.kind === "MATCH") return say(["其他流量", "Everything else"]);
@@ -43,18 +35,6 @@ export function ruleName(rule: TemplateRule) {
   const [, base, suffix] = /^(.*?)( \((?:IP|classical)\))?$/.exec(rule.value) ?? [rule.value, rule.value, ""];
   const pair = setNames[base];
   return `${pair ? say(pair) : base}${suffix ?? ""}`;
-}
-
-export function ruleDetail(rule: TemplateRule) {
-  if (rule.kind === "MATCH") return say(["以上规则都不匹配时 · 固定在最后", "When no rule above matches · always last"]);
-  const what = rule.kind === "RULE-SET" && rule.behavior ? `${say(["规则集", "Rule set"])} · ${say(behaviors[rule.behavior] ?? [rule.behavior, rule.behavior])}`
-    : rule.kind === "DST-PORT" ? `DST-PORT ${rule.value}` : kindNames[rule.kind] ? say(kindNames[rule.kind]) : rule.kind;
-  return rule.noResolve ? `${what} · ${say(["不解析域名", "no DNS lookup"])}` : what;
-}
-
-export function groupDefault(group: TemplateGroup) {
-  if (group.type === "url-test") return say(["自动测速", "Fastest"]);
-  return group.options.length ? groupName(group.options[0]) : say(["所有节点", "All nodes"]);
 }
 
 export const baseGroups = ["Proxy", "Domestic", "Others", "AdBlock", "Auto"];

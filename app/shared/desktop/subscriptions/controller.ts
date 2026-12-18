@@ -29,7 +29,6 @@ export function planKey(account: AccountData, plan: Entitlement) {
   const row = profileView().rows.find(item => item.providerId === account.providerId && item.remoteId === plan.id);
   return `provider:${row?.id ?? `${account.providerId}:${plan.id}`}`;
 }
-export const sourceOrigin = (row: Source) => row.url ? row.url.split("/")[2] : row.filename ?? (row.id === "manual" ? s.manual : s.pasted);
 
 export type EditTarget = { kind: "source"; id: string } | { kind: "plan"; host: string; id: number };
 

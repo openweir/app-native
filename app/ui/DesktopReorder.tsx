@@ -94,7 +94,6 @@ export function createReorder(options: { height: () => number; count: () => numb
     press: (open: () => void) => { if (!moved) open(); },
   };
 }
-export type Reorder = ReturnType<typeof createReorder>;
 
 export const tableRow = { macos: 44, windows: 46, linux: 52 }[os];
 

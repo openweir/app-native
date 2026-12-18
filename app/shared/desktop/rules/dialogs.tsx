@@ -5,7 +5,7 @@ import { freeIcon, iconName, planIconIds, planIcons } from "../../ruleLook";
 import { Badge, Button, Field, FormDialog, Label, Row, Section, Segmented, Select, SelectRow, SwitchRow, TextField, os } from "../../../ui/Desktop";
 import { Banner, BannerText, Checkbox, CheckList } from "../../../ui/DesktopInputs";
 import { confirmAction } from "../../../ui/Feedback";
-import { groupName, ruleName, templateRules } from "../../fixtures/rules";
+import { groupName } from "../../fixtures/rules";
 import { blankSource, copyName } from "../../state/planSources";
 import { outbounds, type Rule } from "../../state/plans";
 import { language } from "../../strings/feedback";

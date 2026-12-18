@@ -9,12 +9,6 @@ import process from "process";
 import { sources, type Source } from "../fixtures/subscriptions";
 import { business, call, preferences, watched } from "../live";
 
-export function incomingLink(raw: string) {
-  if (!/^(openweir:\/\/|clash:\/\/install-config\?)/i.test(raw)) return raw;
-  const match = raw.match(/[?&]url=([^&#]+)/i);
-  try { return decodeURIComponent(match?.[1] ?? ""); } catch { return ""; }
-}
-
 export function inspectNodes(text: string) {
   const lines = text.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   if (!lines.every(line => /^(vless|vmess|ss|ssr|trojan|hysteria2|hy2|tuic):\/\/\S+$/i.test(line))) return [];

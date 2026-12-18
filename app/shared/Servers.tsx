@@ -2,7 +2,7 @@ import { cleanup, Clipboard, effect, Scroll, signal, Text, View } from "nsh";
 import { Button as Pressable, Input, Switch } from "nsh/base";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Glyph, NodeRow } from "../ui/Controls";
-import { Button, Empty, Icon, IconButton, Label, os } from "../ui/Desktop";
+import { Button, Empty, Icon, IconButton, Label } from "../ui/Desktop";
 import { paths } from "../ui/icons";
 import { feedback, type Skin } from "../ui/skin";
 import type { DesktopApp } from "./desktop/app";
