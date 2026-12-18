@@ -15,15 +15,16 @@ import (
 )
 
 type admittedConfig struct {
-	cfg       *config.Config
-	files     geoFiles
-	geoBefore geo.UsageCounters
-	prepared  *admission.Prepared
-	doc       map[string]any
-	networks  []string
-	report    *controlpb.CompositionReport
-	entries   *ruleEntries
-	ipStack   int
+	cfg        *config.Config
+	files      geoFiles
+	activation geoActivation
+	geoBefore  geo.UsageCounters
+	prepared   *admission.Prepared
+	doc        map[string]any
+	networks   []string
+	report     *controlpb.CompositionReport
+	entries    *ruleEntries
+	ipStack    int
 }
 
 func (e *Engine) admit(profile admission.Profile) (*admittedConfig, error) {
@@ -54,7 +55,7 @@ func parsePrepared(prepared *admission.Prepared) (*admittedConfig, error) {
 		return nil, invalidConfig(err)
 	}
 	files := make(geoFiles)
-	files.deferGeo(raw)
+	activation := files.deferGeo(raw)
 	before := geo.Usage()
 	cfg, err := config.ParseRawConfig(raw)
 	if err != nil && files.markInvalid() {
@@ -62,12 +63,13 @@ func parsePrepared(prepared *admission.Prepared) (*admittedConfig, error) {
 		if err != nil {
 			return nil, invalidConfig(err)
 		}
-		files.deferGeo(raw)
+		activation = files.deferGeo(raw)
 		cfg, err = config.ParseRawConfig(raw)
 	}
 	if err != nil {
 		return nil, invalidConfig(err)
 	}
+	activation.bind(cfg.DNS)
 	if cfg.General.Tun.Enable {
 		tun := &cfg.General.Tun
 		tun.Inet6Address = []netip.Prefix{admission.FDNetwork.Inet6}
@@ -82,7 +84,7 @@ func parsePrepared(prepared *admission.Prepared) (*admittedConfig, error) {
 	if err := admission.Verify(cfg, prepared); err != nil {
 		return nil, err
 	}
-	admitted := &admittedConfig{cfg: cfg, files: files, geoBefore: before, prepared: prepared, doc: prepared.Document, networks: prepared.Networks,
+	admitted := &admittedConfig{cfg: cfg, files: files, activation: activation, geoBefore: before, prepared: prepared, doc: prepared.Document, networks: prepared.Networks,
 		ipStack: ipStackRules(prepared.IPVersion)}
 	if composed := prepared.Composed; composed != nil {
 		admitted.report = composed.Report

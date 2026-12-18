@@ -97,11 +97,11 @@ func (e *Engine) startGeo(admitted *admittedConfig) {
 			status = geoStatus{State: "ready", modified: file.modified}
 		}
 		e.geoStatus[file.name] = status
-		go e.watchGeo(ctx, downloader, file, admitted.prepared)
+		go e.watchGeo(ctx, downloader, file, admitted.prepared, admitted.activation)
 	}
 }
 
-func (e *Engine) watchGeo(ctx context.Context, downloader geodata.Downloader, file geoFile, prepared *admission.Prepared) {
+func (e *Engine) watchGeo(ctx context.Context, downloader geodata.Downloader, file geoFile, prepared *admission.Prepared, activation geoActivation) {
 	delay := min(geoRefresh, time.Until(file.modified.Add(geoRefresh)))
 	for {
 		select {
@@ -128,7 +128,7 @@ func (e *Engine) watchGeo(ctx context.Context, downloader geodata.Downloader, fi
 			status.State = "failed"
 			status.Reason = err.Error()
 			delay = 15 * time.Minute
-		} else if file.modified.IsZero() && e.activateGeo(prepared) != nil {
+		} else if file.modified.IsZero() && e.activateGeo(prepared, activation) != nil {
 			status.State = "failed"
 			status.Reason = "could not activate GEO rules"
 			delay = 15 * time.Minute
@@ -143,10 +143,22 @@ func (e *Engine) watchGeo(ctx context.Context, downloader geodata.Downloader, fi
 	}
 }
 
-func (e *Engine) activateGeo(prepared *admission.Prepared) error {
+func (e *Engine) activateGeo(prepared *admission.Prepared, activation geoActivation) error {
 	admitted, err := parsePrepared(prepared)
 	if err != nil {
 		return err
+	}
+	if !activation.full {
+		cfg := admitted.cfg
+		if activation.rules {
+			tunnel.UpdateRules(cfg.Rules, cfg.SubRules, tunnel.RuleProviders())
+			e.setEntries(admitted.entries, admitted.ipStack)
+		}
+		if (activation.filter != nil || activation.policy != nil) && !admitted.files["GEOSITE"].modified.IsZero() {
+			activation.publish(cfg.DNS)
+			resolver.ClearCache()
+		}
+		return nil
 	}
 	if err = e.prepareTUN(admitted.cfg); err != nil {
 		return err

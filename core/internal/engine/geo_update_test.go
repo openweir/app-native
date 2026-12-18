@@ -60,6 +60,11 @@ func fileStatus(t *testing.T, engine *Engine, name string) geoStatus {
 }
 
 func TestGeoActivation(t *testing.T) {
+	t.Run("bundled policy", func(t *testing.T) { testGeoActivation(t, false) })
+	t.Run("mixed policies", func(t *testing.T) { testGeoActivation(t, true) })
+}
+
+func testGeoActivation(t *testing.T, mixed bool) {
 	site := geoFixture(t, C.Path.GeoSite(), false)
 	ip := geoFixture(t, C.Path.GeoIP(), false)
 	releaseSite, releaseIP := make(chan struct{}), make(chan struct{})
@@ -95,10 +100,14 @@ rules:
   - DOMAIN,other.test,DIRECT
   - MATCH,REJECT
 `)}
+	if mixed {
+		profile.Config = []byte(strings.Replace(string(profile.Config), "'geosite:cn':", "'example.org': [9.9.9.9], 'geosite:cn':", 1))
+	}
 	if _, err := engine.Start(profile); err != nil {
 		t.Fatal(err)
 	}
 	started := engine.Status().StartedAtUnixMs
+	direct := tunnel.Proxies()["DIRECT"]
 	if rules := mustQuery(engine.ListRules()); len(rules) != 2 || rules[0].Payload != "other.test" {
 		t.Fatalf("initial: %v", rules)
 	}
@@ -117,6 +126,9 @@ rules:
 		if status := fileStatus(t, engine, name); status.State != "ready" || status.Age == nil {
 			t.Fatal(status)
 		}
+	}
+	if replaced := tunnel.Proxies()["DIRECT"] != direct; replaced != mixed {
+		t.Fatalf("replaced running proxy = %t, mixed DNS policies = %t", replaced, mixed)
 	}
 	if engine.Status().StartedAtUnixMs != started {
 		t.Fatal("restarted")
@@ -241,5 +253,39 @@ func TestGeoSelection(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestGeoDNSBecomesActiveWithoutReplacingTheResolver(t *testing.T) {
+	path := C.Path.GeoSite()
+	data := geoFixture(t, path, false)
+	profile := admission.Profile{Config: []byte(`dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-filter: ['geosite:private', '+.lan']
+  nameserver: [1.1.1.1]
+  nameserver-policy: {'geosite:cn,private': [223.5.5.5]}
+rules: ['MATCH,DIRECT']
+`)}
+	initial, err := admitProfile(profile, noTUN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns := initial.cfg.DNS
+	matches := dns.NameServerPolicy[0].Matcher
+	skip := dns.FakeIPSkipper.ShouldSkipped
+	if matches == nil || matches.MatchDomain("baidu.com") || skip("localhost.localdomain") || !skip("router.lan") {
+		t.Fatal("DNS did not keep just the available filters while GEO was pending")
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ready, err := parsePrepared(initial.prepared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial.activation.publish(ready.cfg.DNS)
+	if !matches.MatchDomain("baidu.com") || !matches.MatchDomain("localhost.localdomain") || matches.MatchDomain("elsewhere.test") || !skip("localhost.localdomain") || !skip("router.lan") || skip("baidu.com") {
+		t.Fatal("DNS policy or fake-IP filter did not pick up the installed categories")
 	}
 }
