@@ -158,6 +158,8 @@ internal class AppUpdate(private val activity: Activity, private val nsh: NshVie
             http.readTimeout = 60_000
             if (stopped || http.responseCode != 200) return "network"
             val total = http.contentLengthLong.takeIf { it >= 0 }
+            if (total != null && total > MAX_APK_BYTES) return "network"
+            val limit = total ?: MAX_APK_BYTES
             var received = 0L
             http.inputStream.use { input ->
                 try {
@@ -166,6 +168,7 @@ internal class AppUpdate(private val activity: Activity, private val nsh: NshVie
                         while (!stopped) {
                             val count = try { input.read(buffer) } catch (_: IOException) { return "network" }
                             if (count < 0) break
+                            if (received + count > limit) return "network"
                             output.write(buffer, 0, count)
                             received += count
                             val now = SystemClock.elapsedRealtime()
@@ -187,6 +190,7 @@ internal class AppUpdate(private val activity: Activity, private val nsh: NshVie
     }
 
     private companion object {
+        const val MAX_APK_BYTES = 256L * 1024 * 1024
         val lock = Any()
         @Suppress("DEPRECATION")
         fun code(info: PackageInfo) = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
