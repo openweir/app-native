@@ -713,6 +713,8 @@ export default {
   "Auto-detected": "자동 감지",
   "Tested just now": "방금 측정함",
   "Tested {minutes} min ago": "{minutes}분 전에 측정함",
+  "Tested {hours} h ago": "{hours}시간 전에 측정함",
+  "Tested {days} d ago": "{days}일 전에 측정함",
   "Not tested yet": "아직 측정하지 않음",
   "Test": "측정",
   "Testing…": "측정 중…",

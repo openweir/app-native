@@ -713,6 +713,8 @@ export default {
   "Auto-detected": "Automatisch erkannt",
   "Tested just now": "Gerade getestet",
   "Tested {minutes} min ago": "Vor {minutes} Min. getestet",
+  "Tested {hours} h ago": "Vor {hours} Std. getestet",
+  "Tested {days} d ago": "Vor {days} Tg. getestet",
   "Not tested yet": "Noch nicht getestet",
   "Test": "Testen",
   "Testing…": "Wird getestet …",

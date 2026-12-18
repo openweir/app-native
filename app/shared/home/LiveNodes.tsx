@@ -66,7 +66,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
   const available = () => home.mode() !== "direct" && listed();
   const summary = () => nodeSummary({
     mode: home.mode(), testing: home.testing(), progress: home.delayProgress(),
-    groups: listedGroups().length, nodes: global() ? globalNodes().length : home.nodes().length,
+    groups: listedGroups().length, nodes: global() ? globalNodes().length : home.nodes().length, tested: home.testedMinutes(),
   });
   const query = signal("");
   const failed = signal("");

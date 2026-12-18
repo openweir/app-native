@@ -713,6 +713,8 @@ export default {
   "Auto-detected": "Rilevata automaticamente",
   "Tested just now": "Misurato ora",
   "Tested {minutes} min ago": "Misurato {minutes} min fa",
+  "Tested {hours} h ago": "Misurato {hours} h fa",
+  "Tested {days} d ago": "Misurato {days} g fa",
   "Not tested yet": "Non ancora misurato",
   "Test": "Misura",
   "Testing…": "Misurazione…",

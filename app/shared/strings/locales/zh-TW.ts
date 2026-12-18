@@ -713,6 +713,8 @@ export default {
   "Auto-detected": "自動識別",
   "Tested just now": "剛剛測過",
   "Tested {minutes} min ago": "{minutes} 分鐘前測過",
+  "Tested {hours} h ago": "{hours} 小時前測過",
+  "Tested {days} d ago": "{days} 天前測過",
   "Not tested yet": "還沒測過",
   "Test": "測速",
   "Testing…": "測速中…",

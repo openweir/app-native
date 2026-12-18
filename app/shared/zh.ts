@@ -28,6 +28,8 @@ const chinese = {
   useInstead: "改用", notThroughProxy: "不经过代理", cancel: "取消",
   switchProfile: (name: string) => `切换订阅，当前 ${name}`, subscriptionTitle: "订阅", subscriptionsCount: (count: number) => `${count} 个订阅`, manage: "管理订阅", disconnecting: "断开中…",
   measuring: "测速中", testingAll: (done: number, total: number) => `正在测速 ${done} / ${total}`, defaultPlan: "默认",
+  testedAgo: (minutes: number) => minutes < 1 ? "刚刚测速" : minutes < 60 ? `${minutes} 分钟前测速`
+    : minutes < 1440 ? `${Math.floor(minutes / 60)} 小时前测速` : `${Math.floor(minutes / 1440)} 天前测速`,
   states: { off: "未连接", connecting: "连接中", on: "已连接", disconnecting: "断开中", failed: "未连接" },
   lowest: (name: string) => `延迟最低 · 当前 ${name}`, groupCurrent: (name: string) => `策略组 · 当前 ${name}`,
   directTitle: "直连模式下所有流量不经过代理", directBody: "切回「智能」或「全局」后显示节点；全部测速不可用",
@@ -69,6 +71,8 @@ const english: typeof chinese = {
   useInstead: "Use", notThroughProxy: "Bypasses the proxy", cancel: "Cancel",
   switchProfile: name => `Switch subscription, current: ${name}`, subscriptionTitle: "Subscription", subscriptionsCount: (count: number) => `${count} subscriptions`, manage: "Manage Subscriptions", disconnecting: "Disconnecting…",
   measuring: "Testing", testingAll: (done, total) => `Testing ${done} of ${total}`, defaultPlan: "Default",
+  testedAgo: minutes => minutes < 1 ? "Tested just now" : minutes < 60 ? `Tested ${minutes} min ago`
+    : minutes < 1440 ? `Tested ${Math.floor(minutes / 60)} h ago` : `Tested ${Math.floor(minutes / 1440)} d ago`,
   states: { off: "Not connected", connecting: "Connecting", on: "Connected", disconnecting: "Disconnecting", failed: "Not connected" },
   lowest: name => `Lowest latency · Using ${name}`, groupCurrent: name => `Policy group · Using ${name}`,
   directTitle: "Direct mode bypasses the proxy", directBody: "Switch to Smart or Global to see nodes. Test All is unavailable.",
