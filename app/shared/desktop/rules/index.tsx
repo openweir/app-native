@@ -44,7 +44,7 @@ export function RulesTab(props: { app: DesktopApp }) {
     untracked(() => {
       page.setTab("rules");
       page.groupShown.set(null);
-      page.rule.set({ index: null, prefill: prefillOf(top.arg) });
+      page.rule.set({ index: null, prefill: prefillOf(top.arg), first: true });
     });
   });
   effect(() => { if (!page.rule() && untracked(() => nav.top().id === ruleRoute)) nav.pop(); });

@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { cities, nodes } from "./fixtures/home";
+import { templateRules } from "./fixtures/rules";
 import { homeStrings } from "./zh";
 import { nodeLabel } from "./home/label";
 
@@ -248,7 +249,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("text:规则 · 1");
   });
 
-  test("the rule search tests a website, and a miss offers a rule for it that goes first", async () => {
+  test("the rule search tests a website, and a miss offers a rule for it that goes just before 其他流量", async () => {
     const app = await launch("zh-CN", { tab: 1 });
     await app.type("id:rule-search", "example.com:22");
     await app.waitFor("text:命中第 1 条「目标端口 22」");
@@ -257,8 +258,9 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("text:走「其他流量」");
     await app.press("id:rule-create");
     await app.press("id:save-rule");
-    await app.waitFor("text:命中第 1 条「openweir-rules.test」");
-    expect(label(app, "id:rule-0")).toBe("openweir-rules.test，命中 · 域名后缀，节点选择");
+    await app.waitFor(`text:命中第 ${templateRules.length} 条「openweir-rules.test」`);
+    expect(label(app, `id:rule-${templateRules.length - 1}`)).toBe("openweir-rules.test，命中 · 域名后缀，节点选择");
+    expect(label(app, "id:rule-0")).toBe("目标端口 22，端口，直连");
   });
 
   test("a rule set's second line counts its rules, and the rule a website meets says so", async () => {

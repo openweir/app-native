@@ -73,7 +73,7 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
     if (ruleFault(draft())) return;
     const next: Rule = { ...draft(), value: draft().value.trim() };
     if (!resolvable(next)) delete next.noResolve;
-    store.addRule(next, !!request()?.prefill);
+    store.addRule(next, !!request()?.first);
     close();
   }
   const chooseKind = (kind: string) => set({ kind, value: kind === "RULE-SET" ? sets[0] : draft().kind === "RULE-SET" ? "" : draft().value,

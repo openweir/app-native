@@ -123,8 +123,11 @@ export function rulesTests(platform: Platform) {
     await app.press("id:rule-create-row");
     await app.waitFor("id:rule-pane");
     expect(app.value("id:rule-value")).toBe("unlisted.example");
-    await app.press("id:rule-cancel");
-    await app.clock!.runFor(300);
+    await app.press("id:save-rule");
+    await app.clock!.runFor(400);
+    await app.waitFor(`text:unlisted.example 命中第 ${added + 1} 条「unlisted.example」`);
+    expect(label(app, `id:rule-${added}`)).toBe("unlisted.example，命中 · 域名后缀，节点选择");
+    expect(label(app, "id:rule-0")).toBe("目标端口 22，端口，直连");
     await app.clear("id:rule-search");
     await app.type("id:rule-search", "youtube");
     await app.clock!.runFor(200);
