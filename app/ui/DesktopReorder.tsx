@@ -101,14 +101,13 @@ export const tableRow = { macos: 44, windows: 46, linux: 52 }[os];
 export function TableRow(props: {
   children: JSX.Element; label: string; onPress?: () => void; onContextMenu?: (e: { pagePosition: { x: number; y: number } }) => void;
   trailing?: JSX.Element; height?: number; grip?: TouchProps; gripLabel?: string; fixed?: JSX.Element; lifted?: boolean; offset?: number;
-  animate?: boolean; hit?: boolean; disabled?: boolean; id?: string;
+  animate?: boolean; disabled?: boolean; id?: string;
   drag?: TouchProps; actions?: { name: string; label: string }[]; onAction?: (name: string) => void;
 }) {
   const content = "flex-1 self-stretch flex-row items-center min-w-0";
   const gap = os === "windows" ? 10 : 12;
   return <View {...(props.drag ?? {})} class="flex-row items-center bg-card transition-colors duration-150 motion-reduce:transition-none"
-    classList={{ "z-10 shadow-lg": !!props.lifted, "transition-transform": !!props.animate && !props.lifted, "hover:bg-foreground/5": !!props.onPress && !props.lifted,
-      "bg-accent": !!props.hit && !props.lifted }}
+    classList={{ "z-10 shadow-lg": !!props.lifted, "transition-transform": !!props.animate && !props.lifted, "hover:bg-foreground/5": !!props.onPress && !props.lifted }}
     style={{ height: props.height ?? tableRow, translate: [0, props.offset ?? 0], paddingRight: os === "macos" ? 8 : 10, paddingLeft: props.grip || props.fixed ? 0 : 14 }}
     onContextMenu={props.onContextMenu}>
     <If when={!props.lifted}>
@@ -124,7 +123,7 @@ export function TableRow(props: {
       </View>
     </If>
     <If when={props.onPress} else={<View testID={props.id} accessible accessibilityLabel={props.label} class={content} style={{ gap }}>{props.children}</View>}>
-      <Pressable testID={props.id} accessibilityLabel={props.label} disabled={props.disabled} selected={!!props.hit} onPress={() => props.onPress?.()}
+      <Pressable testID={props.id} accessibilityLabel={props.label} disabled={props.disabled} onPress={() => props.onPress?.()}
         accessibilityActions={props.actions} onAccessibilityAction={({ actionName }) => props.onAction?.(actionName)}
         class={`${content} rounded active:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring`} style={{ gap, paddingRight: 8 }}>
         {props.children}

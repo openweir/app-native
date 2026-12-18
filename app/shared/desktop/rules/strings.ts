@@ -172,7 +172,7 @@ export const t = bilingual({
     countriesEmpty: "Choose at least one country", gateLine: (via: string, countries: string) => `Through ${via} · ${countries}`,
     plansTitle: "Plans", newPlanShort: "New Plan", defaultTitle: "Default", icon: "Icon",
     builtinNote: "Built-in template", customNote: "Custom", sourceNote: "From a subscription",
-    find: "Search rules, or enter a website to test", hitWord: "Match", hitAt: (at: number, name: string) => `Matches rule ${at}, “${name}”`, missed: "Goes to “Everything else”",
+    find: "Search rules, or enter a website to test", hitWord: "Matched", hitAt: (at: number, name: string) => `Matches rule ${at}, “${name}”`, missed: "Goes to “Everything else”",
     createFor: (host: string) => `New Rule for ${host}`, prefilled: (kind: string) => `${kind} · Filled in`,
     at: (n: number) => `Rule ${n}`, source: "Source", route: "Route", routeTo: "Route To", copyRule: "Duplicate Rule", deleted: (name: string) => `Deleted “${name}”`,
     settings: "Settings", members: "Members", usedBy: "Used by Rules", usedCount: (n: number) => n === 1 ? "1 rule" : `${n} rules`, nodeCount: (n: number) => n === 1 ? "1 node" : `${n} nodes`,

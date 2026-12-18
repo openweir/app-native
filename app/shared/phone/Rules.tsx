@@ -30,7 +30,7 @@ const t = bilingual({
     plan: "Plan", plans: "Plans", defaultPlan: "Default", rules: (count: number) => `Rules · ${count}`, groups: (count: number) => `Groups · ${count}`,
     builtinNote: (count: number) => `Built-in template · ${count} rules`,
     customNote: (count: number) => `Custom · ${count} rules`, sourceNote: "From a subscription",
-    search: "Search rules, or enter a website to test", hit: "Match", hitAt: (at: number, name: string) => `Matches rule ${at}, “${name}”`, missed: "Goes to “Everything else”",
+    search: "Search rules, or enter a website to test", hit: "Matched", hitAt: (at: number, name: string) => `Matches rule ${at}, “${name}”`, missed: "Goes to “Everything else”",
     createFor: (host: string) => `New Rule for ${host}`, prefilled: (kind: string) => `${kind} · Filled in`, noMatch: "No matching rules",
     removed: (name: string) => `Deleted “${name}”`, reorder: "Touch and hold, then drag to reorder", moveUp: "Move Up", moveDown: "Move Down",
     base: "Base", services: "Services", newRule: "New Rule", newGroup: "New Group", newPlan: "New Plan", duplicate: "Duplicate",
@@ -172,8 +172,9 @@ function RuleRow(props: {
   const look = () => kindLook(props.rule);
   const target = () => targetLabel(props.rule.target);
   const detail = () => props.hit ? <><Text class="text-accent-foreground">{t.hit}</Text>{` · ${ruleSummary(props.rule)}`}</> : ruleSummary(props.rule);
+  const summary = () => props.hit ? `${t.hit} · ${ruleSummary(props.rule)}` : ruleSummary(props.rule);
   return <DragSlot height={rowHeight} offset={props.offset} lifted={props.lifted}>
-    <View testID={`rule-${props.index}`} role="button" accessibilityLabel={spoken(ruleName(props.rule), ruleSummary(props.rule), target())}
+    <View testID={`rule-${props.index}`} role="button" accessibilityLabel={spoken(ruleName(props.rule), summary(), target())}
       accessibilityHint={props.hold ? t.reorder : undefined}
       accessibilityActions={props.move ? [{ name: "up", label: t.moveUp }, { name: "down", label: t.moveDown }] : undefined}
       onAccessibilityAction={({ actionName }) => props.move?.(actionName === "up" ? -1 : 1)}
