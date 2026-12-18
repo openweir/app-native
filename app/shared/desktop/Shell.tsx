@@ -30,7 +30,7 @@ export function Content(props: { app: DesktopApp; skin: Skin }) {
   if (host.params.gallery) return <Gallery />;
   return <View class="flex-1 min-w-0" style={{ pointerEvents: "box-none" }}>
     <If when={tab() === 0}><Home home={props.app.home} skin={props.skin} app={props.app} /></If>
-    <If when={tab() === 1}><RulesTab app={props.app} /></If>
+    <If when={tab() === 1}><RulesTab app={props.app} skin={props.skin} /></If>
     <If when={tab() === 2}><ActivityTab app={props.app} /></If>
     <If when={tab() === 4}><SubscriptionsTab app={props.app} /></If>
     <If when={tab() === 5}><SettingsTab app={props.app} /></If>

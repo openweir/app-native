@@ -137,28 +137,33 @@ export function rulesTests(platform: Platform) {
     await app.waitFor("text:没有匹配的规则");
   });
 
-  test("rules: a group's details list its members and settings; a group in use can't be deleted", async () => {
+  test("rules: a group's details list its members as the node panel does, chosen in place; a group in use can't be deleted", async () => {
     const app = await rules(platform);
     await app.press(groupsTab);
     await app.clock!.runFor(300);
     await app.press("id:group-Proxy");
     await app.waitFor("id:group-pane");
-    expect(app.count("id:member-Auto")).toBe(1);
-    expect(app.count("id:group-used")).toBe(1);
-    await app.press("id:group-more");
-    const remove = app.menu()?.find(item => item.label.startsWith("删除"));
-    expect(remove?.disabled).toBe(true);
-    expect(remove?.label).toMatch(/^删除（\d+ 处在用）$/);
-    await app.closeMenu();
-    await app.press("id:group-kind");
+    const auto = "label:自动选择，香港 01，32 ms";
+    const hongKong = "label:香港，3 个节点，32 ms";
+    expect(app.count(auto)).toBe(1);
+    await app.press(hongKong);
+    expect(app.accessibility(hongKong)?.selected).toBe(true);
+    await app.press(auto);
+    expect(app.accessibility(auto)?.selected).toBe(true);
+    expect(app.accessibility(hongKong)?.selected).toBe(false);
+    await app.press("id:group-edit");
     await app.waitFor("id:group-dialog");
     expect(app.enabled("id:delete-group")).toBe(false);
     await app.press("label:取消");
     await app.clock!.runFor(300);
-    await app.press("id:group-used");
+    expect(app.count("id:group-pane")).toBe(1);
+    await app.press("id:page-back");
     await app.clock!.runFor(300);
-    expect(app.value("id:rule-search")).toBe("节点选择");
-    expect(app.count("id:rules-table")).toBe(1);
+    await app.rightClick("id:group-Proxy");
+    const remove = app.menu()?.find(item => item.label.startsWith("删除"));
+    expect(remove?.disabled).toBe(true);
+    expect(remove?.label).toMatch(/^删除（\d+ 处在用）$/);
+    await app.closeMenu();
   });
 
   test("rules: adding a group, then deleting it with undo", async () => {

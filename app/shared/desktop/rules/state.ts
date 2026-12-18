@@ -63,13 +63,12 @@ export function createRulesPage() {
       if (at < 0 || store.uses(name) > 0) return;
       const removed = groups[at];
       const plan = shown();
+      if (groupShown() === name) groupShown.set(null);
       store.removeGroup(name);
       feedback.show({ message: t.deleted(groupName(name)), seconds: 5, undo: () => {
         if (shown() !== plan) viewed.set(plan);
         store.view(plan === store.current() ? null : plan);
-        store.addGroup(removed);
-        const after = store.plan().groups[at];
-        if (after && after.name !== removed.name) store.moveGroup(removed.name, after.name);
+        store.insertGroup(at, removed);
       } });
     },
   };

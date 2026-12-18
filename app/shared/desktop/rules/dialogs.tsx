@@ -1,4 +1,4 @@
-import { effect, signal, untracked, View } from "nsh";
+import { batch, effect, signal, untracked, View } from "nsh";
 import { Radio, RadioGroup } from "nsh/base";
 import { ColorTile } from "../../../ui/Tile";
 import { freeIcon, iconName, planIconIds, planIcons } from "../../ruleLook";
@@ -68,7 +68,11 @@ export function GroupDialog(props: { page: RulesPage }) {
     const name = existing() && typed === groupName(existing()!.name) ? existing()!.name : typed;
     const group: DesktopGroup = { ...draft, name, key: existing()?.key ?? name };
     if (!tested(group.type)) { delete group.url; delete group.interval; }
-    if (existing()) store.updateGroup(existing()!.name, group);
+    const old = existing()?.name;
+    if (old) batch(() => {
+      store.updateGroup(old, group);
+      if (page.groupShown() === old) page.groupShown.set(name);
+    });
     else store.addGroup(group);
     close();
   }

@@ -199,6 +199,9 @@ export function createPlans() {
     addGroup(group: Group) {
       edit(item => ({ ...item, groups: [...item.groups, group] }));
     },
+    insertGroup(index: number, group: Group) {
+      edit(item => ({ ...item, groups: [...item.groups.slice(0, index), group, ...item.groups.slice(index)] }));
+    },
     updateGroup(name: string, group: Group) {
       const rename = (value: string) => value === name ? group.name : value;
       edit(item => ({
