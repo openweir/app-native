@@ -104,7 +104,8 @@ export function ruleSummary(rule: Rule) {
 /** The home screen state the rules pages read live groups from; each shell sets it once. */
 export const routingHome = signal<HomeState | null>(null);
 
-const groupKinds: Record<string, string> = { select: "Selector", "url-test": "URLTest", fallback: "Fallback", "load-balance": "LoadBalance" };
+/** The kernel's kind of a plan group of each type. */
+export const groupKinds: Record<string, string> = { select: "Selector", "url-test": "URLTest", fallback: "Fallback", "load-balance": "LoadBalance" };
 const exits = new Set(["DIRECT", "REJECT"]);
 
 export function groupIcon(name: string, kind?: string) {

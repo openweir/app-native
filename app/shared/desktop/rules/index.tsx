@@ -1,6 +1,7 @@
 import { cleanup, effect, Scroll, signal, untracked, View } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Button, Icon, IconButton, Label, MenuButton, Notice, Page, Row, Section, Select, Switcher, metrics, os } from "../../../ui/Desktop";
+import type { Skin } from "../../../ui/skin";
 import { ColorTile } from "../../../ui/Tile";
 import { confirmAction } from "../../../ui/Feedback";
 import { chosenProfile } from "../../home/profiles";
@@ -31,7 +32,7 @@ function prefillOf(arg: string | undefined): Partial<Rule> {
   return { kind, value };
 }
 
-export function RulesTab(props: { app: DesktopApp }) {
+export function RulesTab(props: { app: DesktopApp; skin: Skin }) {
   const nav = props.app.navs[1];
   const page = createRulesPage();
   const store = page.store;
@@ -60,7 +61,7 @@ export function RulesTab(props: { app: DesktopApp }) {
         <If when={wide()}><PlanColumn page={page} /></If>
         <PlanPage page={page} fold={!wide()} />
       </>}>
-        <GroupPane page={page} back={back(() => page.groupShown.set(null))} />
+        <GroupPane page={page} home={props.app.home} skin={props.skin} back={back(() => page.groupShown.set(null))} />
       </If>
     }>
       <RulePane page={page} back={back(() => page.rule.set(null))} />

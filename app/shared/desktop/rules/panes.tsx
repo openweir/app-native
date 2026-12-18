@@ -1,13 +1,19 @@
-import { effect, Scroll, signal, untracked, View, type JSX } from "nsh";
+import { computed, effect, Scroll, signal, untracked, View, type JSX } from "nsh";
 import type { MenuItem } from "nsh/desktop";
-import { Button, FieldRow, Icon, Label, MenuButton, Page, RadioList, Row, Section, SelectRow, SwitchRow, os, type Crumb } from "../../../ui/Desktop";
-import { nodes as sampleNodes, type Node } from "../../fixtures/home";
+import { Button, FieldRow, MenuButton, Notice, Page, RadioList, Row, Section, SelectRow, SwitchRow, os, type Crumb } from "../../../ui/Desktop";
+import type { Skin } from "../../../ui/skin";
+import type { Node } from "../../fixtures/home";
 import { groupName, ruleName, templateRules } from "../../fixtures/rules";
+import type { LiveGroup, LiveRegion } from "../../home/business";
 import { nodeLabel } from "../../home/label";
-import { groupUse, kindText, routingHome, ruleSummary } from "../../ruleLook";
+import { errorText } from "../../live";
+import { groupKinds, groupUse, kindText, ruleSummary } from "../../ruleLook";
 import { ruleFault } from "../../ruleMatch";
+import type { HomeState } from "../../state";
 import type { Rule } from "../../state/plans";
+import { common, say } from "../../strings/feedback";
 import { zh } from "../../zh";
+import { GroupDetail } from "../LiveServers";
 import { ruleProblem, targetName } from "./dialogs";
 import { ruleTargets } from "./RulesView";
 import type { RulesPage } from "./state";
@@ -18,12 +24,6 @@ const kinds = ["DOMAIN-SUFFIX", "DOMAIN", "DOMAIN-KEYWORD", "RULE-SET", "IP-CIDR
 const placeholders: Record<string, string> = { "DOMAIN-SUFFIX": "example.com", DOMAIN: "www.example.com", "DOMAIN-KEYWORD": "example", "IP-CIDR": "10.0.0.0/8",
   GEOIP: "CN", "DST-PORT": "443", "PROCESS-NAME": "Telegram" };
 const resolvable = (rule: Rule) => rule.kind === "IP-CIDR" || rule.kind === "GEOIP" || (rule.kind === "RULE-SET" && rule.behavior === "ipcidr");
-
-/** A latency in the colors the node panel uses for it. */
-function Delay(props: { value: number | null | undefined }) {
-  const tone = () => props.value === null || (props.value ?? 0) > 300 ? "destructive" : (props.value ?? 0) >= 100 ? "warning" : "success";
-  return <If when={props.value !== undefined}><Label size="small" tone={tone()}>{props.value === null ? zh.timeout : `${props.value} ms`}</Label></If>;
-}
 
 function Columns(props: { children: JSX.Element }) {
   const wide = signal(true);
@@ -124,87 +124,59 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
   </Page>;
 }
 
-/** A group's details over the whole page: its members, as the node panel lists them, beside its settings. */
-export function GroupPane(props: { page: RulesPage; back: Crumb }) {
+/** A group's details over the whole page: its members as the node panel lists them, chosen in place, and
+ * its settings a press away. A group the kernel doesn't run yet shows as the plan describes it. */
+export function GroupPane(props: { page: RulesPage; home: HomeState; skin: Skin; back: Crumb }) {
   const page = props.page;
   const store = page.store;
+  const home = props.home;
   const name = () => page.groupShown() ?? "";
-  const group = () => store.plan().groups.find(item => item.name === name());
-  const live = () => routingHome()?.groups().find(item => item.name === name());
   const used = () => store.plan().rules.filter(rule => rule.target === name()).length;
-  const open = signal<Record<string, boolean>>({});
-  const picked = signal<string | null>(null);
-  const nodes = (): Node[] => routingHome()?.nodes() ?? sampleNodes;
-  const others = (): string[] => live()?.others ?? group()?.options ?? [];
-  const regions = () => {
-    const current = live();
-    if (current) return current.regions.map(row => ({ code: row.region.code, name: row.region.name, nodes: row.nodes }));
-    if (!group()?.nodes) return [];
-    const rows = new Map<string, { code: string; name: string; nodes: Node[] }>();
-    for (const node of nodes()) {
-      const row = rows.get(node.region.code) ?? { code: node.region.code, name: node.region.name, nodes: [] };
-      row.nodes.push(node);
-      rows.set(node.region.code, row);
+  const live = (group: string) => home.groups().find(item => item.name === group);
+  const picks = signal<Record<string, { now: string; follow: string | null }>>({});
+  function planned(group: string, depth = 0): LiveGroup | undefined {
+    const found = store.plan().groups.find(item => item.name === group);
+    if (!found) return undefined;
+    const pool = home.nodes();
+    const picked = picks()[group];
+    const first = found.type !== "select" ? fastest(pool)?.name : found.key === "Proxy" || !found.options[0] ? home.node().name : found.options[0];
+    const now = picked?.now ?? first ?? "";
+    const node = pool.find(item => item.name === now) ?? (depth < 4 ? planned(now, depth + 1)?.node : null) ?? null;
+    const regions = new Map<string, LiveRegion>();
+    if (found.nodes) for (const item of pool) {
+      const row: LiveRegion = regions.get(item.region.code) ?? { region: item.region, nodes: [], via: null, own: true };
+      row.nodes.push(item);
+      regions.set(item.region.code, row);
     }
-    return [...rows.values()];
-  };
-  const fastest = () => [...nodes()].sort((a, b) => (a.latency ?? Infinity) - (b.latency ?? Infinity))[0]?.name;
-  const chosen = () => live()?.now ?? picked() ?? (group()?.type === "select" ? others()[0] : fastest());
-  function choose(member: string) {
-    const current = live();
-    if (current) {
-      if (current.selectable && current.now !== member) void routingHome()!.selectIn(current.name, member).catch(() => {});
-      return;
-    }
-    if (group()?.type === "select") picked.set(member);
+    return { name: group, kind: groupKinds[found.type] ?? found.type, now, selectable: found.type === "select", regions: [...regions.values()],
+      others: found.options, node, follow: picked?.follow ?? null };
   }
-  const showRules = () => { page.query.set(groupName(name())); page.setTab("rules"); page.groupShown.set(null); };
-  const edit = () => page.group.set({ name: name() });
-  const more = (): MenuItem[] => [
-    { label: t.edit, onSelect: edit },
-    { type: "separator" },
-    { label: store.uses(name()) ? t.deleteInUse(store.uses(name())) : t.deleteGroup, destructive: true, disabled: store.uses(name()) > 0,
-      onSelect: () => { const gone = name(); page.groupShown.set(null); page.deleteGroup(gone); } },
-  ];
-  const membersLine = () => {
-    const shown = group();
-    if (!shown) return "";
-    const names = shown.options.map(groupName);
-    const list = names.length > 3 ? t.andMore(t.list(names.slice(0, 3)), names.length) : t.list(names);
-    return shown.nodes ? (list ? t.list([list, t.nodes]) : t.nodes) : list;
+  const member = (group: string) => live(group) ?? planned(group);
+  const shown = computed(() => member(name()));
+  const fail = (error: unknown) => page.feedback.show({ message: errorText(error), error: true });
+  function pick(next: { now: string; follow: string | null }, call: (group: LiveGroup) => Promise<void>) {
+    const group = shown();
+    if (!group?.selectable) return;
+    if (live(group.name)) void call(group).catch(fail);
+    else picks.update(all => ({ ...all, [group.name]: next }));
+  }
+  const choose = (proxy: string) => {
+    if (shown()?.now !== proxy || shown()?.follow != null) pick({ now: proxy, follow: null }, group => home.selectIn(group.name, proxy));
   };
-  const check = (on: boolean) => <View style={{ width: 16 }}><If when={on}><Icon name="check" size={14} tone="accent" /></If></View>;
-  return <Page id="group-pane" title={groupName(name())} subtitle={t.groupLineUsed(groupUse(name()).detail, used())} parents={[props.back]} width="full" fixed
-    actions={<MenuButton iconOnly id="group-more" label={t.groupMore(groupName(name()))} items={more} />}>
-    <Columns>
-      <View class={column}>
-        <Section title={t.members} id="group-members" list>
-          <Each of={others()} key={other => other}>{other => {
-            const use = () => groupUse(other());
-            return <Row id={`member-${other()}`} title={targetName(other())} subtitle={use().detail === other() ? undefined : use().detail}
-              onPress={() => choose(other())}><Delay value={use().latency} />{check(chosen() === other())}</Row>;
-          }}</Each>
-          <Each of={regions()} key={row => row.code}>{row => <>
-            <Row id={`region-${row().code}`} title={row().name} subtitle={t.nodeCount(row().nodes.length)}
-              onPress={() => open.update(all => ({ ...all, [row().code]: !all[row().code] }))}>
-              <Icon name={open()[row().code] ? "chevronDown" : "chevronRight"} size={13} tone="muted" />
-            </Row>
-            <If when={open()[row().code]}>
-              <Each of={row().nodes} key={node => node.name}>{node =>
-                <Row id={`node-${node().name}`} nested title={nodeLabel(node().name)} subtitle={node().protocol}
-                  onPress={() => choose(node().name)}><Delay value={node().latency} />{check(chosen() === node().name)}</Row>
-              }</Each>
-            </If>
-          </>}</Each>
-        </Section>
-      </View>
-      <View class={column}>
-        <Section title={t.settings} id="group-settings" list>
-          <Row id="group-kind" title={t.groupKind} value={t.groupKinds[group()?.type ?? "select"] ?? group()?.type} chevron onPress={edit} />
-          <Row id="group-members-edit" title={t.groupMembers} value={membersLine()} chevron onPress={edit} />
-          <Row id="group-used" title={t.usedBy} value={t.usedCount(used())} chevron onPress={showRules} />
-        </Section>
-      </View>
-    </Columns>
+  const chooseRegion = (row: LiveRegion) => {
+    if (!home.regionChosenIn(shown()!, row)) pick({ now: fastest(row.nodes)?.name ?? "", follow: row.region.code }, group => home.chooseRegionIn(group, row));
+  };
+  const chooseLone = (row: LiveRegion) => {
+    if (!home.loneChosenIn(shown()!, row)) pick({ now: row.nodes[0].name, follow: null }, group => home.chooseLoneIn(group, row));
+  };
+  return <Page id="group-pane" title={groupName(name())} subtitle={t.groupLineUsed(groupUse(name()).detail, used())} parents={[props.back]} width="form"
+    actions={<Button id="group-edit" icon="pencil" label={t.editGroup} onPress={() => page.group.set({ name: name() })} />}
+    footer={<Notice state={page.feedback} undo={say(common.undo)} dismiss={say(common.dismiss)} />}>
+    <If when={shown()}>{group =>
+      <GroupDetail skin={props.skin} home={home} group={group()} member={member} label={id => nodeLabel(groupName(id))}
+        choose={choose} chooseRegion={chooseRegion} chooseLone={chooseLone} />
+    }</If>
   </Page>;
 }
+
+const fastest = (pool: Node[]) => [...pool].sort((a, b) => (a.latency ?? Infinity) - (b.latency ?? Infinity))[0];
