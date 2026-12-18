@@ -46,7 +46,7 @@ export function ProviderLogo(props: { provider: Provider; size?: number; round?:
     </View>
   }>
   <If when={props.provider.host === "cloud.example"} else={
-    <View class="rounded-xl bg-field items-center justify-center" style={{ width: size(), height: size() }}>
+    <View class="bg-field items-center justify-center" style={{ width: size(), height: size(), borderRadius: size() * 0.22 }}>
       <Text class="text-muted-foreground font-semibold" style={{ fontSize: size() * 0.42 }}>{props.provider.name.slice(0, 1)}</Text>
     </View>
   }>
@@ -93,29 +93,18 @@ function Header(props: { title?: string; subtitle?: string; back?: () => void; s
   </View>;
 }
 
-const brand = ["tile-orange", "tile-pink", "tile-green", "tile-blue", "tile-indigo", "tile-cyan"] as const;
-export const brandOf = (provider: Provider) => brand[(provider.name.codePointAt(0) ?? 0) % brand.length];
-
-export function ProviderBadge(props: { provider: Provider; size: number; ring?: boolean }) {
-  const failed = signal<string | null>(null);
-  const image = () => props.provider.logo && failed() !== props.provider.logo ? props.provider.logo : undefined;
-  return <View class="rounded-full overflow-hidden items-center justify-center" style={{ width: props.size, height: props.size,
-    backgroundColor: String(image() ? token("list") : token(brandOf(props.provider))),
-    ...(props.ring ? { borderWidth: 1.5, borderColor: String(token("list")) } : {}) }}>
-    <If when={image()} else={<Text class="text-white font-semibold" style={{ fontSize: Math.round(props.size * 0.5) }}>{[...props.provider.name][0] ?? ""}</Text>}>
-      <Image src={image()!} onError={() => failed.set(props.provider.logo ?? null)} style={{ width: props.size, height: props.size, objectFit: "contain" }} />
-    </If>
-  </View>;
-}
-
 const directory = signal<Provider[] | null>(null);
 export function ProviderStack(props: { size: number }) {
   const api = business();
   if (api && directory() === null) void accountStore.listProviders().then(list => directory.set(list)).catch(() => directory.set([]));
-  const shown = () => (api ? directory() ?? [] : providers).slice(0, 3);
-  return <View class="flex-row items-center" style={{ width: props.size * 2 + 4, height: props.size }}>
+  const shown = () => (api ? directory() ?? [] : providers).slice(0, 5);
+  const step = () => Math.round(props.size * 0.6);
+  const ring = 1.5;
+  return <View style={{ width: props.size + Math.max(shown().length - 1, 0) * step(), height: props.size }}>
     <Each of={shown()}>{(provider, index) =>
-      <View class="absolute" style={{ left: index() * (props.size - 6), zIndex: 3 - index() }}><ProviderBadge provider={provider()} size={props.size} ring /></View>
+      <View class="absolute bg-list" style={{ left: index() * step() - ring, top: -ring, padding: ring, borderRadius: props.size * 0.22 + ring, zIndex: 5 - index() }}>
+        <ProviderLogo provider={provider()} size={props.size} />
+      </View>
     }</Each>
   </View>;
 }

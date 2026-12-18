@@ -20,7 +20,7 @@ import { bilingual, common, say } from "../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
 import { zh as home } from "../zh";
 import { BusinessError } from "../live";
-import { ProviderBadge, ProviderStack } from "./Account";
+import { ProviderLogo, ProviderStack } from "./Account";
 import { marks } from "./marks";
 import { planDetail, planLine, regionSummary, sourceDetail, sourceLine, sourceTitle, type Detail } from "../state/subscriptionView";
 import { s as overrideWords } from "../desktop/subscriptions/strings";
@@ -33,6 +33,7 @@ const w = bilingual(accountStrings);
 
 const android = platform.os === "android";
 const tile = 28;
+const lead = android ? 24 : tile;
 const slot = 28;
 const shown = 4;
 
@@ -58,7 +59,7 @@ function Mark(props: { on: boolean }) {
 }
 
 function Lead(props: { children: JSX.Element }) {
-  return <View class="items-center justify-center" style={{ width: tile, alignSelf: "stretch" }}>{props.children}</View>;
+  return <View class="items-center justify-center" style={{ width: lead, alignSelf: "stretch" }}>{props.children}</View>;
 }
 
 function Expander(props: { open: boolean; label: string; onPress: () => void; testID?: string }) {
@@ -182,7 +183,7 @@ export function PhoneSubscriptions(props: {
       ]} trigger={
         <Cell title={p.account.email} onPress={info}
           note={busy() ? words.refreshingRow : p.account.limit ? words.devicesOnline(p.account.online, p.account.limit) : undefined}
-          tile={<Lead><ProviderBadge provider={p.account.provider} size={24} /></Lead>}
+          tile={<Lead><ProviderLogo provider={p.account.provider} size={lead} /></Lead>}
           trailing={<>
             <TrailButton label={`${w.refresh} ${p.account.email}`} path={glyphs.refresh} spinning={busy()} onPress={() => void refresh(host())} />
             <TrailButton testID="provider-info" label={`${p.account.provider.name} ${home.details}`} path={glyphs.info} onPress={info} />
@@ -271,7 +272,7 @@ export function PhoneSubscriptions(props: {
       <Each of={accounts()} key={account => account.provider.host}>{account => <AccountGroup account={account()} />}</Each>
       <If when={!accounts().length}>
         <Group title={words.providers} card class="mb-5">
-          <Cell testID="sign-in-provider" title={words.signIn} chevron onPress={props.addProvider} tile={<ProviderStack size={20} />} />
+          <Cell testID="sign-in-provider" title={words.signIn} chevron onPress={props.addProvider} tile={<ProviderStack size={lead} />} />
         </Group>
       </If>
       <If when={rows().length} else={<>
