@@ -2039,6 +2039,13 @@ impl Desktop {
         }
     }
 
+    /// Report whether the tray shows the live rates: traffic is then sampled while the window is hidden.
+    pub fn set_tray_rates(shown: bool) {
+        if let Some(app) = live::app() {
+            app.desktop.set_tray_rates(shown);
+        }
+    }
+
     /// Resolve window close policy.
     pub fn close_requested() -> CloseAction {
         match live::app().map(|app| app.desktop.close_requested()) {

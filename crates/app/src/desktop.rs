@@ -65,6 +65,12 @@ impl DesktopService {
         self.available
             .send_if_modified(|old| std::mem::replace(old, available) != available);
     }
+    pub fn set_tray_rates(&self, shown: bool) {
+        self.tunnel
+            ._shared
+            .tray_rates
+            .send_if_modified(|old| std::mem::replace(old, shown) != shown);
+    }
     pub fn tray(&self) -> watch::Receiver<TrayModel> {
         let shared = &self.tunnel._shared;
         let mut state = self.tunnel.state();

@@ -74,6 +74,9 @@ export function General(props: { app: DesktopApp }) {
           options={[{ value: "stay", label: t.stay[os] }, { value: "quit", label: t.quitApp }]} value={prefs().background ? "stay" : "quit"}
           onChange={choice => s.save({ background: choice === "stay" })} />}
       <SwitchRow id="settings-tray" title={t.tray[os]} subtitle={t.trayNote[os] || undefined} icon={card("panelTop")} checked={prefs().tray} onChange={tray => s.save({ tray })} />
+      <If when={os !== "windows" && prefs().tray}>
+        <SwitchRow nested id="settings-tray-rates" title={t.trayRates[os]} subtitle={t.trayRatesNote[os] || undefined} checked={prefs().trayRates} onChange={trayRates => s.save({ trayRates })} />
+      </If>
     </Section>
 
     <Section title={t.notify}>

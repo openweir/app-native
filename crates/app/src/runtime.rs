@@ -29,6 +29,7 @@ pub(super) struct Shared {
     pub _settings: SettingsStore,
     pub events: broadcast::Sender<AppEvent>,
     pub foreground: watch::Sender<bool>,
+    pub tray_rates: watch::Sender<bool>,
     pub page: watch::Sender<Page>,
     pub handle: Handle,
     runtime: Mutex<Option<Runtime>>,
@@ -90,6 +91,7 @@ impl Shared {
         Ok(Self {
             db,
             foreground: watch::Sender::new(!config.launched_at_login),
+            tray_rates: watch::Sender::new(false),
             page: watch::Sender::new(Page::Home),
             events: broadcast::Sender::new(64),
             directory: Arc::new(accounts::directory::ProviderDirectory::new(

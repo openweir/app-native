@@ -32,6 +32,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
       async versions() { return base.About.versions(); },
       async tray() { return base.Desktop!.tray(); },
       setTrayAvailable: available => tray.set(available),
+      setTrayRates() {},
       closeRequested: () => tray() ? base.Desktop!.closeRequested() : "quit",
       launchedAtLogin: false,
     },

@@ -8,6 +8,7 @@ export interface DesktopModule extends Api.Desktop {
   service(action: "status" | "enable" | "disable" | "restart" | "uninstall"): Promise<boolean>;
   clearReports(): Promise<void>;
   setTrayAvailable(available: boolean): void;
+  setTrayRates(shown: boolean): void;
 }
 
 export type { RoutingModule, MeshNetwork, NetworksModule } from "../api/types";

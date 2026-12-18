@@ -4,7 +4,7 @@ import type { Language } from "../strings/feedback";
 
 export const defaults = {
   appearance: "system" as "light" | "dark" | "system", language: "system" as Language,
-  login: false, background: true, tray: true, notifications: true, auto: true, frequency: "daily" as "daily" | "weekly",
+  login: false, background: true, tray: true, trayRates: true, notifications: true, auto: true, frequency: "daily" as "daily" | "weekly",
   refresh: "six" as "six" | "daily", tun: true, proxy: false, networks: false, lan: false, port: 7890,
   stack: "config" as "config" | "system" | "mixed", latency: "connect" as "connect" | "tcp" | "icmp",
   routing: "all" as "all" | "only" | "exclude", apps: ["Chrome", "YouTube", "Telegram"],

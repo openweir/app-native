@@ -30,6 +30,7 @@ const GLOBAL = "GLOBAL";
 
 export interface TrafficView {
   elapsed: string; down: string; up: string; total: string; received: string; sent: string;
+  bytesPerSecond: { down: number; up: number };
   samples: { down: number; up: number }[];
 }
 
@@ -314,7 +315,7 @@ export function createBusinessHome() {
     const megabytes = (value: number) => value / 1048576;
     return {
       elapsed: clock(state.startedAtMs ? Date.now() - state.startedAtMs : 0),
-      down: rate(state.traffic.down), up: rate(state.traffic.up),
+      down: rate(state.traffic.down), up: rate(state.traffic.up), bytesPerSecond: { down: state.traffic.down, up: state.traffic.up },
       total: size(state.traffic.upTotal + state.traffic.downTotal),
       received: size(state.traffic.downTotal), sent: size(state.traffic.upTotal),
       samples: state.history.down.map((down, index) => ({ down: megabytes(down), up: megabytes(state.history.up[index] ?? 0) })),

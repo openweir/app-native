@@ -718,6 +718,8 @@ export interface DesktopModule {
   tray(): Promise<Accessor<TrayModel>>;
   /** Report whether the host shows a tray icon the window can be reopened from: without one, closing the window quits. */
   setTrayAvailable(available: boolean): void;
+  /** Report whether the tray shows the live rates: traffic is then sampled while the window is hidden. */
+  setTrayRates(shown: boolean): void;
   /** Resolve window close policy. */
   closeRequested(): CloseAction;
   /** Whether this process was started at login. */

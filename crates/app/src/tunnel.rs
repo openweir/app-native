@@ -78,7 +78,7 @@ fn phase(status: &HostStatus) -> Phase {
     }
 }
 
-fn pace(visible: bool, phase: Phase, login: bool) -> Duration {
+fn pace(visible: bool, rates: bool, quiet: bool, phase: Phase, login: bool) -> Duration {
     Duration::from_secs(
         if visible
             || login
@@ -88,6 +88,8 @@ fn pace(visible: bool, phase: Phase, login: bool) -> Duration {
             )
         {
             1
+        } else if rates && phase == Phase::Connected {
+            if quiet { 5 } else { 1 }
         } else {
             30
         },
@@ -116,6 +118,7 @@ pub(super) struct Session {
     helper: bool,
     settings: store::SettingsStore,
     visible: watch::Receiver<bool>,
+    rates: watch::Receiver<bool>,
     reads: Mutex<Result<(), AppError>>,
     generation: AtomicU64,
     action: Mutex<()>,
@@ -185,16 +188,15 @@ impl Session {
         let changed = state.mode != saved || started;
         state.started_at_ms = status.started_at_unix_ms;
         let mut fetch = false;
-        if !*self.visible.borrow() {
+        let visible = *self.visible.borrow();
+        if !visible && !*self.rates.borrow() {
             state.history = BLANK;
             state.traffic = EMPTY;
         } else if state.phase == Phase::Connected {
             for sample in self.backend.poll_traffic().await? {
                 state.sample(Some(sample));
             }
-            if groups_due || changed || !was_connected {
-                fetch = true;
-            }
+            fetch = visible && (groups_due || changed || !was_connected);
         } else {
             state.sample(None);
         }
@@ -248,6 +250,7 @@ impl Session {
         mut library: watch::Receiver<profiles::LibraryState>,
     ) {
         let mut visible = self.visible.clone();
+        let mut rates = self.rates.clone();
         let mut ticks = 0;
         let mut immediate = *visible.borrow_and_update() || self.login.load(Ordering::Acquire);
         let mut edits = self.panel.edits();
@@ -255,11 +258,18 @@ impl Session {
         library.mark_changed();
         loop {
             if !immediate {
-                let interval = pace(
-                    *visible.borrow(),
-                    self.state.borrow().phase,
-                    self.login.load(Ordering::Acquire),
-                );
+                let interval = {
+                    let state = self.state.borrow();
+                    let quiet =
+                        state.history.up[35..] == [0; 5] && state.history.down[35..] == [0; 5];
+                    pace(
+                        *visible.borrow(),
+                        *rates.borrow(),
+                        quiet,
+                        state.phase,
+                        self.login.load(Ordering::Acquire),
+                    )
+                };
                 tokio::select! {
                     changed = choices.changed() => {
                         if changed.is_err() { return; }
@@ -283,6 +293,10 @@ impl Session {
                     _ = sleep(interval) => {},
                     _ = self.wake.notified() => ticks = 0,
                     changed = visible.changed() => {
+                        if changed.is_err() { return; }
+                        ticks = 0;
+                    },
+                    changed = rates.changed() => {
                         if changed.is_err() { return; }
                         ticks = 0;
                     },
@@ -356,6 +370,7 @@ impl TunnelService {
             helper: shared.config.elevated_helper.is_some(),
             settings: shared._settings.clone(),
             visible: shared.foreground.subscribe(),
+            rates: shared.tray_rates.subscribe(),
             reads: Mutex::new(Ok(())),
             generation: AtomicU64::new(0),
             action: Mutex::new(()),

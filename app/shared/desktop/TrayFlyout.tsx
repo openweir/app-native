@@ -1,4 +1,4 @@
-import { Text, token, View } from "nsh";
+import { cleanup, signal, Text, token, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { Mark, Status } from "../../ui/Controls";
 import { Button, IconButton, Label, Segmented } from "../../ui/Desktop";
@@ -10,6 +10,8 @@ import { shell } from "./strings";
 import { nodeLabel } from "../home/label";
 
 const size = { width: 320, height: 214 };
+/** While the flyout is open the core samples traffic for its rates, the window being hidden. */
+export const flyoutOpen = signal(false);
 
 export function openTrayFlyout(app: DesktopApp, at: { origin: { x: number; y: number }; size: { width: number; height: number } } | null, show: () => void) {
   const x = at ? Math.round(at.origin.x + at.size.width / 2 - size.width / 2) : undefined;
@@ -28,6 +30,8 @@ function Flyout(props: { app: DesktopApp; show: () => void }) {
   const tone = () => token(on() ? "success" : busy() ? "info" : "destructive").slice(0, 7);
   const detail = () => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${nodeLabel(home.node().name)}`;
   const open = () => { Window.get("tray-flyout")?.close(); props.show(); };
+  flyoutOpen.set(true);
+  cleanup(() => flyoutOpen.set(false));
   return <View class="flex-1 bg-card/80 p-4 gap-3">
     <View class="flex-row items-center gap-2">
       <Mark size={16} tile />
@@ -36,7 +40,10 @@ function Flyout(props: { app: DesktopApp; show: () => void }) {
     </View>
     <View class="gap-0.5">
       <Status label={on() && home.mode() === "direct" ? zh.modes.direct : zh.title[phase()]} tone={tone()} skin={skin} busy={busy()} protected={on()} failed={phase() === "failed"} />
-      <Label size="small" tone="muted">{on() || phase() === "connecting" ? detail() : zh.unprotected}</Label>
+      <View class="flex-row items-center gap-2">
+        <Label size="small" tone="muted" lines={1} class="flex-1">{on() || phase() === "connecting" ? detail() : zh.unprotected}</Label>
+        <If when={on()}><Label size="small" tone="muted" class="tabular-nums">{`↓ ${home.traffic().down} · ↑ ${home.traffic().up}`}</Label></If>
+      </View>
     </View>
     <Segmented wide label={zh.mode} options={(Object.keys(zh.modes) as Mode[]).map(mode => ({ value: mode, label: zh.modes[mode] }))}
       value={home.mode()} onChange={mode => home.mode.set(mode)} />
