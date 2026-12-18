@@ -19,7 +19,7 @@ export function SubscriptionsControls() {
         <ItemRow nested lane strong={false} title="HK 01" lines={[{ text: "Hysteria2" }]} leading={<Flag code="HK" size={18} />} chevron onPress={() => {}}
           trailing={<Label size="small" tone="success">32 ms</Label>} />
       </If>
-      <ItemRow title="Failing, updating" lines={[{ text: "nodes.example.org" }, { text: "Update failed: HTTP 503", tone: "warning" }]}
+      <ItemRow title="Failing, updating" lines={[{ text: "nodes.example.org" }, { text: "The last update failed.", tone: "warning" }]}
         meter={<Meter value={94} label="Usage" />} leading={<Disclosure label="Show nodes" open={false} onPress={() => {}} />}
         trailing={<><Spinner label="Updating" /><IconButton label="More" icon="more" onPress={() => {}} /></>} />
       <ItemRow title="Disabled" lines={[{ text: "Expires 2026-08-10" }]} disabled leading={<Avatar initial="N" size={28} />} lane />
