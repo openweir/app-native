@@ -145,7 +145,7 @@ impl Connections {
         let mut rates = Rates::default();
         loop {
             if self.rows.receiver_count() == 0 || !*visible.borrow() {
-                rates.0.clear();
+                rates = Rates::default();
                 tokio::select! {
                     _ = self.wake.notified() => (),
                     result = visible.changed() => if result.is_err() { return; },
@@ -177,10 +177,12 @@ impl Connections {
 }
 
 const LIMIT: usize = 5000;
+const LOG_BYTES: usize = 8 << 20;
 
 #[derive(Default)]
 struct Buffer {
     lines: VecDeque<LogRow>,
+    bytes: usize,
     next: u64,
     paused_at: Option<u64>,
 }
@@ -188,9 +190,7 @@ struct Buffer {
 impl Buffer {
     fn extend(&mut self, entries: Vec<LogEntry>) {
         for entry in entries {
-            if self.lines.len() == LIMIT {
-                self.lines.pop_front();
-            }
+            self.bytes += entry.message.capacity();
             self.lines.push_back(LogRow {
                 seq: self.next,
                 level: entry.level,
@@ -198,6 +198,9 @@ impl Buffer {
                 time_ms: entry.time_unix_ms,
             });
             self.next += 1;
+            while self.lines.len() > LIMIT || self.bytes > LOG_BYTES {
+                self.bytes -= self.lines.pop_front().unwrap().message.capacity();
+            }
         }
     }
     fn cursor(&self) -> LogsCursor {
@@ -415,6 +418,7 @@ impl ActivityService {
     pub fn clear_logs(&self) {
         self.logs.update(|buffer| {
             buffer.lines.clear();
+            buffer.bytes = 0;
             if buffer.paused_at.is_some() {
                 buffer.paused_at = Some(buffer.next);
             }
