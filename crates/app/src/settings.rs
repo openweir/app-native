@@ -245,7 +245,7 @@ impl SettingsService {
             candidate.include_all_networks = patch
                 .include_all_networks
                 .unwrap_or(current.include_all_networks);
-            shared._library.tunnel.apply_settings(&candidate).await?;
+            shared._library.tunnel.apply_preferences(&candidate).await?;
         }
         let networks_changed = patch
             .network_settings

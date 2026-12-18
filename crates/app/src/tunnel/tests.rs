@@ -1118,3 +1118,33 @@ async fn rule_set_sizes_follow_each_load_and_outlast_the_tunnel() {
     let app = App::open(config(&dir, host)).unwrap();
     assert_eq!(*app.tunnel.rule_sets().borrow(), [size("LAN", 15)]);
 }
+
+#[tokio::test]
+async fn a_combined_settings_update_keeps_a_newer_mode() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.connect().await.unwrap();
+    host.blocked.store(true, Ordering::Release);
+    let update = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            app.settings
+                .update(SettingsPatch {
+                    tun: Some(true),
+                    mixed_port: Some(7899),
+                    ..Default::default()
+                })
+                .await
+        })
+    };
+    timeout(Duration::from_secs(4), host.entered.notified())
+        .await
+        .unwrap();
+    app.tunnel.set_mode(Mode::Direct).await.unwrap();
+    tokio::task::yield_now().await;
+    host.blocked.store(false, Ordering::Release);
+    host.release.notify_one();
+    update.await.unwrap().unwrap();
+    mode_settled(&app).await;
+    assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
+    assert_eq!(app.settings.settings().borrow().mixed_port, 7899);
+}
