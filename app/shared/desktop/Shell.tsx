@@ -20,6 +20,9 @@ import { desktopName } from "../../ui/look";
 import { openTrayFlyout } from "./TrayFlyout";
 import { SubscriptionsTab } from "./subscriptions";
 import { nodeLabel } from "../home/label";
+import { appUpdate } from "../state/appUpdate";
+import { updateEvery } from "./settings/live";
+import { UpdateDialog } from "./UpdateDialog";
 
 export function Content(props: { app: DesktopApp; skin: Skin }) {
   const tab = () => props.app.home.tab();
@@ -30,6 +33,7 @@ export function Content(props: { app: DesktopApp; skin: Skin }) {
     <If when={tab() === 2}><ActivityTab app={props.app} /></If>
     <If when={tab() === 4}><SubscriptionsTab app={props.app} /></If>
     <If when={tab() === 5}><SettingsTab app={props.app} /></If>
+    <UpdateDialog />
   </View>;
 }
 
@@ -42,6 +46,7 @@ function trayIcon(phase: string, waiting: boolean) {
 }
 
 export function useSystem(app: DesktopApp) {
+  appUpdate.start(updateEvery);
   let pending: Promise<"quit" | "cancelled"> | undefined;
   const prepareQuit = () => pending ??= business()?.App.quit("user").catch(() => "quit" as const) ?? Promise.resolve("quit" as const);
   async function quit() {
@@ -73,6 +78,7 @@ export function useSystem(app: DesktopApp) {
   if (os === "macos") effect(() => Menu.setApplicationMenu([
     { label: desktopName, submenu: [
       { label: shell.about, onSelect: () => { app.go(5, "about"); show(); } },
+      ...appUpdate.supported() ? [{ label: shell.checkUpdates, onSelect: () => { show(); void appUpdate.check(); } }] : [],
       { type: "separator" },
       { label: shell.settings, shortcut: "mod+,", onSelect: () => { app.go(5); show(); } },
       { type: "separator" },

@@ -356,6 +356,10 @@ export function Cell(props: {
 export function ConfirmSheet(props: {
   open: boolean; title: string; message?: string; icon?: string; tint?: string; confirm: string; cancel?: string;
   destructive?: boolean; busy?: boolean; onClose: () => void; onConfirm: () => void; children?: JSX.Element;
+  /** Drawn in place of the icon's tile on iOS. */
+  art?: JSX.Element;
+  /** A third, quieter choice: under the buttons on iOS, at the start of the actions on Android. */
+  neutral?: { label: string; onPress: () => void };
 }) {
   if (android) return MaterialDialog(props);
   const height = signal(320);
@@ -365,7 +369,7 @@ export function ConfirmSheet(props: {
     <Surface.Provider value="glass">
     <View class="px-5 pt-7 pb-4 gap-5" onLayout={({ bounds }) => height.set(Math.ceil(bounds.size.height))}>
       <View class="items-center gap-2.5 px-2">
-        <If when={props.icon}><IconTile path={props.icon!} size={52} tint={props.tint ?? token(props.destructive ? "destructive" : "primary")} /></If>
+        <If when={props.art} else={<If when={props.icon}><IconTile path={props.icon!} size={52} tint={props.tint ?? token(props.destructive ? "destructive" : "primary")} /></If>}>{props.art}</If>
         <Text class="text-foreground text-[20px] font-bold text-center" role="header">{props.title}</Text>
         <If when={props.message}><Text class="text-muted-foreground text-[15px] text-center">{props.message!}</Text></If>
       </View>
@@ -382,6 +386,12 @@ export function ConfirmSheet(props: {
           <Text class="text-primary-foreground text-[17px] font-semibold">{props.confirm}</Text>
         </Button>
       </View>
+      <If when={props.neutral}>
+        <Button accessibilityLabel={props.neutral!.label} onPress={() => props.neutral!.onPress()}
+          class="self-center h-9 px-3 -mt-2 rounded-full items-center justify-center active:opacity-60 focus-visible:ring-2 focus-visible:ring-ring">
+          <Text class="text-muted-foreground text-[15px]">{props.neutral!.label}</Text>
+        </Button>
+      </If>
     </View>
     </Surface.Provider>
   </Dialog>;

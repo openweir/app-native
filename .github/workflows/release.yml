@@ -284,6 +284,7 @@ jobs:
       - if: matrix.app == 'android'
         working-directory: android
         env:
+          NSH_UPDATE_PUBLIC_KEY: ${{ vars.NSH_UPDATE_PUBLIC_KEY }}
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -292,6 +293,7 @@ jobs:
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/signing/release.jks"
           printf '%s' "$KEYSTORE" | base64 -d > "$ANDROID_KEYSTORE_PATH"
           unset KEYSTORE
+          (cd .. && cargo xtask updater android)
           ./gradlew --no-daemon :app:verifyReleaseLicenses :app:bundleRelease
           ./gradlew --no-daemon -PsplitApks=true :app:assembleRelease
           for abi in arm64-v8a armeabi-v7a x86_64; do
@@ -347,6 +349,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir dist
+          gh release view "v$VERSION" --json body --jq .body > "$RUNNER_TEMP/release.md"
           for file in OpenWeir-for-Mac-"$VERSION"-macos-{aarch64,x86_64}.tar.gz OpenWeir-"$VERSION"-linux-{aarch64,x86_64}.tar.gz OpenWeir-"$VERSION"-windows-{aarch64,x86_64}.zip; do
             gh release download "v$VERSION" --dir dist --pattern "$file"
             test -s "dist/$file"
@@ -359,9 +362,12 @@ jobs:
           export NSH_UPDATE_SECRET="$RUNNER_TEMP/update.secret"
           printf '%s' "$KEY" > "$NSH_UPDATE_SECRET"
           unset KEY
-          cargo xtask update-manifest --sign release --archives dist/*.tar.gz dist/*.zip
+          android="https://github.com/$(jq -er .repository product.json)/releases/download/v$VERSION/OpenWeir-$VERSION-android.apk"
+          cargo xtask update-manifest --sign release --notes "$RUNNER_TEMP/release.md" --link "android=$android" \
+            --archives dist/*.tar.gz dist/*.zip
           feed=target/desktop/feed/release/latest.json
-          jq -e --arg version "$VERSION" '.version == $version and (.platforms | length == 6) and ([.platforms[].url] | all(contains("/") | not))' "$feed"
+          jq -e --arg version "$VERSION" --arg android "$android" '.version == $version and .platforms.android.url == $android
+            and (.platforms | del(.android) | length == 6 and ([.[].url] | all(contains("/") | not)))' "$feed"
           test -s "$feed.sig"
       - if: always()
         run: rm -f "$RUNNER_TEMP/update.secret"

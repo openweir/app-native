@@ -150,6 +150,38 @@ export function settingsTests(platform: Platform) {
     expect(checked(app, "id:settings-login")).toBe(false);
   });
 
+  test("settings: 检查更新 offers the new version with its notes; it waits, skips, or installs", async () => {
+    const app = await settings(platform);
+    await app.press("id:settings-check");
+    await app.clock!.runFor(400);
+    await app.waitFor("id:update-dialog");
+    await app.waitFor("text:OpenWeir 1.1.0 已发布，你现在用的是 1.0.0。");
+    await app.waitFor("text:新功能");
+    await app.waitFor("text:Dragging a row no longer opens it");
+    await app.press(`label:${platform === "macos" ? "稍后提醒" : "稍后"}`);
+    await app.clock!.runFor(400);
+    expect(app.shows("id:update-dialog")).toBe(false);
+    await app.waitFor("text:OpenWeir 1.1.0 可以更新");
+    await app.press("id:settings-check");
+    await app.clock!.runFor(400);
+    await app.waitFor("id:update-dialog");
+    if (platform === "macos") {
+      await app.press("label:安装更新");
+      await app.waitFor("text:安装并重新启动");
+      expect(app.shows("id:update-skip")).toBe(false);
+      await app.press("label:安装并重新启动");
+      await app.clock!.runFor(400);
+      expect(app.shows("id:update-dialog")).toBe(false);
+      await app.press("id:settings-check");
+      await app.waitFor("text:已是最新版本");
+    } else {
+      expect(app.shows("label:下载更新")).toBe(true);
+      await app.press("id:update-skip");
+      await app.clock!.runFor(400);
+      expect(app.shows("id:update-dialog")).toBe(false);
+    }
+  });
+
   test("settings: 关于 OpenWeir copies a URL scheme and opens the release notes", async () => {
     const app = await settings(platform);
     await app.press("id:settings-open-about");

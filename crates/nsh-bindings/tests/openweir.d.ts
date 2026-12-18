@@ -490,6 +490,13 @@ export interface Step {
 /** Supported step kind values. */
 export type StepKind = "twoFactor" | "confirm" | "replace";
 
+/** A newer App Store release. */
+export interface StoreRelease {
+  version: string;
+  notes: string;
+  url: string;
+}
+
 /** Sanitized subscription summary without download links. */
 export interface Subscription {
   id: number;
@@ -574,6 +581,14 @@ export interface AboutModule {
   licenses(): (License)[];
   /** Read the running release's notes, empty for a build made outside a release. */
   releaseNotes(): (NoteSection)[];
+  /** A release body's notes, as release_notes() gives this build's. */
+  parseReleaseNotes(text: string): (NoteSection)[];
+  /** The app's numeric App Store id, when the build was given one. */
+  appStoreId(): string | null;
+  /** Release download folders in host order, each ending in a slash. */
+  releaseDownloads(version: string): (string)[];
+  /** The App Store's current release when it is newer than this build. */
+  storeRelease(country?: string | null): Promise<StoreRelease | null>;
   /** The update manifests of the release hosts, in the order to try them. */
   updateFeeds(): (string)[];
   /** Write sanitized diagnostics locally. */

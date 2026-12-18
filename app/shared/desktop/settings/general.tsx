@@ -5,13 +5,16 @@ import { languages as languageList, type Language } from "../../strings/feedback
 import type { DesktopApp } from "../app";
 import { card, glyph, kernel, rowButton } from "./shared";
 import { t } from "./strings";
+import { appUpdate } from "../../state/appUpdate";
+import { updateWords } from "../../strings/update";
 
 type Appearance = "system" | "light" | "dark";
 
 export async function checkUpdate(app: DesktopApp) {
-  const s = app.settings;
-  await s.update();
-  if (!s.available() && !s.feedback.notice()?.error) s.feedback.show({ message: t.latest });
+  if (appUpdate.offer()) return appUpdate.show();
+  const result = await appUpdate.check();
+  if (result === "latest") app.settings.feedback.show({ message: t.latest });
+  else if (result === "failed") app.settings.feedback.show({ message: updateWords.checkFailed, error: true });
 }
 
 export function General(props: { app: DesktopApp }) {
@@ -60,20 +63,20 @@ export function General(props: { app: DesktopApp }) {
         <Row title={s.snapshot().running ? t.running : t.stopped} subtitle={t.serviceLine(kernel())} leading={<StatusDot tone={s.snapshot().running ? "ok" : "idle"} />} />
         <Row title={t.version} subtitle={s.snapshot().version}>
           <Button size="small" label={t.notes} onPress={() => nav.push("notes")} />
-          <Button size="small" id="settings-check" label={t.check} busy={s.busy()} onPress={() => void checkUpdate(props.app)} />
+          <Button size="small" id="settings-check" label={t.check} busy={appUpdate.checking()} onPress={() => void checkUpdate(props.app)} />
         </Row>
       </> : <Expander id="settings-updates-expander" title={t.appLine(s.snapshot().version)} icon="info"
-        subtitle={`${s.available() ? `${t.newer} · ` : ""}${t.appNote(kernel())}`}
-        trailing={<Button id="settings-check" label={t.check} icon="refresh" busy={s.busy()} onPress={() => void checkUpdate(props.app)} />}>
+        subtitle={`${appUpdate.offer() ? `${t.newer} · ` : ""}${t.appNote(kernel())}`}
+        trailing={<Button id="settings-check" label={t.check} icon="refresh" busy={appUpdate.checking()} onPress={() => void checkUpdate(props.app)} />}>
         <SwitchRow title={t.auto} checked={prefs().auto} onChange={auto => s.save({ auto })} />
         <If when={prefs().auto}>
           <SelectRow title={t.frequency} options={[{ value: "daily", label: t.daily }, { value: "weekly", label: t.weekly }]} value={prefs().frequency}
             onChange={frequency => s.save({ frequency })} />
         </If>
       </Expander>}
-      <If when={s.available()}>
-        <Row title={t.available(s.available() ?? "")} icon={card("download")}>
-          <Button size={rowButton} variant="primary" label={t.install} disabled={s.busy()} onPress={() => void s.install()} />
+      <If when={appUpdate.offer()}>
+        <Row title={t.available(appUpdate.offer()!.version)} icon={card("download")}>
+          <Button size={rowButton} variant="primary" label={t.install} onPress={appUpdate.show} />
         </Row>
       </If>
       {os === "macos" ? <>

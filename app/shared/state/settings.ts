@@ -121,8 +121,6 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       entries.set([]);
     },
     async controlService(_action: "restart" | "enable" | "disable" | "uninstall") {},
-    async checkUpdate(): Promise<string | null> { return null; },
-    async installUpdate() {},
     async clearReports() {},
     async exportReport(kind: "diagnostics" | "crashes") {
       const path = await documents(`openweir-${kind}-${stamp()}.zip`);
@@ -160,7 +158,6 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
   const busy = signal(false);
   const port = signal(String(prefs().port));
   const invalid = signal(false);
-  const available = signal<string | null>(null);
   const backups = signal<Backup[]>([]);
   const chosen = signal(0);
   const mode = signal<"merge" | "replace">("merge");
@@ -227,13 +224,11 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
     return run(apply, text("restored"));
   }
   return { phase, load, text, shared, feedback, busy, snapshot, prefs, save, port, invalid, savePort,
-    backups, chosen, mode, select, restore, available,
+    backups, chosen, mode, select, restore,
     backup: (destination: "file" | "cloud") => run(() => api.createBackup(destination), text("success")),
     session: (active: boolean) => active ? run(() => api.setCloudSession(true)) : ask("signOut", "signedOutHint", () => api.setCloudSession(false)),
     remove: () => ask("remove", "irreversible", api.deleteCloudBackups),
     service: (key: "enable" | "restart" | "disable" | "uninstall") => key === "enable" ? run(() => api.controlService(key)) : ask(key, "interrupt", () => api.controlService(key)),
-    update: () => run(async () => available.set(await api.checkUpdate()), ""),
-    install: () => ask("install", "interrupt", async () => { await api.installUpdate(); available.set(null); }),
     clearReports: () => ask("clearCrash", "irreversible", api.clearReports),
     report: async (kind: "diagnostics" | "crashes") => {
       const label = text(kind === "diagnostics" ? "exportDiagnostics" : "exportCrashes");

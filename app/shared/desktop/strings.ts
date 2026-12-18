@@ -5,7 +5,7 @@ export const shell = bilingual({
   zh: {
     about: `关于 ${desktopName}`, settings: "设置…", hide: `隐藏 ${desktopName}`, quit: `退出 ${desktopName}`, edit: "编辑", view: "显示",
     connection: "连接", window: "窗口", help: "帮助", connect: "快速连接", disconnect: "断开", cancel: "取消连接", retry: "重试",
-    showWindow: "显示主窗口", back: "返回", releaseNotes: "发布说明",
+    showWindow: "显示主窗口", back: "返回", releaseNotes: "发布说明", checkUpdates: "检查更新…",
     mainMenu: "主菜单", appearance: "外观", system: "跟随系统", light: "浅色", dark: "深色", toggleSidebar: "打开或关闭导航",
     byRules: "按规则分流", direct: "直连 · 不经过代理", groups: (count: number) => `智能分流 · ${count} 个策略组`,
     trayTitle: (status: string, detail: string) => `${status} · ${detail}`, switchWords: ["开", "关"] as [string, string],
@@ -13,7 +13,7 @@ export const shell = bilingual({
   en: {
     about: `About ${desktopName}`, settings: "Settings…", hide: `Hide ${desktopName}`, quit: `Quit ${desktopName}`, edit: "Edit", view: "View",
     connection: "Connection", window: "Window", help: "Help", connect: "Quick Connect", disconnect: "Disconnect", cancel: "Cancel Connecting", retry: "Retry",
-    showWindow: "Show Main Window", back: "Back", releaseNotes: "Release Notes",
+    showWindow: "Show Main Window", back: "Back", releaseNotes: "Release Notes", checkUpdates: "Check for Updates…",
     mainMenu: "Main Menu", appearance: "Appearance", system: "System", light: "Light", dark: "Dark", toggleSidebar: "Open or Close Navigation",
     byRules: "Routing by rules", direct: "Direct · Bypasses the proxy", groups: (count: number) => `Smart Routing · ${count} policy groups`,
     trayTitle: (status: string, detail: string) => `${status} · ${detail}`, switchWords: ["On", "Off"] as [string, string],

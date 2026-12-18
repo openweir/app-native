@@ -139,6 +139,8 @@
     },
     "host": [
       "scanCode",
+      "app-update-install",
+      "app-update-cancel",
       "ready",
       "tunnel-settings",
       "network-settings",

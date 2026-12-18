@@ -1,3 +1,4 @@
+pub mod notes;
 include!(concat!(env!("OUT_DIR"), "/product.rs"));
 pub const FRAME_MAGIC: [u8; 4] = *b"WEIR";
 pub const PROTOCOL_VERSION: u16 = 1;

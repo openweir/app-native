@@ -213,6 +213,7 @@ export function MaterialAction(props: {
 export function MaterialDialog(props: {
   open: boolean; title: string; message?: string; icon?: string; confirm: string; cancel?: string;
   destructive?: boolean; busy?: boolean; onClose: () => void; onConfirm: () => void; children?: JSX.Element;
+  neutral?: { label: string; onPress: () => void };
 }) {
   return <Dialog open={props.open} animation="fade" role="alertdialog" accessibilityLabel={props.title} accessibilityDescription={props.message}
     onOpenChange={({ open }) => { if (!open) props.onClose(); }} android={{ statusBarTranslucent: true }}
@@ -228,6 +229,9 @@ export function MaterialDialog(props: {
       <If when={props.message}><Text class="text-muted-foreground text-[14px] leading-5">{props.message!}</Text></If>
       <If when={props.children}><View class="-mx-4">{props.children}</View></If>
       <View class="flex-row justify-end gap-2 pt-2 -mr-2">
+        <If when={props.neutral}>
+          <View class="flex-1 flex-row -ml-3"><MaterialTextButton label={props.neutral!.label} onPress={() => props.neutral!.onPress()} /></View>
+        </If>
         <MaterialTextButton label={props.cancel ?? say(words.cancel)} onPress={props.onClose} />
         <MaterialTextButton label={props.confirm} busy={props.busy} tone={props.destructive ? "danger" : "primary"} onPress={props.onConfirm} />
       </View>

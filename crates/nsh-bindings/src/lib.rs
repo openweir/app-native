@@ -764,6 +764,15 @@ mirror! {
 }
 
 mirror! {
+    /// A newer App Store release.
+    StoreRelease {
+        version: String,
+        notes: String,
+        url: String,
+    }
+}
+
+mirror! {
     /// Local crash metadata without raw report contents.
     CrashReport {
         id: String,
@@ -1778,6 +1787,44 @@ impl About {
                 items: items.iter().map(|item| (*item).into()).collect(),
             })
             .collect()
+    }
+
+    /// A release body's notes, as release_notes() gives this build's.
+    pub fn parse_release_notes(text: String) -> Vec<NoteSection> {
+        product::notes::parse(&text)
+            .into_iter()
+            .map(|(title, items)| NoteSection { title, items })
+            .collect()
+    }
+
+    /// The app's numeric App Store id, when the build was given one.
+    pub fn app_store_id() -> Option<String> {
+        product::APP_STORE_ID.map(str::to_owned)
+    }
+
+    /// Release download folders in host order, each ending in a slash.
+    pub fn release_downloads(version: String) -> Vec<String> {
+        product::github_releases(product::REPOSITORY, &format!("v{version}"), "")
+    }
+
+    /// The App Store's current release when it is newer than this build.
+    pub async fn store_release(country: Option<String>) -> Result<Option<StoreRelease>, String> {
+        if product::APP_STORE_ID.is_none() {
+            return Ok(None);
+        }
+        let app = live::app().ok_or("unavailable")?;
+        let release = app.about.store_release(country).await.map_err(live::code)?;
+        Ok(release.map(
+            |app::StoreRelease {
+                 version,
+                 notes,
+                 url,
+             }| StoreRelease {
+                version,
+                notes,
+                url,
+            },
+        ))
     }
 
     /// The update manifests of the release hosts, in the order to try them.

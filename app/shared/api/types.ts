@@ -536,11 +536,21 @@ export interface NoteSection {
   items: string[]
 }
 
+export interface StoreRelease {
+  version: string
+  notes: string
+  url: string
+}
+
 export interface About {
   versions(): Versions
   licenses(): License[]
   releaseNotes(): NoteSection[]
   updateFeeds(): string[]
+  parseReleaseNotes(text: string): NoteSection[]
+  appStoreId(): string | null
+  releaseDownloads(version: string): string[]
+  storeRelease(country: string | null): Promise<StoreRelease | null>
   exportDiagnostics(path: string): Promise<void>
   crashReports(): Promise<CrashReport[]>
 }

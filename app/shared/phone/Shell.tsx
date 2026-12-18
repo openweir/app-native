@@ -33,6 +33,8 @@ import { AddPage, AddTypePage, NodesImportPage, OverridePage, PhoneSubscriptions
 import { PerAppPage } from "./PerApp";
 import { AdaptiveFrame, DetailPlaceholder, NodePanel, panelRoom } from "./Adaptive";
 import type { WindowLayout } from "./layout";
+import { UpdatePrompt } from "./UpdatePrompt";
+import { appUpdate } from "../state/appUpdate";
 
 const tabs = [0, 1, 4, 5];
 const symbols = ["shield", "signpost.right.and.left", "waveform.path.ecg", "person.crop.circle", "link", "gearshape"];
@@ -72,6 +74,7 @@ export function PhoneShell(props: {
 }) {
   const home = props.home;
   routingHome.set(home);
+  appUpdate.start(() => 86_400_000);
   const nav = createNavStack(["root"]);
   const choice = signal<Choice | null>(null);
   const rule = signal<number | null>(null);
@@ -134,6 +137,15 @@ export function PhoneShell(props: {
       const found = profiles().find(item => item.title === data.title);
       if (found) useProfile(found.key);
     }));
+    if (platform.os === "android") {
+      appUpdate.useInstaller({
+        install: (version, bases) => host.post("app-update-install", { version, bases }),
+        cancel: () => host.post("app-update-cancel"),
+      });
+      cleanup(host.on<{ received: number; total?: number | null }>("app-update-progress", data => appUpdate.progress(data.received, data.total ?? null)));
+      cleanup(host.on<{ result: "installing" | "permission" | "cancelled" | "failed"; error?: string }>("app-update-result",
+        data => appUpdate.result(data.result, data.error)));
+    }
   }
   const column = () => verticalBar();
   const bar = (): "system" | "glass" | "rail" => column() ? "rail" : platform.os === "ios" && props.wide ? "glass" : "system";
@@ -308,5 +320,6 @@ export function PhoneShell(props: {
         {ownTabs("rail-tabs", true)}
       </View>
     </If>
+    <UpdatePrompt />
   </View>;
 }

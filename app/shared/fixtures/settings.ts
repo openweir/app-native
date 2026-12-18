@@ -23,7 +23,7 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
   let signedIn = samples;
   let running = true;
   let reports = scenario === "reports";
-  let version = "1.0.0";
+  const version = "1.0.0";
   const notes = [{ title: "Features", items: ["Pick the fastest node the first time global mode is on"] },
     { title: "Bug Fixes", items: ["Keep the tunnel connected while the core applies a config"] }];
   let unavailable = scenario === "error";
@@ -68,8 +68,6 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
     async controlService(action: "restart" | "enable" | "disable" | "uninstall") {
       running = action === "enable" || action === "restart";
     },
-    async checkUpdate() { return version === "1.1.0" ? null : "1.1.0"; },
-    async installUpdate() { version = "1.1.0"; },
     async clearReports() { reports = false; },
     async exportReport(kind: "diagnostics" | "crashes") { return `openweir-${kind}.zip`; },
     async openSystem(target: "software" | "systemSettings") { return target; },
