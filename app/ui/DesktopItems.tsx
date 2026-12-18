@@ -12,7 +12,6 @@ const toneText: Record<Tone, string> = {
   success: "text-success", warning: "text-warning", info: "text-info", inverse: "text-primary-foreground",
 };
 
-/** A line under a row's title; `fit` keeps it on one line, its font shrinking to fit. */
 export interface ItemLine { text: string; tone?: Tone; mono?: boolean; fit?: boolean }
 
 export function ItemRow(props: {

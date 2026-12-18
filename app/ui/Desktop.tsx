@@ -418,7 +418,6 @@ export function FieldRow(props: { title: string; subtitle?: string; icon?: IconN
   </Row>;
 }
 
-/** A labelled control: the label inline at the start, the inputs of one form lined up after the labels (macOS sets labels against them, as AppKit forms do). */
 export function Field(props: { label: string; help?: string; error?: string; children: JSX.Element }) {
   const control = os === "linux" ? 34 : scale.control;
   return <View class="flex-row items-start gap-3">

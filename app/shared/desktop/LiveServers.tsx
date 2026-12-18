@@ -188,15 +188,11 @@ function GroupBox(props: {
 
 export interface GroupMembersProps {
   skin: Skin; home: HomeState; group: LiveGroup;
-  /** Finds a member group; the live groups when left out. */
   member?: (name: string) => LiveGroup | undefined;
-  /** Names a member group or an exit; as the kernel names it when left out. */
   label?: (name: string) => string;
   choose: (name: string) => void; chooseRegion: (row: LiveRegion) => void; chooseLone: (row: LiveRegion) => void;
 }
 
-/** An open group's members as the node panel lists them: the groups it holds, its regions with the one
- * in use first, each chosen whole or opened to its nodes and tested once shown, then its exits. */
 function GroupMembers(props: GroupMembersProps & {
   inset: number; divided?: boolean; text?: string; matches?: (row: LiveRegion, server: Node) => boolean;
 }) {
@@ -260,7 +256,6 @@ function GroupMembers(props: GroupMembersProps & {
   </>;
 }
 
-/** A group's members on a page of their own, boxed as the node panel shows an open group. */
 export function GroupDetail(props: GroupMembersProps) {
   return <Box skin={props.skin}>
     <GroupMembers skin={props.skin} home={props.home} group={props.group} member={props.member} label={props.label} inset={FRONT}

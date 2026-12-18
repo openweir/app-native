@@ -94,9 +94,6 @@ export function createPlans() {
   const target = () => viewing() ?? current();
   const plan = () => plans().find(item => item.id === target()) ?? plans()[0];
   const now = () => Math.floor(Date.now() / 1000);
-  /** The default plan follows the template and a subscription's follows its subscription, so neither
-   * is changed: a change to one is made on a copy named after it, which takes its place where it was
-   * used and shown. */
   function branch(changed: Plan) {
     const name = copyName(changed.builtin ? planWords.standard : changed.name, plans().map(item => item.name));
     const using = current() === changed.id;

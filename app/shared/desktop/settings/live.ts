@@ -25,7 +25,6 @@ function restored(stored: Record<string, unknown>): DesktopPreferences {
 }
 const kept = signal<DesktopPreferences>({ ...desktopDefaults });
 keepInSettings("desktopSettings", () => kept(), stored => kept.set(restored(stored)));
-/** How often the app looks for a new version by itself, null when the user turned it off. */
 export const updateEvery = () => kept().auto ? (kept().frequency === "weekly" ? 7 : 1) * 86_400_000 : null;
 
 export const desktopSettings: SettingsAdapter = (base, api) => {

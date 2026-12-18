@@ -13,7 +13,6 @@ async function rules(platform: Platform, params: Record<string, unknown> = {}) {
 }
 
 const label = (app: App, selector: string) => app.accessibility(selector)?.label ?? "";
-// A new rule goes just before the template's last rule, MATCH, which is listed on its own.
 const added = templateRules.length - 1;
 const place = (value: string) => templateRules.findIndex(rule => rule.value === value);
 const groupsTab = "label:策略组 · 27";

@@ -20,7 +20,6 @@ export function Mark(props: { size: number; tile?: boolean }) {
   }} />;
 }
 
-/** Its content turns a quarter clockwise as it opens, as an iOS list's disclosure chevron. */
 export function Turn(props: { open: boolean; children: JSX.Element }) {
   const angle = new AnimatedValue(untracked(() => props.open) ? 90 : 0);
   effect(() => { void glide(angle, props.open ? 90 : 0); });

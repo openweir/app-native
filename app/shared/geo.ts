@@ -50,8 +50,6 @@ const meets = (a: Box, b: Box, spacing: number) =>
   a.left < b.right + spacing && b.left < a.right + spacing && a.top < b.bottom + spacing && b.top < a.bottom + spacing;
 const inside = (box: Box, room: Box) => box.left >= room.left && box.right <= room.right && box.top >= room.top && box.bottom <= room.bottom;
 
-/** Where each tag goes, in order: the first spot beside its dot (right, left, above, below, then the corners) that stays in
- * `room` and covers no other dot and no tag placed before it; null where none does. */
 export function placeTags(tags: readonly Tag[], dots: readonly Dot[], room: Box, gap = 11, spacing = 2): (Box | null)[] {
   const taken: Box[] = [];
   return tags.map(tag => {
@@ -71,7 +69,6 @@ export function placeTags(tags: readonly Tag[], dots: readonly Dot[], room: Box,
 export interface Fit { center: readonly number[]; scale: number }
 export interface FitOptions { zoom: number; floor: number; pad: { x: number; y: number }; wrap?: number }
 
-/** The points of a map that wraps every `wrap` units, moved by whole turns so they take the narrowest span. */
 export function gathered(points: readonly (readonly number[])[], wrap: number): number[][] {
   const xs = points.map(point => ((point[0] % wrap) + wrap) % wrap);
   const sorted = [...xs].sort((a, b) => a - b);
@@ -87,9 +84,6 @@ const spanOf = (points: readonly (readonly number[])[]): Box => ({
   top: Math.min(...points.map(point => point[1])), bottom: Math.max(...points.map(point => point[1])),
 });
 
-/** How to show several exits in a view of `size` points: the middle of the box around them, at the largest scale (of
- * `zoom`, at most 1) that keeps `pad` free around it, never under `floor`. Where some still fall outside at `floor`, the
- * most exits that fit around the first one. */
 export function fitExits(points: readonly (readonly number[])[], size: { width: number; height: number }, options: FitOptions): Fit {
   const spots = options.wrap ? gathered(points, options.wrap) : points.map(point => [...point]);
   if (!spots.length) return { center: [], scale: 1 };

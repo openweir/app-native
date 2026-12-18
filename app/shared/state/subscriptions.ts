@@ -181,7 +181,6 @@ export function createSubscriptions(initial = samples ? sources : []) {
     if (api) return call(() => api.Profiles.edit(id, { name, url: url ?? null }));
     patch(id, url === undefined ? { name } : { name, url });
   }
-  /** Tests a subscription's nodes, enabled or not; the results are kept with them. */
   async function test(id: string) {
     const api = business();
     if (!api) return;

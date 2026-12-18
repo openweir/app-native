@@ -2,7 +2,6 @@ import { locale, localeSettings, signal } from "nsh";
 import { setLocale } from "nsh/i18n";
 import { localize } from "./locales";
 
-/** The app's languages: Chinese and English are written in the code, the others translate the English. */
 export const languages = [
   { id: "zh-CN", name: "简体中文" },
   { id: "zh-TW", name: "繁體中文" },
@@ -18,8 +17,6 @@ export const languages = [
 export type Lang = (typeof languages)[number]["id"];
 export type Language = Lang | "system";
 
-/** The app's language for a BCP 47 tag, none when it has no such language: for Chinese, the script
- * the tag names, else Traditional for the places that write it; the others by their language. */
 function own(tag: string): Lang | undefined {
   const parts = tag.toLowerCase().replace(/_/g, "-").split("-");
   if (parts[0] === "zh") {
@@ -48,8 +45,6 @@ export function chooseLanguage(value: Language) {
   setLocale(value === "system" ? null : value);
 }
 
-/** The language the app shows: the chosen one, else the first of the system's preferred languages
- * the app has, as the business layer resolves it, else English. */
 export const shown = (): Lang => {
   const chosen = language();
   if (chosen !== "system") return chosen;
@@ -64,7 +59,6 @@ export function say(pair: readonly [string, string]) {
   return pick(shown(), pair);
 }
 
-/** A YYYY-MM-DD date as the shown language writes a month and day. */
 export function monthDay(date: string) {
   return new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
 }
@@ -73,8 +67,6 @@ export function spoken(...parts: string[]) {
   return parts.join(say(["，", ", "]));
 }
 
-/** Text in the shown language from a table written in Chinese and English: the other languages
- * translate what the English table gives, its functions' results included. */
 export function bilingual<T extends object>(tables: { zh: T; en: T }): T {
   const table = () => {
     const lang = shown();

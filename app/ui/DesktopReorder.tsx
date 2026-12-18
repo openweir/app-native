@@ -85,12 +85,10 @@ export function createReorder(options: { height: () => number; count: () => numb
       onMoveShouldSetPanResponder: allowed,
       ...follows(at),
     }).panHandlers,
-    /** Drags the whole row once the pointer moves, leaving a click to the row's own press. */
     row: (at: () => number): TouchProps => ({ ...PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, gesture) => allowed() && Math.abs(gesture.dy) > 3,
       ...follows(at),
     }).panHandlers, onTouchStartCapture: () => { moved = false; } }),
-    /** A row's click, unless the pointer that ends it dragged the row. */
     press: (open: () => void) => { if (!moved) open(); },
   };
 }

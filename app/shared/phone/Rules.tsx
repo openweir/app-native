@@ -47,7 +47,6 @@ export type PlanNaming = "new" | "duplicate" | "rename";
 
 const android = platform.os === "android";
 
-/** The plan the plan menu acted on, for duplicating or renaming one that is not in use. */
 export const namingPlan = signal<string | null>(null);
 
 export const planTitle = (plan: Plan | undefined) => !plan ? "" : plan.builtin ? t.defaultPlan : plan.source?.name ?? plan.name;
@@ -61,10 +60,8 @@ export function PlanTile(props: { plan: Plan | undefined; size?: number }) {
   return tileOf(planLook(props.plan), props.size);
 }
 
-/** The rules tab's notices; the tab sets it while it is shown, so a rule deleted on its details page can be brought back from the list. */
 export const ruleFeedback = signal<ReturnType<typeof createFeedback> | null>(null);
 
-/** Deletes a rule of the plan in use and offers to bring it back for five seconds. */
 export function removeRule(index: number) {
   const store = planStore;
   const rule = store.plan().rules[index];
@@ -73,7 +70,6 @@ export function removeRule(index: number) {
   ruleFeedback()?.show({ message: t.removed(ruleName(rule)), seconds: 5, undo: () => store.insertRule(index, rule) });
 }
 
-/** Deletes a group of the plan in use that nothing routes to and offers to bring it back for five seconds. */
 export function removeGroup(name: string) {
   const store = planStore;
   const index = store.plan().groups.findIndex(group => group.name === name);
@@ -103,7 +99,6 @@ function RowText(props: { title: string; detail?: JSX.Element; value?: string; a
 
 const tileOf = (look: TileLook, size?: number) => <IconTile path={look.path} tint={token(look.tint)} size={size} />;
 
-/** The plan row on top of the rules page: the plan in use, which opens the plans. */
 export function PlanCell(props: { open: () => void }) {
   const store = planStore;
   const value = () => planTitle(store.plan());
