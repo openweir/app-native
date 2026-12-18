@@ -138,7 +138,7 @@ fn read_config_file() {
 async fn url_fetcher_downloads_with_usage() {
     let transport = fetcher(|request, policy| {
         assert_eq!(policy.user_agent, AGENT);
-        assert_eq!(policy.max_body, 15 << 20);
+        assert_eq!(policy.max_body, 20 << 20);
         assert_eq!(policy.redirects, net::Redirects::Never);
         assert_eq!(request.method(), "GET");
         Ok(reply(request, 200, &[("Subscription-Userinfo", USAGE)]))
@@ -392,4 +392,86 @@ async fn subscription_redirects_share_the_download_timeout() {
     assert_eq!(failure.code, ProfileCode::DownloadFailed);
     assert_eq!(failure.message, "timeout");
     assert_eq!(started.elapsed(), fetcher.policy.timeout);
+}
+
+struct SlowBody {
+    delay: std::pin::Pin<Box<tokio::time::Sleep>>,
+    interval: std::time::Duration,
+    chunks: usize,
+}
+
+impl http_body::Body for SlowBody {
+    type Data = bytes::Bytes;
+    type Error = std::convert::Infallible;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        if self.chunks == 0 {
+            return std::task::Poll::Ready(None);
+        }
+        std::task::ready!(self.delay.as_mut().poll(cx));
+        self.chunks -= 1;
+        let next = tokio::time::Instant::now() + self.interval;
+        self.delay.as_mut().reset(next);
+        let mut chunk = vec![b'#'; 1 << 20];
+        if self.chunks == 0 {
+            let start = chunk.len() - CONFIG.len() - 1;
+            chunk[start] = b'\n';
+            chunk[start + 1..].copy_from_slice(CONFIG.as_bytes());
+        }
+        std::task::Poll::Ready(Some(Ok(http_body::Frame::data(chunk.into()))))
+    }
+}
+
+fn slow_subscription(chunks: usize, seconds: u64) -> UrlFetcher {
+    let client = net::HttpClient::from_handler(move |request| {
+        Box::pin(async move {
+            let response = http::Response::builder();
+            if request.url().path() == "/sub" {
+                tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                return Ok(response
+                    .status(302)
+                    .header("location", "/final")
+                    .body("")
+                    .unwrap()
+                    .into());
+            }
+            let interval = std::time::Duration::from_secs(seconds);
+            let body = SlowBody {
+                chunks,
+                interval,
+                delay: Box::pin(tokio::time::sleep(interval)),
+            };
+            Ok(response.body(reqwest::Body::wrap(body)).unwrap().into())
+        })
+    });
+    UrlFetcher::new(client, AGENT.into())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_progressing_subscription_can_outlast_the_redirect_budget() {
+    let started = tokio::time::Instant::now();
+    let download = slow_subscription(20, 5).fetch(&url()).await.unwrap();
+    assert_eq!(download.body.len(), 20 << 20);
+    assert!(
+        super::decode_config(&download.body)
+            .unwrap()
+            .ends_with(CONFIG)
+    );
+    assert_eq!(started.elapsed().as_secs(), 110);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_subscription_times_out() {
+    let failure = slow_subscription(1, 31).fetch(&url()).await.err().unwrap();
+    assert_eq!(failure.code, ProfileCode::DownloadFailed);
+    assert_eq!(failure.message, "timeout");
+}
+
+#[tokio::test(start_paused = true)]
+async fn chunked_subscriptions_over_the_limit_are_rejected() {
+    let failure = slow_subscription(21, 1).fetch(&url()).await.err().unwrap();
+    assert_eq!(failure.code, ProfileCode::TooLarge);
 }

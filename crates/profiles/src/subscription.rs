@@ -58,24 +58,27 @@ impl UrlFetcher {
         }
     }
 
-    async fn send(&self, request: Request, policy: &Policy) -> Result<Response, net::NetError> {
+    async fn send(
+        &self,
+        request: Request,
+        policy: &Policy,
+        deadline: Option<tokio::time::Instant>,
+    ) -> Result<Response, net::NetError> {
         #[cfg(test)]
         if let Some(mock) = &self.mock {
             return mock(request, policy);
         }
-        self.client.send(request, policy).await
+        match deadline {
+            Some(deadline) => self.client.download(request, policy, deadline).await,
+            None => self.client.send(request, policy).await,
+        }
     }
 
     async fn download(&self, url: &Url, tag: Option<&EntityTag>) -> Result<Response, ProfileError> {
         if !http_url(url) {
             return Err(error(ProfileCode::InvalidUrl, "invalid subscription URL"));
         }
-        tokio::time::timeout(self.policy.timeout, self.follow(url, tag))
-            .await
-            .map_err(|_| error(ProfileCode::DownloadFailed, net::NetError::Timeout.code()))?
-    }
-
-    async fn follow(&self, url: &Url, tag: Option<&EntityTag>) -> Result<Response, ProfileError> {
+        let deadline = tokio::time::Instant::now() + self.policy.timeout;
         let mut target = url.clone();
         for _ in 0..=10 {
             let mut request = Request::new(Method::GET, target.clone());
@@ -88,7 +91,7 @@ impl UrlFetcher {
                     .insert(header::IF_NONE_MATCH, value.clone());
             }
             let response = self
-                .send(request, &self.policy)
+                .send(request, &self.policy, Some(deadline))
                 .await
                 .map_err(|failure| error(ProfileCode::DownloadFailed, failure.code()))?;
             match response.status {
@@ -140,7 +143,7 @@ impl Fetcher for UrlFetcher {
             scrub: Vec::new(),
         };
         let response = self
-            .send(Request::new(Method::GET, url.clone()), &policy)
+            .send(Request::new(Method::GET, url.clone()), &policy, None)
             .await
             .map_err(|failure| error(ProfileCode::DownloadFailed, failure.code()))?;
         if response.status != 200

@@ -13,7 +13,7 @@ pub mod frame {
     use product::{FRAME_MAGIC, PROTOCOL_VERSION};
 
     pub const HEADER_SIZE: usize = 12;
-    pub const MAX_REQUEST: usize = 16 << 20;
+    pub const MAX_REQUEST: usize = 21 << 20;
     pub const MAX_RESPONSE: usize = 8 << 20;
     #[derive(Debug)]
     pub enum FrameError {

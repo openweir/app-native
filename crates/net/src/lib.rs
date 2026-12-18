@@ -5,6 +5,7 @@ pub use reqwest::{
     header::{HeaderMap, HeaderName},
 };
 use std::time::Duration;
+use tokio::time::{Instant, timeout_at};
 use url::Url;
 
 pub async fn tcp_delay(server: &str, port: u16, timeout: Duration) -> u32 {
@@ -151,7 +152,29 @@ impl HttpClient {
         }
     }
 
-    pub async fn send(&self, mut req: Request, policy: &Policy) -> Result<Response, NetError> {
+    pub async fn send(&self, req: Request, policy: &Policy) -> Result<Response, NetError> {
+        self.request(req, policy, Instant::now() + policy.timeout, false)
+            .await
+    }
+
+    /// Share a header deadline across redirects, then allow a successful download
+    /// to keep making progress for up to 30 minutes.
+    pub async fn download(
+        &self,
+        req: Request,
+        policy: &Policy,
+        deadline: Instant,
+    ) -> Result<Response, NetError> {
+        self.request(req, policy, deadline, true).await
+    }
+
+    async fn request(
+        &self,
+        mut req: Request,
+        policy: &Policy,
+        deadline: Instant,
+        download: bool,
+    ) -> Result<Response, NetError> {
         if !http_url(req.url()) {
             return Err(NetError::InvalidRequest);
         }
@@ -163,13 +186,29 @@ impl HttpClient {
                 .try_insert(name.clone(), value)
                 .map_err(|_| NetError::InvalidRequest)?;
         }
-        tokio::time::timeout(policy.timeout, self.follow(req, policy))
+        let (reply, url, head) = timeout_at(deadline, self.follow(req, policy))
             .await
             .map_err(|_| NetError::Timeout)?
-            .map_err(|error| error.scrubbed(&policy.scrub))
+            .map_err(|error| error.scrubbed(&policy.scrub))?;
+        let body_deadline = if download && reply.status() == 200 {
+            Instant::now() + Duration::from_secs(30 * 60)
+        } else {
+            deadline
+        };
+        timeout_at(
+            body_deadline,
+            bounded(reply, url, head, policy.max_body, policy.timeout),
+        )
+        .await
+        .map_err(|_| NetError::Timeout)?
+        .map_err(|error| error.scrubbed(&policy.scrub))
     }
 
-    async fn follow(&self, mut req: Request, policy: &Policy) -> Result<Response, NetError> {
+    async fn follow(
+        &self,
+        mut req: Request,
+        policy: &Policy,
+    ) -> Result<(reqwest::Response, Url, bool), NetError> {
         for _ in 0..=10 {
             let url = req.url().clone();
             let head = req.method() == Method::HEAD;
@@ -218,7 +257,7 @@ impl HttpClient {
                 *req.url_mut() = target;
                 continue;
             }
-            return bounded(reply, url, head, policy.max_body).await;
+            return Ok((reply, url, head));
         }
         Err(NetError::Redirect)
     }
@@ -284,18 +323,23 @@ async fn bounded(
     final_url: Url,
     head: bool,
     limit: usize,
+    idle: Duration,
 ) -> Result<Response, NetError> {
     let status = reply.status().as_u16();
     let headers = std::mem::take(reply.headers_mut());
     let mut body = Vec::new();
     let mut truncated = false;
-    while let Some(chunk) = reply.chunk().await.map_err(|error| {
-        if error.is_timeout() {
-            NetError::Timeout
-        } else {
-            NetError::Body(error.without_url().to_string())
-        }
-    })? {
+    while let Some(chunk) = tokio::time::timeout(idle, reply.chunk())
+        .await
+        .map_err(|_| NetError::Timeout)?
+        .map_err(|error| {
+            if error.is_timeout() {
+                NetError::Timeout
+            } else {
+                NetError::Body(error.without_url().to_string())
+            }
+        })?
+    {
         let remaining = limit - body.len();
         body.extend_from_slice(&chunk[..remaining.min(chunk.len())]);
         if chunk.len() > remaining {
