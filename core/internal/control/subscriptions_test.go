@@ -4,7 +4,9 @@ import (
 	"context"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/openweir/app-native/core/internal/controlpb"
@@ -180,17 +182,17 @@ func TestLogLevelFilter(t *testing.T) {
 func TestUnpolledSubscriptionExpires(t *testing.T) {
 	subs, engine, clock := newTestSubscriptions(t)
 	id, _ := subs.subscribe(context.Background(), alice, topicLogs, 0)
-	clock.advance(subscriptionTTL - time.Second)
+	clock.advance(logTTL - time.Second)
 	if _, _, err := subs.poll(alice, id, 0); err != nil {
 		t.Fatalf("poll before the deadline = %v", err)
 	}
-	clock.advance(subscriptionTTL - time.Second)
+	clock.advance(logTTL - time.Second)
 	if _, _, err := subs.poll(alice, id, 0); err != nil {
 		t.Fatal("polling did not renew the subscription")
 	}
-	clock.advance(subscriptionTTL + time.Second)
+	clock.advance(logTTL + time.Second)
 	if _, _, err := subs.poll(alice, id, 0); err != errUnknownSubscription {
-		t.Fatalf("poll after 30 s idle = %v, want errUnknownSubscription", err)
+		t.Fatalf("poll after log expiry = %v, want errUnknownSubscription", err)
 	}
 	if _, err := subs.subscribe(context.Background(), alice, topicTraffic, 0); err != nil {
 		t.Fatal(err)
@@ -333,5 +335,65 @@ func TestLogMinimumTracksSubscribers(t *testing.T) {
 	source.log(controlpb.LogLevel_LOG_LEVEL_WARNING, "warning")
 	if events, _, err := s.poll(alice, warning, 0); err != nil || len(events) != 1 || events[0].GetLog().Message != "warning" {
 		t.Fatalf("warning: %v, %v", events, err)
+	}
+}
+
+func TestHiddenLogPollKeepsItsBuffer(t *testing.T) {
+	subs, engine, clock := newTestSubscriptions(t)
+	id, err := subs.subscribe(t.Context(), alice, topicLogs, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		engine.log(controlpb.LogLevel_LOG_LEVEL_INFO, "hidden")
+		clock.advance(time.Minute + time.Second)
+		events, _, err := subs.poll(alice, id, 0)
+		if err != nil || len(events) != 1 || events[0].GetLog().Message != "hidden" {
+			t.Fatalf("hidden poll: %v, %v", events, err)
+		}
+	}
+}
+
+func TestLogOnlyPumpSleepsUntilExpiryOrSampling(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		subs := newSubscriptions(&sampler{})
+		defer subs.close()
+		var checks atomic.Int32
+		subs.now = func() time.Time {
+			checks.Add(1)
+			return time.Now()
+		}
+		if _, err := subs.subscribe(t.Context(), alice, topicLogs, 0); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		checks.Store(0)
+		time.Sleep(25 * time.Second)
+		synctest.Wait()
+		if n := checks.Load(); n > 1 {
+			t.Fatalf("log-only sweeps in 25 seconds: %d", n)
+		}
+		id, err := subs.subscribe(t.Context(), alice, topicTraffic, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if events, _, err := subs.poll(alice, id, 0); err != nil || len(events) != 1 {
+			t.Fatalf("first sample: %v, %v", events, err)
+		}
+	})
+}
+
+func TestCappedSnapshotReleasesDiscardedConnections(t *testing.T) {
+	snapshot := &controlpb.ConnectionSnapshot{Connections: []*controlpb.Connection{{Id: "a"}, {Id: "b"}}}
+	kept := capSnapshot(snapshot, 5).GetConnections()
+	if len(kept) != 1 || kept[0].Id != "a" {
+		t.Fatal(kept)
+	}
+	kept[0] = nil
+	if snapshot.Connections[0] == nil {
+		t.Fatal("capped snapshot retains the full backing array")
 	}
 }

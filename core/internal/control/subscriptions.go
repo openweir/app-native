@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,6 +19,7 @@ import (
 
 const (
 	subscriptionTTL  = 30 * time.Second
+	logTTL           = 90 * time.Second // Hidden windows read the log once a minute.
 	maxSubscriptions = 64
 	samplePeriod     = time.Second
 	maxPollBytes     = 4 << 20
@@ -87,6 +89,7 @@ type subscriptions struct {
 	mu           sync.Mutex
 	byID         map[uint64]*subscription
 	pumping      bool
+	idleTicker   *time.Ticker
 	stopPump     chan struct{}
 	pumpDone     chan struct{}
 	stopLogs     func()
@@ -125,6 +128,9 @@ func (s *subscriptions) subscribe(ctx context.Context, caller peer.Identity, kin
 		s.stopPump = make(chan struct{})
 		s.pumpDone = make(chan struct{})
 		go s.pump(s.stopPump, s.pumpDone)
+	} else if kind != topicLogs && s.idleTicker != nil {
+		s.idleTicker.Reset(s.period)
+		s.idleTicker = nil
 	}
 	s.mu.Unlock()
 	if startLogs {
@@ -225,9 +231,13 @@ func (s *subscriptions) remove(id uint64) {
 
 func (s *subscriptions) sweepLocked() {
 	changed := false
-	deadline := s.now().Add(-subscriptionTTL)
+	now := s.now()
 	for id, sub := range s.byID {
-		if sub.lastPoll.Before(deadline) {
+		ttl := subscriptionTTL
+		if sub.topic == topicLogs {
+			ttl = logTTL
+		}
+		if now.Sub(sub.lastPoll) > ttl {
 			sub.detach()
 			delete(s.byID, id)
 			changed = true
@@ -277,18 +287,26 @@ func (s *subscriptions) pump(stop <-chan struct{}, done chan<- struct{}) {
 		release := s.releaseLogsLocked()
 		if len(s.byID) == 0 {
 			s.pumping = false
+			s.idleTicker = nil
 			s.mu.Unlock()
 			release()
 			return
 		}
-		wanted := map[topic]bool{}
+		var wanted [topicConnections + 1]bool
 		for _, sub := range s.byID {
 			wanted[sub.topic] = true
+		}
+		if !wanted[topicTraffic] && !wanted[topicConnections] {
+			ticker.Reset(30 * s.period)
+			s.idleTicker = ticker
+			s.mu.Unlock()
+			release()
+			continue
 		}
 		s.mu.Unlock()
 		release()
 
-		samples := map[topic]*controlpb.Event{}
+		var samples [topicConnections + 1]*controlpb.Event
 		if wanted[topicTraffic] {
 			samples[topicTraffic] = &controlpb.Event{Payload: &controlpb.Event_Traffic{Traffic: s.engine.Traffic()}}
 		}
@@ -298,7 +316,7 @@ func (s *subscriptions) pump(stop <-chan struct{}, done chan<- struct{}) {
 		}
 		s.mu.Lock()
 		for _, sub := range s.byID {
-			if event, ok := samples[sub.topic]; ok {
+			if event := samples[sub.topic]; event != nil {
 				sub.push(event)
 			}
 		}
@@ -311,7 +329,7 @@ func capSnapshot(snapshot *controlpb.ConnectionSnapshot, limit int) *controlpb.C
 	for i, connection := range snapshot.GetConnections() {
 		size += protowire.SizeTag(1) + protowire.SizeBytes(proto.Size(connection))
 		if size > limit {
-			return &controlpb.ConnectionSnapshot{Connections: snapshot.Connections[:i]}
+			return &controlpb.ConnectionSnapshot{Connections: slices.Clone(snapshot.Connections[:i])}
 		}
 	}
 	return snapshot
@@ -328,6 +346,7 @@ func (s *subscriptions) close() {
 	var pumpDone chan struct{}
 	if s.pumping {
 		s.pumping = false
+		s.idleTicker = nil
 		stopPump, pumpDone = s.stopPump, s.pumpDone
 	}
 	s.mu.Unlock()
