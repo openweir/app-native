@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/common/orderedmap"
@@ -48,7 +49,56 @@ func (files geoFiles) need(kind string, dat bool) bool {
 	return file.modified.IsZero()
 }
 
-func (files geoFiles) deferGeo(raw *config.RawConfig) {
+// The bundled DNS policy and fake-IP filter can start without their GeoSite
+// matchers. Publish the validated matchers without replacing live resolvers.
+type geoDomains struct {
+	matchers atomic.Pointer[[]C.DomainMatcher]
+}
+
+func (d *geoDomains) MatchDomain(domain string) bool {
+	if list := d.matchers.Load(); list != nil {
+		for _, matcher := range *list {
+			if matcher.MatchDomain(domain) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type geoActivation struct {
+	full, rules    bool
+	policy, filter *geoDomains
+}
+
+func (a geoActivation) bind(dns *config.DNS) {
+	if a.policy != nil {
+		dns.NameServerPolicy[0].Domain = ""
+		dns.NameServerPolicy[0].Matcher = a.policy
+	}
+	if a.filter != nil {
+		host := dns.FakeIPSkipper.Host
+		a.filter.matchers.Store(&host)
+		dns.FakeIPSkipper.Host = []C.DomainMatcher{a.filter}
+	}
+}
+
+func (a geoActivation) publish(dns *config.DNS) {
+	if a.policy != nil {
+		var matchers []C.DomainMatcher
+		for _, p := range dns.NameServerPolicy {
+			matchers = append(matchers, p.Matcher)
+		}
+		a.policy.matchers.Store(&matchers)
+	}
+	if a.filter != nil {
+		host := dns.FakeIPSkipper.Host
+		a.filter.matchers.Store(&host)
+	}
+}
+
+func (files geoFiles) deferGeo(raw *config.RawConfig) geoActivation {
+	var activation geoActivation
 	raw.GeoAutoUpdate = false
 	missing := func(kind string) bool { return files.need(kind, raw.GeodataMode) }
 	deferRule := func(line string) bool {
@@ -70,29 +120,58 @@ func (files geoFiles) deferGeo(raw *config.RawConfig) {
 		}
 		return skip
 	}
-	raw.Rule = slices.DeleteFunc(raw.Rule, deferRule)
+	deferRoute := func(line string) bool {
+		skip := deferRule(line)
+		activation.rules = activation.rules || skip
+		return skip
+	}
+	raw.Rule = slices.DeleteFunc(raw.Rule, deferRoute)
 	for name, lines := range raw.SubRules {
-		raw.SubRules[name] = slices.DeleteFunc(lines, deferRule)
+		raw.SubRules[name] = slices.DeleteFunc(lines, deferRoute)
+	}
+	deferRuntime := func(line string) bool {
+		skip := deferRule(line)
+		// DNS and sniffer rule sets read the live provider map outside the routing lock.
+		activation.full = activation.full || skip || (activation.rules && strings.Contains(strings.ToLower(line), "rule-set"))
+		return skip
 	}
 	for _, provider := range raw.RuleProvider {
 		if provider["behavior"] == "classical" {
 			if lines, ok := provider["payload"].([]any); ok {
-				provider["payload"] = slices.DeleteFunc(lines, func(value any) bool { line, _ := value.(string); return deferRule(line) })
+				provider["payload"] = slices.DeleteFunc(lines, func(value any) bool { line, _ := value.(string); return deferRuntime(line) })
 			}
 		}
 	}
 	dns := &raw.DNS
 	if dns.EnhancedMode == C.DNSFakeIP {
-		dns.FakeIPFilter = slices.DeleteFunc(dns.FakeIPFilter, deferRule)
+		dns.FakeIPFilter = slices.DeleteFunc(dns.FakeIPFilter, func(line string) bool {
+			if dns.FakeIPFilterMode != C.FilterRule && strings.HasPrefix(strings.ToLower(line), "geosite:") && missing("GEOSITE") {
+				activation.filter = &geoDomains{}
+				return true
+			}
+			return deferRuntime(line)
+		})
 	}
 	for _, policy := range []*orderedmap.OrderedMap[string, any]{dns.NameServerPolicy, dns.ProxyServerNameserverPolicy} {
 		if policy == nil {
 			continue
 		}
+		single := policy == dns.NameServerPolicy && policy.Len() == 1
 		for pair := policy.Oldest(); pair != nil; {
 			next := pair.Next()
-			if strings.HasPrefix(strings.ToLower(pair.Key), "geosite:") && missing("GEOSITE") {
+			key := strings.ToLower(pair.Key)
+			if activation.rules && strings.HasPrefix(key, "rule-set:") {
+				activation.full = true
+			}
+			if strings.HasPrefix(key, "geosite:") && missing("GEOSITE") {
 				policy.Delete(pair.Key)
+				if single {
+					// Let the normal DNS parser validate the servers. bind replaces the key before use.
+					policy.Set("pending.invalid", pair.Value)
+					activation.policy = &geoDomains{}
+				} else {
+					activation.full = true
+				}
 			}
 			pair = next
 		}
@@ -100,16 +179,19 @@ func (files geoFiles) deferGeo(raw *config.RawConfig) {
 	if len(dns.Fallback) > 0 {
 		filter := &dns.FallbackFilter
 		if filter.GeoIP && !strings.EqualFold(filter.GeoIPCode, "lan") && missing("GEOIP") {
+			activation.full = true
 			filter.GeoIP = false
 		}
 		if len(filter.GeoSite) > 0 && missing("GEOSITE") {
+			activation.full = true
 			filter.GeoSite = nil
 		}
 	}
 	sniff := &raw.Sniffer
 	for _, list := range []*[]string{&sniff.ForceDomain, &sniff.SkipDomain, &sniff.SkipSrcAddress, &sniff.SkipDstAddress} {
-		*list = slices.DeleteFunc(*list, deferRule)
+		*list = slices.DeleteFunc(*list, deferRuntime)
 	}
+	return activation
 }
 
 func (files geoFiles) markInvalid() bool {
