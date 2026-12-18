@@ -18,19 +18,19 @@ import java.io.File
 import kotlin.math.roundToInt
 
 private fun rate(bytesPerSecond: Long): String {
-    val bytes = bytesPerSecond.coerceAtLeast(0)
-    if (bytes < 1000) return "$bytes B/s"
-    var value = bytes / 1024.0
-    var unit = 0
-    while (unit < 2 && value.roundToInt() >= 1000) {
+    var value = bytesPerSecond.coerceAtLeast(0) / 1024.0
+    var unit = 'K'
+    if (value.roundToInt() >= 1000) {
         value /= 1024
-        unit++
+        unit = 'M'
     }
-    val number = if (value < 10) {
-        val tenths = (value * 10).roundToInt()
-        if (tenths == 100) "10" else "${tenths / 10}.${tenths % 10}"
-    } else value.roundToInt().coerceAtMost(9999).toString()
-    return "$number ${"KMG"[unit]}B/s"
+    val tenths = (value * 10).roundToInt()
+    val number = when {
+        tenths == 0 -> "0"
+        value < 10 -> if (tenths == 100) "10" else "${tenths / 10}.${tenths % 10}"
+        else -> value.roundToInt().coerceAtMost(9999).toString()
+    }
+    return "$number ${unit}B/s"
 }
 
 internal object Core {

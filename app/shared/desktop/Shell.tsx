@@ -18,6 +18,7 @@ import { SettingsTab } from "./settings";
 import { shell } from "./strings";
 import { desktopName } from "../../ui/look";
 import { flyoutOpen, openTrayFlyout } from "./TrayFlyout";
+import { shortRate } from "../traffic";
 import { SubscriptionsTab } from "./subscriptions";
 import { nodeLabel } from "../home/label";
 import { appUpdate } from "../state/appUpdate";
@@ -43,17 +44,6 @@ function trayIcon(phase: string, waiting: boolean) {
   const faint = phase !== "on" || waiting;
   const dot = waiting ? "#8E8E93" : phase === "failed" ? "#E7000B" : phase === "connecting" || phase === "disconnecting" ? "#00A6F4" : "";
   return svg(`<path d="${markPath}" fill="${ink}" opacity="${faint && !dot ? 0.5 : 1}"/>${dot ? `<circle cx="84" cy="84" r="14" fill="${os === "macos" ? "black" : dot}"/>` : ""}`);
-}
-
-/** A rate in at most five characters, as the iOS Dynamic Island shows it: 512B, 2.4K, 128K, 1.2M. */
-function shortRate(bytes: number) {
-  if (bytes < 1000) return `${Math.max(0, Math.round(bytes))}B`;
-  const units = ["K", "M", "G"];
-  let value = bytes / 1024, unit = 0;
-  while (Math.round(value) >= 1000 && unit < units.length - 1) { value /= 1024; unit++; }
-  const tenths = Math.round(value * 10);
-  const number = value < 10 ? (tenths === 100 ? "10" : `${Math.floor(tenths / 10)}.${tenths % 10}`) : `${Math.min(Math.round(value), 9999)}`;
-  return number + units[unit];
 }
 
 export function useSystem(app: DesktopApp) {

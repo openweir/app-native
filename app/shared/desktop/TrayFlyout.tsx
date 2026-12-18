@@ -8,6 +8,7 @@ import { zh } from "../zh";
 import type { DesktopApp } from "./app";
 import { shell } from "./strings";
 import { nodeLabel } from "../home/label";
+import { longRate } from "../traffic";
 
 const size = { width: 320, height: 214 };
 /** While the flyout is open the core samples traffic for its rates, the window being hidden. */
@@ -42,7 +43,7 @@ function Flyout(props: { app: DesktopApp; show: () => void }) {
       <Status label={on() && home.mode() === "direct" ? zh.modes.direct : zh.title[phase()]} tone={tone()} skin={skin} busy={busy()} protected={on()} failed={phase() === "failed"} />
       <View class="flex-row items-center gap-2">
         <Label size="small" tone="muted" lines={1} class="flex-1">{on() || phase() === "connecting" ? detail() : zh.unprotected}</Label>
-        <If when={on()}><Label size="small" tone="muted" class="tabular-nums">{`↓ ${home.traffic().down} · ↑ ${home.traffic().up}`}</Label></If>
+        <If when={on()}><Label size="small" tone="muted" class="tabular-nums">{`↓ ${longRate(home.traffic().bytesPerSecond.down)} · ↑ ${longRate(home.traffic().bytesPerSecond.up)}`}</Label></If>
       </View>
     </View>
     <Segmented wide label={zh.mode} options={(Object.keys(zh.modes) as Mode[]).map(mode => ({ value: mode, label: zh.modes[mode] }))}
