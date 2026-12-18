@@ -23,7 +23,7 @@ import { bilingual, chooseLanguage, language, languages as languageList, type La
 import { ipStackStrings, noteTitle, settings } from "../strings/settings";
 import { updateWords } from "../strings/update";
 import { appUpdate } from "../state/appUpdate";
-import { ago } from "../live";
+import { ago, errorText } from "../live";
 
 const text = (key: keyof typeof settings) => say(settings[key]);
 
@@ -370,7 +370,7 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
   const cloudNote = () => {
     const now = state.snapshot();
     if (!now.signedIn) return undefined;
-    if (now.lastBackupError) return t.cloudFailed(now.lastBackupError);
+    if (now.lastBackupError) return t.cloudFailed(errorText(now.lastBackupError));
     return now.lastBackupAt ? t.cloudLast(ago(now.lastBackupAt)) : t.cloudNever;
   };
   async function confirmRestore() {

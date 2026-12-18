@@ -78,6 +78,27 @@ fn english_failures() {
     }
 }
 #[test]
+fn every_backup_error_has_a_text() {
+    let codes = include_str!("../../backup/src/lib.rs")
+        .lines()
+        .filter_map(|line| {
+            line.split_once("=> \"")?
+                .1
+                .split_once('"')
+                .map(|pair| pair.0)
+        });
+    assert!(codes.clone().count() >= 15);
+    for code in codes {
+        for lang in Lang::ALL {
+            assert_ne!(
+                failure_text(lang, code, ""),
+                t(lang, "error-operation_failed", &Args::new()),
+                "{lang:?} {code}"
+            );
+        }
+    }
+}
+#[test]
 fn catalogs_cover_the_sources() {
     for code in include_str!("../../client/src/error.rs")
         .lines()
