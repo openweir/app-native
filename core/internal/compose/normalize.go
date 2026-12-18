@@ -33,21 +33,43 @@ var (
 )
 
 func Normalize(data []byte, template *rules.Client) (*Normalized, error) {
-	result, err := convert(data, template)
-	var original map[string]any
-	switch {
-	case err == nil:
-		if result.Format == subconv.FormatClash || result.Format == subconv.FormatStash {
-			original = mapping(data)
+	read, err := parseSubscription(data, template)
+	if err != nil {
+		return nil, err
+	}
+	var profile map[string]any
+	if read.Format == subconv.FormatClash || read.Format == subconv.FormatStash {
+		profile = mapping(data)
+	}
+	if profile == nil {
+		read.Base = true
+		if err := yaml.Unmarshal(baseYAML, &profile); err != nil {
+			return nil, fmt.Errorf("base section: %w", err)
 		}
-	default:
-		original = routingOnly(data, err)
+	} else {
+		if read.Template == nil {
+			read.Rules = profile["rules"]
+		}
+		for _, keys := range [][]string{convertedParts, legacyParts} {
+			for _, key := range keys {
+				delete(profile, key)
+			}
+		}
+	}
+	maps.Copy(profile, read.Profile)
+	read.Profile = profile
+	return read, nil
+}
+
+func parseSubscription(data []byte, template *rules.Client) (*Normalized, error) {
+	result, err := convert(data, template)
+	if err != nil {
+		original := routingOnly(data, err)
 		if original == nil {
 			return nil, readError(err)
 		}
-		withProxies := maps.Clone(original)
-		withProxies["proxies"] = []any{}
-		encoded, marshalErr := yaml.Marshal(withProxies)
+		original["proxies"] = []any{}
+		encoded, marshalErr := yaml.Marshal(original)
 		if marshalErr != nil {
 			return nil, marshalErr
 		}
@@ -60,39 +82,49 @@ func Normalize(data []byte, template *rules.Client) (*Normalized, error) {
 		first := result.Warnings[0]
 		return nil, fmt.Errorf("nothing in the subscription could be read: %s: %s", first.Code, first.Detail)
 	}
-	parts, err := result.YAML()
-	if err != nil {
-		return nil, err
+	profile := map[string]any{"proxies": sequence(result.Proxies)}
+	if len(result.ProxyProviders) != 0 {
+		profile["proxy-providers"] = plain(result.ProxyProviders)
 	}
-	var fragment map[string]any
-	if err := yaml.Unmarshal(parts, &fragment); err != nil {
-		return nil, fmt.Errorf("the converted subscription: %w", err)
+	if len(result.Groups) != 0 {
+		profile["proxy-groups"] = sequence(result.Groups)
 	}
-	profile := original
-	if profile == nil {
-		if err := yaml.Unmarshal(baseYAML, &profile); err != nil {
-			return nil, fmt.Errorf("base section: %w", err)
-		}
-	} else {
-		profile = maps.Clone(profile)
-		for _, keys := range [][]string{convertedParts, legacyParts} {
-			for _, key := range keys {
-				delete(profile, key)
-			}
-		}
+	if len(result.RuleProviders) != 0 {
+		profile["rule-providers"] = plain(result.RuleProviders)
 	}
-	maps.Copy(profile, fragment)
-	if _, ok := profile["proxies"]; !ok {
-		profile["proxies"] = []any{}
+	if len(result.Rules) != 0 {
+		profile["rules"] = sequence(result.Rules)
 	}
-	out := &Normalized{
+	return &Normalized{
 		Profile: profile, Format: result.Format, Warnings: result.Warnings, Stats: result.RuleStats,
-		Template: result.Template, Base: original == nil,
+		Template: result.Template,
+	}, nil
+}
+
+// Convert subconv's ordered objects to the maps admission and composition edit.
+func plain(value any) any {
+	switch v := value.(type) {
+	case subconv.Object:
+		out := make(map[string]any, len(v))
+		for _, field := range v {
+			out[field.Key] = plain(field.Value)
+		}
+		return out
+	case []any:
+		return sequence(v)
+	case []string:
+		return sequence(v)
+	default:
+		return value
 	}
-	if original != nil && result.Template == nil {
-		out.Rules = original["rules"]
+}
+
+func sequence[T any](items []T) []any {
+	out := make([]any, len(items))
+	for i, item := range items {
+		out[i] = plain(item)
 	}
-	return out, nil
+	return out
 }
 
 func convert(data []byte, template *rules.Client) (*subconv.Result, error) {
