@@ -44,22 +44,15 @@ var (
 type ring struct {
 	items      []*controlpb.Event
 	head, size int
-}
-
-func (r *ring) push(event *controlpb.Event) bool {
-	if r.size == len(r.items) {
-		r.items[r.head] = event
-		r.head = (r.head + 1) % len(r.items)
-		return true
-	}
-	r.items[(r.head+r.size)%len(r.items)] = event
-	r.size++
-	return false
+	logBytes   int
 }
 
 func (r *ring) peek() *controlpb.Event { return r.items[r.head] }
 
 func (r *ring) pop() {
+	if r.logBytes != 0 {
+		r.logBytes -= proto.Size(r.peek())
+	}
 	r.items[r.head] = nil
 	r.head = (r.head + 1) % len(r.items)
 	r.size--
@@ -76,9 +69,25 @@ type subscription struct {
 }
 
 func (s *subscription) push(event *controlpb.Event) {
-	if s.buffer.push(event) {
+	r := &s.buffer
+	if s.topic == topicLogs {
+		size := proto.Size(event)
+		if size > maxPollBytes {
+			s.dropped++
+			return
+		}
+		for r.logBytes+size > maxPollBytes {
+			r.pop()
+			s.dropped++
+		}
+		r.logBytes += size
+	}
+	if r.size == len(r.items) {
+		r.pop()
 		s.dropped++
 	}
+	r.items[(r.head+r.size)%len(r.items)] = event
+	r.size++
 }
 
 type subscriptions struct {

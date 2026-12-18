@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -395,5 +396,29 @@ func TestCappedSnapshotReleasesDiscardedConnections(t *testing.T) {
 	kept[0] = nil
 	if snapshot.Connections[0] == nil {
 		t.Fatal("capped snapshot retains the full backing array")
+	}
+}
+
+func TestHiddenLogsKeepTheNewestMessagesWithinThePollBudget(t *testing.T) {
+	subs, engine, clock := newTestSubscriptions(t)
+	id, err := subs.subscribe(t.Context(), alice, topicLogs, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := strings.Repeat("x", maxPollBytes/2)
+	for range 3 {
+		engine.log(controlpb.LogLevel_LOG_LEVEL_INFO, message)
+	}
+	engine.log(controlpb.LogLevel_LOG_LEVEL_ERROR, "latest")
+	clock.advance(time.Minute)
+	events, dropped, err := subs.poll(alice, id, 0)
+	if err != nil || len(events) != 2 || dropped != 2 || events[1].GetLog().Message != "latest" {
+		t.Fatalf("hidden poll: %d events, %d dropped, %v", len(events), dropped, err)
+	}
+	engine.log(controlpb.LogLevel_LOG_LEVEL_INFO, message)
+	engine.log(controlpb.LogLevel_LOG_LEVEL_INFO, message+message)
+	engine.log(controlpb.LogLevel_LOG_LEVEL_INFO, "next")
+	if events, dropped, err = subs.poll(alice, id, 0); err != nil || len(events) != 2 || dropped != 1 || events[1].GetLog().Message != "next" {
+		t.Fatalf("after draining: %d events, %d dropped, %v", len(events), dropped, err)
 	}
 }

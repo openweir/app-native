@@ -338,3 +338,22 @@ fn log_cursors_outside_the_retained_window_are_clamped() {
     assert_eq!(ahead.next_seq, buffer.next);
     assert_eq!(buffer.page(buffer.next - 2, Info, "new").rows.len(), 2);
 }
+
+#[test]
+fn large_logs_evict_old_messages_before_the_row_limit() {
+    let mut buffer = Buffer::default();
+    let message = "x".repeat(1 << 20);
+    buffer.extend(vec![entry(Info, &message); 9]);
+    buffer.extend(vec![entry(Error, "latest")]);
+    let page = buffer.page(0, Debug, "");
+    assert!(page.truncated);
+    assert_eq!(page.next_seq, 10);
+    assert_eq!(page.rows.last().unwrap().message, "latest");
+    assert!(
+        page.rows
+            .iter()
+            .map(|row| row.message.capacity())
+            .sum::<usize>()
+            <= 8 << 20
+    );
+}
