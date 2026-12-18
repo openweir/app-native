@@ -250,10 +250,10 @@ func (e *Engine) SelectProxy(groupName, proxyName string) error {
 	if !e.running() {
 		return ErrNotRunning
 	}
-	return selectProxy(groupName, proxyName)
+	return selectProxy(groupName, proxyName, nil)
 }
 
-func selectProxy(groupName, proxyName string) error {
+func selectProxy(groupName, proxyName string, cached map[string]string) error {
 	proxy, _, err := findGroup(groupName)
 	if err != nil {
 		return err
@@ -265,7 +265,10 @@ func selectProxy(groupName, proxyName string) error {
 	if err := selector.Set(proxyName); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidArgument, err)
 	}
-	cachefile.Cache().SetSelected(groupName, proxyName)
+	if previous, ok := cached[groupName]; !ok || previous != proxyName {
+		cachefile.Cache().SetSelected(groupName, proxyName)
+		delete(cached, groupName)
+	}
 	return nil
 }
 

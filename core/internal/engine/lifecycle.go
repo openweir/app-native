@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/metacubex/mihomo/component/profile/cachefile"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub"
@@ -53,8 +54,11 @@ func (e *Engine) applyRuntime(admitted *admittedConfig, selections map[string]st
 	e.mu.Lock()
 	e.groupIDs = ids
 	e.mu.Unlock()
-	for group, member := range selections {
-		_ = selectProxy(lookup(names, group), lookup(names, member))
+	if len(selections) > 0 {
+		cached := cachefile.Cache().SelectedMap()
+		for group, member := range selections {
+			_ = selectProxy(lookup(names, group), lookup(names, member), cached)
+		}
 	}
 	e.settleTUN()
 	e.setEntries(admitted.entries, admitted.ipStack)
