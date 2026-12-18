@@ -157,11 +157,19 @@ async fn reloads_keep_connections() {
     );
 }
 
+/// Picks the Route group's node and waits until the core has it: the panel shows a pick at once
+/// and the core applies it after.
 async fn select_route(service: &DevService, app: &App, node: &str) {
     let backend = service.backend();
+    let mut applied = app.tunnel.session.panel.choice_events();
+    applied.mark_unchanged();
     app.home
         .select_proxy("Route".into(), node.into())
         .await
+        .unwrap();
+    timeout(Duration::from_secs(5), applied.changed())
+        .await
+        .unwrap()
         .unwrap();
     assert!(
         backend
