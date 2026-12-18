@@ -78,6 +78,18 @@ fn fragment(name: &str) -> String {
     String::from_utf8_lossy(&output).into_owned()
 }
 
+/// A share link's host and port, from what follows `scheme://`: `user@host:port?query#name`.
+fn endpoint(rest: &str) -> Option<(String, u16)> {
+    let authority = rest.split(['#', '?', '/']).next()?;
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let (host, port) = host_port.rsplit_once(':')?;
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let port = port.parse().ok().filter(|port| *port != 0)?;
+    (!host.is_empty()).then(|| (host.to_owned(), port))
+}
+
 fn links(text: &str, warnings: &mut Vec<SourceWarning>) -> Result<Value> {
     let compact: String = text.split_whitespace().collect();
     let decoded = STANDARD
@@ -104,7 +116,12 @@ fn links(text: &str, warnings: &mut Vec<SourceWarning>) -> Result<Value> {
         ) && let Some((_, name)) = rest.split_once('#')
             && !name.is_empty()
         {
-            proxies.push(json!({"name":fragment(name),"type":scheme}));
+            let mut proxy = json!({"name":fragment(name),"type":scheme});
+            if let Some((server, port)) = endpoint(rest) {
+                proxy["server"] = json!(server);
+                proxy["port"] = json!(port);
+            }
+            proxies.push(proxy);
         } else if scheme == "tg" {
             warnings.push(SourceWarning {
                 code: "unsupported_option".into(),
@@ -339,7 +356,14 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
             } else {
                 host
             };
-            let key = format!("{}://{host}:{}", node.kind.to_ascii_lowercase(), node.port);
+            // Keyed by the subscription's Clash type, as the core keys node_regions.
+            let protocol = match node.kind.to_ascii_lowercase().as_str() {
+                "shadowsocks" => "ss".to_owned(),
+                "shadowsocksr" => "ssr".to_owned(),
+                "gostrelay" => "gost-relay".to_owned(),
+                other => other.to_owned(),
+            };
+            let key = format!("{protocol}://{host}:{}", node.port);
             let region = match plan["node_regions"][&key].as_str() {
                 Some(code) if code != "ZZ" => REGIONS
                     .iter()

@@ -88,6 +88,7 @@ async fn inspection() {
             .map(|node| {
                 omit_defaults(json!({
                     "name": node.name, "type": node.kind, "region": node.region,
+                    "server": node.server, "port": node.port,
                     "info": node.info, "mesh": node.mesh
                 }))
             })
@@ -138,10 +139,20 @@ async fn composition() {
             "id": group.id, "name": group.name, "region": group.region,
             "kind": format!("GROUP_KIND_{}",group.kind.to_uppercase()), "node_count": group.node_count
         }))).collect();
-        let nodes: Vec<_> = report.nodes.iter().map(|node| json!({
-            "name": node.name, "original_name": node.original_name, "source_id": node.source_id,
-            "region": node.region, "type": node.kind
-        })).collect();
+        let nodes: Vec<_> = report.nodes.iter().map(|node| {
+            let mut fields = json!({
+                "name": node.name, "original_name": node.original_name, "source_id": node.source_id,
+                "region": node.region, "type": node.kind
+            });
+            // The core leaves out a server or port it does not know, as a port-hopping node's.
+            if !node.server.is_empty() {
+                fields["server"] = json!(node.server);
+            }
+            if node.port != 0 {
+                fields["port"] = json!(node.port);
+            }
+            fields
+        }).collect();
         let rules: Vec<_> = report.rules.iter().map(|rule| omit_defaults(json!({
             "type": rule.kind, "payload": rule.payload, "proxy": rule.proxy, "entry_id": rule.entry_id
         }))).collect();
