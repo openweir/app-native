@@ -338,7 +338,7 @@ impl Tunnel {
     }
 
     pub async fn set_tun(&self, on: bool) -> Result<(), ProfileError> {
-        self.reload(Some(on), None).await
+        self.reload(Some(on), None, None).await
     }
 
     pub async fn set_system_proxy(&self, on: bool) -> Result<(), ProfileError> {
@@ -354,12 +354,17 @@ impl Tunnel {
     }
 
     pub async fn apply_settings(&self, settings: &Settings) -> Result<(), ProfileError> {
-        self.reload(None, Some(settings)).await
+        self.reload(None, Some(settings), Some(saved_mode(settings)))
+            .await
+    }
+
+    pub async fn apply_preferences(&self, settings: &Settings) -> Result<(), ProfileError> {
+        self.reload(None, Some(settings), None).await
     }
 
     pub async fn refresh_networks(&self) -> Result<(), ProfileError> {
         if self.core.state.borrow().routing.mode.as_deref() == Some("plan") {
-            self.reload(None, None).await?;
+            self.reload(None, None, None).await?;
         }
         Ok(())
     }
@@ -368,6 +373,7 @@ impl Tunnel {
         &self,
         tun: Option<bool>,
         settings: Option<&Settings>,
+        mode: Option<Mode>,
     ) -> Result<(), ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
@@ -383,6 +389,7 @@ impl Tunnel {
         }
         apply_ip_stack(&mut config, settings);
         config.options = RunOptions {
+            mode: mode.unwrap_or(config.options.mode),
             selections: config.options.selections,
             ..run_options(settings)
         };
