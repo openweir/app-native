@@ -1,4 +1,4 @@
-import { AnimatedValue, cleanup, colorScheme, computed, effect, host, platform, reduceMotion, safeArea, signal, untracked, UrlScheme, View, windowSize, type JSX, type ViewStyle } from "nsh";
+import { AnimatedValue, cleanup, colorScheme, computed, effect, host, platform, safeArea, signal, untracked, UrlScheme, View, windowSize, type JSX, type ViewStyle } from "nsh";
 import { tunnelStore } from "../state/tunnel";
 import { diagnosticsStore } from "../state/diagnostics";
 import { chosenProfile, hasProfile, profiles, useProfile } from "../home/profiles";
@@ -35,6 +35,7 @@ import { AdaptiveFrame, DetailPlaceholder, NodePanel, panelRoom } from "./Adapti
 import type { WindowLayout } from "./layout";
 import { UpdatePrompt } from "./UpdatePrompt";
 import { appUpdate } from "../state/appUpdate";
+import { glide } from "../../ui/feel";
 
 const tabs = [0, 1, 4, 5];
 const symbols = ["shield", "signpost.right.and.left", "waveform.path.ecg", "person.crop.circle", "link", "gearshape"];
@@ -210,7 +211,7 @@ export function PhoneShell(props: {
   effect(() => {
     const across = span(), bar = barSpan(), tab = home.tab();
     const to = (bar.start + bar.end) / 2 - (across.start + across.end) / 2;
-    untracked(() => { void barShift.timing(to, { duration: tab !== barTab && !reduceMotion() ? 280 : 0 }); barTab = tab; });
+    untracked(() => { if (tab !== barTab) void glide(barShift, to); else barShift.set(to); barTab = tab; });
   });
   return <View class="flex-1 bg-background">
     <If when={props.wide && home.tab() === 0 && props.wideHome} else={

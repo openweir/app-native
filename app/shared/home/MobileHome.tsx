@@ -1,5 +1,5 @@
 import { type AnimatedNode, AnimatedValue, cleanup, computed, effect, platform, reduceMotion, safeArea, signal, Text, token, untracked, View } from "nsh";
-import { feel, unfold } from "../../ui/feel";
+import { feel, glide, unfold } from "../../ui/feel";
 import type { JSX } from "nsh/types";
 import { Button } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
@@ -12,7 +12,7 @@ import { knownPoint, localPoint } from "../state/place";
 import type { HomeState, Mode } from "../state";
 import { zh } from "../zh";
 import { fitExits, mapFocus, placed, placeTags, standing, type Fit } from "../geo";
-import { currentFirst, exitTag, FIT_FLOOR, FRAMING_MS, latencyText, latencyTone, PINCH, sameFit } from "../Map";
+import { currentFirst, exitTag, FIT_FLOOR, FRAMING_MS, IDLE_MS, latencyText, latencyTone, PINCH, pinchRest, pinchScale, sameFit } from "../Map";
 import { strip, StripMap, tile, world, wrap } from "./StripMap";
 import { contentEdges, firstRow } from "../../ui/span";
 import { nodeLabel } from "./label";
@@ -67,26 +67,22 @@ export function MobileHome(props: MobileHomeProps) {
   const settle = () => {
     clearTimeout(recentre);
     recentre = setTimeout(async () => {
-      const duration = reduceMotion() ? 0 : 450;
-      await Promise.all([pan.x.timing(0, { duration }), pan.y.timing(0, { duration })]);
+      await Promise.all([glide(pan.x, 0), glide(pan.y, 0), glide(pinch, 1)]);
       moved.set(false);
-    }, 5000);
+    }, IDLE_MS);
   };
   const release = async () => {
-    const [x, y, kept] = await Promise.all([pan.x.getValue(), pan.y.getValue(), fit.getValue()]);
-    pan.x.set(wrap(x, tile.width * kept));
-    pan.y.set(wrap(y, tile.height * kept));
+    const [x, y, kept, factor] = await Promise.all([pan.x.getValue(), pan.y.getValue(), fit.getValue(), pinch.getValue()]);
+    const zoomed = kept * pinchScale(factor);
+    pan.x.set(wrap(x, tile.width * zoomed));
+    pan.y.set(wrap(y, tile.height * zoomed));
     settle();
   };
   const releasePinch = async () => {
     const factor = await pinch.getValue();
-    pinch.set(Math.min(PINCH.inputRange[1], Math.max(PINCH.inputRange[0], factor)));
-    if (reduceMotion()) pinch.set(1);
-    else await pinch.spring(1);
-    const [x, y] = await Promise.all([pan.x.getValue(), pan.y.getValue()]);
-    if (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) return settle();
-    clearTimeout(recentre);
-    moved.set(false);
+    const kept = pinchRest(factor);
+    if (kept !== factor) void glide(pinch, kept);
+    settle();
   };
   const width = signal(390);
   const top = () => android ? safeArea().top : firstRow();
@@ -133,11 +129,11 @@ export function MobileHome(props: MobileHomeProps) {
   let framed = false;
   effect(() => {
     const target = view(), middle = focus();
-    const glide = framed && !reduceMotion();
+    const animate = framed && !reduceMotion();
     framed = true;
     const moves: [AnimatedValue, number][] = [[centre.x, target.center[0]], [centre.y, target.center[1]], [fit, target.scale], [aim.x, middle.x], [aim.y, middle.y]];
     for (const [value, to] of moves) {
-      if (glide) void value.timing(to, { duration: FRAMING_MS, easing: "easeInOut" });
+      if (animate) void value.timing(to, { duration: FRAMING_MS, easing: "easeInOut" });
       else value.set(to);
     }
   });

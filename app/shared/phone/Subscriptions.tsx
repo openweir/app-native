@@ -2,7 +2,7 @@ import { feel, unfold } from "../../ui/feel";
 import { createMotion, effect, host, platform, signal, Text, token, untracked, View } from "nsh";
 import { Button, Input, ContextMenu } from "nsh/base";
 import type { JSX } from "nsh/types";
-import { Glyph } from "../../ui/Controls";
+import { Glyph, Turn } from "../../ui/Controls";
 import { Flag } from "../../ui/Flag";
 import { BarAction, Cell, CollapsingPage, ConfirmSheet, FieldCell, FieldLabel, GlassButton, glyphs, Group, GroupTitle, IconTile, Latency, PillButton, SwipeRow, TextBlockCell, Toggle, UsageBar } from "../../ui/Mobile";
 import { Gap, PaneSelection } from "../../ui/Material";
@@ -77,7 +77,7 @@ function Lift(props: { top?: boolean; bottom?: boolean; children: JSX.Element })
 function Expander(props: { open: boolean; label: string; onPress: () => void; testID?: string }) {
   return <Button testID={props.testID} accessibilityLabel={props.label} expanded={props.open} onPress={props.onPress}
     class="items-center justify-center active:opacity-60" style={{ width: tile, alignSelf: "stretch" }}>
-    <Glyph path={props.open ? glyphs.down : glyphs.forward} size={android ? 20 : 17} weight={2} color={token("muted-foreground")} />
+    <Turn open={props.open}><Glyph path={glyphs.forward} size={android ? 20 : 17} weight={2} color={token("muted-foreground")} /></Turn>
   </Button>;
 }
 

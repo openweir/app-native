@@ -1,4 +1,5 @@
 import { AnimatedValue, Canvas, cleanup, computed, effect, Path2D, reduceMotion, signal, token, type AnimatedNode } from "nsh";
+import { glide } from "../ui/feel";
 import type { Skin } from "../ui/skin";
 import type { Region } from "./fixtures/home";
 import { fitExits, mapFocus, placed, placeTags, standing, type Box, type Dot, type Fit } from "./geo";
@@ -30,7 +31,19 @@ export const currentFirst = (exits: readonly Region[], current: Region) =>
   [...exits.filter(region => region === current), ...exits.filter(region => region !== current)];
 
 /** How far a pinch may scale the map while the fingers are down; it springs back to the resting zoom when they lift. */
-export const PINCH = { inputRange: [0.6, 4], outputRange: [0.6, 4] };
+const PINCH_MIN = 0.6, PINCH_MAX = 4;
+/** How far a pinch zooms: as far as the fingers go between the limits, and past them a quarter as far, as iOS Maps resists. */
+export const PINCH = { inputRange: [PINCH_MIN / 4, PINCH_MIN, PINCH_MAX, PINCH_MAX * 4], outputRange: [PINCH_MIN * 0.85, PINCH_MIN, PINCH_MAX, PINCH_MAX * 1.75] };
+/** The zoom a pinch shows at `factor`. */
+export function pinchScale(factor: number) {
+  const [a, b, c, d] = PINCH.inputRange, [p, q, r, t] = PINCH.outputRange;
+  const at = Math.min(d, Math.max(a, factor));
+  return at < b ? p + (at - a) * (q - p) / (b - a) : at > c ? r + (at - c) * (t - r) / (d - c) : at;
+}
+/** Where a released pinch rests: within the limits. */
+export const pinchRest = (factor: number) => Math.min(PINCH_MAX, Math.max(PINCH_MIN, factor));
+/** How long the map waits, untouched, before it goes back to framing the exits. */
+export const IDLE_MS = 3000;
 export const FIT_FLOOR = 0.5;
 export const FRAMING_MS = 600;
 export const sameFit = (a: Fit, b: Fit) => a.scale === b.scale && a.center[0] === b.center[0] && a.center[1] === b.center[1];
@@ -59,17 +72,16 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
     clearTimeout(timer);
     void Promise.all([horizontal.getValue(), vertical.getValue()]).then(([x, y]) => shift.set([x, y]));
     timer = setTimeout(() => {
-      const duration = reduceMotion() ? 0 : 700;
       shift.set([0, 0]);
-      horizontal.timing(0, { duration });
-      vertical.timing(0, { duration });
-    }, 5000);
+      void glide(horizontal, 0);
+      void glide(vertical, 0);
+      void glide(pinch, 1);
+    }, IDLE_MS);
   }
   async function springBack() {
     const factor = await pinch.getValue();
-    pinch.set(Math.min(PINCH.inputRange[1], Math.max(PINCH.inputRange[0], factor)));
-    if (reduceMotion()) pinch.set(1);
-    else void pinch.spring(1);
+    const kept = pinchRest(factor);
+    if (kept !== factor) void glide(pinch, kept);
     recenter();
   }
   const home = props.home;
@@ -107,11 +119,11 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
   let framed = false;
   effect(() => {
     const target = view();
-    const glide = framed && !reduceMotion();
+    const animate = framed && !reduceMotion();
     framed = true;
     const moves: [AnimatedValue, number][] = [[focusX, target.center[0]], [focusY, target.center[1]], [fit, target.scale]];
     for (const [value, to] of moves) {
-      if (glide) void value.timing(to, { duration: FRAMING_MS });
+      if (animate) void value.timing(to, { duration: FRAMING_MS });
       else value.set(to);
     }
   });
