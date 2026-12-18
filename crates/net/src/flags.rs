@@ -1,11 +1,9 @@
-use super::{HttpClient, Policy, Redirects, Url, mirror::Sources, svg::drawable};
+use super::{Bytes, HttpClient, Policy, Redirects, Url, cache, mirror::Sources, svg::drawable};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use product::ClientPlatform;
 use std::{
     collections::HashMap,
-    fs,
-    io::{Read, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex as Locks},
     time::Duration,
 };
@@ -33,15 +31,6 @@ pub(super) fn urls(code: &str) -> Vec<Url> {
     .iter()
     .filter_map(|address| Url::parse(address).ok())
     .collect()
-}
-
-fn valid(path: &Path) -> bool {
-    let mut data = Vec::new();
-    path.is_file()
-        && fs::File::open(path)
-            .and_then(|file| file.take(LIMIT as u64 + 1).read_to_end(&mut data))
-            .is_ok()
-        && drawable(&data, LIMIT)
 }
 
 pub struct FlagCache {
@@ -87,8 +76,7 @@ impl FlagCache {
 
     /// The region's flag as an image source, fetched once and then read from disk.
     pub async fn image(&self, code: &str) -> Option<String> {
-        let path = self.get(code).await?;
-        let body = spawn_blocking(move || fs::read(path)).await.ok()?.ok()?;
+        let (_, body) = self.load(code).await?;
         Some(format!(
             "data:image/svg+xml;base64,{}",
             STANDARD.encode(body)
@@ -96,6 +84,10 @@ impl FlagCache {
     }
 
     pub async fn get(&self, code: &str) -> Option<PathBuf> {
+        self.load(code).await.map(|(path, _)| path)
+    }
+
+    async fn load(&self, code: &str) -> Option<(PathBuf, Bytes)> {
         if !known(code) {
             return None;
         }
@@ -109,8 +101,12 @@ impl FlagCache {
         let _guard = lock.lock().await;
         let path = self.path(code);
         let check = path.clone();
-        if spawn_blocking(move || valid(&check)).await.ok()? {
-            return Some(path);
+        if let Some(body) =
+            spawn_blocking(move || cache::read(&check, LIMIT).filter(|data| drawable(data, LIMIT)))
+                .await
+                .ok()?
+        {
+            return Some((path, Bytes::from(body)));
         }
         let body = self
             .sources
@@ -118,13 +114,9 @@ impl FlagCache {
                 drawable(&reply.body, LIMIT).then_some(reply.body)
             })
             .await?;
-        let dir = self.dir.clone();
         spawn_blocking(move || {
-            fs::create_dir_all(&dir).ok()?;
-            let mut file = tempfile::NamedTempFile::new_in(dir).ok()?;
-            file.write_all(&body).ok()?;
-            file.persist(&path).ok()?;
-            Some(path)
+            cache::save(&path, &body).ok()?;
+            Some((path, body))
         })
         .await
         .ok()?
