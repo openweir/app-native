@@ -24,7 +24,7 @@ export function RulesControls() {
           <Checkbox label="Disabled" checked disabled onChange={() => {}} />
         </View>
         <View class="flex-row gap-2">
-          <SearchField label="Test" icon="routes" mono value={search()} onChange={search.set} placeholder="api.example.com" clearLabel="Clear" />
+          <View class="flex-1"><SearchField label="Test" icon="routes" mono value={search()} onChange={search.set} placeholder="api.example.com" clearLabel="Clear" /></View>
           <SearchField label="Search" value="youtube" onChange={() => {}} placeholder="Search" width={180} clearLabel="Clear" />
         </View>
         <CheckList label="Members" chosen={chosen()} toggle={value => chosen.update(list => list.includes(value) ? list.filter(item => item !== value) : [...list, value])}
