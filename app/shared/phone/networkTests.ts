@@ -299,7 +299,8 @@ export function networkTests(platform: "ios" | "android") {
     expect(app.count("label:home.example，域名后缀，家里")).toBe(1);
     await app.press("id:plan-row");
     await settle(app);
-    expect(app.accessibility("id:plan-default")?.label ?? "").toContain("已修改");
+    expect(app.accessibility("id:plan-default")?.label ?? "").not.toContain("当前");
+    expect(app.accessibility("label:默认 - 1，自定义 · 75 条规则，当前")?.selected).toBe(true);
   });
 
   test("the node form lists every protocol; on iOS what its kernel lacks is greyed (D105)", async () => {

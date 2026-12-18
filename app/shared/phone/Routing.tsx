@@ -3,27 +3,28 @@ import { ContextMenu } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
 import { feel } from "../../ui/feel";
 import { createFeedback, Feedback } from "../../ui/Feedback";
-import { BarAction, Cell, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageFoot, PageTail } from "../../ui/Mobile";
+import { BarAction, Cell, CollapsingPage, ConfirmSheet, GlassButton, glyphs, Group, IconTile, ModeSwitch, PageFoot, PageTail, SwipeRow } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { LiveGroupPage } from "../home/LiveNodes";
 import { NodeGroupPage } from "../home/MobileNodes";
 import type { HomeState } from "../state";
 import { planStore, type Rule } from "../state/plans";
+import { subscriptionStore } from "../state/subscriptions";
 import { bilingual, language } from "../strings/feedback";
 import { zh } from "../zh";
 import { GroupsList, namingPlan, PlanCell, planNote, PlanTile, planTitle, routingText as words, ruleFeedback, RulesList, type PlanNaming } from "./Rules";
 
 const t = bilingual({
   zh: {
-    duplicate: "复制", rename: "重命名和图标", checkTemplate: "检查模板更新", checking: "正在检查…", reset: "恢复默认", remove: "删除",
+    duplicate: "复制", renew: "更新", rename: "重命名和图标", checkTemplate: "检查模板更新", checking: "正在检查…", remove: "删除",
     templateChecking: "正在检查分流模板的更新…", templateLatest: "分流模板已是最新。", templateUpdated: (date: string) => `分流模板已更新到 ${date}。`, templateFailed: "暂时无法检查，请稍后再试。",
-    resetTitle: "恢复默认方案？", resetNote: "默认方案会回到内置分流模板，你做的修改会丢失。", removeTitle: (name: string) => `删除「${name}」？`, removeNote: "删除后改用默认方案。",
+    removeTitle: (name: string) => `删除「${name}」？`, removeNote: "删除后改用默认方案。",
     removePlan: "删除方案", cancel: "取消", inUse: "当前", editGroup: "编辑策略组",
   },
   en: {
-    duplicate: "Duplicate", rename: "Rename and Icon", checkTemplate: "Check for Template Update", checking: "Checking…", reset: "Restore Default", remove: "Delete",
+    duplicate: "Duplicate", renew: "Update", rename: "Rename and Icon", checkTemplate: "Check for Template Update", checking: "Checking…", remove: "Delete",
     templateChecking: "Checking for a newer routing template…", templateLatest: "The routing template is up to date.", templateUpdated: (date: string) => `The routing template was updated to ${date}.`, templateFailed: "Couldn’t check right now. Try again later.",
-    resetTitle: "Restore the Default Plan?", resetNote: "The default plan goes back to the built-in routing template and your changes are lost.", removeTitle: (name: string) => `Delete “${name}”?`, removeNote: "The default plan is used instead.",
+    removeTitle: (name: string) => `Delete “${name}”?`, removeNote: "The default plan is used instead.",
     removePlan: "Delete Plan", cancel: "Cancel", inUse: "Current", editGroup: "Edit Group",
   },
 });
@@ -42,11 +43,9 @@ export function RoutingTab(props: {
   cleanup(() => { if (ruleFeedback() === feedback) ruleFeedback.set(null); });
   return <View class="flex-1 bg-background">
     <CollapsingPage title={zh.tabs[1]} bottom={props.bottom} actions={
-      <If when={!store.readOnly()} else={<BarAction testID="duplicate-plan" label={t.duplicate} onPress={() => props.namePlan("duplicate")} />}>
-        <GlassButton testID="rules-add" label={segment() === "rules" ? words.newRule : words.newGroup} round onPress={add}>
-          <Glyph path={glyphs.plus} size={22} weight={2.2} color={token("foreground")} />
-        </GlassButton>
-      </If>
+      <GlassButton testID="rules-add" label={segment() === "rules" ? words.newRule : words.newGroup} round onPress={add}>
+        <Glyph path={glyphs.plus} size={22} weight={2.2} color={token("foreground")} />
+      </GlassButton>
     }>
       <PlanCell open={() => props.openPlan(store.current())} />
       <View class="mx-4 mb-4">
@@ -66,7 +65,7 @@ export function RoutingTab(props: {
 /** The plans: a tap uses one, its menu copies, renames, checks or deletes it. */
 export function PlanPage(props: { back: () => void; bottom: number; namePlan: (mode: PlanNaming) => void }) {
   const store = planStore;
-  const confirming = signal<{ kind: "reset" | "remove"; id: string } | null>(null);
+  const confirming = signal<string | null>(null);
   const check = () => store.templateCheck();
   const note = () => ({ idle: undefined, checking: t.templateChecking, latest: t.templateLatest,
     updated: t.templateUpdated(store.templateDate()), failed: t.templateFailed })[check()];
@@ -78,15 +77,14 @@ export function PlanPage(props: { back: () => void; bottom: number; namePlan: (m
     if (action === "duplicate") name("duplicate", id);
     else if (action === "rename") name("rename", id);
     else if (action === "check") void store.checkTemplate();
-    else if (action === "reset" || action === "remove") confirming.set({ kind: action, id });
+    else if (action === "remove") confirming.set(id);
   }
-  const confirmed = () => store.plans().find(plan => plan.id === confirming()?.id);
+  const confirmed = () => store.plans().find(plan => plan.id === confirming());
   function confirm() {
     const chosen = confirming();
     confirming.set(null);
     if (!chosen) return;
-    if (chosen.kind === "reset") return void store.reset();
-    store.view(chosen.id);
+    store.view(chosen);
     void store.removePlan();
     store.view(null);
   }
@@ -103,20 +101,21 @@ export function PlanPage(props: { back: () => void; bottom: number; namePlan: (m
             { id: "duplicate", label: t.duplicate, icon: "plus.square.on.square" },
             ...(!plan().builtin && !plan().readOnly ? [{ id: "rename", label: t.rename, icon: "pencil" }] : []),
             ...(plan().builtin ? [{ id: "check", label: check() === "checking" ? t.checking : t.checkTemplate, icon: "arrow.triangle.2.circlepath" }] : []),
-            ...(plan().builtin && store.modified() ? [{ id: "reset", label: t.reset, icon: "arrow.uturn.backward", destructive: true }] : []),
             ...(!plan().builtin && !plan().readOnly ? [{ id: "remove", label: t.remove, icon: "trash", destructive: true }] : []),
           ];
-          return <ContextMenu title={planTitle(plan())} items={items()} onSelect={({ id }) => select(plan().id, id)}
-            trigger={<Cell testID={`plan-${plan().id}`} title={planTitle(plan())} note={planNote(plan())} tile={<PlanTile plan={plan()} />} divider={index() > 0}
-              selected={chosen()} label={[planTitle(plan()), planNote(plan()), chosen() ? t.inUse : ""].filter(Boolean).join("，")}
-              onPress={() => { if (!chosen()) { feel.select(); void store.use(plan().id); } }}
-              trailing={<View class="w-5 items-center"><If when={chosen()}><Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} /></If></View>} />} />;
+          const source = () => subscriptionStore.listSubscriptions().find(row => row.id === plan().source?.id && row.kind === "link");
+          const renew = () => plan().builtin ? () => void store.checkTemplate() : source() ? () => void subscriptionStore.update(source()!) : null;
+          return <SwipeRow lead={renew() ? [{ label: t.renew, describe: `${planTitle(plan())} ${t.renew}`, tint: "blue", onPress: renew()! }] : undefined}>
+            <ContextMenu title={planTitle(plan())} items={items()} onSelect={({ id }) => select(plan().id, id)}
+              trigger={<Cell testID={`plan-${plan().id}`} title={planTitle(plan())} tile={<PlanTile plan={plan()} />} divider={index() > 0}
+                selected={chosen()} label={[planTitle(plan()), planNote(plan()), chosen() ? t.inUse : ""].filter(Boolean).join("，")}
+                onPress={() => { if (!chosen()) { feel.select(); void store.use(plan().id); } }}
+                trailing={<View class="w-5 items-center"><If when={chosen()}><Glyph path={glyphs.check} size={18} weight={2.6} color={token("primary")} /></If></View>} />} />
+          </SwipeRow>;
         }}</Each>
       </Group>
     </CollapsingPage>
-    <ConfirmSheet open={confirming()?.kind === "reset"} title={t.resetTitle} message={t.resetNote} icon={glyphs.refresh} destructive
-      confirm={t.reset} cancel={t.cancel} onClose={() => confirming.set(null)} onConfirm={confirm} />
-    <ConfirmSheet open={confirming()?.kind === "remove"} title={t.removeTitle(planTitle(confirmed()))} message={t.removeNote} icon={glyphs.trash} destructive
+    <ConfirmSheet open={confirming() !== null} title={t.removeTitle(planTitle(confirmed()))} message={t.removeNote} icon={glyphs.trash} destructive
       confirm={t.removePlan} cancel={t.cancel} onClose={() => confirming.set(null)} onConfirm={confirm} />
   </View>;
 }
@@ -128,12 +127,9 @@ const sampleGroups: Record<string, number> = { Proxy: 0, Auto: 1, Streaming: 2, 
 
 export function PlanGroupPage(props: { home: HomeState; back: () => void; bottom: number; editGroup: (name: string | null) => void }) {
   const name = shownGroup();
-  const readOnly = planStore.readOnly();
-  const tail = () => <If when={!readOnly}>
-    <Group class="mt-1">
-      <Cell testID="edit-group" title={t.editGroup} chevron onPress={() => props.editGroup(name)} tile={<IconTile path={glyphs.pencil} tint={token("tile-orange")} />} />
-    </Group>
-  </If>;
+  const tail = () => <Group class="mt-1">
+    <Cell testID="edit-group" title={t.editGroup} chevron onPress={() => props.editGroup(name)} tile={<IconTile path={glyphs.pencil} tint={token("tile-orange")} />} />
+  </Group>;
   return <PageTail.Provider value={tail}>
     <If when={props.home.isLive()} else={
       <NodeGroupPage home={props.home} group={sampleGroups[planStore.plan().groups.find(group => group.name === name)?.key ?? name] ?? 0} back={props.back} bottom={props.bottom} />

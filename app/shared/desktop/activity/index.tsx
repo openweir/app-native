@@ -54,7 +54,6 @@ function Recording(props: { app: DesktopApp }) {
 }
 
 function actions(app: DesktopApp, state: ActivityState) {
-  const locked = () => planStore.readOnly(planStore.current());
   function addRule(row: Connection) {
     const host = hostOf(row);
     const rule = host.ip ? { type: "IP-CIDR", value: `${host.name}/${host.v6 ? 128 : 32}` } : { type: "DOMAIN-SUFFIX", value: host.name };
@@ -64,13 +63,13 @@ function actions(app: DesktopApp, state: ActivityState) {
     { label: words.copyHost, onSelect: () => void state.copy(hostOf(row).name, words.copied) },
     { label: words.close, onSelect: () => void state.close(row) },
     { type: "separator" },
-    { label: words.addRuleMenu, disabled: locked(), onSelect: () => addRule(row) },
+    { label: words.addRuleMenu, onSelect: () => addRule(row) },
   ];
   async function closeAll() {
     const count = state.connections().length;
     if (await confirmAction(language(), words.closeAllTitle, words.closeAllBody(count), words.closeAll)) await state.closeAll();
   }
-  return { locked, addRule, menu, closeAll };
+  return { addRule, menu, closeAll };
 }
 
 function Root(props: { app: DesktopApp; state: ActivityState }) {
@@ -242,8 +241,8 @@ function ConnectionFacts(props: { row: Connection; host?: boolean; boxed?: boole
 function ConnectionActions(props: { row: Connection; act: ReturnType<typeof actions>; state: ActivityState }) {
   const ip = () => hostOf(props.row).ip;
   return <>
-    <Button wide label={ip() ? words.addRuleIp : words.addRule} icon="plus" id="activity-add-rule" disabled={props.act.locked()} onPress={() => props.act.addRule(props.row)} />
-    <Label size="small" tone="muted">{props.act.locked() ? words.addRuleLocked : words.addRuleNote}</Label>
+    <Button wide label={ip() ? words.addRuleIp : words.addRule} icon="plus" id="activity-add-rule" onPress={() => props.act.addRule(props.row)} />
+    <Label size="small" tone="muted">{words.addRuleNote}</Label>
     <Button wide label={words.close} icon={os === "macos" ? undefined : "x"} variant={os === "macos" ? "danger" : "secondary"} id="activity-close"
       onPress={() => void props.state.close(props.row)} />
   </>;
@@ -265,8 +264,8 @@ function ConnectionPage(props: { app: DesktopApp; state: ActivityState; id: numb
   return <Page title={row()?.host ?? words.detail} parents={[{ label: words.title, onPress: back }]} id="activity-connection-page">
     <If when={row()} else={<Empty icon="activity" title={words.gone} body={words.goneBody}><Button label={words.back} onPress={back} /></Empty>}>
       <ConnectionFacts row={row()!} boxed />
-      <Section list note={act.locked() ? words.addRuleLocked : words.addRuleNote}>
-        <Row id="activity-add-rule" title={hostOf(row()!).ip ? words.addRuleIp : words.addRule} tone="accent" disabled={act.locked()} onPress={() => act.addRule(row()!)} />
+      <Section list note={words.addRuleNote}>
+        <Row id="activity-add-rule" title={hostOf(row()!).ip ? words.addRuleIp : words.addRule} tone="accent" onPress={() => act.addRule(row()!)} />
       </Section>
       <Section list>
         <Row id="activity-close" title={words.close} tone="destructive" onPress={() => { const item = row(); back(); if (item) void props.state.close(item); }} />

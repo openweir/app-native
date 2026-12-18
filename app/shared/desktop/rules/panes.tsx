@@ -61,12 +61,10 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
   });
   const rule = () => fresh() ? draft() : store.plan().rules[index()] ?? draft();
   const match = () => rule().kind === "MATCH";
-  const locked = () => page.readOnly();
   const fault = () => fresh() && tried() ? ruleProblem(draft()) : "";
   const set = (patch: Partial<Rule>) => draft.update(item => ({ ...item, ...patch }));
   const close = () => page.rule.set(null);
   function route(target: string) {
-    if (locked()) return;
     if (fresh()) set({ target });
     else page.routeRule(index(), target);
   }
@@ -87,7 +85,7 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
   ];
   return <Page id="rule-pane" title={fresh() ? t.addRule : ruleName(rule())} subtitle={fresh() ? undefined : match() ? ruleSummary(rule()) : t.at(index() + 1)}
     parents={[props.back]} width="full" fixed
-    actions={<If when={fresh()} else={<If when={!match() && !locked()}><MenuButton iconOnly id="rule-more" label={t.more(ruleName(rule()))} items={more} /></If>}>
+    actions={<If when={fresh()} else={<If when={!match()}><MenuButton iconOnly id="rule-more" label={t.more(ruleName(rule()))} items={more} /></If>}>
       <Button id="rule-cancel" label={t.cancel} onPress={close} />
       <Button id="save-rule" variant="primary" label={t.save} onPress={save} />
     </If>}>
@@ -118,7 +116,7 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
       </View>
       <View class={column}>
         <Section title={t.route} list>
-          <RadioList id="rule-targets" label={t.route} value={rule().target} disabled={locked()} onChange={route}
+          <RadioList id="rule-targets" label={t.route} value={rule().target} onChange={route}
             options={ruleTargets(page).map(id => ({ value: id, label: targetName(id), note: targetNote(id) }))} />
         </Section>
       </View>
@@ -163,9 +161,9 @@ export function GroupPane(props: { page: RulesPage; back: Crumb }) {
   const showRules = () => { page.query.set(groupName(name())); page.setTab("rules"); page.groupShown.set(null); };
   const edit = () => page.group.set({ name: name() });
   const more = (): MenuItem[] => [
-    { label: t.edit, disabled: page.readOnly(), onSelect: edit },
+    { label: t.edit, onSelect: edit },
     { type: "separator" },
-    { label: store.uses(name()) ? t.deleteInUse(store.uses(name())) : t.deleteGroup, destructive: true, disabled: page.readOnly() || store.uses(name()) > 0,
+    { label: store.uses(name()) ? t.deleteInUse(store.uses(name())) : t.deleteGroup, destructive: true, disabled: store.uses(name()) > 0,
       onSelect: () => { const gone = name(); page.groupShown.set(null); page.deleteGroup(gone); } },
   ];
   const membersLine = () => {
@@ -202,8 +200,8 @@ export function GroupPane(props: { page: RulesPage; back: Crumb }) {
       </View>
       <View class={column}>
         <Section title={t.settings} id="group-settings" list>
-          <Row id="group-kind" title={t.groupKind} value={t.groupKinds[group()?.type ?? "select"] ?? group()?.type} chevron disabled={page.readOnly()} onPress={edit} />
-          <Row id="group-members-edit" title={t.groupMembers} value={membersLine()} chevron disabled={page.readOnly()} onPress={edit} />
+          <Row id="group-kind" title={t.groupKind} value={t.groupKinds[group()?.type ?? "select"] ?? group()?.type} chevron onPress={edit} />
+          <Row id="group-members-edit" title={t.groupMembers} value={membersLine()} chevron onPress={edit} />
           <Row id="group-used" title={t.usedBy} value={t.usedCount(used())} chevron onPress={showRules} />
         </Section>
       </View>

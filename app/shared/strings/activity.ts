@@ -19,7 +19,7 @@ export const activity = {
 } as const;
 
 const phoneZh = {
-  connectionsTab: "连接", addRule: "为这个域名添加规则", addRuleIp: "为这个地址添加规则", addRuleNote: "新规则放在最前面，只需选它的去向。", addRuleLocked: "正在使用的方案来自订阅，不能添加；先在「分流」里复制一份，或换成别的方案。",
+  connectionsTab: "连接", addRule: "为这个域名添加规则", addRuleIp: "为这个地址添加规则", addRuleNote: "新规则放在最前面，只需选它的去向。",
   toAscending: "改为从低到高", toDescending: "改为从高到低",
   offline: "未连接", offlineTitle: "未连接", offlineBody: "连接后，这里会实时显示每条连接和速率。",
   live: "实时滚动", paused: "已暂停 · 新记录", count: (count: number, route: string) => `${count} 个连接 · ${route}`, smart: "智能分流", direct: "直连",
@@ -31,7 +31,7 @@ const phoneZh = {
 };
 
 const phoneEn: typeof phoneZh = {
-  connectionsTab: "Live", addRule: "Add a Rule for This Domain", addRuleIp: "Add a Rule for This Address", addRuleNote: "The new rule goes first; only where it goes is left to choose.", addRuleLocked: "The plan in use comes from a subscription and can’t be added to. Copy it, or switch to another plan, in Routing first.",
+  connectionsTab: "Live", addRule: "Add a Rule for This Domain", addRuleIp: "Add a Rule for This Address", addRuleNote: "The new rule goes first; only where it goes is left to choose.",
   toAscending: "Sort Low to High", toDescending: "Sort High to Low",
   offline: "Not connected", offlineTitle: "Not Connected", offlineBody: "Once you connect, each connection and the speed show here live.",
   live: "Live", paused: "Paused", count: (count, route) => `${count === 1 ? "1 connection" : `${count} connections`} · ${route}`, smart: "Smart Routing", direct: "Direct",

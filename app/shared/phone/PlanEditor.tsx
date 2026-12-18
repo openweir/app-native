@@ -62,13 +62,12 @@ export function RulePage(props: EditorProps & { index: number | null; prefill?: 
   const draft = signal<Rule>({ kind: "DOMAIN-SUFFIX", value: "", target: untracked(() => store.plan().groups[0]?.name ?? "DIRECT"), ...props.prefill });
   const rule = () => fresh ? draft() : store.plan().rules[index!] ?? draft();
   const match = () => rule().kind === "MATCH";
-  const readOnly = () => store.readOnly();
   const tried = signal(false);
   const fault = () => fresh && tried() ? ruleFault(draft()) : "";
   const targets = () => [...store.plan().groups.map(group => group.name), ...networkStore.targets(), ...outbounds];
   const set = (patch: Partial<Rule>) => draft.update(item => ({ ...item, ...patch }));
   function route(target: string) {
-    if (readOnly() || target === rule().target) return;
+    if (target === rule().target) return;
     feel.select();
     if (fresh) set({ target });
     else store.updateRule(index!, { ...rule(), target });
@@ -118,12 +117,12 @@ export function RulePage(props: EditorProps & { index: number | null; prefill?: 
         <Each of={targets()} key={id => id}>{(id, at) => {
           const use = () => groupUse(id());
           return <CardRow flat check title={targetLabel(id())} detail={use().detail === id() ? undefined : use().detail} divider={at() > 0} chosen={rule().target === id()}
-            disabled={readOnly()} onPress={() => route(id())}
+            onPress={() => route(id())}
             leading={<Glyph path={groupIcon(id(), use().kind)} size={22} weight={1.5} color={token("muted-foreground")} />}
             trailing={use().latency !== undefined ? <Latency value={use().latency} timeout={zh.timeout} size={15} /> : undefined} />;
         }}</Each>
       </Group>
-      <If when={!fresh && !match() && !readOnly()}>
+      <If when={!fresh && !match()}>
         <Group>
           <Cell testID="delete-rule" title={t.removeRule} destructive tile={<IconTile path={glyphs.trash} tint={token("tile-red")} />}
             onPress={() => { removeRule(index!); props.back(); }} />

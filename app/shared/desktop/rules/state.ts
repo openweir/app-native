@@ -33,7 +33,6 @@ export function createRulesPage() {
   return {
     store, feedback, shown, nameOf, rule, group, naming, network, exit, query, groupShown,
     tab: () => tab(), setTab: (value: Tab) => tab.set(value),
-    readOnly: () => store.readOnly(shown()),
     show: (id: string) => viewed.set(id === store.current() ? null : id),
     use(id: string) {
       batch(() => { store.use(id); viewed.set(null); });

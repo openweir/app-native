@@ -4,6 +4,7 @@ import { Button, Icon, IconButton, Label, MenuButton, Notice, Page, Row, Section
 import { ColorTile } from "../../../ui/Tile";
 import { confirmAction } from "../../../ui/Feedback";
 import { chosenProfile } from "../../home/profiles";
+import { subscriptionStore } from "../../state/subscriptions";
 import type { Plan, Rule } from "../../state/plans";
 import { common, language, say } from "../../strings/feedback";
 import { planLook, routingHome } from "../../ruleLook";
@@ -41,7 +42,6 @@ export function RulesTab(props: { app: DesktopApp }) {
     const top = nav.top();
     if (top.id !== ruleRoute) return;
     untracked(() => {
-      if (store.readOnly(store.current())) page.use("default");
       page.setTab("rules");
       page.groupShown.set(null);
       page.rule.set({ index: null, prefill: prefillOf(top.arg) });
@@ -76,15 +76,12 @@ export function RulesTab(props: { app: DesktopApp }) {
 function PlanPage(props: { page: RulesPage; fold: boolean }) {
   const page = props.page;
   const store = page.store;
-  const editable = () => !page.readOnly();
   const segment = () => <Switcher label={zh.tabs[1]} value={page.tab()} onChange={page.setTab} options={[
     { value: "rules", label: t.rulesCount(store.plan().rules.length) },
     { value: "groups", label: t.groupsCount(store.plan().groups.length) },
   ]} />;
-  const add = () => <If when={editable()} else={<Button id="duplicate-plan" icon="copy" label={t.duplicatePlan} onPress={() => page.naming.set("duplicate")} />}>
-    <Button id="rules-add" variant="primary" icon="plus" label={page.tab() === "rules" ? t.addRule : t.addGroup}
-      onPress={() => page.tab() === "rules" ? page.rule.set({ index: null }) : page.group.set({ name: null })} />
-  </If>;
+  const add = () => <Button id="rules-add" variant="primary" icon="plus" label={page.tab() === "rules" ? t.addRule : t.addGroup}
+    onPress={() => page.tab() === "rules" ? page.rule.set({ index: null }) : page.group.set({ name: null })} />;
   return <Page id="rules-page" title={page.nameOf(store.current())} width="full" fixed
     switcher={os === "macos" ? undefined : segment()}
     actions={<>{os === "macos" ? segment() : null}{add()}</>}
@@ -110,7 +107,7 @@ function sortedPlans(page: RulesPage) {
 }
 
 function planNote(page: RulesPage, plan: Plan) {
-  if (plan.builtin) return page.store.modified() ? t.editedNote : t.builtinNote;
+  if (plan.builtin) return t.builtinNote;
   return plan.readOnly ? t.sourceNote : t.customNote;
 }
 
@@ -119,21 +116,17 @@ function planItems(page: RulesPage, id: string): MenuItem[] {
   const plan = store.plans().find(item => item.id === id);
   if (!plan) return [];
   const custom = !plan.builtin && !plan.readOnly;
+  const source = subscriptionStore.listSubscriptions().find(row => row.id === plan.source?.id && row.kind === "link");
   const focus = () => page.show(id);
   return [
     { label: t.duplicate, onSelect: () => { focus(); page.naming.set("duplicate"); } },
     custom && { label: t.rename, onSelect: () => { focus(); page.naming.set("rename"); } },
     plan.builtin && { label: store.templateCheck() === "checking" ? t.checking : t.checkTemplate, disabled: store.templateCheck() === "checking",
       onSelect: () => void store.checkTemplate() },
-    plan.builtin && store.modified() && { label: t.reset, destructive: true, onSelect: () => void resetPlan(page) },
+    source && { label: t.renew, disabled: source.state === "updating", onSelect: () => void subscriptionStore.update(source) },
     custom && { type: "separator" },
     custom && { label: t.remove, destructive: true, onSelect: () => void removePlan(page, id) },
   ].filter(Boolean) as MenuItem[];
-}
-
-async function resetPlan(page: RulesPage) {
-  if (!await confirmAction(language(), t.resetTitle, t.resetNote, t.resetAction)) return;
-  page.store.reset();
 }
 
 async function removePlan(page: RulesPage, id: string) {
@@ -159,7 +152,7 @@ function PlanColumn(props: { page: RulesPage }) {
       <Section id="plan-list" title={t.plansTitle} note={templateNote(page) || undefined} list
         actions={<IconButton id="plan-new" label={t.newPlan} icon="plus" tone="accent" onPress={() => page.naming.set("new")} />}>
         <Each of={sortedPlans(page)} key={plan => plan.id}>{plan =>
-          <Row id={`plan-${plan().id}`} title={page.nameOf(plan().id)} subtitle={planNote(page, plan())}
+          <Row id={`plan-${plan().id}`} title={page.nameOf(plan().id)}
             leading={<ColorTile path={planLook(plan()).path} tint={planLook(plan()).tint} size={os === "macos" ? 20 : 24} />}
             describe={[page.nameOf(plan().id), planNote(page, plan()), store.current() === plan().id ? t.current : ""].filter(Boolean).join("，")}
             onPress={() => page.use(plan().id)} onContextMenu={() => void Menu.popup(planItems(page, plan().id))}>

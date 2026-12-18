@@ -47,29 +47,28 @@ function PlanGroups(props: { page: RulesPage; scroller: Scroller }) {
 function GroupList(props: { page: RulesPage; title: string; list: () => Group[]; scroller: Scroller }) {
   const page = props.page;
   const store = page.store;
-  const movable = () => !page.readOnly();
-  const order = createReorder({ height: () => tableRow, count: () => props.list().length, scroller: props.scroller, enabled: movable,
+  const order = createReorder({ height: () => tableRow, count: () => props.list().length, scroller: props.scroller,
     move: (from, to) => store.moveGroup(props.list()[from].name, props.list()[to].name) });
   function items(name: string): MenuItem[] {
     const uses = store.uses(name);
     return [
-      { label: t.edit, disabled: page.readOnly(), onSelect: () => page.group.set({ name }) },
+      { label: t.edit, onSelect: () => page.group.set({ name }) },
       { type: "separator" },
-      { label: uses ? t.deleteInUse(uses) : t.delete, destructive: true, disabled: page.readOnly() || uses > 0, onSelect: () => page.deleteGroup(name) },
+      { label: uses ? t.deleteInUse(uses) : t.delete, destructive: true, disabled: uses > 0, onSelect: () => page.deleteGroup(name) },
     ];
   }
   const shift = (at: number, by: number) => {
     const list = props.list();
     const to = at + by;
-    if (movable() && to >= 0 && to < list.length) store.moveGroup(list[at].name, list[to].name);
+    if (to >= 0 && to < list.length) store.moveGroup(list[at].name, list[to].name);
   };
   return <Section title={props.title} list>
     <Each of={props.list()} key={group => group.name}>{(group, index) => {
       const use = () => groupUse(group().name);
-      return <TableRow id={`group-${group().name}`} label={[groupName(group().name), use().detail].join("，")} onPress={() => page.groupShown.set(group().name)}
+      return <TableRow id={`group-${group().name}`} label={[groupName(group().name), use().detail].join("，")} onPress={() => order.press(() => page.groupShown.set(group().name))}
         onContextMenu={e => void Menu.popup(items(group().name), e.pagePosition)}
-        drag={movable() ? order.row(index) : undefined} lifted={order.lifted(index())} offset={order.offset(index())} animate={order.dragging()}
-        actions={movable() ? [{ name: "up", label: t.up }, { name: "down", label: t.down }] : undefined}
+        drag={order.row(index)} lifted={order.lifted(index())} offset={order.offset(index())} animate={order.dragging()}
+        actions={[{ name: "up", label: t.up }, { name: "down", label: t.down }]}
         onAction={name => shift(index(), name === "up" ? -1 : 1)}
         trailing={<Icon name="chevronRight" size={os === "linux" ? 16 : 13} tone="muted" />}>
         <If when={os !== "macos"}><Icon name={isAutomatic(use().kind) ? "gauge" : "layers"} size={16} tone="muted" /></If>

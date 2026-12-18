@@ -9,9 +9,10 @@ import type { TemplateGroup, TemplateRule } from "../fixtures/template.generated
 import { bilingual } from "../strings/feedback";
 import { subscriptionStrings } from "../strings/subscriptions";
 import { profileView } from "./subscriptions";
-import { blankOf, blankSource, templateSource } from "./planSources";
+import { blankOf, blankSource, copyName, templateSource } from "./planSources";
 
 const subscriptionWords = bilingual(subscriptionStrings);
+const planWords = bilingual({ zh: { standard: "默认" }, en: { standard: "Default" } });
 
 export type Group = TemplateGroup & {
   members?: { name?: { mode: string; pattern: string }; nodes?: { source: string; name: string }[]; node_order?: { name: string; after: number }[]; regions?: string[]; sources?: string[]; exclude?: { mode: string; pattern: string } };
@@ -92,10 +93,30 @@ export function createPlans() {
   const viewing = signal<string | null>(null);
   const target = () => viewing() ?? current();
   const plan = () => plans().find(item => item.id === target()) ?? plans()[0];
-  const readOnly = (id = target()) => !!plans().find(item => item.id === id)?.readOnly;
   const now = () => Math.floor(Date.now() / 1000);
+  /** The default plan follows the template and a subscription's follows its subscription, so neither
+   * is changed: a change to one is made on a copy named after it, which takes its place where it was
+   * used and shown. */
+  function branch(changed: Plan) {
+    const name = copyName(changed.builtin ? planWords.standard : changed.name, plans().map(item => item.name));
+    const using = current() === changed.id;
+    const shown = viewing() !== null;
+    if (business()) {
+      enqueue(async api => {
+        const id = await api.create(name, changed.id, "");
+        await api.update(id, JSON.stringify({ ...changed, id, name, builtin: false }));
+        if (using) await api.usePlan(id, sourcesOf());
+        if (shown) viewing.set(id);
+      });
+      return;
+    }
+    const id = `plan-${++made}`;
+    plans.update(list => [...list, { ...changed, id, name, builtin: false, source: null, readOnly: false, updated: now(), icon: null }]);
+    if (using) setCurrent(id);
+    if (shown) viewing.set(id);
+  }
   function edit(change: (plan: Plan) => Plan) {
-    if (readOnly()) return;
+    if (plan().builtin || plan().readOnly) return branch(change(plan()));
     plans.update(list => list.map(item => item.id === target() ? { ...change(item), updated: now() } : item));
     if (business()) {
       const item = plan();
@@ -111,15 +132,10 @@ export function createPlans() {
     refresh: () => enqueue(),
     current,
     plan,
-    readOnly,
     follow(sources: () => string[]) { sourcesOf = sources; },
     use(id: string, sources = sourcesOf()) {
       if (!business()) return setCurrent(id);
       return enqueue(api => api.usePlan(id, sources));
-    },
-    modified: () => {
-      const base = plans().find(item => item.builtin);
-      return !!base && JSON.stringify([base.groups, base.rules]) !== JSON.stringify([template().groups, template().rules]);
     },
     templateDate: () => template().version.generated.slice(5, 10),
     updatedOf: (item: Plan) => item.updated ?? (item.source && profileView().rows.find(row => row.id === item.source!.id)?.updatedAt)
@@ -208,10 +224,10 @@ export function createPlans() {
       setCurrent(id);
     },
     rename(name: string, icon?: string) {
-      edit(item => item.builtin ? item : { ...item, name, icon: icon ?? item.icon });
+      if (!plan().builtin) edit(item => ({ ...item, name, icon: icon ?? item.icon }));
     },
     removePlan() {
-      if (readOnly() || plan().builtin) return;
+      if (plan().readOnly || plan().builtin) return;
       const gone = target();
       if (business()) { viewing.set(null); return enqueue(api => api.delete(gone)); }
       if (current() === gone) setCurrent("default");
@@ -220,11 +236,6 @@ export function createPlans() {
     },
     view: (id: string | null) => viewing.set(id),
     rulesOf: (id: string) => plans().find(item => item.id === id)?.rules ?? [],
-    reset() {
-      if (readOnly()) return;
-      if (business()) return enqueue(api => api.restore());
-      plans.update(list => list.map(item => item.builtin ? fresh() : item));
-    },
     erase() {
       plans.set([fresh()]);
       chosen.set("default");
