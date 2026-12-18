@@ -2,6 +2,7 @@ import { context, Scroll, signal, Text, token, View, windowSize, type JSX, type 
 import { Button as Pressable, Dialog as BaseDialog, Input, Radio, RadioGroup, Select as BaseSelect, Switch, TitleBar } from "nsh/base";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Glyph } from "./Controls";
+import { refreshed } from "./feel";
 import { FieldColumn, FieldLabel } from "./FieldLabel";
 import type { createFeedback } from "./Feedback";
 import { paths, type IconName } from "./icons";
@@ -66,8 +67,11 @@ export function Label(props: { children: JSX.Element; size?: "body" | "small" | 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "stop";
 
 export function Button(props: { label: string; onPress: () => void; variant?: ButtonVariant; size?: "small" | "medium" | "large";
-  icon?: IconName; disabled?: boolean; busy?: boolean; wide?: boolean; id?: string; caption?: string; describe?: string }) {
+  icon?: IconName; disabled?: boolean; busy?: boolean; wide?: boolean; id?: string; caption?: string; describe?: string;
+  /** The text fades in when it changes, as a status label does. */
+  fade?: boolean }) {
   const at = place();
+  const fade = props.fade ? refreshed(() => props.caption ?? props.label) : null;
   const variant = () => props.variant ?? "secondary";
   const height = () => at === "toolbar" ? bar.capsule : at === "group" ? grouped.height
     : props.size === "large" ? scale.large : props.size === "small" ? (os === "macos" ? 22 : os === "windows" ? 28 : 30) : scale.control;
@@ -86,7 +90,7 @@ export function Button(props: { label: string; onPress: () => void; variant?: Bu
       height: height(), borderRadius: radius(), paddingHorizontal: at === "toolbar" ? 12 : at === "group" ? grouped.pad : props.size === "large" ? 20 : os === "linux" ? 14 : os === "windows" ? 12 : 10 }}>
     <If when={props.icon}><Icon name={props.icon!} size={os === "macos" ? 13 : 16} tone={text()} /></If>
     <Text class={os === "linux" || props.size === "large" ? "font-semibold" : "font-medium"}
-      style={{ fontSize: props.size === "large" && os === "linux" ? 15 : os === "macos" ? 13 : 14, color: colors[text()]() }}>{props.caption ?? props.label}</Text>
+      style={{ fontSize: props.size === "large" && os === "linux" ? 15 : os === "macos" ? 13 : 14, color: colors[text()](), ...(fade ? { opacity: fade } : {}) }}>{props.caption ?? props.label}</Text>
   </Pressable>;
 }
 
