@@ -9,7 +9,7 @@ export function SearchField(props: { label: string; clearLabel: string; value: s
   const toolbar = os === "macos" && placeOf() !== "body";
   const height = os === "windows" ? 32 : os === "linux" ? 34 : toolbar ? bar.capsule : 26;
   return <View class={`flex-row items-center ${os === "windows" ? "bg-foreground/5 border border-foreground/10" : toolbar ? "" : "bg-foreground/10"}`}
-    classList={{ "ring-2 ring-ring": focused() && os !== "windows", "border-b-primary": focused() && os === "windows", "flex-1": !props.width }}
+    classList={{ "ring-2 ring-ring": focused() && os !== "windows", "border-b-primary": focused() && os === "windows" }}
     style={{ ...(toolbar ? glass(999) : {}), width: props.width, height, borderRadius: os === "macos" ? (toolbar ? 999 : 8) : os === "windows" ? 4 : 6,
       paddingLeft: os === "windows" ? 11 : toolbar ? 11 : 8, paddingRight: 4, gap: 6,
       borderBottomWidth: os === "windows" ? (focused() ? 2 : 1) : undefined }}>
