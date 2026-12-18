@@ -17,7 +17,7 @@ const shapes = land.map(data => new Path2D(data));
 
 export function StripMap(props: {
   regions: Region[];
-  focus: { x: number; y: number };
+  focus: { x: AnimatedNode; y: AnimatedNode };
   anchor: { x: AnimatedNode; y: AnimatedNode }; lit: Region[]; tone: string;
   here?: { point: number[] } | null;
   pan: { x: AnimatedValue; y: AnimatedValue }; onPanStart: () => void; onPanEnd: () => void;
@@ -35,7 +35,7 @@ export function StripMap(props: {
       context.translate(props.pan.x, props.pan.y);
       context.translate(props.focus.x, props.focus.y);
       context.scale(props.scale, props.scale);
-      context.translate(-props.focus.x, -props.focus.y);
+      context.translate(props.focus.x.mul(-1), props.focus.y.mul(-1));
       context.translate(anchor.x.mul(-zoom).add(props.focus.x), anchor.y.mul(-zoom).add(props.focus.y));
       context.scale(zoom, zoom);
       function drawWorld() {

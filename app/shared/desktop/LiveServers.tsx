@@ -13,10 +13,10 @@ import { groupLayout, isAutomatic, kindName, leadRegion, lone } from "../home/la
 import { hasProfile } from "../home/profiles";
 import { codeOf } from "../live";
 import type { HomeState } from "../state";
-import { latencyStore } from "../state/latency";
 import { say } from "../strings/feedback";
 import { zh } from "../zh";
 import type { DesktopApp } from "./app";
+import { unfold } from "../../ui/feel";
 
 function uses(group: LiveGroup) {
   const kind = kindName(group.kind);
@@ -62,7 +62,7 @@ function PanelRow(props: {
 }
 
 function Disclose(props: { open: boolean; name: string; onPress: () => void }) {
-  return <Pressable accessibilityLabel={props.open ? zh.hideNodes(props.name) : zh.showNodes(props.name)} expanded={props.open} onPress={props.onPress}
+  return <Pressable accessibilityLabel={props.open ? zh.hideNodes(props.name) : zh.showNodes(props.name)} expanded={props.open} onPress={() => { unfold(); props.onPress(); }}
     class={`items-center justify-center rounded-md ${feedback}`} style={{ width: ICON + 8, height: ICON + 8, margin: -4 }}>
     <Mark path={props.open ? paths.chevronDown : paths.chevronRight} />
   </Pressable>;
@@ -87,15 +87,14 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
   });
   const text = () => home.query().trim().toLowerCase();
   const matches = (row: LiveRegion, server: Node) => `${row.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text());
-  const fallback = () => home.lastTest()?.fallback ? zh.tcpFallback(latencyStore.value().method.toUpperCase()) : "";
   const global = () => home.mode() === "global";
   const globalGroup = () => groups().find(group => group.name === "GLOBAL");
   const globalNodes = () => (globalGroup()?.regions ?? []).filter(row => row.own).flatMap(row => row.nodes);
   const autoNode = () => groups().find(item => item.name === home.globalAuto())?.node ?? null;
   const named = (server: Node) => `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text());
   const listed = () => global() ? globalNodes().length > 0 : listedGroups().length > 0;
-  const nodeDetail = (group: string, name: string, chosen: boolean, protocol: string) =>
-    home.measuring(name) ? `${zh.measuring}…` : chosen && home.stillApplying(group) ? zh.applying : protocol;
+  const nodeDetail = (name: string, protocol: string) =>
+    home.measuring(name) ? `${zh.measuring}…` : protocol;
   function choose(group: LiveGroup, name: string) {
     if (!group.selectable || group.now === name && group.follow == null) return;
     home.selectIn(group.name, name).catch(error => console.error(`node choice: ${codeOf(error)}`));
@@ -130,13 +129,12 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                 placeholder={zh.search} value={home.query()} onChange={({ value }) => home.query.set(value)} />
             </View>
           </View>
-          <If when={fallback()}><Label size="small" tone="muted" class="px-4 pb-1.5">{fallback()}</Label></If>
           <Scroll class="flex-1 px-3">
             <If when={!global()} else={<>
               <If when={home.globalAuto() && !text()}>
                 <Box skin={skin}>
                   <PanelRow skin={skin} inset={FRONT} title={nodeLabel(home.globalAuto()!)} lead={<Mark path={paths.gauge} />}
-                    detail={globalGroup()?.now === home.globalAuto() && home.stillApplying("GLOBAL") ? zh.applying : autoNode() ? nodeLabel(autoNode()!.name) : undefined}
+                    detail={autoNode() ? nodeLabel(autoNode()!.name) : undefined}
                     latency={autoNode()?.latency} chosen={globalGroup()?.now === home.globalAuto()} disabled={!globalGroup()?.selectable}
                     onPress={() => choose(globalGroup()!, home.globalAuto()!)} />
                 </Box>
@@ -146,7 +144,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                   <Each of={globalNodes().filter(named)} key={server => server.name}>{(server, index) => {
                     const chosen = () => globalGroup()?.now === server().name;
                     return <PanelRow skin={skin} inset={FRONT} divider={index() > 0} title={nodeLabel(server().name)} lead={<NodeMark code={server().region.code} />}
-                      detail={nodeDetail("GLOBAL", server().name, chosen(), server().protocol)} latency={server().latency}
+                      detail={nodeDetail(server().name, server().protocol)} latency={server().latency}
                       chosen={chosen()} disabled={!globalGroup()?.selectable} onPress={() => choose(globalGroup()!, server().name)} />;
                   }}</Each>
                 </Box>
@@ -175,7 +173,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
 function GroupBox(props: {
   skin: Skin; home: HomeState; group: LiveGroup; text: string; open: boolean; toggle: () => void;
   matches: (row: LiveRegion, server: Node) => boolean; choose: (name: string) => void; chooseRegion: (row: LiveRegion) => void;
-  chooseLone: (row: LiveRegion) => void; nodeDetail: (group: string, name: string, chosen: boolean, protocol: string) => string;
+  chooseLone: (row: LiveRegion) => void; nodeDetail: (name: string, protocol: string) => string;
 }) {
   const home = props.home;
   const skin = props.skin;
@@ -195,29 +193,28 @@ function GroupBox(props: {
     for (const row of layout().regions) if (lone(row) || isOpen(row)) untracked(() => void home.testRegion(row));
   });
   const settled = () => props.group.follow == null;
-  const applying = () => home.stillApplying(props.group.name);
   const member = (name: string) => home.groups().find(item => item.name === name);
   const regionDetail = (row: LiveRegion, count: number) => props.text ? zh.results(count)
-    : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : chosenRow(row) && applying() ? zh.applying : zh.count(count);
+    : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : zh.count(count);
   const nodeRow = (row: LiveRegion, server: Node, divider: boolean) => {
     const alone = lone(row);
     const chosen = () => alone ? home.loneChosenIn(props.group, row) : settled() && props.group.now === server.name;
     return <PanelRow skin={skin} inset={INSET} divider={divider} title={nodeLabel(server.name)} lead={<NodeMark code={row.region.code} />}
-      detail={props.nodeDetail(props.group.name, server.name, chosen(), server.protocol)} latency={server.latency}
+      detail={props.nodeDetail(server.name, server.protocol)} latency={server.latency}
       chosen={chosen()} disabled={!props.group.selectable}
       onPress={() => alone ? props.chooseLone(row) : props.choose(server.name)} />;
   };
   return <If when={!props.text || shown().length > 0}>
     <Box skin={skin}>
       <PanelRow skin={skin} inset={FRONT} strong title={nodeLabel(props.group.name)} detail={uses(props.group)} latency={props.group.node?.latency}
-        lead={<Mark path={props.open ? paths.chevronDown : paths.chevronRight} />} expanded={props.open} onPress={props.toggle} />
+        lead={<Mark path={props.open ? paths.chevronDown : paths.chevronRight} />} expanded={props.open} onPress={() => { unfold(); props.toggle(); }} />
       <If when={props.open}>
         <If when={!props.text}>
           <Each of={layout().members}>{name => {
             const chosen = () => settled() && props.group.now === name();
             const node = () => member(name())?.node ?? null;
             return <PanelRow skin={skin} inset={INSET} divider title={nodeLabel(name())} lead={<Mark path={isAutomatic(member(name())?.kind) ? paths.gauge : paths.layers} />}
-              detail={chosen() && applying() ? zh.applying : node() ? nodeLabel(node()!.name) : undefined} latency={node()?.latency}
+              detail={node() ? nodeLabel(node()!.name) : undefined} latency={node()?.latency}
               chosen={chosen()} disabled={!props.group.selectable} onPress={() => props.choose(name())} />;
           }}</Each>
         </If>
@@ -235,7 +232,7 @@ function GroupBox(props: {
         <If when={!props.text}>
           <Each of={layout().exits}>{name => {
             const chosen = () => settled() && props.group.now === name();
-            return <PanelRow skin={skin} inset={INSET} divider title={nodeLabel(name())} detail={chosen() && applying() ? zh.applying : name()}
+            return <PanelRow skin={skin} inset={INSET} divider title={nodeLabel(name())} detail={name()}
               lead={<Mark path={name() === "REJECT" ? paths.x : paths.arrows} />}
               chosen={chosen()} disabled={!props.group.selectable} onPress={() => props.choose(name())} />;
           }}</Each>

@@ -43,6 +43,7 @@ export function homeTests(platform: Platform) {
     expect(app.layout("id:connect")?.clipped).toBe(false);
     expect(app.accessibility("id:connect")?.label).toBe(`${zh.title.on}，${zh.action.on}`);
     expect(app.texts()).toContain(zh.title.on);
+    app.clock!.pause();
     await app.press("id:connect");
     expect(app.texts()).toContain(zh.title.disconnecting);
     await app.clock!.runFor(600);

@@ -6,7 +6,7 @@ import { Flag } from "../../ui/Flag";
 import { CardRow, Cell, type Choice, CollapsingPage, GlassButton, glyphs, Group, Latency, Surface } from "../../ui/Mobile";
 import { nodes, regions, type Node } from "../fixtures/home";
 import { nodesOf, usedProfiles } from "./profiles";
-import { nodeSummary, planName } from "./summary";
+import { nodeSummary } from "./summary";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
 import { nodeLabel } from "./label";
@@ -100,7 +100,7 @@ export function MobileNodes(props: {
   const smart = () => home.mode() === "smart";
   const available = () => home.mode() !== "direct";
   const summary = () => nodeSummary({
-    mode: home.mode(), phase: home.phase(), testing: testing(), progress: { done: done(), total: run().length }, plan: planName(),
+    mode: home.mode(), testing: testing(), progress: { done: done(), total: run().length },
     groups: zh.groups.length, nodes: pool().length,
   });
   const Row = (row: { title: string; note: string; server?: Node | null; divider?: boolean; open?: () => void; value?: string }) =>
