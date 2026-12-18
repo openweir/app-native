@@ -1,10 +1,10 @@
-import { AnimatedValue, Canvas, cleanup, context, createMotion, effect, nativeComponent, PanResponder, Path2D, platform, reduceMotion, safeArea, Scroll, signal, Text, token, View, windowSize, type ViewStyle } from "nsh";
+import { type AnimatedNode, AnimatedValue, Canvas, cleanup, computed, context, createMotion, effect, nativeComponent, PanResponder, Path2D, platform, reduceMotion, safeArea, Scroll, signal, Text, token, View, windowSize, type ViewStyle } from "nsh";
 import { Button, Dialog, Input, Progress, Radio, RadioGroup, Switch, Tab, Tabs } from "nsh/base";
-import type { JSX, ScrollRef, TouchProps } from "nsh/types";
+import type { JSX, PanActivation, PanEvent, ScrollRef, TouchProps } from "nsh/types";
 import { say, spoken } from "../shared/strings/feedback";
 import { Chip, type ChipTone } from "./Chip";
-import { Glyph } from "./Controls";
-import { feel, unfold } from "./feel";
+import { Glyph, Turn } from "./Controls";
+import { feel, glide, unfold } from "./feel";
 import { FieldColumn, FieldLabel } from "./FieldLabel";
 import { firstRow, readableSpan } from "./span";
 export { besideFolds, contentEdges, contentSpan, firstRow, railWidth, readableSpan, readableWidth, verticalBar } from "./span";
@@ -22,7 +22,7 @@ const tint = android ? "" : "active:bg-foreground/5 focus-visible:bg-foreground/
 const ripple = { ripple: {} };
 /** The row a view is in: how far it has slid aside, which its divider undoes to stay with the group,
  * and whether the touch now ending slid it or closed it, which is then no tap on the row. */
-const Slide = context<{ x: AnimatedValue; slid: () => boolean } | null>(null);
+const Slide = context<{ x: AnimatedNode; slid: () => boolean } | null>(null);
 /** A row's press, unless the touch that ends it slid the row aside. */
 export function rowPress(press: () => void) {
   const slide = Slide();
@@ -35,9 +35,11 @@ export function RowDivider(props: { left: number }) {
     style={{ left: props.left, translate: slide ? [slide.x.mul(-1), 0] : [0, 0] }} />}><Gap /></If>;
 }
 function Disclosure(props: { open: boolean }) {
-  return <If when={android} else={<Glyph path={props.open ? glyphs.down : glyphs.forward} size={28} weight={1.2} color={token("accent-foreground")} />}>
-    <Glyph path={props.open ? symbols.expandMore : symbols.chevronRight} size={24} weight={2} color={token("muted-foreground")} />
-  </If>;
+  return <Turn open={props.open}>
+    <If when={android} else={<Glyph path={glyphs.forward} size={28} weight={1.2} color={token("accent-foreground")} />}>
+      <Glyph path={symbols.chevronRight} size={24} weight={2} color={token("muted-foreground")} />
+    </If>
+  </Turn>;
 }
 
 export const glyphs = {
@@ -263,13 +265,13 @@ export function ListRow(props: {
       <If when={props.onToggle && accessory() !== "blank"} else={
         <View class="w-3.5 items-center">
           <If when={accessory() !== "blank"}>
-            <Glyph path={accessory() === "open" ? glyphs.down : glyphs.forward} size={16} weight={2} color={token("faint")} />
+            <Turn open={accessory() === "open"}><Glyph path={glyphs.forward} size={16} weight={2} color={token("faint")} /></Turn>
           </If>
         </View>
       }>
         <Button accessibilityLabel={props.expanded ? say(words.collapse) : say(words.expand)} expanded={props.expanded} onPress={() => { unfold(); props.onToggle?.(); }}
           class="w-9 -ml-[11px] -mr-[11px] self-stretch items-center justify-center active:opacity-60">
-          <Glyph path={accessory() === "open" ? glyphs.down : glyphs.forward} size={16} weight={2} color={token("faint")} />
+          <Turn open={accessory() === "open"}><Glyph path={glyphs.forward} size={16} weight={2} color={token("faint")} /></Turn>
         </Button>
       </If>
     </If>
@@ -608,66 +610,96 @@ export function createDragOrder(options: { height: number; count: () => number; 
 export interface SwipeAction { label: string; describe?: string; tint: keyof typeof swipeTints; onPress: () => void }
 const swipeTints = { gray: "bg-tile-gray", blue: "bg-tile-blue", orange: "bg-tile-orange", indigo: "bg-tile-indigo" };
 
-/** A row of a group that slides aside to uncover full-height buttons: left for `more` and `remove`
- * at its end, right for `lead` at its start. Sliding far to the left removes it. */
+/** The row whose actions are uncovered: one at a time, as in an iOS list. */
+let openRow: { close: () => void } | null = null;
+
+/** A row of a group that slides aside to uncover full-height buttons, as an iOS list's swipe actions: `more` and
+ * `remove` at its end, `lead` at its start. The row follows the finger on the UI thread; a release settles open or
+ * shut by where the finger was heading, and a drag far past the buttons spreads `remove` over the row and removes it. */
 export function SwipeRow(props: { remove?: () => void; label?: string; more?: SwipeAction; lead?: SwipeAction[];
   children: JSX.Element; class?: string; row?: boolean }) {
   const action = 84;
   const trailing = () => (props.remove ? 1 : 0) + (props.more ? 1 : 0);
   const leading = () => props.lead?.length ?? 0;
-  const x = new AnimatedValue(0);
+  const drag = new AnimatedValue(0);
   const rest = signal(0);
   const revealed = signal(false);
   const width = signal(0);
-  let base = 0;
-  let dragging = false;
   let slid = false;
-  const settle = (to: number) => {
+  const across = () => width() || 390;
+  const end = () => trailing() * action;
+  const start = () => leading() * action;
+  /** How far a drag goes before `remove` takes the whole row. */
+  const full = () => Math.max(end() + 60, across() * 0.55);
+  const shown = computed(() => {
+    const least = props.remove ? -across() : -end(), most = start(), far = across();
+    return drag.interpolate({ inputRange: [least - far, least, most, most + far], outputRange: [least - far / 4, least, most, most + far / 4], extrapolate: "clamp" });
+  });
+  /** Where the uncovered `remove` starts: its share of the uncovered width, then all of it once the drag passes `full`. */
+  const removeAt = computed(() => {
+    const row = across(), past = full();
+    return shown().interpolate({ inputRange: [-2 * row, -(past + 16), -past, 0], outputRange: [-row, row - past - 16, row - past / trailing(), row], extrapolate: "clamp" });
+  });
+  const me = { close: () => settle(0) };
+  cleanup(() => { if (openRow === me) openRow = null; });
+  function settle(to: number, velocity = 0) {
     rest.set(to);
-    void x.spring(to, { stiffness: 420, damping: 42 })
-      .then(({ finished }) => { if (finished && !dragging && rest() === 0) revealed.set(false); });
-  };
-  const resist = (past: number) => past * 0.25;
-  const follow = (at: number) => {
-    const most = leading() * action, least = props.remove ? -Infinity : -trailing() * action;
-    return at > most ? most + resist(at - most) : at < least ? least - resist(least - at) : at;
-  };
+    if (to !== 0) { if (openRow && openRow !== me) openRow.close(); openRow = me; }
+    else if (openRow === me) openRow = null;
+    void glide(drag, to, "release", velocity)
+      .then(({ finished }) => { if (finished && rest() === 0) revealed.set(false); });
+  }
   const remove = () => { feel.tap("rigid"); settle(0); props.remove?.(); };
   const run = (item: SwipeAction) => { feel.select(); settle(0); item.onPress(); };
-  const pan = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => (gesture.dx < 0 ? trailing() : leading()) + (rest() !== 0 ? 1 : 0) > 0
-      && Math.abs(gesture.dx) > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
-    onPanResponderGrant: () => { dragging = true; slid = true; base = rest(); revealed.set(true); },
-    onPanResponderMove: (_, gesture) => x.set(follow(base + gesture.dx)),
-    onPanResponderRelease: (_, gesture) => {
-      dragging = false;
-      const at = base + gesture.dx;
-      if (props.remove && width() && at < -width() * 0.6) remove();
-      else if (trailing() && at < -trailing() * action / 2) settle(-trailing() * action);
-      else if (leading() && at > leading() * action / 2) settle(leading() * action);
-      else settle(0);
-    },
-    onPanResponderTerminate: () => { dragging = false; settle(rest()); },
-  });
-  const button = (label: string, describe: string, tint: string, onPress: () => void) =>
-    <Button accessibilityLabel={describe} onPress={onPress}
-      class={`${tint} items-center justify-center px-2 active:opacity-80`} style={{ width: action }}>
+  function release(e: PanEvent) {
+    if (e.cancelled) return settle(rest());
+    const at = e.value?.x ?? 0;
+    if (props.remove && at <= -full()) return remove();
+    const heading = at + e.velocity.x * 0.15;
+    const from = rest();
+    if (trailing() && from <= 0 && heading < -end() / 2) settle(-end(), e.velocity.x);
+    else if (leading() && from >= 0 && heading > start() / 2) settle(start(), e.velocity.x);
+    else settle(0, e.velocity.x);
+  }
+  const activation = (): PanActivation => {
+    const sideways = { activeOffsetX: 14, failOffsetY: 10 };
+    if (rest() !== 0) return sideways;
+    return !leading() ? { ...sideways, direction: "left" } : !trailing() ? { ...sideways, direction: "right" } : sideways;
+  };
+  /** A button that keeps its tint across the gap that opens beside it as the row is pulled past the buttons. */
+  const face = (label: string, describe: string, tint: string, onPress: () => void) => <>
+    <View class={`absolute top-0 bottom-0 left-0 ${tint}`} style={{ right: -across() }} />
+    <Button accessibilityLabel={describe} onPress={onPress} class="flex-1 items-center justify-center px-2 active:opacity-80">
       <Text class="text-primary-foreground text-[15px] font-medium text-center" style={{ numberOfLines: 1 }} adjustsFontSizeToFit minimumFontScale={0.5}>{label}</Text>
-    </Button>;
+    </Button>
+  </>;
   return <If when={trailing() + leading() > 0} else={props.children}>
     <View class={`flex-row overflow-hidden ${props.class ?? ""}`} onLayout={({ bounds }) => width.set(bounds.size.width)}>
       <If when={revealed()}>
-        <View class="absolute top-0 bottom-0 right-0 flex-row">
-          <If when={props.more}>{button(props.more!.label, props.more!.describe ?? props.more!.label, swipeTints[props.more!.tint], () => run(props.more!))}</If>
-          <If when={props.remove}>{button(say(words.remove), props.label ?? say(words.remove), "bg-destructive", remove)}</If>
-        </View>
-        <View class="absolute top-0 bottom-0 left-0 flex-row">
-          <Each of={props.lead ?? []}>{item => button(item().label, item().describe ?? item().label, swipeTints[item().tint], () => run(item()))}</Each>
-        </View>
+        <Each of={props.lead ?? []}>{(item, index) =>
+          <View class="absolute top-0 bottom-0 left-0" style={{ width: action, left: index() * action, translate: [shown().sub(start()).mul(index() / leading()), 0] }}>
+            {face(item().label, item().describe ?? item().label, swipeTints[item().tint], () => run(item()))}
+          </View>
+        }</Each>
+        <If when={props.more}>
+          <View class="absolute top-0 bottom-0" style={{ width: action, right: end() - action, translate: [shown().add(end()), 0] }}>
+            {face(props.more!.label, props.more!.describe ?? props.more!.label, swipeTints[props.more!.tint], () => run(props.more!))}
+          </View>
+        </If>
+        <If when={props.remove}>
+          <View class="absolute top-0 bottom-0 left-0 flex-row bg-destructive" style={{ width: across() * 2, translate: [removeAt(), 0] }}>
+            <Button accessibilityLabel={props.label ?? say(words.remove)} onPress={remove} class="items-center justify-center px-2 active:opacity-80" style={{ width: action }}>
+              <Text class="text-primary-foreground text-[15px] font-medium text-center" style={{ numberOfLines: 1 }} adjustsFontSizeToFit minimumFontScale={0.5}>{say(words.remove)}</Text>
+            </Button>
+          </View>
+        </If>
       </If>
-      <View class={`flex-1 ${props.row ? "flex-row" : ""} ${rowSurface()}`} style={{ translate: [x, 0] }} {...pan.panHandlers}
-        onTouchStartCapture={() => { slid = rest() !== 0; if (slid) settle(0); }}>
-        <Slide.Provider value={{ x, slid: () => slid }}>{props.children}</Slide.Provider>
+      <View class={`flex-1 ${props.row ? "flex-row" : ""} ${rowSurface()}`} style={{ translate: [shown(), 0] }}
+        pan={{ x: drag }} panActivation={activation()} onPanEnd={release}
+        onPanStart={() => { slid = true; revealed.set(true); }}
+        onTouchStartCapture={() => { slid = rest() !== 0; revealed.set(true); if (openRow && openRow !== me) openRow.close(); if (slid) settle(0); }}
+        onTouchEnd={() => { if (!slid && rest() === 0) revealed.set(false); }}>
+        <Slide.Provider value={{ get x() { return shown(); }, slid: () => slid }}>{props.children}</Slide.Provider>
       </View>
     </View>
   </If>;

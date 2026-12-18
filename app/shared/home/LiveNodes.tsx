@@ -1,7 +1,7 @@
 import { createMotion, effect, signal, Text, token, untracked, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import type { JSX } from "nsh/types";
-import { Glyph } from "../../ui/Controls";
+import { Glyph, Turn } from "../../ui/Controls";
 import { feel, unfold } from "../../ui/feel";
 import { Flag } from "../../ui/Flag";
 import { CardRow, Cell, CollapsingPage, GlassButton, glyphs, Group, Latency, Surface } from "../../ui/Mobile";
@@ -254,6 +254,6 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
 function Disclose(props: { open: boolean; name: string; onPress: () => void }): JSX.Element {
   return <Button accessibilityLabel={props.open ? zh.hideNodes(props.name) : zh.showNodes(props.name)} expanded={props.open} onPress={() => { unfold(); props.onPress(); }}
     class="size-11 -m-[11px] items-center justify-center active:opacity-60" android={{ ripple: { borderless: true, radius: 22 } }}>
-    <Icon path={props.open ? glyphs.down : glyphs.forward} />
+    <Turn open={props.open}><Icon path={glyphs.forward} /></Turn>
   </Button>;
 }

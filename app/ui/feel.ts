@@ -1,4 +1,4 @@
-import { LayoutAnimation, platform, reduceMotion } from "nsh";
+import { type AnimatedValue, LayoutAnimation, platform, reduceMotion } from "nsh";
 import { Haptics } from "nsh/mobile";
 
 const touch = platform.os === "ios" || platform.os === "android";
@@ -9,17 +9,33 @@ export const feel = {
   done: (kind: "success" | "warning" | "error" = "success") => { if (touch) Haptics.notification(kind); },
 };
 
-/** How a list opens and closes in place: rows that move or resize spring there, rows that come or go fade. */
+/** iOS's springs (SwiftUI's presets) as springs of mass 1: stiffness (2π / response)², damping 4π · ratio / response. */
+const spring = (response: number, ratio: number) => ({ stiffness: (2 * Math.PI / response) ** 2, damping: 4 * Math.PI * ratio / response });
+export const springs = {
+  /** `.smooth`: a list opening, a chevron turning, the map coming home. */
+  smooth: spring(0.5, 1),
+  /** `.snappy`: a toast arriving. */
+  snappy: spring(0.5, 0.85),
+  /** A row settling where the finger that let it go sends it. */
+  release: spring(0.35, 1),
+};
+
+/** Springs `value` to `to`, from the finger's `velocity`; at once when the user asks for less motion. */
+export function glide(value: AnimatedValue, to: number, kind: keyof typeof springs = "smooth", velocity = 0): Promise<{ finished: boolean }> {
+  if (reduceMotion()) { value.set(to); return Promise.resolve({ finished: true }); }
+  return value.spring(to, { ...springs[kind], velocity });
+}
+
+/** How a list opens and closes in place, as an iOS list: rows that move or resize spring there without overshooting, rows that come or go fade. */
 const unfolding = {
-  duration: 280,
-  create: { type: "easeInEaseOut", property: "opacity", duration: 200 },
-  update: { type: "spring", springDamping: 0.9 },
-  delete: { type: "easeInEaseOut", property: "opacity", duration: 140 },
+  duration: 350,
+  create: { type: "easeInEaseOut", property: "opacity", duration: 250 },
+  update: { type: "spring", ...springs.smooth },
+  delete: { type: "easeInEaseOut", property: "opacity", duration: 200 },
 } as const;
 
-/** Animates the layout the next update makes as a list unfolding or folding; still with reduced motion. */
-const popping = { duration: 260, create: { type: "spring", springDamping: 0.78, property: "scaleXY" },
-  delete: { type: "easeInEaseOut", property: "opacity", duration: 180 } } as const;
+const popping = { duration: 350, create: { type: "spring", property: "scaleXY", ...springs.snappy },
+  delete: { type: "easeInEaseOut", property: "opacity", duration: 200 } } as const;
 /** How a toast comes and goes: it springs up from a little smaller, and fades away. */
 export function pop() { if (!reduceMotion()) LayoutAnimation.configureNext(popping); }
 

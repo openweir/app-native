@@ -1,9 +1,10 @@
-import { Canvas, createMotion, effect, Path2D, Text, token, View } from "nsh";
+import { AnimatedValue, Canvas, createMotion, effect, Path2D, Text, token, untracked, View } from "nsh";
+import type { JSX } from "nsh/types";
 import { Button } from "nsh/base";
 import { say } from "../shared/strings/feedback";
 import { Badge } from "./Desktop";
 import { feedback, type Skin } from "./skin";
-import { unfold } from "./feel";
+import { glide, unfold } from "./feel";
 import { Flag } from "./Flag";
 import { icons } from "./tabIcons";
 
@@ -17,6 +18,13 @@ export function Mark(props: { size: number; tile?: boolean }) {
     context.fillStyle = token(props.tile ? "primary-foreground" : "foreground");
     context.fill(new Path2D(markPath));
   }} />;
+}
+
+/** Its content turns a quarter clockwise as it opens, as an iOS list's disclosure chevron. */
+export function Turn(props: { open: boolean; children: JSX.Element }) {
+  const angle = new AnimatedValue(untracked(() => props.open) ? 90 : 0);
+  effect(() => { void glide(angle, props.open ? 90 : 0); });
+  return <View style={{ rotate: angle }}>{props.children}</View>;
 }
 
 export function Glyph(props: { path: string; active?: boolean; size?: number; color?: string; weight?: number; fill?: boolean; box?: number }) {
