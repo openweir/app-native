@@ -44,7 +44,7 @@ func endpoint(mapping map[string]any) (string, uint32) {
 // ss://203.0.113.7:8388 or vmess://[2001:db8::1]:443; empty when the mapping gives no address.
 func nodeKey(mapping map[string]any) string {
 	server, port := endpoint(mapping)
-	server = strings.ToLower(strings.TrimSuffix(server, "."))
+	server = strings.ToLower(strings.TrimRight(strings.Trim(server, "[]"), "."))
 	kind, _ := mapping["type"].(string)
 	if server == "" || port == 0 || kind == "" {
 		return ""

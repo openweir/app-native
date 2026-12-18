@@ -3,6 +3,7 @@ package compose
 import (
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -66,6 +67,40 @@ func reportGroup(result *Result, id string) *controlpb.ComposedGroup {
 		}
 	}
 	return nil
+}
+
+func TestRegionVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../../resources/region-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct {
+		Names []struct{ Name, Region string }
+		Keys  []struct {
+			Protocol, Server, Key string
+			Port                  uint16
+		}
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases.Names) == 0 || len(cases.Keys) == 0 {
+		t.Fatal("missing shared region vectors")
+	}
+	for _, c := range cases.Names {
+		if got := RegionOf(c.Name); got != c.Region {
+			t.Errorf("RegionOf(%q) = %q, want %q", c.Name, got, c.Region)
+		}
+	}
+	for _, c := range cases.Keys {
+		got := nodeKey(map[string]any{"type": c.Protocol, "server": c.Server, "port": c.Port})
+		if got != c.Key {
+			t.Errorf("nodeKey(%q) = %q, want %q", c.Server, got, c.Key)
+		}
+	}
+	if key := nodeKey(map[string]any{"type": "vmess", "server": "[2001:DB8::1]", "port": 443}); key != "vmess://[2001:db8::1]:443" {
+		t.Errorf("bracketed IPv6 key = %q", key)
+	}
 }
 
 func TestRegionTable(t *testing.T) {
