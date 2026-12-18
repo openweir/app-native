@@ -18,6 +18,10 @@ pub(super) fn delay_test(settings: &store::Settings) -> client::DelayTest {
     }
 }
 
+/// The kinds of group that pick a member by themselves; in global mode the panel keeps those
+/// GLOBAL holds, so the list can tell its automatic choice and the node it stands on.
+const AUTOMATIC: [&str; 3] = ["URLTest", "Fallback", "LoadBalance"];
+
 fn group_view(
     group: &ProxyGroup,
     test: client::DelayTest,
@@ -94,15 +98,23 @@ fn project(
     source: PanelSource,
     regions: &HashMap<String, String>,
 ) -> HomePanel {
-    let groups = groups
+    let global = groups.iter().find(|group| group.name == "GLOBAL");
+    let held = |name: &str| {
+        global.is_some_and(|global| global.proxies.iter().any(|proxy| proxy.name == name))
+    };
+    let mut groups: Vec<_> = groups
         .iter()
         .filter(|group| match mode {
             Mode::Rule => group.name != "GLOBAL",
-            Mode::Global => group.name == "GLOBAL",
+            Mode::Global => {
+                group.name == "GLOBAL"
+                    || (AUTOMATIC.contains(&group.kind.as_str()) && held(&group.name))
+            }
             Mode::Direct => false,
         })
         .map(|group| group_view(group, test, regions))
         .collect();
+    groups.sort_by_key(|group| group.name != "GLOBAL");
     HomePanel {
         mode,
         groups,

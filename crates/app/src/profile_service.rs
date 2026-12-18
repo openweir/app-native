@@ -56,7 +56,32 @@ impl Shared {
         publish(&self.views.accounts, AccountsView::read(&state, now));
     }
 
-    pub(super) fn start_profile_tasks(self: &Arc<Self>) {
+    pub(super) fn start_profile_tasks(self: &Arc<Self>, session: &Arc<tunnel::Session>) {
+        let (initial, mut changes) = self._library.profile_changes();
+        let session = Arc::downgrade(session);
+        let library = self._library.clone();
+        self.handle.spawn(async move {
+            let mut previous = initial;
+            let _ = library.profiles.prune_latencies().await;
+            while let Some(next) = changes.recv().await {
+                let Some(session) = session.upgrade() else {
+                    break;
+                };
+                let _ = library.profiles.prune_latencies().await;
+                for profile in &next.profiles {
+                    if profile.provider_identity().is_some() && profile.updated_at <= 0.0 {
+                        continue;
+                    }
+                    let old = previous.profiles.iter().find(|old| old.id == profile.id);
+                    if old.is_none_or(|old| {
+                        old.updated_at != profile.updated_at || (!old.in_pool && profile.in_pool)
+                    }) {
+                        let _ = session.panel.test_profile(&profile.id).await;
+                    }
+                }
+                previous = next;
+            }
+        });
         let weak = Arc::downgrade(self);
         let mut state = self._library.state();
         self.handle.spawn(async move {
@@ -278,6 +303,11 @@ impl ProfileRow {
         let update_failed = status.is_empty() && state.list.update_failed.contains(&profile.id);
         let inspection = state.inspections.get(&profile.id);
         Self {
+            latency_revision: state
+                .latency_revisions
+                .get(&profile.id)
+                .copied()
+                .unwrap_or_default(),
             id: profile.id.as_str().into(),
             name: profile.name.clone(),
             provider_id: profile
@@ -336,6 +366,17 @@ fn interval(hours: Option<f64>) -> Result<Option<i32>, AppError> {
 }
 
 impl ProfilesService {
+    pub async fn test(&self, id: String) -> Result<DelayResult, AppError> {
+        let session = self.session.clone();
+        let id = ProfileId::new(id)?;
+        let result = self
+            ._shared
+            .run(async move { session.panel.test_profile(&id).await })
+            .await;
+        self._shared.refresh_views();
+        result
+    }
+
     pub fn view(&self) -> watch::Receiver<ProfilesView> {
         self._shared.views.profiles.subscribe()
     }

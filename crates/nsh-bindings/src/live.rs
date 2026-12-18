@@ -334,6 +334,7 @@ impl From<&app::AccountRow> for AccountRow {
 impl From<&app::ProfileRow> for ProfileRow {
     fn from(row: &app::ProfileRow) -> Self {
         Self {
+            latency_revision: row.latency_revision as f64,
             id: row.id.clone(),
             name: row.name.clone(),
             provider_id: row.provider_id.clone(),

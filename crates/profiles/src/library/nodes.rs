@@ -110,22 +110,38 @@ pub(super) fn addresses(
     text: &str,
     inspection: Option<&client::SourceInspection>,
 ) -> Vec<NodeAddress> {
-    let read: Vec<_> = inspection
-        .into_iter()
-        .flat_map(|inspection| &inspection.nodes)
-        .filter(|node| !node.info && !node.mesh && !node.server.is_empty())
-        .map(|node| NodeAddress {
-            name: node.name.clone(),
-            protocol: protocol(&node.kind),
-            server: node.server.clone(),
-            port: node.port,
-        })
-        .collect();
-    if !read.is_empty() {
-        return read;
+    if let Some(inspection) = inspection {
+        let mut fallback = None;
+        return inspection
+            .nodes
+            .iter()
+            .filter(|node| !node.info && !node.mesh)
+            .filter_map(|node| {
+                let (server, port) = if node.server.is_empty() {
+                    let names = fallback.get_or_insert_with(|| {
+                        let config = clash(text).unwrap_or_default();
+                        proxies(&config)
+                            .filter_map(|(name, value)| {
+                                let (server, port) = address(value)?;
+                                Some((name.to_owned(), (server.to_owned(), port)))
+                            })
+                            .collect::<BTreeMap<_, _>>()
+                    });
+                    names.get(&node.name)?.clone()
+                } else {
+                    (node.server.clone(), node.port)
+                };
+                Some(NodeAddress {
+                    name: node.name.clone(),
+                    protocol: protocol(&node.kind),
+                    server,
+                    port,
+                })
+            })
+            .collect();
     }
     let Some(config) = clash(text) else {
-        return read;
+        return Vec::new();
     };
     proxies(&config)
         .filter_map(|(name, node)| {
@@ -153,6 +169,7 @@ fn fallback(
     text: &str,
     pattern: &str,
     exits: &crate::regions::Exits,
+    delay: impl Fn(&str) -> Option<u32>,
 ) -> Result<Vec<ProfileNode>, ProfileError> {
     let filter = if pattern.is_empty() {
         None
@@ -171,10 +188,12 @@ fn fallback(
             continue;
         }
         let (server, port) = address(node).unwrap_or_default();
+        let key = crate::regions::key(kind, server, port);
         result.push(ProfileNode {
+            delay_ms: delay(&key),
             name: name.into(),
             protocol: kind.into(),
-            region: region(&exits.region(name, &crate::regions::key(kind, server, port))),
+            region: region(&exits.region(name, &key)),
             editable: true,
             edited: false,
         });
@@ -197,12 +216,21 @@ impl Profiles {
     pub async fn nodes(&self, id: &ProfileId) -> Result<Vec<ProfileNode>, ProfileError> {
         let core = &self.core;
         let _guard = core.lock.lock().await;
+        if !core.state.borrow().inspections.contains_key(id) {
+            core.ensure_inspections().await;
+        }
         let state = core.state.borrow();
         updates::position(&state.list, id)?;
         let edits = core.store().node_edits(id)?;
         let text = core.store().read_config(id)?;
+        let latencies = store::Latencies::read(&core.deps.db)?;
+        let test = core
+            .deps
+            .settings
+            .with(|settings| settings.delay_test.clone());
+        let delay = |key: &str| latencies.delay(key, &test);
         let mut nodes = if let Some(inspection) = state.inspections.get(id) {
-            let config = clash(&text).unwrap_or_default();
+            let config = clash(&apply(&text, &edits)).unwrap_or_default();
             let names: BTreeMap<_, _> = proxies(&config)
                 .map(|(name, node)| (name, address(node)))
                 .collect();
@@ -224,6 +252,7 @@ impl Profiles {
                         (None, code) => code,
                     };
                     ProfileNode {
+                        delay_ms: delay(&key),
                         name: node.name.clone(),
                         protocol: protocol(&node.kind),
                         region: region(code),
@@ -237,6 +266,7 @@ impl Profiles {
                 &apply(&text, &edits),
                 Core::info_filter(&state.routing),
                 &core.node_exits(),
+                delay,
             )?
         };
         for node in &mut nodes {
@@ -318,6 +348,7 @@ impl Profiles {
                 &text,
                 Core::info_filter(&state.routing),
                 &Default::default(),
+                |_| None,
             )?
             .len(),
         } as u32);
@@ -360,9 +391,14 @@ pub(super) fn dropped(
 }
 
 pub(super) fn count(text: &str, routing: &RoutingState) -> Option<u32> {
-    fallback(text, Core::info_filter(routing), &Default::default())
-        .ok()?
-        .len()
-        .try_into()
-        .ok()
+    fallback(
+        text,
+        Core::info_filter(routing),
+        &Default::default(),
+        |_| None,
+    )
+    .ok()?
+    .len()
+    .try_into()
+    .ok()
 }

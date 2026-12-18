@@ -144,6 +144,21 @@ impl Tunnel {
         Ok(())
     }
 
+    /// Waits for pending reloads and recovers the composition when attaching to a running kernel.
+    pub async fn prepare_report(&self) {
+        let core = &self.core;
+        let _guard = core.lock.lock().await;
+        if core.state.borrow().report.is_some() {
+            return;
+        }
+        let config = core.current_config(&core.state.borrow());
+        if let Ok(config) = config
+            && let Ok(Some(report)) = core.check(&config).await
+        {
+            core.state.send_modify(|state| state.report = Some(report));
+        }
+    }
+
     pub fn choice_key(&self) -> Option<String> {
         choice_key(&self.core.state.borrow())
     }

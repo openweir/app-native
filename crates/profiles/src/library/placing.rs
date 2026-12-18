@@ -46,12 +46,11 @@ impl Core {
     fn addresses(&self, state: &LibraryState) -> Result<Vec<NodeAddress>, ProfileError> {
         let mut out = Vec::new();
         for profile in state.list.profiles.iter().filter(|profile| !profile.unread) {
-            let text = match self.effective_text(&profile.id) {
-                Ok(text) => text,
+            match self.addresses_for(state, &profile.id) {
+                Ok(nodes) => out.extend(nodes),
                 Err(error) if error.code == ProfileCode::ConfigMissing => continue,
                 Err(error) => return Err(error),
-            };
-            out.extend(nodes::addresses(&text, state.inspections.get(&profile.id)));
+            }
         }
         Ok(out)
     }

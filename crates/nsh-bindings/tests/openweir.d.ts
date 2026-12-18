@@ -319,6 +319,7 @@ export type ProfileKind = "link" | "manual" | "file" | "provider";
 
 /** A saved proxy available without a running tunnel. */
 export interface ProfileNode {
+  delayMs: number | null;
   /** Proxy name in the source profile. */
   name: string;
   /** Proxy type from the configuration. */
@@ -333,6 +334,7 @@ export interface ProfileNode {
 
 /** Profile metadata without configuration or subscription URLs. */
 export interface ProfileRow {
+  latencyRevision: number;
   id: string;
   name: string;
   kind: ProfileKind;
@@ -841,6 +843,8 @@ export interface ProfilesModule {
   editManualNode(name: string, document: string): Promise<void>;
   /** Delete one manual proxy. */
   removeManualNode(name: string): Promise<void>;
+  /** Measure every node of a saved profile. */
+  test(id: string): Promise<DelayResult>;
   /** List saved proxies in configuration order. */
   nodes(id: string): Promise<(ProfileNode)[]>;
   /** Read the complete proxy settings as JSON. */

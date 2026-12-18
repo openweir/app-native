@@ -16,8 +16,29 @@ struct Snapshot {
     key: Option<String>,
     revision: u64,
     config: Configuration,
-    delays: HashMap<String, HashMap<client::DelayTest, u32>>,
     follows: HashMap<String, String>,
+}
+
+enum Target {
+    Kernel(String, Option<String>),
+    Direct(profiles::NodeAddress),
+}
+
+fn method(test: client::DelayTest) -> &'static str {
+    match test {
+        client::DelayTest::Connect => "connect",
+        client::DelayTest::Tcp => "tcp",
+        client::DelayTest::Icmp => "icmp",
+    }
+}
+
+fn stored(
+    delays: &store::Latencies,
+    endpoints: &HashMap<String, profiles::NodeAddress>,
+    name: &str,
+    test: client::DelayTest,
+) -> Option<u32> {
+    delays.delay(&endpoints.get(name)?.key(), method(test))
 }
 
 pub struct PolicyPanel {
@@ -104,8 +125,11 @@ impl PolicyPanel {
         source: PanelSource,
         initial: Option<&str>,
     ) -> Result<(), AppError> {
-        if let Some(key) = &snapshot.key {
+        if let Some(key) = &snapshot.key
+            && !snapshot.follows.is_empty()
+        {
             let test = self.library.dependencies().settings.with(delay_test);
+            let delays = store::Latencies::read(&self.library.dependencies().db)?;
             let mut removed = false;
             for group in &mut snapshot.config.groups {
                 let follow = snapshot.config.keys.key(&group.name).to_owned();
@@ -123,15 +147,9 @@ impl PolicyPanel {
                     .find(|r| &r.code == region)
                     .and_then(|r| {
                         r.nodes.iter().min_by_key(|node| {
-                            let delay = if source == PanelSource::Kernel {
-                                node.delay_ms
-                            } else {
-                                snapshot
-                                    .delays
-                                    .get(&node.name)
-                                    .and_then(|results| results.get(&test))
-                                    .copied()
-                            };
+                            let delay = node.delay_ms.or_else(|| {
+                                stored(&delays, &snapshot.config.endpoints, &node.name, test)
+                            });
                             delay.filter(|v| *v > 0).unwrap_or(u32::MAX)
                         })
                     });
@@ -188,18 +206,16 @@ impl PolicyPanel {
                 group.applying = pending.contains_key(&group.name);
             }
         }
-        if source == PanelSource::Configuration {
+        if let Ok(delays) = store::Latencies::read(&self.library.dependencies().db) {
             for node in panel
                 .groups
                 .iter_mut()
                 .flat_map(|group| &mut group.regions)
                 .flat_map(|region| &mut region.nodes)
             {
-                node.delay_ms = snapshot
-                    .delays
-                    .get(&node.name)
-                    .and_then(|results| results.get(&test))
-                    .copied();
+                if node.delay_ms.is_none() {
+                    node.delay_ms = stored(&delays, &snapshot.config.endpoints, &node.name, test);
+                }
             }
         }
         if sorted {
@@ -227,9 +243,14 @@ impl PolicyPanel {
             .as_deref()
             .map(|key| self.library.tunnel.pending_choices(key))
             .unwrap_or_default();
+        self.library.tunnel.prepare_report().await;
+        let library = self.library.state();
         let mut groups = deps.backend.list_groups().await?;
         let mut snapshot = self.current.lock().await;
-        if snapshot.revision != revision || snapshot.key != key {
+        if snapshot.revision != revision
+            || snapshot.key != key
+            || library.has_changed().unwrap_or(true)
+        {
             return Ok(None);
         }
         for group in &mut groups {
@@ -241,20 +262,33 @@ impl PolicyPanel {
                 }
             }
         }
+        let endpoints = self.kernel_endpoints();
+        let mut results = HashMap::new();
         for proxy in groups.iter().flat_map(|group| &group.proxies) {
+            let Some(address) = endpoints.get(&proxy.name) else {
+                continue;
+            };
             for test in [
                 client::DelayTest::Connect,
                 client::DelayTest::Tcp,
                 client::DelayTest::Icmp,
             ] {
-                if let Some(delay) = proxy.delay(test) {
-                    snapshot
-                        .delays
-                        .entry(proxy.name.clone())
-                        .or_default()
-                        .insert(test, delay);
+                if let Some(delay_ms) = proxy.delay(test) {
+                    results.insert(
+                        (address.key(), method(test)),
+                        store::Latency {
+                            delay_ms,
+                            measured_at: deps.clock.now(),
+                        },
+                    );
                 }
             }
+        }
+        if !results.is_empty() {
+            self.library
+                .profiles
+                .record_latencies(results, true)
+                .await?;
         }
         let exits = self.library.profiles.node_exits();
         let regions = self
@@ -272,9 +306,9 @@ impl PolicyPanel {
             .collect();
         snapshot.config = Configuration {
             groups,
+            endpoints,
             regions,
             keys: self.library.tunnel.group_keys(),
-            ..Default::default()
         };
         Ok(Some(snapshot))
     }
@@ -333,17 +367,6 @@ impl PolicyPanel {
                     }
                 }
             }
-            let Snapshot {
-                config: previous,
-                delays,
-                ..
-            } = &mut *snapshot;
-            delays.retain(|name, _| {
-                previous
-                    .endpoints
-                    .get(name)
-                    .is_none_or(|old| config.endpoints.get(name) == Some(old))
-            });
             snapshot.revision += 1;
             snapshot.config = config;
         } else if !switched && self.output.borrow().mode == deps.settings.with(crate::saved_mode) {
@@ -418,10 +441,6 @@ impl PolicyPanel {
         nodes: Option<Vec<String>>,
     ) -> Result<DelayResult, AppError> {
         let _batch = self.probes.lock().await;
-        let deps = self.library.dependencies();
-        let settings = deps.settings.current();
-        let test = delay_test(&settings);
-        let timeout_ms = settings.url_test_timeout * 1000;
         let snapshot = self.current.lock().await;
         let panel = self.output.borrow().clone();
         let live = panel.source == PanelSource::Kernel;
@@ -459,24 +478,101 @@ impl PolicyPanel {
                     names.extend(g.proxies.iter().map(|m| m.name.clone()));
                 }
             } else if live && members.contains(name.as_str()) {
-                targets.push((name, None));
-            } else if !live && let Some(endpoint) = snapshot.config.endpoints.get(&name) {
-                targets.push((name, Some(endpoint.clone())));
+                targets.push(Target::Kernel(
+                    name.clone(),
+                    snapshot
+                        .config
+                        .endpoints
+                        .get(&name)
+                        .map(profiles::NodeAddress::key),
+                ));
+            } else if !live && let Some(address) = snapshot.config.endpoints.get(&name) {
+                targets.push(Target::Direct(address.clone()));
             }
         }
-        let key = snapshot.key.clone();
         drop(snapshot);
+        self.probe(targets, progress).await
+    }
+
+    fn kernel_endpoints(&self) -> HashMap<String, profiles::NodeAddress> {
+        self.library
+            .state()
+            .borrow()
+            .report
+            .iter()
+            .flat_map(|report| &report.nodes)
+            .filter(|node| !node.server.is_empty())
+            .map(|node| {
+                (
+                    node.name.clone(),
+                    profiles::NodeAddress {
+                        name: node.name.clone(),
+                        protocol: node.kind.clone(),
+                        server: node.server.clone(),
+                        port: node.port,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    pub(crate) async fn test_profile(
+        &self,
+        id: &store::ProfileId,
+    ) -> Result<DelayResult, AppError> {
+        let _batch = self.probes.lock().await;
+        let addresses = self.library.profiles.profile_addresses(id).await?;
+        let mut running = HashMap::new();
+        if !addresses.is_empty()
+            && self
+                .library
+                .dependencies()
+                .backend
+                .get_status()
+                .await
+                .is_ok_and(|status| status.running_or_recovering())
+        {
+            self.library.tunnel.prepare_report().await;
+            for (name, address) in self.kernel_endpoints() {
+                running.insert(address.key(), name);
+            }
+        }
+        let targets = addresses
+            .into_iter()
+            .map(|address| {
+                let key = address.key();
+                match running.get(&key) {
+                    Some(name) => Target::Kernel(name.clone(), Some(key)),
+                    None => Target::Direct(address),
+                }
+            })
+            .collect();
+        self.probe(targets, false).await
+    }
+
+    async fn probe(&self, targets: Vec<Target>, progress: bool) -> Result<DelayResult, AppError> {
+        let deps = self.library.dependencies();
+        let settings = deps.settings.current();
+        let test = delay_test(&settings);
+        let timeout_ms = settings.url_test_timeout * 1000;
+        let live = targets
+            .iter()
+            .any(|target| matches!(target, Target::Kernel(..)));
+        let mut results = HashMap::new();
         let total = targets.len();
         let mut done = 0;
         if progress {
             self.report(0, total);
         }
-        let mut fallback = !live && test == client::DelayTest::Connect;
+        let mut fallback = targets
+            .iter()
+            .any(|target| matches!(target, Target::Direct(_)))
+            && test == client::DelayTest::Connect;
         let mut pending = JoinSet::new();
         let mut targets = targets.into_iter();
         loop {
             while pending.len() < 8 {
-                let Some((name, endpoint)) = targets.next() else {
+                let Some(target) = targets.next() else {
                     break;
                 };
                 let backend = deps.backend.clone();
@@ -484,64 +580,76 @@ impl PolicyPanel {
                 let placing = self.placing.get().filter(|_| live).cloned();
                 pending.spawn(async move {
                     let mut replaced = false;
-                    let delay = if let Some((server, port)) = &endpoint {
-                        let timeout = Duration::from_millis(timeout_ms.into());
-                        if test == client::DelayTest::Icmp {
-                            match net::icmp_delay(server, timeout).await {
-                                Some(delay) => delay,
-                                None => {
-                                    replaced = true;
-                                    net::tcp_delay(server, *port, timeout).await
+                    let (key, delay) = match target {
+                        Target::Direct(endpoint) => {
+                            let (server, port) = (&endpoint.server, endpoint.port);
+                            let timeout = Duration::from_millis(timeout_ms.into());
+                            let delay = if test == client::DelayTest::Icmp {
+                                match net::icmp_delay(server, timeout).await {
+                                    Some(delay) => delay,
+                                    None => {
+                                        replaced = true;
+                                        net::tcp_delay(server, port, timeout).await
+                                    }
                                 }
+                            } else {
+                                net::tcp_delay(server, port, timeout).await
+                            };
+                            (Some(endpoint.key()), delay)
+                        }
+                        Target::Kernel(name, key) => {
+                            let delay = backend
+                                .test_delay(&name, test, &url, timeout_ms)
+                                .await
+                                .unwrap_or(0);
+                            if delay > 0
+                                && let Some(placing) = placing
+                            {
+                                placing.after_test(&name).await;
                             }
-                        } else {
-                            net::tcp_delay(server, *port, timeout).await
+                            (key, delay)
                         }
-                    } else {
-                        let delay = backend
-                            .test_delay(&name, test, &url, timeout_ms)
-                            .await
-                            .unwrap_or(0);
-                        if delay > 0
-                            && let Some(placing) = placing
-                        {
-                            placing.after_test(&name).await;
-                        }
-                        delay
                     };
-                    (name, endpoint, delay, replaced)
+                    (key, delay, replaced)
                 });
             }
             let Some(result) = pending.join_next().await else {
                 break;
             };
-            let (name, endpoint, delay, replaced) =
+            let (key, delay, replaced) =
                 result.map_err(|_| AppError::new("cancelled", "Probe cancelled", true))?;
             fallback |= replaced;
             done += 1;
             if progress {
                 self.report(done, total);
             }
-            let mut snapshot = self.current.lock().await;
-            if snapshot.key != key || self.output.borrow().source != panel.source {
-                break;
+            if let Some(key) = key {
+                results.insert(
+                    (key, method(test)),
+                    store::Latency {
+                        delay_ms: delay,
+                        measured_at: deps.clock.now(),
+                    },
+                );
             }
-            if !live && snapshot.config.endpoints.get(&name) == endpoint.as_ref() {
-                snapshot.delays.entry(name).or_default().insert(test, delay);
-            }
+        }
+        if !results.is_empty() {
+            self.library
+                .profiles
+                .record_latencies(results, false)
+                .await?;
         }
         if let Some(placing) = self.placing.get().filter(|_| live).cloned() {
             tokio::spawn(async move { placing.settle().await });
         }
         let mut snapshot = self.current.lock().await;
-        if snapshot.key == key && self.output.borrow().source == panel.source {
-            if live {
-                if let Some(mut current) = self.load_kernel(snapshot).await? {
-                    self.update(&mut current, self.display().0, panel.source, None)?;
-                }
-            } else {
-                self.update(&mut snapshot, self.display().0, panel.source, None)?;
+        let (mode, source) = self.display();
+        if live && source == PanelSource::Kernel {
+            if let Some(mut current) = self.load_kernel(snapshot).await? {
+                self.update(&mut current, mode, source, None)?;
             }
+        } else {
+            self.update(&mut snapshot, mode, source, None)?;
         }
         Ok(DelayResult {
             method: if fallback {

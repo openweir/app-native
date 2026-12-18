@@ -17,6 +17,7 @@ mod state;
 mod tests;
 pub use db::Database;
 pub use settings::{Settings, SettingsPatch, SettingsStore, language_setting};
+pub use state::{Latencies, Latency};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProfileId(String);

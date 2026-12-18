@@ -5,7 +5,7 @@ import { os } from "../../../ui/Desktop";
 import { confirmAction, createFeedback } from "../../../ui/Feedback";
 import type { AccountData, Entitlement } from "../../fixtures/account";
 import type { Source } from "../../fixtures/subscriptions";
-import { isUsed, profiles, updateEverything, useProfile } from "../../home/profiles";
+import { idOf, isUsed, profiles, updateEverything, useProfile } from "../../home/profiles";
 import { accountStore } from "../../state/account";
 import { GLOBAL } from "../../state/overrides";
 import { profileView, subscriptionStore } from "../../state/subscriptions";
@@ -109,13 +109,15 @@ export function createSubscriptionsUi(app: DesktopApp) {
       accountStore.signOut(account.provider.host);
     });
   }
+  const test = (key: string) => void subscriptionStore.test(idOf(key));
   const toggle = (key: string) => opened.update(list => list.includes(key) ? list.filter(item => item !== key) : [...list, key]);
 
   function sourceMenu(row: Source, page = false): (MenuItem | false)[] {
     const link = row.kind === "link";
     return [
-      !page && { label: s.details, onSelect: () => nav.push("source", row.id) },
+      { label: words.test, onSelect: () => test(`source:${row.id}`) },
       link && { label: s.update, shortcut: "mod+r", disabled: row.state === "updating", onSelect: () => void store.update(row) },
+      !page && { label: s.details, onSelect: () => nav.push("source", row.id) },
       !!row.url && { label: s.copy, onSelect: () => void copy(row.url!) },
       { type: "separator" },
       row.id !== "manual" && { label: words.editInfoMenu, onSelect: () => editDialog.set({ kind: "source", id: row.id }) },
@@ -129,8 +131,9 @@ export function createSubscriptionsUi(app: DesktopApp) {
   function planMenu(account: AccountData, plan: Entitlement, page = false): (MenuItem | false)[] {
     const host = account.provider.host;
     return [
-      !page && { label: s.details, onSelect: () => nav.push("source", planKey(account, plan)) },
+      { label: words.test, onSelect: () => test(planKey(account, plan)) },
       { label: s.update, shortcut: "mod+r", disabled: !!plan.updating, onSelect: () => void accountStore.updatePlan(host, plan.id) },
+      !page && { label: s.details, onSelect: () => nav.push("source", planKey(account, plan)) },
       !!plan.url && { label: s.copy, onSelect: () => void copy(plan.url!) },
       { type: "separator" },
       { label: words.editInfoMenu, onSelect: () => editDialog.set({ kind: "plan", host, id: plan.id }) },

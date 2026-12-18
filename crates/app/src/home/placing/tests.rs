@@ -8,11 +8,33 @@ use client::Fetched;
 use profiles::regions::OTHER;
 use std::time::Duration;
 
-const POOL: &str = "proxies:
-  - {name: Tokyo, type: ss, server: jp.example, port: 443}
-  - {name: IEPL 01, type: ss, server: relay.example, port: 20001}
-  - {name: IEPL 02, type: ss, server: relay.example, port: 20002}
-";
+/// The pool's servers: local ports that accept, so the test that follows the import finds the
+/// nodes up.
+struct Servers(Vec<(&'static str, std::net::TcpListener)>);
+
+impl Servers {
+    fn bind() -> Self {
+        Self(
+            ["Tokyo", "IEPL 01", "IEPL 02"]
+                .map(|name| (name, std::net::TcpListener::bind("127.0.0.1:0").unwrap()))
+                .into(),
+        )
+    }
+
+    fn port(&self, name: &str) -> u16 {
+        let (_, listener) = self.0.iter().find(|(node, _)| *node == name).unwrap();
+        listener.local_addr().unwrap().port()
+    }
+
+    fn pool(&self) -> String {
+        self.0.iter().fold("proxies:\n".into(), |pool, (name, _)| {
+            pool + &format!(
+                "  - {{name: {name}, type: ss, server: 127.0.0.1, port: {}}}\n",
+                self.port(name)
+            )
+        })
+    }
+}
 
 fn region_of(panel: &HomePanel, name: &str) -> Option<String> {
     panel
@@ -50,17 +72,22 @@ fn answer(body: &str) -> Fetched {
 }
 
 /// A connected app with the pool imported, and the exit each node's trace gives.
-async fn connected(exits: &[(&str, &str)]) -> (TempDir, Arc<Host>, Arc<App>) {
+async fn connected(exits: &[(&str, &str)]) -> (TempDir, Arc<Host>, Arc<App>, Servers) {
     let dir = TempDir::new();
     let host = Arc::new(Host::default());
     let app = App::open(config(&dir, host.clone())).unwrap();
-    let path = dir.file("pool.yaml", POOL);
+    let servers = Servers::bind();
+    let path = dir.file("pool.yaml", &servers.pool());
     app.shared
         ._library
         .profiles
         .import_file(&path)
         .await
         .unwrap();
+    let id = app.shared._library.state().borrow().list.profiles[0]
+        .id
+        .clone();
+    crate::home::tests::latency_revision(&app, &id, 1).await;
     app.set_foreground(true);
     app.tunnel.connect().await.unwrap();
     for (name, body) in exits {
@@ -68,12 +95,12 @@ async fn connected(exits: &[(&str, &str)]) -> (TempDir, Arc<Host>, Arc<App>) {
             .set_fetch(name, trace::THROUGH_NODE[0], answer(body));
     }
     panel_where(&app, |panel| panel.source == PanelSource::Kernel).await;
-    (dir, host, app)
+    (dir, host, app, servers)
 }
 
 #[tokio::test]
 async fn latency_tests_learn_where_unnamed_nodes_leave_and_move_them() {
-    let (_dir, host, app) = connected(&[
+    let (_dir, host, app, servers) = connected(&[
         ("IEPL 01", "ip=203.0.113.7\nloc=JP\n"),
         ("Tokyo", "ip=203.0.113.8\nloc=US\n"),
     ])
@@ -103,7 +130,7 @@ async fn latency_tests_learn_where_unnamed_nodes_leave_and_move_them() {
     .unwrap()
     .unwrap()
     .clone();
-    let relay = key("ss", "relay.example", 20001);
+    let relay = key("ss", "127.0.0.1", servers.port("IEPL 01"));
     assert_eq!(exits.nodes.keys().collect::<Vec<_>>(), [&relay]);
     assert_eq!(exits.nodes[&relay].country, "JP");
     let mut places = app.home.watch_exit_places();
@@ -136,7 +163,7 @@ async fn latency_tests_learn_where_unnamed_nodes_leave_and_move_them() {
 
 #[tokio::test]
 async fn the_nodes_in_use_take_their_exit_over_their_name() {
-    let (_dir, host, app) = connected(&[("Tokyo", "ip=203.0.113.8\nloc=US\n")]).await;
+    let (_dir, host, app, _servers) = connected(&[("Tokyo", "ip=203.0.113.8\nloc=US\n")]).await;
     let placing = app.home.placing.clone();
     host.inner.set_fetch(
         "Tokyo",
@@ -164,7 +191,7 @@ async fn the_nodes_in_use_take_their_exit_over_their_name() {
 
 #[tokio::test]
 async fn a_subscription_update_probes_the_unnamed_nodes() {
-    let (_dir, host, app) = connected(&[
+    let (_dir, host, app, _servers) = connected(&[
         ("IEPL 01", "ip=203.0.113.7\nloc=SG\n"),
         ("IEPL 02", "ip=203.0.113.9\nloc=TW\n"),
         ("Tokyo", "ip=203.0.113.8\nloc=US\n"),
@@ -185,7 +212,7 @@ async fn a_subscription_update_probes_the_unnamed_nodes() {
 
 #[tokio::test]
 async fn concurrent_asks_for_one_node_share_one_probe() {
-    let (_dir, host, app) = connected(&[("IEPL 02", "ip=203.0.113.9\nloc=TW\n")]).await;
+    let (_dir, host, app, _servers) = connected(&[("IEPL 02", "ip=203.0.113.9\nloc=TW\n")]).await;
     let placing = app.home.placing.clone();
     let node = placing.pool().remove("IEPL 02").unwrap();
     let held = placing

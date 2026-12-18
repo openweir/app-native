@@ -42,3 +42,28 @@ impl State<'_> {
         })
     }
 }
+
+#[derive(Clone, Copy, serde::Deserialize, Serialize)]
+pub struct Latency {
+    pub delay_ms: u32,
+    pub measured_at: f64,
+}
+
+#[derive(Default, serde::Deserialize, Serialize)]
+pub struct Latencies(
+    pub std::collections::BTreeMap<String, std::collections::BTreeMap<String, Latency>>,
+);
+
+impl Latencies {
+    pub fn read(db: &crate::Database) -> Result<Self, StoreError> {
+        Ok(State(db).get("node-latencies")?.unwrap_or_default())
+    }
+
+    pub fn save(&self, db: &crate::Database) -> Result<(), StoreError> {
+        State(db).set("node-latencies", self)
+    }
+
+    pub fn delay(&self, key: &str, test: &str) -> Option<u32> {
+        Some(self.0.get(key)?.get(test)?.delay_ms)
+    }
+}

@@ -6,7 +6,7 @@ use std::collections::HashSet;
 #[derive(Default)]
 pub(super) struct Configuration {
     pub groups: Vec<ProxyGroup>,
-    pub endpoints: HashMap<String, (String, u16)>,
+    pub endpoints: HashMap<String, profiles::NodeAddress>,
     pub regions: HashMap<String, String>,
     pub keys: profiles::GroupKeys,
 }
@@ -152,7 +152,7 @@ async fn composed(
                 read.nodes
                     .into_iter()
                     .filter(|item| !item.info && !item.mesh)
-                    .map(|node| json!({"name":node.name,"type":node.kind,"region":node.region})),
+                    .map(|node| json!({"name":node.name,"type":node.kind,"region":node.region,"server":node.server,"port":node.port})),
             );
         }
     }
@@ -171,10 +171,15 @@ async fn composed(
             let original = originals
                 .get(&(node.source_id.as_str(), node.original_name.clone()))
                 .map_or(&Value::Null, |index| &raw_nodes[*index]);
+            let (server, port) = if node.server.is_empty() {
+                (original["server"].clone(), original["port"].clone())
+            } else {
+                (json!(node.server), json!(node.port))
+            };
             Some(
                 json!({"name":node.name, "type":node.kind, "region":node.region,
                 "source":node.source_id, "original":node.original_name,
-                "server":original["server"], "port":original["port"]}),
+                "server":server, "port":port}),
             )
         };
         nodes.extend(report.nodes.iter().filter_map(&mut pool_node));
@@ -280,7 +285,15 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
                 .and_then(|port| u16::try_from(port).ok())
                 .or_else(|| text(&node["port"]).parse().ok())
         {
-            result.endpoints.insert(name.into(), (server.into(), port));
+            result.endpoints.insert(
+                name.into(),
+                profiles::NodeAddress {
+                    name: name.into(),
+                    server: server.into(),
+                    port,
+                    protocol: text(&node["type"]).into(),
+                },
+            );
         }
     }
     let global: Vec<_> = std::iter::once("DIRECT")

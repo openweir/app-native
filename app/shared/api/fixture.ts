@@ -106,7 +106,7 @@ export function createFixture(): Api.OpenWeir {
   const accounts = signal<Api.AccountsView>({ rows: [account] });
   const sample: Api.ProfileRow = {
     id: "demo", name: "Demo", kind: "provider", providerId: account.id, remoteId: 1, active: true, inPool: true, autoUpdate: true,
-    hours: 24, updatedAt: now() - 7200, usage, proxyCount: 2, status: "active", condition: "active", updateFailed: false,
+    hours: 24, updatedAt: now() - 7200, usage, proxyCount: 2, status: "active", condition: "active", updateFailed: false, latencyRevision: 0,
   };
   const profiles = signal<Api.ProfilesView>({ rows: [sample], active: sample.id });
   let nextId = 1;
@@ -186,6 +186,7 @@ export function createFixture(): Api.OpenWeir {
     if (manual.length) rows.push({ ...sample, ...profiles().rows.find(row => row.id === "manual"), id: "manual", kind: "manual", name: "我的节点", providerId: null, remoteId: null, usage: null, hasRules: false, autoUpdate: false, hours: 0, proxyCount: manual.length });
     publish(rows);
   }
+  const delays = new Map<string, number>();
   const Profiles: Api.Profiles = {
     async setInPool(id, inPool) { change(id, { inPool }); },
     async setEnabled(id, on) {
@@ -195,7 +196,12 @@ export function createFixture(): Api.OpenWeir {
     },
     async nodes(id) {
       return proxiesOf(id).map(node => ({ name: String(node.name), protocol: String(node.type), edited: !!edits.get(id)?.has(String(node.name)), editable: true,
-        region: regions.find(region => String(node.name).startsWith(region.name))?.code ?? "" }));
+        region: regions.find(region => String(node.name).startsWith(region.name))?.code ?? "", delayMs: delays.get(String(node.name)) ?? null }));
+    },
+    async test(id) {
+      proxiesOf(id).forEach((node, index) => delays.set(String(node.name), 40 + index * 12));
+      change(id, { latencyRevision: (profiles().rows.find(row => row.id === id)?.latencyRevision ?? 0) + 1 });
+      return { method: "connect", fallback: false };
     },
     async node(id, name) { return JSON.stringify(proxyNamed(id, name)); },
     async editNode(id, name, document) {

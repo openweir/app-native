@@ -170,6 +170,7 @@ pub struct Library {
 }
 #[derive(Clone)]
 pub struct LibraryState {
+    pub latency_revisions: BTreeMap<ProfileId, u64>,
     pub list: ProfileList,
     pub routing: RoutingState,
     pub dropped_edits: BTreeMap<ProfileId, u32>,
@@ -179,6 +180,7 @@ pub struct LibraryState {
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct ProfileNode {
+    pub delay_ms: Option<u32>,
     pub name: String,
     pub protocol: String,
     pub region: String,
