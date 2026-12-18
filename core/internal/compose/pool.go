@@ -220,6 +220,19 @@ func Inspect(data []byte, infoPattern string, template *rules.Client, regionTabl
 	return out, nil
 }
 
+// Place returns the region each name places a node in, with regionTable as [Inspect] takes it.
+func Place(names []string, regionTable json.RawMessage) ([]string, error) {
+	set, err := parseRegionTable(regionTable)
+	if err != nil {
+		return nil, err
+	}
+	codes := make([]string, len(names))
+	for index, name := range names {
+		codes[index] = set.of(name)
+	}
+	return codes, nil
+}
+
 // readPool reads the sources' nodes, but those the info filter matches, and places each in a region.
 func readPool(sources []Source, filter *nameMatcher, set *regionSet, nodeRegions map[string]string) ([]*node, error) {
 	var regions map[string]string

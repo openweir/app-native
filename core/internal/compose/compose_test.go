@@ -147,6 +147,23 @@ func TestACustomGroupKeepsTheNameOfARegion(t *testing.T) {
 	}
 }
 
+func TestPlacePutsNamesWhereInspectWould(t *testing.T) {
+	const table = `[{"code":"KE","lon":36.8,"lat":-1.3,"names":{"en":"Kenya","zh-CN":"肯尼亚"},"words":["savanna"]}]`
+	names := []string{"Savanna 01", "香港 01"}
+	for _, c := range []struct {
+		table json.RawMessage
+		want  []string
+	}{{nil, []string{OtherRegion, "HK"}}, {json.RawMessage(table), []string{"KE", OtherRegion}}} {
+		got, err := Place(names, c.table)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("Place(%s) = %v, %v; want %v", c.table, got, err, c.want)
+		}
+	}
+	if _, err := Place(names, json.RawMessage(`{`)); err == nil {
+		t.Error("Place took a broken region table")
+	}
+}
+
 func TestInspectPlacesNodesWithThePlansRegionTable(t *testing.T) {
 	const table = `[{"code":"KE","lon":36.8,"lat":-1.3,"names":{"en":"Kenya","zh-CN":"肯尼亚"},"words":["kenya","内罗毕"]}]`
 	const source = "proxies:\n  - {name: 内罗毕 01, type: http, server: k.example, port: 1}\n  - {name: 香港 01, type: http, server: h.example, port: 2}\n"
