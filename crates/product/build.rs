@@ -52,36 +52,8 @@ fn version() -> String {
     )
 }
 
-/// Strips Markdown links to their text and drops a trailing commit or issue reference.
-fn plain(item: &str) -> String {
-    let mut text = item.trim();
-    if let Some(start) = text.find(" ([")
-        && text.ends_with(')')
-    {
-        text = &text[..start];
-    }
-    if let Some(rest) = text.strip_prefix("**")
-        && let Some((scope, rest)) = rest.split_once(":** ")
-        && !scope.contains(' ')
-    {
-        text = rest;
-    }
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(open) = rest.find('[') {
-        let Some(close) = rest[open..].find("](").map(|at| open + at) else {
-            break;
-        };
-        let Some(end) = rest[close..].find(')').map(|at| close + at) else {
-            break;
-        };
-        out.push_str(&rest[..open]);
-        out.push_str(&rest[open + 1..close]);
-        rest = &rest[end + 1..];
-    }
-    out.push_str(rest);
-    out.replace("**", "").replace('`', "")
-}
+#[path = "src/notes.rs"]
+mod notes;
 
 /// The release's notes as `(section, items)`: the Markdown file `OPENWEIR_RELEASE_NOTES` names,
 /// which the release workflow writes from the GitHub release. Items outside a section are
@@ -94,21 +66,23 @@ fn release_notes() -> Vec<(String, Vec<String>)> {
     println!("cargo:rerun-if-changed={}", Path::new(&path).display());
     let text = fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("OPENWEIR_RELEASE_NOTES {path:?}: {error}"));
-    let mut sections: Vec<(String, Vec<String>)> = Vec::new();
-    for line in text.lines() {
-        if let Some(title) = line.strip_prefix("### ") {
-            sections.push((title.trim().to_owned(), Vec::new()));
-        } else if let Some(item) = line.strip_prefix("* ").or_else(|| line.strip_prefix("- "))
-            && let Some((_, items)) = sections.last_mut()
-        {
-            items.push(plain(item));
-        }
-    }
-    sections.retain(|(_, items)| !items.is_empty());
-    sections
+    notes::parse(&text)
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=src/notes.rs");
+    println!("cargo:rerun-if-env-changed=OPENWEIR_APP_STORE_ID");
+    let id = env::var_os("OPENWEIR_APP_STORE_ID").filter(|id| !id.is_empty());
+    let id = id.as_ref().map(|id| {
+        let id = id
+            .to_str()
+            .expect("OPENWEIR_APP_STORE_ID must contain only ASCII digits");
+        assert!(
+            id.bytes().all(|b| b.is_ascii_digit()),
+            "OPENWEIR_APP_STORE_ID must contain only ASCII digits"
+        );
+        id
+    });
     let source = "../../product.json";
     println!("cargo:rerun-if-changed={source}");
     let data: serde_json::Value = serde_json::from_slice(&fs::read(source).unwrap()).unwrap();
@@ -121,6 +95,7 @@ fn main() {
         "/// The version the app reports, from the release tag.\npub const VERSION: &str = {:?};\n",
         version()
     );
+    writeln!(output, "pub const APP_STORE_ID: Option<&str> = {id:?};").unwrap();
     output.push_str("/// The release notes this build ships, by changelog section.\npub const RELEASE_NOTES: &[(&str, &[&str])] = &[\n");
     for (title, items) in release_notes() {
         writeln!(output, "({title:?}, &{items:?}),").unwrap();

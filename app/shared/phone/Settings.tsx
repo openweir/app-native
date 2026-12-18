@@ -1,6 +1,6 @@
 import { feel } from "../../ui/feel";
 import { Clipboard, host, platform, signal, Text, token, untracked, View } from "nsh";
-import { Mark } from "../../ui/Controls";
+import { Glyph, Mark } from "../../ui/Controls";
 import { Feedback } from "../../ui/Feedback";
 import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Toggle, RadioMark, PageFoot } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
@@ -21,6 +21,8 @@ import { type LatencyMethod, latencyLimits, latencyStore, validTestUrl } from ".
 import { ruleIntervals, subscriptionIntervals, type UpdateSchedule, updateStore } from "../state/updates";
 import { bilingual, chooseLanguage, language, languages as languageList, type Language, say, shown } from "../strings/feedback";
 import { ipStackStrings, noteTitle, settings } from "../strings/settings";
+import { updateWords } from "../strings/update";
+import { appUpdate } from "../state/appUpdate";
 import { ago } from "../live";
 
 const text = (key: keyof typeof settings) => say(settings[key]);
@@ -418,6 +420,12 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
 
 export function AboutPage(props: { state: SettingsState; skin: Skin; back: () => void; bottom: number; open: (route: "settings-notes" | "settings-licences" | "settings-schemes") => void }) {
   const state = props.state;
+  async function checkUpdate() {
+    if (appUpdate.offer()) return appUpdate.show();
+    const result = await appUpdate.check();
+    if (result === "latest") state.feedback.show({ message: updateWords.latest });
+    else if (result === "failed") state.feedback.show({ message: updateWords.checkFailed, error: true });
+  }
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.about} back={props.back} bottom={props.bottom}>
       <View class="items-center gap-1.5 pt-2 pb-8">
@@ -426,8 +434,11 @@ export function AboutPage(props: { state: SettingsState; skin: Skin; back: () =>
         <Text class="text-muted-foreground text-[15px]">{more.versionLine(state.snapshot().version)}</Text>
       </View>
       <Group>
-        <Cell title={more.checkUpdate} accent onPress={() => void state.update()} />
-        <Cell title={text("notes")} chevron divider onPress={() => props.open("settings-notes")} />
+        <If when={appUpdate.supported()}>
+          <Cell testID="settings-check-update" title={more.checkUpdate} accent value={appUpdate.offer() ? updateWords.newer(appUpdate.offer()!.version) : undefined}
+            trailing={appUpdate.checking() ? <View class="animate-spin motion-reduce:animate-none"><Glyph path={glyphs.spinner} size={17} weight={2.4} color={token("muted-foreground")} /></View> : undefined} onPress={() => void checkUpdate()} />
+        </If>
+        <Cell title={text("notes")} chevron divider={appUpdate.supported()} onPress={() => props.open("settings-notes")} />
       </Group>
       <Group>
         <Cell title={more.schemes} chevron onPress={() => props.open("settings-schemes")} />

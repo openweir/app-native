@@ -25,6 +25,7 @@ import kotlin.concurrent.thread
 private const val VPN_PERMISSION = 2
 
 open class MainActivity : Activity() {
+    private lateinit var update: AppUpdate
     private lateinit var nsh: NshView
     private val channel get() = Business.channel
     private var firstStatus = true
@@ -51,6 +52,7 @@ open class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         Business.open(this)
         nsh = NshView(this)
+        update = AppUpdate(this, nsh, state)
         nsh.setErrorListener { Log.e("NSH", it) }
         nsh.handle("tunnel-settings") { value, _ ->
             val options = value as Map<*, *>
@@ -185,6 +187,7 @@ open class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("permissionPending", permissionPending)
+        update.save(outState)
         super.onSaveInstanceState(outState)
     }
 
@@ -194,6 +197,7 @@ open class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        update.resume()
         reportPermission(VpnService.prepare(this) == null)
         hinge?.let { sensors?.registerListener(hingeListener, it, SensorManager.SENSOR_DELAY_UI) }
     }
@@ -254,7 +258,7 @@ open class MainActivity : Activity() {
     }
 
     override fun onBackPressed() { if (!nsh.handleBack()) super.onBackPressed() }
-    override fun onDestroy() { nsh.destroy(); super.onDestroy() }
+    override fun onDestroy() { update.cancel(); nsh.destroy(); super.onDestroy() }
 }
 
 class TileConsentActivity : MainActivity()

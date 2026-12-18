@@ -24,10 +24,19 @@ enum Task {
         #[arg(required = true, num_args = 1..)]
         files: Vec<PathBuf>,
     },
+    /// Configure the runtime update feed for a release.
+    Updater {
+        #[arg(value_parser = ["android"])]
+        platform: String,
+    },
     /// Combine final update archives into a single feed.
     UpdateManifest {
         #[arg(long, required = true, num_args = 1..)]
         archives: Vec<PathBuf>,
+        #[arg(long)]
+        notes: Option<PathBuf>,
+        #[arg(long)]
+        link: Vec<String>,
         #[command(flatten)]
         signing: Signing,
     },
@@ -117,7 +126,24 @@ fn publish_dir(source: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-fn manifest(entry: &Path, output: &Path, mode: Mode, archives: &[PathBuf]) -> Result<()> {
+fn updater() -> Result<Value> {
+    ensure!(
+        product::UPDATE_FEED_URL.starts_with("https://"),
+        "updateFeedUrl must use HTTPS"
+    );
+    Ok(
+        json!({"source": "runtime", "url": product::UPDATE_FEED_URL, "publicKey": required("NSH_UPDATE_PUBLIC_KEY")?}),
+    )
+}
+
+fn manifest(
+    entry: &Path,
+    output: &Path,
+    mode: Mode,
+    archives: &[PathBuf],
+    notes: Option<&Path>,
+    links: &[String],
+) -> Result<()> {
     if mode != Mode::Release {
         let path = entry.join("nsh.json");
         let mut metadata: Value = serde_json::from_slice(&fs::read(&path)?)?;
@@ -137,6 +163,12 @@ fn manifest(entry: &Path, output: &Path, mode: Mode, archives: &[PathBuf]) -> Re
             "NSH_UPDATE_SECRET must point to an existing .secret file"
         );
         command.arg("--key").arg(secret);
+    }
+    if let Some(path) = notes {
+        command.arg("--notes").arg(path);
+    }
+    for link in links {
+        command.arg("--link").arg(link);
     }
     run(command.args(archives))?;
     Ok(())
@@ -222,6 +254,13 @@ fn main() -> Result<()> {
         .unwrap();
     let task = Task::parse();
     let (target, mode) = match &task {
+        Task::Updater { platform } => {
+            let path = root.join("app").join(platform).join("nsh.json");
+            let mut metadata: Value = serde_json::from_slice(&fs::read(&path)?)?;
+            metadata["updater"] = updater()?;
+            fs::write(path, serde_json::to_vec_pretty(&metadata)?)?;
+            return Ok(());
+        }
         Task::SetVersion { version } => return version::stamp(root, version),
         Task::CheckImports { files } => {
             return files.iter().try_for_each(|file| imports::check(file));
@@ -283,12 +322,8 @@ fn main() -> Result<()> {
             }
         }
     }
-    ensure!(
-        product::UPDATE_FEED_URL.starts_with("https://"),
-        "updateFeedUrl must use HTTPS"
-    );
     if mode == Mode::Release {
-        metadata["updater"] = json!({"source": "runtime", "url": product::UPDATE_FEED_URL, "publicKey": required("NSH_UPDATE_PUBLIC_KEY")?});
+        metadata["updater"] = updater()?;
     }
     if target == "macos" {
         metadata.as_object_mut().unwrap().remove("icon");
@@ -298,11 +333,18 @@ fn main() -> Result<()> {
         .as_str()
         .context("missing NSH version")?;
     let args = match task {
-        Task::UpdateManifest { archives, .. } => {
-            return manifest(&entry, &output, mode, &archives);
+        Task::UpdateManifest {
+            archives,
+            notes,
+            link,
+            ..
+        } => {
+            return manifest(&entry, &output, mode, &archives, notes.as_deref(), &link);
         }
         Task::Package(args) => args,
-        Task::SetVersion { .. } | Task::CheckImports { .. } => unreachable!(),
+        Task::Updater { .. } | Task::SetVersion { .. } | Task::CheckImports { .. } => {
+            unreachable!()
+        }
     };
     let target = &args.target;
     let ui = work.join("ui");
@@ -349,7 +391,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
     }
-    manifest(&entry, &output, Mode::Unsigned, &[archive])
+    manifest(&entry, &output, Mode::Unsigned, &[archive], None, &[])
 }
 
 #[cfg(test)]

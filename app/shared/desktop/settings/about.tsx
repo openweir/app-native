@@ -8,6 +8,7 @@ import type { DesktopApp } from "../app";
 import { checkUpdate } from "./general";
 import { crumbs, kernel } from "./shared";
 import { t } from "./strings";
+import { appUpdate } from "../../state/appUpdate";
 
 const schemes = [
   { link: "openweir://install-config?url=<订阅链接>&name=<名称>", note: "install" },
@@ -35,14 +36,14 @@ export function AboutPage(props: { app: DesktopApp }) {
         : <Label tone="muted">{t.versionLine(version())}</Label>}
       <Label size="small" tone="muted">{t.kernelLine(kernel())}</Label>
       <View class="flex-row gap-2 mt-3">
-        <Button id="settings-about-check" label={t.check} icon="refresh" busy={s.busy()} onPress={() => void checkUpdate(props.app)} />
+        <If when={appUpdate.supported()}><Button id="settings-about-check" label={t.check} icon="refresh" busy={appUpdate.checking()} onPress={() => void checkUpdate(props.app)} /></If>
         <Button id="settings-about-notes" label={t.notes} onPress={() => nav.push("notes")} />
       </View>
     </View>
-    <If when={s.available()}>
+    <If when={appUpdate.offer()}>
       <Section>
-        <Row title={t.available(s.available() ?? "")} icon={os === "macos" ? undefined : "download"}>
-          <Button variant="primary" label={t.install} disabled={s.busy()} onPress={() => void s.install()} />
+        <Row title={t.available(appUpdate.offer()!.version)} icon={os === "macos" ? undefined : "download"}>
+          <Button variant="primary" label={t.install} onPress={appUpdate.show} />
         </Row>
       </Section>
     </If>

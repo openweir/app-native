@@ -1,5 +1,4 @@
-import { openUrl, signal } from "nsh";
-import { checkForUpdate, downloadUpdate, installAndRestart, shellInfo, type AppUpdate } from "nsh/updater";
+import { signal } from "nsh";
 import { os } from "../../../ui/Desktop";
 import type * as Api from "../../api/types";
 import { defaults, type Preferences } from "../../fixtures/settings";
@@ -8,24 +7,6 @@ import type { SettingsAdapter } from "../../state/settings";
 import type { DesktopBusiness } from "../business";
 
 const unsupported = () => new BusinessError("unsupported_method");
-
-/** The feeds in the order to try them: those that answered within three seconds, fastest first. */
-async function fastest(feeds: string[]) {
-  const started = Date.now();
-  const timed = await Promise.all(feeds.map(async (url, index) => {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 3000);
-    try {
-      const reply = await fetch(url, { method: "HEAD", signal: abort.signal });
-      return { url, index, took: reply.ok ? Date.now() - started : Infinity };
-    } catch {
-      return { url, index, took: Infinity };
-    } finally {
-      clearTimeout(timer);
-    }
-  }));
-  return timed.sort((a, b) => a.took - b.took || a.index - b.index).map(feed => feed.url);
-}
 
 const versions = signal<Api.Versions | null>(null);
 export const liveKernel = () => versions()?.core.split("+")[0];
@@ -43,13 +24,14 @@ function restored(stored: Record<string, unknown>): DesktopPreferences {
 }
 const kept = signal<DesktopPreferences>({ ...desktopDefaults });
 keepInSettings("desktopSettings", () => kept(), stored => kept.set(restored(stored)));
+/** How often the app looks for a new version by itself, null when the user turned it off. */
+export const updateEvery = () => kept().auto ? (kept().frequency === "weekly" ? 7 : 1) * 86_400_000 : null;
 
 export const desktopSettings: SettingsAdapter = (base, api) => {
   const reports = signal<Api.CrashReport[]>([]);
   const readReports = () => api.About.crashReports().then(list => reports.set(list), () => reports.set([]));
   const desktop = (api as Partial<DesktopBusiness>).Desktop;
   const running = signal(false);
-  let update: AppUpdate | null = null;
   const snapshot = () => {
     const shown = base.snapshot();
     return { ...shown, local: { ...shown.local, settings: { ...shown.local.settings, ...kept() } },
@@ -74,37 +56,6 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
     async controlService(action) {
       if (!desktop?.service) throw unsupported();
       running.set(await call(() => desktop.service(action)));
-    },
-    async checkUpdate() {
-      update = null;
-      if (!shellInfo().version) throw unsupported();
-      let failure: unknown;
-      for (const url of await fastest(api.About.updateFeeds())) {
-        try {
-          update = await checkForUpdate({ url });
-          return update?.version ?? null;
-        } catch (error) {
-          failure ??= error;
-        }
-      }
-      try {
-        update = await checkForUpdate();
-      } catch (error) {
-        throw new BusinessError(failure ?? error);
-      }
-      return update?.version ?? null;
-    },
-    async installUpdate() {
-      if (!update) throw unsupported();
-      if (os !== "macos" || !update.canInstall) {
-        // The browser does not check the archive against the signed manifest, so it gets GitHub's copy, never a proxy's.
-        const github = api.About.updateFeeds()[0] ?? update.url;
-        const archive = github.slice(0, github.lastIndexOf("/") + 1) + update.url.slice(update.url.lastIndexOf("/") + 1);
-        if (!(await openUrl(archive)).opened) throw new BusinessError("browser_failed");
-        return;
-      }
-      await call(() => downloadUpdate());
-      await call(() => installAndRestart());
     },
     async clearReports() {
       if (!desktop?.clearReports) throw unsupported();

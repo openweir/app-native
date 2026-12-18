@@ -10,6 +10,36 @@ export function phoneTests(platform: "ios" | "android") {
     safeArea: { top: platform === "ios" ? 54 : 24, bottom: platform === "ios" ? 34 : 24, left: 0, right: 0 },
     locale, clock: {}, colorScheme: "light", host: { params: { samples: true, ...params } } });
 
+  test("关于's 检查更新 offers the new version with its notes; 稍后 puts it away and 跳过这个版本 skips it", async () => {
+    const app = await launch("zh-CN", { tab: 5 });
+    await app.clock!.runFor(300);
+    await app.press("label:关于");
+    await app.clock!.runFor(500);
+    await app.press("id:settings-check-update");
+    await app.clock!.runFor(500);
+    await app.waitFor("text:发现新版本");
+    await app.waitFor("text:OpenWeir 1.1.0 已发布，你现在用的是 1.0.0。");
+    await app.waitFor("text:Dragging a row no longer opens it");
+    expect(app.shows(`label:${platform === "ios" ? "前往 App Store" : "下载并安装"}`)).toBe(true);
+    await app.press("label:稍后");
+    await app.clock!.runFor(500);
+    expect(app.shows("text:发现新版本")).toBe(false);
+    await app.waitFor("text:新版本 1.1.0");
+    await app.press("id:settings-check-update");
+    await app.clock!.runFor(500);
+    await app.waitFor("text:发现新版本");
+    if (platform === "android") {
+      await app.press("label:下载并安装");
+      await app.waitFor("text:正在下载… 42%");
+      await app.press("label:取消");
+      await app.clock!.runFor(300);
+      expect(app.texts()).not.toContain("正在下载… 42%");
+    }
+    await app.press("label:跳过这个版本");
+    await app.clock!.runFor(500);
+    expect(app.shows("text:发现新版本")).toBe(false);
+  });
+
   test("globe pushes nodes; back and a global node return to the same home", async () => {
     const app = await launch();
     await app.press(`id:nodes`);

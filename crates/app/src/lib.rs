@@ -685,7 +685,7 @@ pub use activity::ActivityService;
 mod backup_service;
 pub use backup_service::BackupService;
 mod about;
-pub use about::AboutService;
+pub use about::{AboutService, StoreRelease};
 
 pub struct I18nService {
     shared: Arc<Shared>,
