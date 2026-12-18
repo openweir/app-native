@@ -150,6 +150,11 @@ impl Tunnel {
         Ok(())
     }
 
+    /// A mode saved during a start or reload must reach the host after that configuration.
+    pub async fn wait_for_load(&self) {
+        drop(self.core.lock.lock().await);
+    }
+
     /// Waits for pending reloads and recovers the composition when attaching to a running kernel.
     pub async fn prepare_report(&self) {
         let core = &self.core;
