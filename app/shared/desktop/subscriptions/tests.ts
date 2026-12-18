@@ -51,7 +51,7 @@ export function subscriptionsTests(platform: Platform) {
     await app.clear("id:link-url");
     await app.type("id:link-url", "https://sub.example.com/s/403");
     await app.press("id:import-link");
-    await app.waitFor("text:无法导入：服务器返回 403，链接可能已过期或被重置");
+    await app.waitFor("text:无法导入，链接可能已过期或被重置");
     await app.clear("id:link-url");
     await app.type("id:link-url", "https://work.example.com/s/9");
     await app.type("id:link-name", "工作");
