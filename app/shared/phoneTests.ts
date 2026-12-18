@@ -184,7 +184,7 @@ export function phoneTests(platform: "ios" | "android") {
     await app.drag(row, { x: -120 });
     await app.waitFor("label:Clash 配置 详情");
     await app.waitFor("label:Clash 配置 删除");
-    await app.drag(row, { x: 280 });
+    await app.drag(row, { x: 200 });
     await app.waitFor("label:Clash 配置 测速");
     await app.waitFor("label:Clash 配置 更新");
   });
@@ -337,13 +337,10 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.count("text:游戏")).toBe(0);
   });
 
-  test("checking for a template update says how it went in a notice that goes away", async () => {
+  test("a full swipe on the template plan checks for an update and says how it went in a notice that goes away", async () => {
     const app = await launch("zh-CN", { tab: 1 });
     await app.press("id:plan-row");
-    await app.drag("id:plan-default", { x: 280 });
-    await app.press("label:默认 更新");
-    await app.waitFor("text:正在检查分流模板的更新…");
-    await app.clock!.runFor(1200);
+    await app.drag("id:plan-default", { x: 340 });
     await app.waitFor("text:分流模板已是最新。");
     await app.clock!.runFor(2500);
     expect(app.count("text:分流模板已是最新。")).toBe(0);
