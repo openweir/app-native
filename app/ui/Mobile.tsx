@@ -871,13 +871,19 @@ export function FieldCell(props: {
 
 export function TextBlockCell(props: {
   label: string; value: string; placeholder?: string; onChange: (value: string) => void; divider?: boolean;
+  /** The field's least height, for text of many lines. */
+  height?: number;
+  /** Sits in the field's bottom trailing corner, such as a paste button. */
+  accessory?: JSX.Element;
 }) {
   if (android) return MaterialTextBlock(props);
   return <View class="flex-row items-start gap-4 px-4 py-2.5">
     <If when={props.divider}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <FieldLabel text={props.label} class="text-foreground text-[17px] leading-[22px]" />
-    <Input multiline class="flex-1 min-h-16 text-foreground text-[13px] font-mono" style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label} value={props.value}
+    <Input multiline class="flex-1 min-h-16 text-foreground text-[13px] font-mono" style={{ placeholderColor: token("faint"), ...(props.height ? { minHeight: props.height } : {}) }}
+      accessibilityLabel={props.label} value={props.value}
       placeholder={props.placeholder} autoCapitalize="none" autoCorrect={false} onChange={({ value }) => props.onChange(value)} />
+    <View class="absolute right-2.5 bottom-2.5">{props.accessory}</View>
   </View>;
 }
 
