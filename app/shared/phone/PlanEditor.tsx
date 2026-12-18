@@ -54,8 +54,9 @@ export interface EditorProps { back: () => void; bottom: number; choose: (reques
 
 const tileOf = (look: TileLook) => <IconTile path={look.path} tint={token(look.tint)} />;
 
-/** A rule's details, or a new rule: what it matches, where it goes, and deleting it. */
-export function RulePage(props: EditorProps & { index: number | null; prefill?: Partial<Rule> | null }) {
+/** A rule's details, or a new rule: what it matches, where it goes, and deleting it. A new rule goes
+ * just before the last one, or first with `first`. */
+export function RulePage(props: EditorProps & { index: number | null; prefill?: Partial<Rule> | null; first?: boolean }) {
   const store = planStore;
   const index = props.index;
   const fresh = index === null;
@@ -75,7 +76,7 @@ export function RulePage(props: EditorProps & { index: number | null; prefill?: 
   function save() {
     tried.set(true);
     if (ruleFault(draft())) return;
-    store.addRule({ ...draft(), value: draft().value.trim() }, !!props.prefill);
+    store.addRule({ ...draft(), value: draft().value.trim() }, !!props.first);
     props.back();
   }
   const chooseKind = () => props.choose({

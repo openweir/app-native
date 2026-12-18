@@ -6,7 +6,7 @@ import { t } from "./strings";
 
 export type Tab = "rules" | "groups";
 export type DesktopGroup = Group & { url?: string; interval?: number };
-export type RuleRequest = { index: number | null; prefill?: Partial<Rule> };
+export type RuleRequest = { index: number | null; prefill?: Partial<Rule>; first?: boolean };
 export type PlanNaming = "new" | "duplicate" | "rename";
 
 const viewed = signal<string | null>(null);

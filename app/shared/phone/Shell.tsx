@@ -96,8 +96,8 @@ export function PhoneShell(props: {
   const planId = signal("default");
   const connection = signal<ConnectionDetail | null>(null);
   const rulePrefill = signal<Partial<Rule> | null>(null);
-  const openRule = (index: number | null) => { rulePrefill.set(null); rule.set(index); nav.push("rule"); };
-  const ruleFor = (prefill: Partial<Rule>) => { rulePrefill.set(prefill); rule.set(null); nav.push("rule"); };
+  const ruleFirst = signal(false);
+  const ruleFor = (prefill: Partial<Rule>) => { rulePrefill.set(prefill); ruleFirst.set(true); rule.set(null); nav.push("rule"); };
   const openGroup = (name: string | null) => { group.set(name); nav.push("group"); };
   const namePlan = (mode: PlanNaming) => { naming.set(mode); nav.push("plan-name"); };
   const prefill = signal("");
@@ -185,7 +185,7 @@ export function PhoneShell(props: {
   };
   const fromList = (next: string) => { if (panes() && home.tab() !== 0) nav.setRoutes(["root", next]); else nav.push(next); };
   const tabPages = () => <If when={home.tab() !== 1} else={<RoutingTab bottom={bottom()} namePlan={mode => { naming.set(mode); fromList("plan-name"); }}
-    openRule={index => { rulePrefill.set(null); rule.set(index); fromList("rule"); }} ruleFor={value => { rulePrefill.set(value); rule.set(null); fromList("rule"); }}
+    openRule={index => { rulePrefill.set(null); rule.set(index); fromList("rule"); }} ruleFor={value => { rulePrefill.set(value); ruleFirst.set(false); rule.set(null); fromList("rule"); }}
     openGroup={name => { shownGroup.set(name); fromList("plan-group"); }} editGroup={name => { group.set(name); fromList("group"); }} skin={props.skin}
     openPlan={id => { planId.set(id); fromList("plan"); }} />}>
     <If when={home.tab() !== 4} else={<PhoneSubscriptions bottom={bottom()} addProvider={() => fromList("providers")}
@@ -265,7 +265,7 @@ export function PhoneShell(props: {
       if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} subscription={nodeSource()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()}
         saved={server => node.set(server)} /></NavPage>;
       if (route === "choice") return <NavPage headerVisible={false}><ChoicePage request={choice()!} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
-      if (route === "rule") return <NavPage headerVisible={false}><RulePage index={rule()} prefill={rulePrefill()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
+      if (route === "rule") return <NavPage headerVisible={false}><RulePage index={rule()} prefill={rulePrefill()} first={ruleFirst()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "source") return <NavPage headerVisible={false}><SourcePage id={source()} back={() => nav.pop()} bottom={bottom()} openEdit={() => nav.push("source-edit")}
         openOverride={scope => { override.set(scope); nav.push("override"); }} openProvider={host => { provider.set(host); nav.push("provider"); }} /></NavPage>;
       if (route === "override") return <NavPage headerVisible={false}><OverridePage scope={override()} title={overrideTitle()} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
