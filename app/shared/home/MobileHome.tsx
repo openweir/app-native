@@ -1,5 +1,5 @@
 import { type AnimatedNode, AnimatedValue, cleanup, computed, effect, platform, reduceMotion, safeArea, signal, Text, token, untracked, View } from "nsh";
-import { feel, glide, unfold } from "../../ui/feel";
+import { feel, glide, refreshed, unfold } from "../../ui/feel";
 import type { JSX } from "nsh/types";
 import { Button } from "nsh/base";
 import { Glyph } from "../../ui/Controls";
@@ -165,6 +165,7 @@ export function MobileHome(props: MobileHomeProps) {
     if (phase() === "failed") return zh.title.off;
     return zh.title[phase()];
   }
+  const titleFade = refreshed(title);
   function titleIcon() {
     if (busy()) return glyphs.spinner;
     if (on() && !direct()) return glyphs.shieldOn;
@@ -243,8 +244,8 @@ export function MobileHome(props: MobileHomeProps) {
       onLayout={({ bounds }) => statusBottom.set(bounds.origin.y + bounds.size.height)}>
       <View class="flex-row items-center gap-3 min-h-11">
         <View class="flex-1 flex-row items-center gap-2.5">
-          <View class={busy() ? "animate-spin" : ""}><Glyph path={titleIcon()} size={32} weight={2.1} color={tone()} /></View>
-          <Text class={`${android ? "text-[32px] font-medium" : "text-[34px] font-bold"} line-clamp-1 shrink`} style={{ color: tone() }} role="header" accessibilityLiveRegion="polite">{title()}</Text>
+          <View class={busy() ? "animate-spin" : ""} style={{ opacity: titleFade }}><Glyph path={titleIcon()} size={32} weight={2.1} color={tone()} /></View>
+          <Text class={`${android ? "text-[32px] font-medium" : "text-[34px] font-bold"} line-clamp-1 shrink`} style={{ color: tone(), opacity: titleFade }} role="header" accessibilityLiveRegion="polite">{title()}</Text>
         </View>
         <If when={hasProfile() && !props.lead}><RoutingButton home={props.home} onPress={() => props.nodes()} /></If>
       </View>

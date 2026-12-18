@@ -4,7 +4,7 @@ import { Button } from "nsh/base";
 import { say } from "../shared/strings/feedback";
 import { Badge } from "./Desktop";
 import { feedback, type Skin } from "./skin";
-import { glide, unfold } from "./feel";
+import { glide, refreshed, unfold } from "./feel";
 import { Flag } from "./Flag";
 import { icons } from "./tabIcons";
 
@@ -56,6 +56,7 @@ export function Action(props: { label: string; onPress: () => void; disabled?: b
 
 export function Status(props: { label: string; tone: string; skin: Skin; busy: boolean; protected: boolean; failed: boolean }) {
   const skin = props.skin;
+  const fade = refreshed(() => props.label);
   const motion = createMotion();
   effect(() => {
     if (props.busy) motion.play("spin");
@@ -70,7 +71,7 @@ export function Status(props: { label: string; tone: string; skin: Skin; busy: b
   }
   return <View class="flex-row items-center gap-2.5 self-start">
     <View style={motion.style}><Glyph path={path()} color={props.tone} size={skin.mobile ? 32 : skin.title} /></View>
-    <Text class={skin.header ? "font-extrabold" : skin.rail ? "font-bold" : "font-semibold"} style={{ color: props.tone, fontSize: skin.title }}>{props.label}</Text>
+    <Text class={skin.header ? "font-extrabold" : skin.rail ? "font-bold" : "font-semibold"} style={{ color: props.tone, fontSize: skin.title, opacity: fade }}>{props.label}</Text>
   </View>;
 }
 

@@ -2,7 +2,7 @@ import { effect, Scroll, signal, Text, token, untracked, View } from "nsh";
 import { Button as Pressable, Input } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { Flag } from "../../ui/Flag";
-import { Glyph } from "../../ui/Controls";
+import { Glyph, Turn } from "../../ui/Controls";
 import { Button, Empty, Icon, Label } from "../../ui/Desktop";
 import { paths } from "../../ui/icons";
 import { feedback, type Skin } from "../../ui/skin";
@@ -65,7 +65,7 @@ function PanelRow(props: {
 function Disclose(props: { open: boolean; name: string; onPress: () => void }) {
   return <Pressable accessibilityLabel={props.open ? zh.hideNodes(props.name) : zh.showNodes(props.name)} expanded={props.open} onPress={() => { unfold(); props.onPress(); }}
     class={`items-center justify-center rounded-md ${feedback}`} style={{ width: ICON + 8, height: ICON + 8, margin: -4 }}>
-    <Mark path={props.open ? paths.chevronDown : paths.chevronRight} />
+    <Turn open={props.open}><Mark path={paths.chevronRight} /></Turn>
   </Pressable>;
 }
 
@@ -177,7 +177,7 @@ function GroupBox(props: {
   return <If when={!props.text || found()}>
     <Box skin={props.skin}>
       <PanelRow skin={props.skin} inset={FRONT} strong title={nodeLabel(props.group.name)} detail={uses(props.group)} latency={props.group.node?.latency}
-        lead={<Mark path={props.open ? paths.chevronDown : paths.chevronRight} />} expanded={props.open} onPress={() => { unfold(); props.toggle(); }} />
+        lead={<Turn open={props.open}><Mark path={paths.chevronRight} /></Turn>} expanded={props.open} onPress={() => { unfold(); props.toggle(); }} />
       <If when={props.open}>
         <GroupMembers skin={props.skin} home={props.home} group={props.group} inset={INSET} divided text={props.text} matches={props.matches}
           choose={props.choose} chooseRegion={props.chooseRegion} chooseLone={props.chooseLone} />

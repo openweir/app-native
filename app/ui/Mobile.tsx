@@ -4,7 +4,7 @@ import type { GestureResponderEvent, JSX, PanActivation, PanEvent, ScrollRef, To
 import { say, spoken } from "../shared/strings/feedback";
 import { Chip, type ChipTone } from "./Chip";
 import { Glyph, Turn } from "./Controls";
-import { feel, glide, unfold } from "./feel";
+import { feel, glide, refreshed, unfold } from "./feel";
 import { FieldColumn, FieldLabel } from "./FieldLabel";
 import { firstRow, readableSpan } from "./span";
 export { besideFolds, contentEdges, contentSpan, firstRow, railWidth, readableSpan, readableWidth, verticalBar } from "./span";
@@ -39,7 +39,7 @@ function travel() {
 export function rowPress(press: () => void) {
   const slide = Slide();
   const moved = travel();
-  return { start: moved.start, move: moved.move, press: () => { if (!moved.took() && !slide?.slid()) press(); } };
+  return { start: moved.start, move: moved.move, press: () => { if (!moved.took() && !tookShut() && !slide?.slid()) press(); } };
 }
 
 /** A row's system menu. The menu draws its trigger in a tree of its own, so the row's slide goes in with it. */
@@ -207,6 +207,7 @@ export function CardAction(props: {
 }) {
   if (android) return MaterialAction(props);
   const motion = createMotion();
+  const fade = refreshed(() => props.label);
   effect(() => {
     if (props.busy) motion.play("spin");
     else motion.reset();
@@ -222,7 +223,7 @@ export function CardAction(props: {
         <Glyph path={props.busy ? glyphs.spinner : props.icon!} size={18} weight={2.2} color={token(color())} />
       </View>
     </If>
-    <Text class={`${text()} text-[17px] font-semibold shrink`} style={{ numberOfLines: 1 }} adjustsFontSizeToFit minimumFontScale={0.6}>{props.label}</Text>
+    <Text class={`${text()} text-[17px] font-semibold shrink`} style={{ numberOfLines: 1, opacity: fade }} adjustsFontSizeToFit minimumFontScale={0.6}>{props.label}</Text>
     <If when={props.trailing}><Text class={`${text()} text-[17px] font-medium shrink-0`}>{props.trailing!}</Text></If>
   </Button>;
 }
@@ -615,7 +616,7 @@ export function createDragOrder(options: { height: number; count: () => number; 
       return {
         handlers: { ...pan.panHandlers, onTouchStartCapture: (e: GestureResponderEvent) => { held = false; moved.start(e); },
           onTouchMoveCapture: moved.move } as TouchProps,
-        press: (open: () => void) => { if (!moved.took() && !held) open(); },
+        press: (open: () => void) => { if (!moved.took() && !tookShut() && !held) open(); },
         lift: () => {
           held = true;
           granted = false;
@@ -636,6 +637,11 @@ const swipeTints = { gray: "bg-tile-gray", blue: "bg-tile-blue", orange: "bg-til
 
 /** The row whose actions are uncovered: one at a time, as in an iOS list. */
 let openRow: { close: () => void } | null = null;
+/** Whether the touch going on began while a row stood open elsewhere: as on iOS, it only shuts that row. */
+let shutting = false;
+/** For a page's root, on every touch that reaches it: a touch outside the open row shuts the row, and is no press. */
+export function shutSwipe() { shutting = openRow !== null; openRow?.close(); }
+function tookShut() { const was = shutting; shutting = false; return was; }
 
 /** A row of a group that slides aside to uncover full-height buttons, as an iOS list's swipe actions: `more` and
  * `remove` at its end, `lead` at its start. The row follows the finger on the UI thread; a release settles open or
@@ -651,6 +657,8 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
   const revealed = signal(false);
   const width = signal(0);
   let slid = false;
+  /** Whether this touch began on the row standing open, and whether it has dragged it since. */
+  let opened = false, panned = false;
   const across = () => width() || 390;
   const end = () => trailing() * action;
   const start = () => leading() * action;
@@ -677,6 +685,12 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
     else if (openRow === me) openRow = null;
     void glide(drag, to, "release", velocity)
       .then(({ finished }) => { if (finished && rest() === 0) revealed.set(false); });
+  }
+  /** After the finger lifts, once the drag's own events (which come later than the touch's) are in: a tap on the open
+   * row shuts it; a touch that moved nothing hides the buttons again. */
+  function lifted() {
+    if (opened && !panned) settle(0);
+    else if (!slid && rest() === 0) revealed.set(false);
   }
   const remove = () => { feel.tap("rigid"); settle(0); props.remove?.(); };
   /** How far the first `lead` button is from its place at the row's start: it ends at its share of the uncovered
@@ -709,7 +723,8 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
     </Button>
   </>;
   return <If when={trailing() + leading() > 0} else={props.children}>
-    <View class={`flex-row overflow-hidden ${props.class ?? ""}`} onLayout={({ bounds }) => width.set(bounds.size.width)}>
+    <View class={`flex-row overflow-hidden ${props.class ?? ""}`} onLayout={({ bounds }) => width.set(bounds.size.width)}
+      onTouchStart={(e) => { if (openRow === me) e.stopPropagation(); }}>
       <If when={revealed()}>
         <Each of={(props.lead ?? []).slice(1)}>{(item, index) =>
           <View class="absolute top-0 bottom-0 left-0" style={{ width: action, left: (index() + 1) * action, translate: [shown.sub(start()).mul((index() + 1) / leading()), 0] }}>
@@ -739,10 +754,15 @@ export function SwipeRow(props: { remove?: () => void; label?: string; more?: Sw
       </If>
       <View class={`flex-1 ${props.row ? "flex-row" : ""} ${rowSurface()}`} style={{ translate: [shown, 0] }}
         pan={{ x: drag }} panActivation={activation()} onPanEnd={release}
-        onPanStart={() => { slid = true; revealed.set(true); }}
-        onTouchStartCapture={() => { slid = rest() !== 0; revealed.set(true); if (openRow && openRow !== me) openRow.close(); if (slid) settle(0); }}
-        onTouchEnd={() => { if (!slid && rest() === 0) revealed.set(false); }}
-        onTouchCancel={() => setTimeout(() => { if (!slid && rest() === 0) revealed.set(false); }, 100)}>
+        onPanStart={() => { slid = true; panned = true; revealed.set(true); }}
+        onTouchStartCapture={() => {
+          opened = rest() !== 0; panned = false;
+          const other = openRow !== null && openRow !== me;
+          if (other) openRow!.close();
+          slid = opened || other;
+          revealed.set(true);
+        }}
+        onTouchEnd={() => setTimeout(lifted, 100)} onTouchCancel={() => setTimeout(lifted, 100)}>
         <Slide.Provider value={{ x: shown, slid: () => slid }}>{props.children}</Slide.Provider>
       </View>
     </View>
