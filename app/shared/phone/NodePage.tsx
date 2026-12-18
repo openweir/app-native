@@ -191,7 +191,7 @@ export function NodeDetailPage(props: { server: Node; subscription: string; back
           tile={<IconTile path={glyphs.shield} tint={token("tile-indigo")} size={tile} />} />
         <Cell title={words.region} note={`${node().region.name} · ${words.detected}`} divider tile={<IconTile path={glyphs.globe} tint={token("tile-blue")} size={tile} />} />
         <Cell title={words.latency} note={tested()} divider tile={<IconTile path={glyphs.pulse} tint={token("tile-green")} size={tile} />}
-          trailing={<If when={!business() || !manual || isUsed(key)}><ActionText testID="test-node" label={words.test} disabled={measuring()} onPress={() => void test()} /></If>} />
+          trailing={<ActionText testID="test-node" label={words.test} disabled={measuring()} onPress={() => void test()} />} />
       </Group>
       <If when={groups().length}>
         <Group card class="mb-3">
