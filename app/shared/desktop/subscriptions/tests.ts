@@ -155,7 +155,7 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitUntil(() => name(app, "id:node-provider:Example Cloud:0-6").includes("超时"));
   });
 
-  test("subscriptions: a row's chevron lists every node, then its details", async () => {
+  test("subscriptions: a row's chevron lists every node, and its info button opens its details", async () => {
     const app = await launch(platform);
     await show(app);
     expect(app.count("id:node-source:main-0")).toBe(0);
@@ -163,7 +163,7 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:node-source:main-0");
     expect(app.accessibility("id:source-main-nodes")?.expanded).toBe(true);
     await app.waitFor("id:node-source:main-23");
-    await app.press("id:details-source:main");
+    await app.press("id:source-main-info");
     await app.waitFor("id:source-page");
     await app.press("id:node-source:main-0");
     await app.waitFor("id:node-page");

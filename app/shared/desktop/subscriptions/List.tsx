@@ -46,7 +46,7 @@ function Refresh(props: { id?: string; label: string; busy: boolean; onPress: ()
   </If>;
 }
 
-export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; count: number; nodes?: Node[]; open?: () => void }) {
+export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; count: number; nodes?: Node[] }) {
   const list = () => props.nodes ?? byLatency(nodesOf(props.subscription, props.count));
   return <>
     <Each of={list()} key={node => node.name}>{(node, index) =>
@@ -56,10 +56,6 @@ export function NodeRows(props: { ui: SubscriptionsUi; subscription: string; cou
         leading={<Flag code={node().region.code} size={18} />} trailing={<Latency value={node().latency} />}
         onPress={node().editable === false ? undefined : () => props.ui.nav.push("node", nodeRoute(props.subscription, node().name))} />
     }</Each>
-    <If when={props.open}>
-      <ItemRow nested lane strong={false} id={`details-${props.subscription}`} title={words.detailsRow} chevron onPress={() => props.open!()}
-        leading={<Icon name="info" size={os === "macos" ? 14 : 16} tone="muted" />} />
-    </If>
   </>;
 }
 
@@ -174,9 +170,10 @@ function Subscription(props: {
         <If when={props.update}>
           <Refresh id={`${props.id}-update`} label={s.join([s.update, props.title])} busy={props.updating} onPress={() => props.update!()} />
         </If>
+        <IconButton id={`${props.id}-info`} label={s.join([props.title, s.details])} icon="info" tone="primary" size={os === "macos" ? 22 : undefined} onPress={() => props.details()} />
         <Used on={inUse()} />
       </>} />
-    <If when={open()}><NodeRows ui={ui} subscription={props.keyName} count={props.count} open={props.details} /></If>
+    <If when={open()}><NodeRows ui={ui} subscription={props.keyName} count={props.count} /></If>
   </>;
 }
 

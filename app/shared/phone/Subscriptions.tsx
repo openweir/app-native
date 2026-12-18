@@ -115,7 +115,7 @@ export function PhoneSubscriptions(props: {
   }
   const details = (key: string, title: string) => opening(title, () => props.openSource(key.startsWith("source:") ? key.slice(7) : key));
 
-  function Nodes(p: { keyName: string; count: number; title: string }) {
+  function Nodes(p: { keyName: string; count: number }) {
     const list = () => byLatency(nodesOf(p.keyName, p.count));
     return <>
       <Each of={list()} key={node => node.name}>{(node, index) =>
@@ -124,8 +124,6 @@ export function PhoneSubscriptions(props: {
           trailing={<Latency value={node().latency} timeout={home.timeout} size={15} />}
           onPress={node().editable === false ? undefined : () => props.inspect(node(), p.keyName)} />
       }</Each>
-      <Cell testID="subscription-details" title={words.detailsRow} divider chevron onPress={() => details(p.keyName, p.title)}
-        tile={<IconTile path={glyphs.info} tint={token("tile-blue")} size={tile} />} />
     </>;
   }
 
@@ -156,10 +154,13 @@ export function PhoneSubscriptions(props: {
           label={[p.item.title, words.nodes(p.item.nodes ?? 0), line().text].filter(Boolean).join(say(["，", ", "]))}
           selected={isUsed(key())} onPress={() => { feel.select(); useProfile(key()); }}
           tile={<Expander testID={`expand-${key()}`} open={open().includes(key())} label={open().includes(key()) ? t.collapse : t.expand} onPress={() => flip(open, key())} />}
-          trailing={<TrailButton label={`${t.update} ${p.item.title}`} path={glyphs.refresh} spinning={!!plan()?.updating} onPress={update} />}
+          trailing={<>
+            <TrailButton label={`${t.update} ${p.item.title}`} path={glyphs.refresh} spinning={!!plan()?.updating} onPress={update} />
+            <TrailButton testID={`details-${key()}`} label={`${p.item.title} ${home.details}`} path={glyphs.info} onPress={() => details(key(), p.item.title)} />
+          </>}
           mark={<Mark on={isUsed(key())} />} />
       } />
-      <If when={open().includes(key())}><Nodes keyName={key()} count={p.item.nodes ?? 0} title={p.item.title} /></If>
+      <If when={open().includes(key())}><Nodes keyName={key()} count={p.item.nodes ?? 0} /></If>
     </>;
   }
 
@@ -221,13 +222,16 @@ export function PhoneSubscriptions(props: {
             label={[sourceTitle(row()), words.nodes(row().nodes), line().text].filter(Boolean).join(say(["，", ", "]))}
             selected={isUsed(key())} onPress={usable() ? () => { feel.select(); useProfile(key()); } : () => details(key(), sourceTitle(row()))}
             tile={<Expander testID={`expand-${key()}`} open={open().includes(key())} label={open().includes(key()) ? t.collapse : t.expand} onPress={() => flip(open, key())} />}
-            trailing={<If when={link()}>
-              <TrailButton label={`${t.update} ${sourceTitle(row())}`} path={glyphs.refresh} spinning={busy()} onPress={() => void store.update(row())} />
-            </If>}
+            trailing={<>
+              <If when={link()}>
+                <TrailButton label={`${t.update} ${sourceTitle(row())}`} path={glyphs.refresh} spinning={busy()} onPress={() => void store.update(row())} />
+              </If>
+              <TrailButton testID={`details-${key()}`} label={`${sourceTitle(row())} ${home.details}`} path={glyphs.info} onPress={() => details(key(), sourceTitle(row()))} />
+            </>}
             mark={<Mark on={isUsed(key())} />} />
         </SwipeRow>
       } />
-      <If when={open().includes(key())}><Nodes keyName={key()} count={row().nodes} title={sourceTitle(row())} /></If>
+      <If when={open().includes(key())}><Nodes keyName={key()} count={row().nodes} /></If>
     </Group>;
   }
 

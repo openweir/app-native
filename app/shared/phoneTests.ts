@@ -144,12 +144,12 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-01.example.net");
   });
 
-  test("a subscription's row expands every node in place, then opens its details", async () => {
+  test("a subscription's row expands every node in place, and its info button opens its details", async () => {
     const app = await launch("zh-CN", { tab: 4 });
-    expect(app.count("id:subscription-details")).toBe(0);
+    expect(app.count("id:node-source:main-0")).toBe(0);
     await app.press("id:expand-source:main");
     await app.waitFor("id:node-source:main-23");
-    await app.press("id:subscription-details");
+    await app.press("id:details-source:main");
     await app.waitFor("id:delete-subscription");
     await app.waitFor("id:update-now");
   });
