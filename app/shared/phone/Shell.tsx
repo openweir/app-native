@@ -2,11 +2,12 @@ import { AnimatedValue, cleanup, colorScheme, computed, effect, host, platform, 
 import { tunnelStore } from "../state/tunnel";
 import { diagnosticsStore } from "../state/diagnostics";
 import { chosenProfile, hasProfile, profiles, useProfile } from "../home/profiles";
-import { readLink } from "../links";
+import { readLink, tunnelStep } from "../links";
+import { linkWords } from "../strings/links";
 import { createNavStack, NavPage as SystemPage, NavStack } from "nsh/base";
 import { Icon, TabBar } from "nsh/mobile";
 import { icons } from "../../ui/Controls";
-import { ChoicePage, contentSpan, DetailRoot, GlassTabs, railWidth, shutSwipe, verticalBar, type Choice, type NavItem } from "../../ui/Mobile";
+import { ChoicePage, ConfirmSheet, contentSpan, glyphs, DetailRoot, GlassTabs, railWidth, shutSwipe, verticalBar, type Choice, type NavItem } from "../../ui/Mobile";
 import type { Skin } from "../../ui/skin";
 import { MobileHome } from "../home/MobileHome";
 import { MobileNodes, NodeGroupPage } from "../home/MobileNodes";
@@ -105,14 +106,18 @@ export function PhoneShell(props: {
   const openAdd = (value?: string) => { prefill.set(value ?? ""); nav.push("add"); };
   const openNodes = (value?: string) => { prefill.set(value ?? ""); nav.push("nodes-import"); };
   const choose = (request: Choice) => { choice.set(request); nav.push("choice"); };
+  const tunnelOn = () => home.phase() === "on" || home.phase() === "connecting";
+  const stopAsked = signal(false);
+  effect(() => { if (!tunnelOn()) stopAsked.set(false); });
   function follow(text: string) {
     const link = readLink(text);
     if (!link) return;
     if (link.kind === "install") { home.tab.set(4); nav.popToRoot(); openAdd(link.url); }
     else if (link.kind === "provider") { home.tab.set(4); nav.popToRoot(); nav.push("providers"); }
     else {
-      const on = home.phase() === "on" || home.phase() === "connecting";
-      if (link.kind === "toggle" || (link.kind === "connect") !== on) home.activate();
+      const step = tunnelStep(link.kind, tunnelOn());
+      if (step === "connect") home.activate();
+      else if (step === "disconnect") stopAsked.set(true);
     }
   }
   cleanup(UrlScheme.on("open", ({ url }) => follow(url)));
@@ -132,7 +137,7 @@ export function PhoneShell(props: {
       if (now.phase !== "on") since = null;
       host.post("status", { ...now, since });
     });
-    cleanup(host.on<{ action: "connect" | "disconnect" | "toggle" }>("tunnel-action", data => follow(`openweir://${data.action}`)));
+    cleanup(host.on<{ action: "connect" | "disconnect" | "toggle" }>("tunnel-action", data => { if (tunnelStep(data.action, tunnelOn())) home.activate(); }));
     cleanup(host.on<{ mode: "smart" | "global" | "direct" }>("set-mode", data => home.mode.set(data.mode)));
     cleanup(host.on<{ title: string }>("use-subscription", data => {
       const found = profiles().find(item => item.title === data.title);
@@ -321,5 +326,8 @@ export function PhoneShell(props: {
       </View>
     </If>
     <UpdatePrompt />
+    <ConfirmSheet open={stopAsked()} title={linkWords.stopTitle} message={linkWords.stopNote} icon={glyphs.shieldOff}
+      confirm={linkWords.stop} cancel={linkWords.keep} onClose={() => stopAsked.set(false)}
+      onConfirm={() => { stopAsked.set(false); if (tunnelOn()) home.activate(); }} />
   </View>;
 }

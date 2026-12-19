@@ -11,6 +11,26 @@ export function phoneTests(platform: "ios" | "android") {
     safeArea: { top: platform === "ios" ? 54 : 24, bottom: platform === "ios" ? 34 : 24, left: 0, right: 0 },
     locale, clock: {}, colorScheme: "light", host: { params: { samples: true, ...params } } });
 
+  test("a link connects at once but asks before it disconnects", async () => {
+    const app = await launch();
+    await app.clock!.runFor(300);
+    await app.openWithUrl("openweir://connect");
+    await app.clock!.runFor(1200);
+    expect(app.texts()).toContain(zh.title.on);
+    await app.openWithUrl("openweir://disconnect");
+    await app.waitFor("text:断开 OpenWeir？");
+    await app.press("label:保持连接");
+    await app.clock!.runFor(500);
+    expect(app.shows("text:断开 OpenWeir？")).toBe(false);
+    expect(app.texts()).toContain(zh.title.on);
+    await app.openWithUrl("openweir://toggle");
+    await app.waitFor("text:断开 OpenWeir？");
+    await app.press("id:confirm-sheet-confirm");
+    await app.clock!.runFor(1200);
+    expect(app.texts()).toContain(zh.title.off);
+    expect(app.shows("text:断开 OpenWeir？")).toBe(false);
+  });
+
   test("关于's 检查更新 offers the new version with its notes; 稍后 puts it away and 跳过这个版本 skips it", async () => {
     const app = await launch("zh-CN", { tab: 5 });
     await app.clock!.runFor(300);

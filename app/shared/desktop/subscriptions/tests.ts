@@ -1,4 +1,5 @@
 import { expect, open, test, type App, type Platform } from "nsh/test";
+import { homeStrings } from "../../zh";
 
 export const launch = (platform: Platform, params: Record<string, unknown> = {}, options: { urlScheme?: string; clipboard?: string } = {}) => open("./App.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "dark", host: { params: { samples: true, ...params } }, ...options,
@@ -424,5 +425,21 @@ export function subscriptionsTests(platform: Platform) {
     await app.openWithUrl("openweir://provider?url=https%3A%2F%2Fpanel.example.com");
     await app.waitFor("id:sign-in-page");
     await app.waitFor("id:sign-in-email");
+  });
+
+  test("links: a link connects at once but asks before it disconnects", async () => {
+    const app = await launch(platform);
+    await app.clock!.runFor(300);
+    await app.openWithUrl("openweir://connect");
+    await app.waitFor(`text:${homeStrings.zh.title.on}`);
+    const asked: string[] = [];
+    app.onDialog(dialog => { asked.push(dialog.title ?? ""); return "取消"; });
+    await app.openWithUrl("openweir://disconnect");
+    await app.clock!.runFor(500);
+    expect(app.texts()).toContain(homeStrings.zh.title.on);
+    app.onDialog(dialog => { asked.push(dialog.title ?? ""); return "断开"; });
+    await app.openWithUrl("openweir://toggle");
+    await app.waitFor(`text:${homeStrings.zh.title.off}`);
+    expect(asked).toEqual(["断开 OpenWeir？", "断开 OpenWeir？"]);
   });
 }

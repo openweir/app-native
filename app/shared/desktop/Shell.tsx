@@ -5,9 +5,11 @@ import { os, setSwitchWords } from "../../ui/Desktop";
 import type { Skin } from "../../ui/skin";
 import { Home } from "../Home";
 import { listenForDesktopLaunches } from "../desktopLaunch";
-import { readLink } from "../links";
+import { readLink, tunnelStep } from "../links";
+import { linkWords } from "../strings/links";
+import { confirmAction } from "../../ui/Feedback";
 import { business } from "../live";
-import { chooseLanguage } from "../strings/feedback";
+import { chooseLanguage, language } from "../strings/feedback";
 import { zh } from "../zh";
 import { ActivityTab } from "./activity";
 import { Gallery } from "./Gallery";
@@ -161,8 +163,14 @@ export function useSystem(app: DesktopApp) {
     if (link.kind === "install") { app.pending.set({ kind: "import", url: link.url, name: link.name }); app.go(4); show(); }
     else if (link.kind === "provider") { app.pending.set({ kind: "provider", url: link.url }); app.go(4); show(); }
     else {
-      const on = home.phase() === "on" || home.phase() === "connecting";
-      if (link.kind === "toggle" || (link.kind === "connect") !== on) home.activate();
+      const on = () => home.phase() === "on" || home.phase() === "connecting";
+      const step = tunnelStep(link.kind, on());
+      if (step === "connect") home.activate();
+      else if (step === "disconnect") {
+        show();
+        void confirmAction(language(), linkWords.stopTitle, linkWords.stopNote, linkWords.stop, false)
+          .then(yes => { if (yes && on()) home.activate(); });
+      }
     }
   }
   listenForDesktopLaunches(follow, paths => {

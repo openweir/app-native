@@ -236,7 +236,7 @@ export function MaterialDialog(props: {
           <View class="flex-1 flex-row -ml-3"><MaterialTextButton label={props.neutral!.label} onPress={() => props.neutral!.onPress()} /></View>
         </If>
         <MaterialTextButton label={props.cancel ?? say(words.cancel)} onPress={props.onClose} />
-        <MaterialTextButton label={props.confirm} busy={props.busy} tone={props.destructive ? "danger" : "primary"} onPress={props.onConfirm} />
+        <MaterialTextButton testID="confirm-sheet-confirm" label={props.confirm} busy={props.busy} tone={props.destructive ? "danger" : "primary"} onPress={props.onConfirm} />
       </View>
     </Surface.Provider>
   </Dialog>;

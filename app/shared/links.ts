@@ -24,3 +24,10 @@ export function readLink(text: string): Link | null {
   if (action === "connect" || action === "disconnect" || action === "toggle") return { kind: action };
   return null;
 }
+
+export type TunnelStep = "connect" | "disconnect";
+
+export function tunnelStep(kind: "connect" | "disconnect" | "toggle", on: boolean): TunnelStep | null {
+  const want = kind === "toggle" ? !on : kind === "connect";
+  return want === on ? null : want ? "connect" : "disconnect";
+}
