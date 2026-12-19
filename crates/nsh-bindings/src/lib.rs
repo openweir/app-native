@@ -1779,7 +1779,7 @@ impl Backup {
 pub struct About;
 static BUNDLED: std::sync::OnceLock<Versions> = std::sync::OnceLock::new();
 
-pub fn install_versions(versions: Versions) -> Result<(), Failure> {
+pub fn install_versions(versions: Versions) -> Result<(), String> {
     BUNDLED
         .set(versions)
         .map_err(|_| "already_installed".into())
