@@ -121,7 +121,7 @@ export function errorText(error: unknown): string {
   const code = codeOf(error);
   if (!api) return app?.message || code;
   let text = "";
-  try { text = api.I18n.errorText({ code, message: app?.message ?? code, retryable: app?.retryable ?? false, retryAfterS: app?.retryAfterS ?? null }); }
+  try { text = api.I18n.errorText({ code, message: app?.message ?? code, retryable: app?.retryable ?? false, retryAfterS: app?.retryAfterS ?? null, args: app?.args ?? null }); }
   catch (failure) { console.error(`errorText(${code}): ${String(failure)}`); }
   return text && text !== code ? text : `${say(unfinished)}${say(open)}${code}${say(close)}`;
 }

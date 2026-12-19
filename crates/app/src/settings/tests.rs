@@ -30,6 +30,7 @@ impl Host {
                 code,
                 message: "the desktop keeps no proxy settings OpenWeir can set".into(),
                 retryable: false,
+                args: Default::default(),
             });
         }
         Ok(())

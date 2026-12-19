@@ -13,7 +13,7 @@ pub struct Services {
 }
 
 static SERVICES: OnceLock<Services> = OnceLock::new();
-pub fn install_services(_services: Services) -> Result<(), String> {
+pub fn install_services(_services: Services) -> Result<(), Failure> {
     Ok(())
 }
 impl From<app::Mode> for Mode {
@@ -36,7 +36,7 @@ impl From<Mode> for app::Mode {
     }
 }
 
-pub(super) fn services() -> Result<&'static Services, String> {
+pub(super) fn services() -> Result<&'static Services, Failure> {
     let app = app::App::try_global().ok_or("unavailable")?;
     Ok(SERVICES.get_or_init(|| {
         let (runtime, library) = app.binding_handles();
@@ -88,12 +88,7 @@ impl From<&app::TunnelState> for TunnelState {
                 up: state.history.up.map(|sample| sample as f64).into(),
                 down: state.history.down.map(|sample| sample as f64).into(),
             },
-            last_error: state.last_error.as_ref().map(|error| AppError {
-                code: error.code.clone(),
-                message: error.code.clone(),
-                retryable: error.retryable,
-                retry_after_s: error.retry_after_s,
-            }),
+            last_error: state.last_error.as_ref().map(AppError::from),
         }
     }
 }
@@ -103,7 +98,7 @@ pub(super) async fn run<
     Task: Future<Output = Result<Output, app::AppError>> + Send + 'static,
 >(
     command: impl FnOnce(&'static Services) -> Task,
-) -> Result<Output, String> {
+) -> Result<Output, Failure> {
     let host = services()?;
     host.runtime
         .spawn(command(host))
@@ -115,7 +110,7 @@ pub(super) async fn run<
                 "internal_error"
             }
         })?
-        .map_err(|error| error.code)
+        .map_err(Failure::from)
 }
 
 pub(super) fn bridge<Input: 'static, Output: PartialEq + 'static>(
@@ -196,7 +191,7 @@ pub(super) enum Command {
     Refresh,
 }
 
-pub(super) async fn tunnel(command: Command) -> Result<(), String> {
+pub(super) async fn tunnel(command: Command) -> Result<(), Failure> {
     let app = live::app().ok_or("unavailable")?;
     let tunnel = &app.tunnel;
     match command {
@@ -209,5 +204,5 @@ pub(super) async fn tunnel(command: Command) -> Result<(), String> {
         Command::Deactivate => tunnel.deactivate_extension().await,
         Command::Refresh => tunnel.refresh().await,
     }
-    .map_err(live::code)
+    .map_err(Failure::from)
 }

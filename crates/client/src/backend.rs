@@ -30,6 +30,7 @@ pub trait KernelBackend: Send + Sync + 'static {
             code: ErrorCode::UnsupportedMethod,
             message: "fetch_via is not supported by this backend".into(),
             retryable: false,
+            args: Default::default(),
         })
     }
     async fn test_delay(
@@ -54,6 +55,7 @@ pub trait KernelBackend: Send + Sync + 'static {
             code: ErrorCode::UnsupportedMethod,
             message: "claim is not supported by this backend".into(),
             retryable: false,
+            args: Default::default(),
         })
     }
     async fn take_over(&self, _helper: &dyn ElevatedHelper) -> Result<(), KernelError> {
@@ -61,6 +63,7 @@ pub trait KernelBackend: Send + Sync + 'static {
             code: ErrorCode::UnsupportedMethod,
             message: "take_over is not supported by this backend".into(),
             retryable: false,
+            args: Default::default(),
         })
     }
     async fn extension_active(&self, _activate: bool) -> Result<bool, KernelError> {
@@ -68,6 +71,7 @@ pub trait KernelBackend: Send + Sync + 'static {
             code: ErrorCode::UnsupportedMethod,
             message: "No system extension".into(),
             retryable: false,
+            args: Default::default(),
         })
     }
     async fn deactivate_extension(&self, _timeout: Duration) -> Result<(), KernelError> {
@@ -75,6 +79,7 @@ pub trait KernelBackend: Send + Sync + 'static {
             code: ErrorCode::UnsupportedMethod,
             message: "deactivate_extension is not supported by this backend".into(),
             retryable: false,
+            args: Default::default(),
         })
     }
     fn routing(&self) -> Option<&dyn RoutingBackend> {

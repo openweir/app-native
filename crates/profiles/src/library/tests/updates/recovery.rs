@@ -187,6 +187,7 @@ async fn deferred_import_keeps_the_plan_after_a_failed_start() {
             code: client::ErrorCode::ApplyFailed,
             message: String::new(),
             retryable: false,
+            args: Default::default(),
         },
     );
     assert!(scene.kernel.start(&config).await.is_err());
@@ -220,6 +221,7 @@ async fn failed_profile_edit_keeps_the_original_name() {
             code: client::ErrorCode::InvalidConfig,
             message: String::new(),
             retryable: false,
+            args: Default::default(),
         },
     );
     let result = scene

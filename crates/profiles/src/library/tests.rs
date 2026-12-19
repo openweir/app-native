@@ -706,6 +706,7 @@ async fn refused_pool_change_preserves_report_and_membership() {
             code: client::ErrorCode::Other("future_error".into()),
             message: String::new(),
             retryable: false,
+            args: Default::default(),
         },
     );
     let error = scene

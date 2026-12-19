@@ -10,6 +10,7 @@ impl AppError {
             message: message.into(),
             retryable,
             retry_after_s: None,
+            args: i18n::Args::new(),
         }
     }
 }
@@ -24,7 +25,10 @@ impl std::error::Error for AppError {}
 
 impl From<client::KernelError> for AppError {
     fn from(error: client::KernelError) -> Self {
-        Self::new(error.code(), &error.message, error.retryable)
+        Self {
+            args: error.args.clone(),
+            ..Self::new(error.code(), &error.message, error.retryable)
+        }
     }
 }
 
@@ -44,7 +48,10 @@ impl From<ProfileError> for AppError {
                 | ProfileCode::ConnectionClosed
                 | ProfileCode::ExtensionBusy
         );
-        Self::new(error.code(), &error.message, retryable)
+        Self {
+            args: error.args.clone(),
+            ..Self::new(error.code(), &error.message, retryable)
+        }
     }
 }
 

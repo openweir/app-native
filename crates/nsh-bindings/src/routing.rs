@@ -67,7 +67,7 @@ pub struct Routing;
 #[module]
 impl Routing {
     /// List the running core's rules in order; none while it is stopped.
-    pub async fn rules() -> Result<Vec<KernelRule>, String> {
+    pub async fn rules() -> Result<Vec<KernelRule>, Failure> {
         run(|host| async move {
             let rules = host.library.tunnel.rules().await?;
             Ok(rules
@@ -85,7 +85,7 @@ impl Routing {
 
     /// Ask the kernel which rule of the active configuration a destination meets (a domain or an
     /// address; port 0 is 443; network "tcp" or "udp").
-    pub async fn test(host: String, port: f64, network: String) -> Result<RuleTest, String> {
+    pub async fn test(host: String, port: f64, network: String) -> Result<RuleTest, Failure> {
         if !port.is_finite() || port.fract() != 0.0 || !(0.0..=65535.0).contains(&port) {
             return Err("invalid_input".into());
         }
@@ -164,7 +164,7 @@ impl Networks {
         via: String,
         protocol: String,
         reset: bool,
-    ) -> Result<WarpRegistration, String> {
+    ) -> Result<WarpRegistration, Failure> {
         run(|host| async move {
             let tunnel = &host.library.tunnel;
             let (device, time) = tunnel.register_warp(&via, &protocol, reset).await?;
@@ -182,7 +182,7 @@ impl Networks {
         via: String,
         countries: Vec<String>,
         count: f64,
-    ) -> Result<Vec<GateServer>, String> {
+    ) -> Result<Vec<GateServer>, Failure> {
         if !(1.0..=10.0).contains(&count) || count.fract() != 0.0 {
             return Err("invalid_input".into());
         }
@@ -205,12 +205,12 @@ impl Networks {
     }
 
     /// Erase local exit credentials and server configurations.
-    pub async fn forget_exits() -> Result<(), String> {
+    pub async fn forget_exits() -> Result<(), Failure> {
         run(|host| async move { Ok(host.library.tunnel.forget_exits().await?) }).await
     }
 
     /// Read the running configuration's mesh networks; none while it is stopped.
-    pub async fn status() -> Result<Vec<MeshNetwork>, String> {
+    pub async fn status() -> Result<Vec<MeshNetwork>, Failure> {
         run(|host| async move {
             let list = host.library.tunnel.mesh_status().await?;
             Ok(list
@@ -239,7 +239,7 @@ impl Networks {
     }
 
     /// Get the sign-in page of a network that asks for one.
-    pub async fn login(name: String) -> Result<String, String> {
+    pub async fn login(name: String) -> Result<String, Failure> {
         run(|host| async move { Ok(host.library.tunnel.login_mesh(&name).await?) }).await
     }
 }
@@ -250,15 +250,15 @@ pub struct Plans;
 #[module]
 impl Plans {
     /// Read plans with source and readOnly metadata, and the current plan id.
-    pub async fn list() -> Result<String, String> {
+    pub async fn list() -> Result<String, Failure> {
         run(move |host| async move { Ok(host.library.profiles.list_plans().await?) }).await
     }
     /// Read a plan.
-    pub async fn get(id: String) -> Result<String, String> {
+    pub async fn get(id: String) -> Result<String, Failure> {
         run(move |host| async move { Ok(host.library.profiles.get_plan(&id).await?) }).await
     }
     /// Create from the template with an empty source, use ":blank" for just the catch-all, or copy a plan by id; an empty icon keeps the copied plan's.
-    pub async fn create(name: String, source: String, icon: String) -> Result<String, String> {
+    pub async fn create(name: String, source: String, icon: String) -> Result<String, Failure> {
         run(move |host| async move {
             Ok(host
                 .library
@@ -269,21 +269,21 @@ impl Plans {
         .await
     }
     /// Save plan edits.
-    pub async fn update(id: String, document: String) -> Result<(), String> {
+    pub async fn update(id: String, document: String) -> Result<(), Failure> {
         run(move |host| async move { Ok(host.library.profiles.update_plan(&id, &document).await?) })
             .await
     }
     /// Delete a user plan.
-    pub async fn delete(id: String) -> Result<(), String> {
+    pub async fn delete(id: String) -> Result<(), Failure> {
         run(move |host| async move { Ok(host.library.profiles.delete_plan(&id).await?) }).await
     }
     /// Select a plan and its sources. The legacy subscription alias uses the active source’s plan.
-    pub async fn use_plan(id: String, sources: Vec<String>) -> Result<(), String> {
+    pub async fn use_plan(id: String, sources: Vec<String>) -> Result<(), Failure> {
         run(move |host| async move { Ok(host.library.profiles.use_plan(&id, &sources).await?) })
             .await
     }
     /// Restore the bundled default.
-    pub async fn restore() -> Result<(), String> {
+    pub async fn restore() -> Result<(), Failure> {
         run(move |host| async move { Ok(host.library.profiles.restore_plan().await?) }).await
     }
 }

@@ -74,6 +74,7 @@ fn invalid(message: &str) -> TransportError {
         code: ErrorCode::OperationFailed,
         message: message.into(),
         retryable: false,
+        args: Default::default(),
     })
 }
 fn name(id: &str) -> ResultOf<CString> {
@@ -134,6 +135,7 @@ impl Bindings {
             code,
             retryable,
             message: error.text().unwrap_or("manager operation failed").into(),
+            args: Default::default(),
         }))
     }
     fn bytes(

@@ -7,6 +7,8 @@ mod views;
 use bridge::{Command, bridge, run, services, tunnel};
 pub use bridge::{Services, install_services};
 pub use ffi;
+pub use live::Failure;
+use nsh_core::element::{IntoThrown, JsError, Thrown};
 use nsh_core::prelude::{
     Callback, Instance, JsObject, PropEnum, Registry, Signal, Stop, class, module, native_module,
 };
@@ -292,6 +294,8 @@ pub struct AppError {
     pub message: String,
     pub retryable: bool,
     pub retry_after_s: Option<f64>,
+    /// The values the code's text names (`count`, `limit`).
+    pub args: Option<std::collections::BTreeMap<String, String>>,
 }
 
 mirror! {
@@ -828,52 +832,52 @@ impl Tunnel {
     }
 
     /// Start the active configuration.
-    pub async fn connect() -> Result<(), String> {
+    pub async fn connect() -> Result<(), Failure> {
         tunnel(Command::Start).await
     }
 
     /// Stop the tunnel.
-    pub async fn disconnect() -> Result<(), String> {
+    pub async fn disconnect() -> Result<(), Failure> {
         tunnel(Command::Stop).await
     }
 
     /// Connect or disconnect according to the current phase.
-    pub async fn toggle() -> Result<(), String> {
+    pub async fn toggle() -> Result<(), Failure> {
         tunnel(Command::Toggle).await
     }
 
     /// Change routing mode.
-    pub async fn set_mode(mode: Mode) -> Result<(), String> {
+    pub async fn set_mode(mode: Mode) -> Result<(), Failure> {
         tunnel(Command::Mode(mode)).await
     }
 
     /// Change TUN capture.
-    pub async fn set_tun(on: bool) -> Result<(), String> {
+    pub async fn set_tun(on: bool) -> Result<(), Failure> {
         tunnel(Command::Tun(on)).await
     }
 
     /// Change system proxy capture.
-    pub async fn set_system_proxy(on: bool) -> Result<(), String> {
+    pub async fn set_system_proxy(on: bool) -> Result<(), Failure> {
         tunnel(Command::Proxy(on)).await
     }
 
     /// Request ownership with user authorization.
-    pub async fn take_over() -> Result<(), String> {
+    pub async fn take_over() -> Result<(), Failure> {
         app::App::try_global()
             .ok_or("unavailable")?
             .tunnel
             .take_over()
             .await
-            .map_err(|error| error.code)
+            .map_err(Failure::from)
     }
 
     /// Request system extension deactivation.
-    pub async fn deactivate_extension() -> Result<(), String> {
+    pub async fn deactivate_extension() -> Result<(), Failure> {
         tunnel(Command::Deactivate).await
     }
 
     /// Re-read host status.
-    pub async fn refresh() -> Result<(), String> {
+    pub async fn refresh() -> Result<(), Failure> {
         tunnel(Command::Refresh).await
     }
 }
@@ -928,7 +932,7 @@ impl App {
     }
 
     /// Apply the platform shutdown policy.
-    pub async fn quit(reason: QuitReason) -> Result<QuitOutcome, String> {
+    pub async fn quit(reason: QuitReason) -> Result<QuitOutcome, Failure> {
         Ok(
             match live::app()
                 .ok_or("unavailable")?
@@ -979,45 +983,45 @@ impl Home {
     }
 
     /// Select a member of a manual group.
-    pub async fn select_proxy(group: String, proxy: String) -> Result<(), String> {
+    pub async fn select_proxy(group: String, proxy: String) -> Result<(), Failure> {
         live::app()
             .ok_or("unavailable")?
             .home
             .select_proxy(group, proxy)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Follow the fastest node in a region.
-    pub async fn choose_region(group: String, region: String) -> Result<(), String> {
+    pub async fn choose_region(group: String, region: String) -> Result<(), Failure> {
         live::app()
             .ok_or("unavailable")?
             .home
             .choose_region(group, region)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
     /// Measure named nodes without changing batch progress.
-    pub async fn test_nodes(names: Vec<String>) -> Result<DelayResult, String> {
+    pub async fn test_nodes(names: Vec<String>) -> Result<DelayResult, Failure> {
         let result = live::app()
             .ok_or("unavailable")?
             .home
             .test_nodes(names)
             .await
-            .map_err(live::code)?;
+            .map_err(Failure::from)?;
         Ok(DelayResult {
             method: result.method,
             fallback: result.fallback,
         })
     }
     /// Measure delays for one group or all groups.
-    pub async fn test_delays(group: Option<String>) -> Result<DelayResult, String> {
+    pub async fn test_delays(group: Option<String>) -> Result<DelayResult, Failure> {
         let result = live::app()
             .ok_or("unavailable")?
             .home
             .test_delays(group)
             .await
-            .map_err(live::code)?;
+            .map_err(Failure::from)?;
         Ok(DelayResult {
             method: result.method,
             fallback: result.fallback,
@@ -1032,9 +1036,9 @@ impl Home {
     }
 
     /// A region's flag as an image source, if a host serves it.
-    pub async fn flag(code: String) -> Result<Option<String>, String> {
+    pub async fn flag(code: String) -> Result<Option<String>, Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.home.flag(code).await.map_err(live::code)
+        app.home.flag(code).await.map_err(Failure::from)
     }
 }
 
@@ -1044,7 +1048,7 @@ pub struct Profiles;
 #[module]
 impl Profiles {
     /// Change a source's membership in the shared pool.
-    pub async fn set_in_pool(id: String, on: bool) -> Result<(), String> {
+    pub async fn set_in_pool(id: String, on: bool) -> Result<(), Failure> {
         run(move |host| async move {
             host.library
                 .profiles
@@ -1055,7 +1059,7 @@ impl Profiles {
         .await
     }
     /// Enable or disable a subscription alongside the others.
-    pub async fn set_enabled(id: String, on: bool) -> Result<(), String> {
+    pub async fn set_enabled(id: String, on: bool) -> Result<(), Failure> {
         run(move |host| async move {
             Ok(host
                 .library
@@ -1066,7 +1070,7 @@ impl Profiles {
         .await
     }
     /// Add one JSON proxy to My Nodes.
-    pub async fn add_manual_node(document: String) -> Result<(), String> {
+    pub async fn add_manual_node(document: String) -> Result<(), Failure> {
         run(move |host| async move {
             Ok(host
                 .library
@@ -1077,7 +1081,7 @@ impl Profiles {
         .await
     }
     /// Replace a manual proxy by its original name.
-    pub async fn edit_manual_node(name: String, document: String) -> Result<(), String> {
+    pub async fn edit_manual_node(name: String, document: String) -> Result<(), Failure> {
         run(move |host| async move {
             Ok(host
                 .library
@@ -1088,7 +1092,7 @@ impl Profiles {
         .await
     }
     /// Delete one manual proxy.
-    pub async fn remove_manual_node(name: String) -> Result<(), String> {
+    pub async fn remove_manual_node(name: String) -> Result<(), Failure> {
         run(move |host| async move {
             Ok(host
                 .library
@@ -1099,20 +1103,20 @@ impl Profiles {
         .await
     }
     /// Measure every node of a saved profile.
-    pub async fn test(id: String) -> Result<DelayResult, String> {
+    pub async fn test(id: String) -> Result<DelayResult, Failure> {
         let result = live::app()
             .ok_or("unavailable")?
             .profiles
             .test(id)
             .await
-            .map_err(live::code)?;
+            .map_err(Failure::from)?;
         Ok(DelayResult {
             method: result.method,
             fallback: result.fallback,
         })
     }
     /// List saved proxies in configuration order.
-    pub async fn nodes(id: String) -> Result<Vec<ProfileNode>, String> {
+    pub async fn nodes(id: String) -> Result<Vec<ProfileNode>, Failure> {
         run(|host| async move {
             Ok(host
                 .library
@@ -1134,7 +1138,7 @@ impl Profiles {
         .await
     }
     /// Read the complete proxy settings as JSON.
-    pub async fn node(id: String, name: String) -> Result<String, String> {
+    pub async fn node(id: String, name: String) -> Result<String, Failure> {
         run(|host| async move {
             Ok(host
                 .library
@@ -1145,7 +1149,7 @@ impl Profiles {
         .await
     }
     /// Replace a subscription proxy's settings on this device.
-    pub async fn edit_node(id: String, name: String, document: String) -> Result<(), String> {
+    pub async fn edit_node(id: String, name: String, document: String) -> Result<(), Failure> {
         run(|host| async move {
             Ok(host
                 .library
@@ -1156,7 +1160,7 @@ impl Profiles {
         .await
     }
     /// Revert to the subscription's settings for this proxy.
-    pub async fn restore_node(id: String, name: String) -> Result<(), String> {
+    pub async fn restore_node(id: String, name: String) -> Result<(), Failure> {
         run(|host| async move {
             Ok(host
                 .library
@@ -1167,7 +1171,7 @@ impl Profiles {
         .await
     }
     /// Check for a newer routing template and optionally apply it.
-    pub async fn check_template(apply: bool) -> Result<String, String> {
+    pub async fn check_template(apply: bool) -> Result<String, Failure> {
         run(move |host| async move { Ok(host.library.profiles.check_template(apply).await?) }).await
     }
     /// Watch the profile list.
@@ -1188,7 +1192,7 @@ impl Profiles {
         auto_update: Option<bool>,
         hours: Option<f64>,
         in_pool: Option<bool>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Failure> {
         let hours = views::hours(hours)?;
         run(|host| async move {
             host.library
@@ -1209,7 +1213,7 @@ impl Profiles {
     }
 
     /// Import a local configuration.
-    pub async fn import_file(path: String) -> Result<(), String> {
+    pub async fn import_file(path: String) -> Result<(), Failure> {
         run(|host| async move {
             host.library
                 .profiles
@@ -1221,7 +1225,7 @@ impl Profiles {
     }
 
     /// Import pasted node links.
-    pub async fn import_links(text: String, name: String) -> Result<(), String> {
+    pub async fn import_links(text: String, name: String) -> Result<(), Failure> {
         run(|host| async move {
             host.library.profiles.import_links(&text, &name).await?;
             Ok(())
@@ -1230,7 +1234,7 @@ impl Profiles {
     }
 
     /// Apply supplied profile fields.
-    pub async fn edit(id: String, edit: ProfileEdit) -> Result<(), String> {
+    pub async fn edit(id: String, edit: ProfileEdit) -> Result<(), Failure> {
         let hours = views::hours(edit.hours)?;
         run(|host| async move {
             host.library
@@ -1251,7 +1255,7 @@ impl Profiles {
     }
 
     /// Refresh one profile.
-    pub async fn update(id: String) -> Result<(), String> {
+    pub async fn update(id: String) -> Result<(), Failure> {
         run(|host| async move {
             host.library
                 .profiles
@@ -1263,7 +1267,7 @@ impl Profiles {
     }
 
     /// Select and apply a profile.
-    pub async fn activate(id: String) -> Result<(), String> {
+    pub async fn activate(id: String) -> Result<(), Failure> {
         run(|host| async move {
             host.library
                 .profiles
@@ -1275,7 +1279,7 @@ impl Profiles {
     }
 
     /// Change scheduled updates.
-    pub async fn set_auto_update(id: String, on: bool) -> Result<(), String> {
+    pub async fn set_auto_update(id: String, on: bool) -> Result<(), Failure> {
         run(|host| async move {
             host.library
                 .profiles
@@ -1287,13 +1291,13 @@ impl Profiles {
     }
 
     /// Preview removal before confirmation.
-    pub async fn removal(id: String) -> Result<Removal, String> {
+    pub async fn removal(id: String) -> Result<Removal, Failure> {
         let removal = live::app()
             .ok_or("unavailable")?
             .profiles
             .removal(id)
             .await
-            .map_err(live::code)?;
+            .map_err(Failure::from)?;
         Ok(Removal {
             profile: (&removal.profile).into(),
             active: removal.active,
@@ -1303,7 +1307,7 @@ impl Profiles {
     }
 
     /// Delete a confirmed profile.
-    pub async fn remove(id: String) -> Result<(), String> {
+    pub async fn remove(id: String) -> Result<(), Failure> {
         run(|host| async move {
             host.library
                 .profiles
@@ -1329,49 +1333,52 @@ impl Accounts {
     }
 
     /// Load public providers.
-    pub async fn directory() -> Result<Vec<ListedProvider>, String> {
+    pub async fn directory() -> Result<Vec<ListedProvider>, Failure> {
         let app = live::app().ok_or("unavailable")?;
-        let list = app.accounts.directory().await.map_err(live::code)?;
+        let list = app.accounts.directory().await.map_err(Failure::from)?;
         Ok(list.into_iter().map(Into::into).collect())
     }
 
     /// Get a validated logo as a data URL.
-    pub async fn logo(url: String) -> Result<Option<String>, String> {
+    pub async fn logo(url: String) -> Result<Option<String>, Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.accounts.logo(url).await.map_err(live::code)
+        app.accounts.logo(url).await.map_err(Failure::from)
     }
 
     /// Refresh one account.
-    pub async fn sync(id: String) -> Result<(), String> {
+    pub async fn sync(id: String) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.accounts.sync(id).await.map_err(live::code)
+        app.accounts.sync(id).await.map_err(Failure::from)
     }
 
     /// Refresh stale accounts.
-    pub async fn sync_all(max_age_s: Option<f64>) -> Result<(), String> {
+    pub async fn sync_all(max_age_s: Option<f64>) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.accounts.sync_all(max_age_s).await.map_err(live::code)
+        app.accounts
+            .sync_all(max_age_s)
+            .await
+            .map_err(Failure::from)
     }
 
     /// Preview sign-out consequences.
-    pub async fn sign_out_removal(id: String) -> Result<ProviderRemoval, String> {
+    pub async fn sign_out_removal(id: String) -> Result<ProviderRemoval, Failure> {
         let app = live::app().ok_or("unavailable")?;
         Ok(app
             .accounts
             .sign_out_removal(id)
             .await
-            .map_err(live::code)?
+            .map_err(Failure::from)?
             .into())
     }
 
     /// Forget an account and its managed profiles.
-    pub async fn sign_out(id: String) -> Result<(), String> {
+    pub async fn sign_out(id: String) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.accounts.sign_out(id).await.map_err(live::code)
+        app.accounts.sign_out(id).await.map_err(Failure::from)
     }
 
     /// Select the specified remote subscription.
-    pub async fn r#use(id: String, remote_id: f64) -> Result<(), String> {
+    pub async fn r#use(id: String, remote_id: f64) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
         if remote_id.fract() != 0.0 || !remote_id.is_finite() {
             return Err("invalid_input".into());
@@ -1379,7 +1386,7 @@ impl Accounts {
         app.accounts
             .r#use(id, remote_id as i64)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Return the account security destination.
@@ -1408,12 +1415,12 @@ impl SignInFlow {
     }
 
     /// Resolve site policy and reset earlier credentials.
-    pub async fn probe(this: Instance<Self>, address: String) -> Result<Probe, String> {
+    pub async fn probe(this: Instance<Self>, address: String) -> Result<Probe, Failure> {
         signin::service(&this)?
             .probe(address)
             .await
             .map(Into::into)
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Submit credentials and return only the next prompt.
@@ -1421,20 +1428,20 @@ impl SignInFlow {
         this: Instance<Self>,
         identifier: String,
         pw: String,
-    ) -> Result<Step, String> {
+    ) -> Result<Step, Failure> {
         signin::service(&this)?
             .sign_in_password(identifier, pw)
             .await
             .map(Into::into)
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Request an email verification code.
-    pub async fn send_email_code(this: Instance<Self>, email: String) -> Result<(), String> {
+    pub async fn send_email_code(this: Instance<Self>, email: String) -> Result<(), Failure> {
         signin::service(&this)?
             .send_email_code(email)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Submit the one-time code.
@@ -1442,30 +1449,30 @@ impl SignInFlow {
         this: Instance<Self>,
         email: String,
         code: String,
-    ) -> Result<Step, String> {
+    ) -> Result<Step, Failure> {
         signin::service(&this)?
             .sign_in_email_code(email, code)
             .await
             .map(Into::into)
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Verify TOTP against the in-memory challenge.
-    pub async fn verify_two_factor(this: Instance<Self>, code: String) -> Result<Step, String> {
+    pub async fn verify_two_factor(this: Instance<Self>, code: String) -> Result<Step, Failure> {
         signin::service(&this)?
             .verify_two_factor(code)
             .await
             .map(Into::into)
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Persist the session after replacement consent.
-    pub async fn complete(this: Instance<Self>, replace: bool) -> Result<SignedIn, String> {
+    pub async fn complete(this: Instance<Self>, replace: bool) -> Result<SignedIn, Failure> {
         signin::service(&this)?
             .complete(replace)
             .await
             .map(Into::into)
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 }
 
@@ -1483,18 +1490,18 @@ impl Settings {
     }
 
     /// Persist changed fields only.
-    pub async fn update(patch: SettingsPatch) -> Result<(), String> {
+    pub async fn update(patch: SettingsPatch) -> Result<(), Failure> {
         live::app()
             .ok_or("unavailable")?
             .settings
             .update(live::settings_patch(patch)?)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Read one of the app's own secrets (a password or key a settings document leaves out, D155)
     /// from the platform's credential store: `tunnel.*` and `network.*` keys only; null when none is kept.
-    pub async fn secret(key: String) -> Result<Option<String>, String> {
+    pub async fn secret(key: String) -> Result<Option<String>, Failure> {
         let key = views::secret_key(&key)?;
         run(|host| async move {
             let credentials = host.library.dependencies().credentials.clone();
@@ -1506,7 +1513,7 @@ impl Settings {
     }
 
     /// Keep one of the app's own secrets in the platform's credential store, or forget it (empty).
-    pub async fn set_secret(key: String, value: String) -> Result<(), String> {
+    pub async fn set_secret(key: String, value: String) -> Result<(), Failure> {
         let key = views::secret_key(&key)?;
         run(|host| async move {
             let credentials = host.library.dependencies().credentials.clone();
@@ -1537,12 +1544,12 @@ impl Settings {
     }
 
     /// Request launch registration or removal.
-    pub async fn set_launch_at_login(on: bool) -> Result<(), String> {
+    pub async fn set_launch_at_login(on: bool) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
         app.settings
             .set_launch_at_login(on)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Watch capture availability.
@@ -1572,23 +1579,23 @@ impl Activity {
     }
 
     /// Close the named connection.
-    pub async fn close_connection(id: String) -> Result<(), String> {
+    pub async fn close_connection(id: String) -> Result<(), Failure> {
         live::app()
             .ok_or("unavailable")?
             .activity
             .close_connection(id)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Close every connection.
-    pub async fn close_all() -> Result<(), String> {
+    pub async fn close_all() -> Result<(), Failure> {
         live::app()
             .ok_or("unavailable")?
             .activity
             .close_all()
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Read matching lines after the cursor.
@@ -1622,12 +1629,12 @@ impl Activity {
     }
 
     /// Change the minimum collected level.
-    pub async fn set_log_level(level: LogLevel) -> Result<(), String> {
+    pub async fn set_log_level(level: LogLevel) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
         app.activity
             .set_log_level(live::log_level(level))
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Pause presentation, not collection.
@@ -1671,74 +1678,74 @@ impl Backup {
     }
 
     /// Write a portable snapshot.
-    pub async fn export_file(path: String) -> Result<(), String> {
+    pub async fn export_file(path: String) -> Result<(), Failure> {
         live::app()
             .ok_or("unavailable")?
             .backup
             .export_file(path)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Preview a current or legacy backup.
-    pub async fn inspect_file(path: String) -> Result<FileInfo, String> {
+    pub async fn inspect_file(path: String) -> Result<FileInfo, Failure> {
         live::app()
             .ok_or("unavailable")?
             .backup
             .inspect_file(path)
             .await
             .map(Into::into)
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Restore a confirmed file using the selected policy.
-    pub async fn restore_file(path: String, mode: RestoreMode) -> Result<(), String> {
+    pub async fn restore_file(path: String, mode: RestoreMode) -> Result<(), Failure> {
         live::app()
             .ok_or("unavailable")?
             .backup
             .restore_file(path, live::restore_mode(mode))
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Enable Apple cloud backup.
-    pub async fn enable_i_cloud() -> Result<(), String> {
+    pub async fn enable_i_cloud() -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.backup.enable_i_cloud().await.map_err(live::code)
+        app.backup.enable_i_cloud().await.map_err(Failure::from)
     }
 
     /// Authorize Drive backup through the platform redirect.
-    pub async fn sign_in_google() -> Result<(), String> {
+    pub async fn sign_in_google() -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.backup.sign_in_google().await.map_err(live::code)
+        app.backup.sign_in_google().await.map_err(Failure::from)
     }
 
     /// Disconnect Drive without deleting remote files.
-    pub async fn sign_out_google() -> Result<(), String> {
+    pub async fn sign_out_google() -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.backup.sign_out_google().await.map_err(live::code)
+        app.backup.sign_out_google().await.map_err(Failure::from)
     }
 
     /// Disable future uploads without deleting files.
-    pub async fn disable_target(id: String) -> Result<(), String> {
+    pub async fn disable_target(id: String) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.backup.disable_target(id).await.map_err(live::code)
+        app.backup.disable_target(id).await.map_err(Failure::from)
     }
 
     /// Start a manual backup.
-    pub async fn backup_now() -> Result<(), String> {
+    pub async fn backup_now() -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.backup.backup_now().await.map_err(live::code)
+        app.backup.backup_now().await.map_err(Failure::from)
     }
 
     /// List available snapshots for the destination.
-    pub async fn list(target_id: String) -> Result<Vec<BackupEntry>, String> {
+    pub async fn list(target_id: String) -> Result<Vec<BackupEntry>, Failure> {
         let app = live::app().ok_or("unavailable")?;
         Ok(app
             .backup
             .list(target_id)
             .await
-            .map_err(live::code)?
+            .map_err(Failure::from)?
             .into_iter()
             .map(Into::into)
             .collect())
@@ -1749,18 +1756,21 @@ impl Backup {
         target_id: String,
         entry_id: String,
         mode: RestoreMode,
-    ) -> Result<(), String> {
+    ) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
         app.backup
             .restore(target_id, entry_id, live::restore_mode(mode))
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Delete all backups at the confirmed destination.
-    pub async fn delete_all(target_id: String) -> Result<(), String> {
+    pub async fn delete_all(target_id: String) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.backup.delete_all(target_id).await.map_err(live::code)
+        app.backup
+            .delete_all(target_id)
+            .await
+            .map_err(Failure::from)
     }
 }
 
@@ -1769,7 +1779,7 @@ impl Backup {
 pub struct About;
 static BUNDLED: std::sync::OnceLock<Versions> = std::sync::OnceLock::new();
 
-pub fn install_versions(versions: Versions) -> Result<(), String> {
+pub fn install_versions(versions: Versions) -> Result<(), Failure> {
     BUNDLED
         .set(versions)
         .map_err(|_| "already_installed".into())
@@ -1829,12 +1839,16 @@ impl About {
     }
 
     /// The App Store's current release when it is newer than this build.
-    pub async fn store_release(country: Option<String>) -> Result<Option<StoreRelease>, String> {
+    pub async fn store_release(country: Option<String>) -> Result<Option<StoreRelease>, Failure> {
         if product::APP_STORE_ID.is_none() {
             return Ok(None);
         }
         let app = live::app().ok_or("unavailable")?;
-        let release = app.about.store_release(country).await.map_err(live::code)?;
+        let release = app
+            .about
+            .store_release(country)
+            .await
+            .map_err(Failure::from)?;
         Ok(release.map(
             |app::StoreRelease {
                  version,
@@ -1854,19 +1868,22 @@ impl About {
     }
 
     /// Write sanitized diagnostics locally.
-    pub async fn export_diagnostics(path: String) -> Result<(), String> {
+    pub async fn export_diagnostics(path: String) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;
-        app.about.export_diagnostics(path).await.map_err(live::code)
+        app.about
+            .export_diagnostics(path)
+            .await
+            .map_err(Failure::from)
     }
 
     /// List local crash reports without uploading them.
-    pub async fn crash_reports() -> Result<Vec<CrashReport>, String> {
+    pub async fn crash_reports() -> Result<Vec<CrashReport>, Failure> {
         let app = live::app().ok_or("unavailable")?;
         Ok(app
             .about
             .crash_reports()
             .await
-            .map_err(live::code)?
+            .map_err(Failure::from)?
             .into_iter()
             .map(Into::into)
             .collect())
@@ -1903,6 +1920,7 @@ impl I18n {
                 message: err.message,
                 retryable: err.retryable,
                 retry_after_s: err.retry_after_s,
+                args: err.args.unwrap_or_default(),
             }),
             None if err.message.is_empty() => err.code,
             None => err.message,
@@ -1982,34 +2000,34 @@ impl Desktop {
     /// and login item, and the platform's service (the development socket in
     /// `OPENWEIR_DEV_SOCKET`, the Windows service, the Linux service, the macOS system extension).
     /// `uiLanguages` (BCP 47, most preferred first) resolve the "system" language.
-    pub async fn open(ui_languages: Vec<String>) -> Result<(), String> {
+    pub async fn open(ui_languages: Vec<String>) -> Result<(), Failure> {
         live::open_desktop(ui_languages).await
     }
 
     /// Read the installed components' versions from the service, without holding the engine.
-    pub async fn versions() -> Result<Versions, String> {
+    pub async fn versions() -> Result<Versions, Failure> {
         let app = live::app().ok_or("unavailable")?;
         Ok(live::read_versions(app).await)
     }
 
     /// Query or change the installed service or system extension.
-    pub async fn service(action: String) -> Result<bool, String> {
+    pub async fn service(action: String) -> Result<bool, Failure> {
         live::app()
             .ok_or("unavailable")?
             .desktop
             .service(action)
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Clear the local reports listed by About.
-    pub async fn clear_reports() -> Result<(), String> {
+    pub async fn clear_reports() -> Result<(), Failure> {
         live::app()
             .ok_or("unavailable")?
             .about
             .clear_crash_reports()
             .await
-            .map_err(live::code)
+            .map_err(Failure::from)
     }
 
     /// Watch tray state.

@@ -77,6 +77,7 @@ fn unexpected() -> KernelError {
         code: ErrorCode::InvalidRequest,
         message: "unexpected control response".into(),
         retryable: false,
+        args: Default::default(),
     }
 }
 
@@ -85,6 +86,7 @@ fn timeout_error() -> KernelError {
         code: ErrorCode::Timeout,
         message: "request timed out".into(),
         retryable: true,
+        args: Default::default(),
     }
 }
 

@@ -27,6 +27,7 @@ fn error(code: ErrorCode) -> KernelError {
         code,
         message: "refused".into(),
         retryable: true,
+        args: Default::default(),
     }
 }
 impl Host {

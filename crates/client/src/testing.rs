@@ -17,6 +17,7 @@ fn error(code: ErrorCode, message: impl Into<String>) -> KernelError {
         code,
         message: message.into(),
         retryable: false,
+        args: Default::default(),
     }
 }
 
@@ -1191,6 +1192,7 @@ impl KernelBackend for FakeKernel {
                 code: ErrorCode::Timeout,
                 message: format!("{proxy} did not answer"),
                 retryable: true,
+                args: Default::default(),
             })
     }
     async fn test_delay(

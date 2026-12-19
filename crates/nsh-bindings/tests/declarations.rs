@@ -64,7 +64,7 @@ async fn app_calls_before_open_are_safe() {
         LinkKind::Ignored
     );
     assert_eq!(
-        App::quit(QuitReason::User).await.unwrap_err(),
+        App::quit(QuitReason::User).await.unwrap_err().code(),
         "unavailable"
     );
 }

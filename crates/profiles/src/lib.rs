@@ -56,6 +56,8 @@ profile_codes! {
     TakeOverFailed => "take_over_failed",
     NotAuthorized => "not_authorized",
     InvalidConfig => "invalid_config",
+    AutomaticGroupTooLarge => "automatic_group_too_large",
+    ConfigTooLarge => "config_too_large",
     NotRunning => "not_running",
     AlreadyRunning => "already_running",
     ExtensionNeedsApproval => "extension_needs_approval",
@@ -121,6 +123,7 @@ profile_codes! {
 pub struct ProfileError {
     pub code: ProfileCode,
     pub message: String,
+    pub args: client::ErrorArgs,
 }
 #[derive(Clone)]
 pub struct UrlImport {

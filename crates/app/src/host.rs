@@ -72,6 +72,7 @@ fn unavailable(message: impl Into<String>) -> KernelError {
         code: ErrorCode::ServiceUnavailable,
         message: message.into(),
         retryable: true,
+        args: Default::default(),
     }
 }
 

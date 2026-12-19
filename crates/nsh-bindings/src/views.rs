@@ -73,7 +73,7 @@ pub(super) fn provider_url(id: &str, security: bool) -> String {
     .to_string()
 }
 
-pub(super) fn hours(value: Option<f64>) -> Result<Option<i32>, String> {
+pub(super) fn hours(value: Option<f64>) -> Result<Option<i32>, Failure> {
     value
         .map(|number| {
             if number.fract() != 0. || !(1.0..=f64::from(i32::MAX)).contains(&number) {
@@ -171,7 +171,7 @@ impl From<&app::SettingsView> for SettingsView {
 
 /// The credential-store key of one of the app's own secrets (D155): `tunnel.` or `network.` and a
 /// short name, kept apart from the business layer's own credentials under `settings.`.
-pub(super) fn secret_key(key: &str) -> Result<String, String> {
+pub(super) fn secret_key(key: &str) -> Result<String, Failure> {
     let name = key
         .strip_prefix("tunnel.")
         .or_else(|| key.strip_prefix("network."))
