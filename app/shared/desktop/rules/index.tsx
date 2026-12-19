@@ -11,7 +11,7 @@ import { common, language, say } from "../../strings/feedback";
 import { checkTemplate, planLook, routingHome } from "../../ruleLook";
 import { zh } from "../../zh";
 import type { DesktopApp } from "../app";
-import { GateDialog, GroupDialog, NetworkDialog, PlanNameDialog, WarpDialog } from "./dialogs";
+import { GroupDialog, PlanNameDialog } from "./dialogs";
 import { GroupsView } from "./GroupsView";
 import { GroupPane, RulePane } from "./panes";
 import { isIPv4, isIPv6 } from "../../ruleMatch";
@@ -20,7 +20,6 @@ import { createRulesPage, type RulesPage } from "./state";
 import { t } from "./strings";
 
 export const ruleRoute = "rule";
-export const networksRoute = "networks";
 
 function prefillOf(arg: string | undefined): Partial<Rule> {
   let parsed: { type?: string; value?: string } = {};
@@ -49,10 +48,6 @@ export function RulesTab(props: { app: DesktopApp; skin: Skin }) {
     });
   });
   effect(() => { if (!page.rule() && untracked(() => nav.top().id === ruleRoute)) nav.pop(); });
-  effect(() => {
-    if (nav.top().id !== networksRoute) return;
-    untracked(() => { page.setTab("groups"); nav.pop(); });
-  });
   const wide = signal(true);
   const back = (close: () => void) => ({ label: page.nameOf(store.current()), onPress: close });
   return <View class="flex-1 min-w-0 flex-row" onLayout={({ bounds }) => wide.set(bounds.size.width >= 760)}>
@@ -68,9 +63,6 @@ export function RulesTab(props: { app: DesktopApp; skin: Skin }) {
     </If>
     <GroupDialog page={page} />
     <PlanNameDialog page={page} />
-    <NetworkDialog page={page} />
-    <WarpDialog page={page} />
-    <GateDialog page={page} />
   </View>;
 }
 

@@ -61,32 +61,34 @@ export function liveTests(platform: Platform) {
   test("live: 组网 says what the kernel reports, and nothing while it doesn't run (D164)", async () => {
     const app = await launch(platform, { networks: true });
     await app.clock!.runFor(600);
-    await app.press("label:规则 >> nth=0");
+    await app.press("label:设置 >> nth=0");
     await app.clock!.runFor(400);
-    await app.press("label:策略组 · 27");
-    await app.clock!.runFor(400);
-    expect(label(app, "id:network-家里")).toContain("已停用");
+    await app.press("label:连接");
+    expect(label(app, "id:settings-network-tailscale")).toBe("Tailscale，已停用");
     await app.press("label:首页 >> nth=0");
     await app.press("id:connect");
     await app.clock!.runFor(6000);
-    await app.press("label:规则 >> nth=0");
+    await app.press("label:设置 >> nth=0");
     await app.clock!.runFor(400);
-    expect(label(app, "id:network-家里")).toContain("在线");
-    expect(label(app, "id:network-家里")).toContain("100.101.102.103");
+    expect(label(app, "id:settings-network-tailscale")).toBe("Tailscale，在线");
+    await app.press("id:settings-network-tailscale");
+    await app.waitFor("id:settings-tailscale-page");
+    expect(app.shows("id:network-address >> text:100.101.102.103")).toBe(true);
   });
 
-  test("live: a 组网 network waiting for its sign-in offers it, and goes online once signed in (D164)", async () => {
+  test("live: a network waiting for its sign-in offers it on its page, and goes online once signed in (D164)", async () => {
     const app = await launch(platform, { networks: true, meshLogin: true, connected: true });
     await app.clock!.runFor(600);
-    await app.press("label:规则 >> nth=0");
+    await app.press("label:设置 >> nth=0");
     await app.clock!.runFor(400);
-    await app.press("label:策略组 · 27");
+    await app.press("label:连接");
+    await app.press("id:settings-network-tailscale");
     await app.clock!.runFor(5600);
-    expect(label(app, "id:network-家里")).toContain("等待登录");
-    await app.press("id:network-家里-action");
+    expect(app.shows("id:network-status >> text:等待登录")).toBe(true);
+    await app.press("id:network-sign-in");
     await app.clock!.runFor(5600);
-    expect(label(app, "id:network-家里")).toContain("在线");
-    expect(app.count("id:network-家里-action")).toBe(0);
+    expect(app.shows("id:network-status >> text:在线")).toBe(true);
+    expect(app.count("id:network-sign-in")).toBe(0);
   });
 
   test("live: 活动 lists the business layer's connections and log", async () => {
@@ -175,11 +177,11 @@ export function liveTests(platform: Platform) {
     await app.press("id:settings-ip-stack");
     await app.press("仅 IPv4");
     await app.clock!.runFor(300);
-    expect(app.count("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝")).toBe(0);
-    expect(app.count("text:网络支持 IPv6 时才用 IPv6，两者都能用时优先 IPv4")).toBe(1);
+    expect(app.count("id:settings-ip-stack >> text:仅 IPv4")).toBe(0);
+    expect(app.count("id:settings-ip-stack >> text:自动")).toBe(1);
     await app.press("id:settings-ip-stack");
     await app.press("仅 IPv4");
-    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
+    await app.waitFor("id:settings-ip-stack >> text:仅 IPv4");
   });
 
   test("live: a setting the business layer keeps refusing is written once per change, not again and again", async () => {
@@ -192,11 +194,11 @@ export function liveTests(platform: Platform) {
       await app.press("id:settings-ip-stack");
       await app.press("仅 IPv4");
       await app.clock!.runFor(300);
-      expect(app.count("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝")).toBe(0);
+      expect(app.count("id:settings-ip-stack >> text:仅 IPv4")).toBe(0);
     }
     await app.press("id:settings-ip-stack");
     await app.press("仅 IPv4");
-    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
+    await app.waitFor("id:settings-ip-stack >> text:仅 IPv4");
   });
 
   test("live: a provider's plan downloads again on its update, with no automatic updates of its own", async () => {

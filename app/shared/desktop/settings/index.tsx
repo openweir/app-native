@@ -9,6 +9,7 @@ import { Connection } from "./connection";
 import { DiagnosticsPage, ResetPage, UpdatesPage } from "./data";
 import { General } from "./general";
 import { DnsPage, FrontProxyPage, LatencyPage, TcpPage, UdpPage } from "./network";
+import { GatePage, NetworkPage, WarpPage } from "./networks";
 import { routes, sectionOf, type SettingsRoute } from "./shared";
 import { t } from "./strings";
 
@@ -70,6 +71,11 @@ export function SettingsTab(props: { app: DesktopApp }) {
     <If when={page() === "tcp"}><TcpPage app={app} /></If>
     <If when={page() === "udp"}><UdpPage app={app} /></If>
     <If when={page() === "front"}><FrontProxyPage app={app} /></If>
+    <If when={page() === "network-tailscale"}><NetworkPage app={app} kind="tailscale" /></If>
+    <If when={page() === "network-zerotier"}><NetworkPage app={app} kind="zerotier" /></If>
+    <If when={page() === "network-easytier"}><NetworkPage app={app} kind="easytier" /></If>
+    <If when={page() === "exit-warp"}><WarpPage app={app} /></If>
+    <If when={page() === "exit-gate"}><GatePage app={app} /></If>
     <If when={page() === "updates"}><UpdatesPage app={app} /></If>
     <If when={page() === "diagnostics"}><DiagnosticsPage app={app} /></If>
     <If when={page() === "reset"}><ResetPage app={app} /></If>

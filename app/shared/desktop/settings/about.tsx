@@ -11,11 +11,11 @@ import { t } from "./strings";
 import { appUpdate } from "../../state/appUpdate";
 
 const schemes = [
-  { link: "openweir://install-config?url=<订阅链接>&name=<名称>", note: "install" },
-  { link: "openweir://provider?url=https://<服务商地址>", note: "provider" },
-  { link: "openweir://connect", note: "connect" },
-  { link: "openweir://disconnect", note: "disconnect" },
-  { link: "openweir://toggle", note: "toggle" },
+  "openweir://install-config?url=<订阅链接>&name=<名称>",
+  "openweir://provider?url=https://<服务商地址>",
+  "openweir://connect",
+  "openweir://disconnect",
+  "openweir://toggle",
 ];
 
 export function AboutPage(props: { app: DesktopApp }) {
@@ -50,9 +50,9 @@ export function AboutPage(props: { app: DesktopApp }) {
     <Section>
       <Row id="settings-about-licences" title={t.licences} subtitle={t.components(components())} icon={os === "macos" ? undefined : "file"} chevron onPress={() => nav.push("licences")} />
     </Section>
-    <Section title={t.schemes} note={t.schemesNote} list id="settings-schemes">
+    <Section title={t.schemes} list id="settings-schemes">
       <Each of={schemes}>{scheme =>
-        <Row title={scheme().link} subtitle={t.schemeNotes[scheme().note]} describe={t.copy(scheme().link)} onPress={() => void copy(scheme().link)}>
+        <Row title={scheme()} describe={t.copy(scheme())} onPress={() => void copy(scheme())}>
           <Icon name="copy" size={os === "macos" ? 13 : 16} tone="muted" />
         </Row>
       }</Each>

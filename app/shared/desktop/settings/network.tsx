@@ -25,7 +25,7 @@ export function LatencyPage(props: { app: DesktopApp }) {
     urlWrong.set(!validTestUrl(text));
     if (!urlWrong()) latencyStore.set({ url: text });
   }
-  const limit = (key: keyof typeof latencyLimits, title: string, note: string, unit: string) => {
+  const limit = (key: keyof typeof latencyLimits, title: string, unit: string) => {
     const draft = signal<number | null>(untracked(() => value()[key]));
     const wrong = signal(false);
     const [low, high] = latencyLimits[key];
@@ -36,25 +36,26 @@ export function LatencyPage(props: { app: DesktopApp }) {
       if (wrong()) draft.set(value()[key]);
       else latencyStore.set({ [key]: number });
     }
-    return <NumberRow id={`latency-${key}`} title={title} subtitle={note} unit={unit} value={draft()} min={low} max={high}
+    return <NumberRow id={`latency-${key}`} title={title} unit={unit} value={draft()} min={low} max={high}
       onChange={number => { draft.set(number); wrong.set(false); }} onCommit={commit} error={wrong() ? t.outOfRange(low, high) : undefined} />;
   };
   return <Page title={t.latencyTitle} parents={crumbs(props.app)} id="settings-latency-page">
     <Section title={t.method}>
       <RadioList label={t.method} value={value().method} onChange={method => latencyStore.set({ method })}
-        options={methods.map(method => ({ value: method, label: t.methods[method], note: method === "connect" ? t.connectNote : undefined }))} />
+        options={methods.map(method => ({ value: method, label: t.methods[method] }))} />
     </Section>
     <Section title={t.urlTest}>
-      {limit("interval", t.testInterval, t.intervalNote, "s")}
-      {limit("timeout", t.timeout, t.timeoutNote, "s")}
-      {limit("tolerance", t.tolerance, t.toleranceNote, "ms")}
-      <FieldRow title={t.testUrl} subtitle={t.urlNote} value={url()} width={300} onChange={text => { url.set(text); urlWrong.set(false); }} onSubmit={saveUrl} onBlur={saveUrl}
+      {limit("interval", t.testInterval, "s")}
+      {limit("timeout", t.timeout, "s")}
+      {limit("tolerance", t.tolerance, "ms")}
+      <FieldRow title={t.testUrl} value={url()} onChange={text => { url.set(text); urlWrong.set(false); }} onSubmit={saveUrl} onBlur={saveUrl}
         invalid={urlWrong()} error={urlWrong() ? t.urlInvalid : undefined} />
     </Section>
   </Page>;
 }
 
 const lists: DnsList[] = ["overseas", "domestic", "nodes", "bootstrap"];
+const listNote = (list: DnsList) => list === "bootstrap" || list === "filter" ? t.listNotes[list] : undefined;
 const cidr = (text: string) => /^(\d{1,3})(\.\d{1,3}){3}\/(\d|[12]\d|3[0-2])$/.test(text.trim()) && text.trim().split("/")[0].split(".").every(part => Number(part) <= 255);
 
 export function DnsPage(props: { app: DesktopApp }) {
@@ -118,12 +119,12 @@ export function DnsPage(props: { app: DesktopApp }) {
     </Section>
     <If when={fakeIp()}>
       <Section note={t.fakeIpNote}>
-        <FieldRow title={t.fakeIpRange} value={range()} width={180} placeholder="198.18.0.0/16" onChange={range.set} onSubmit={saveRange} onBlur={saveRange}
+        <FieldRow title={t.fakeIpRange} value={range()} placeholder="198.18.0.0/16" onChange={range.set} onSubmit={saveRange} onBlur={saveRange}
           invalid={!cidr(range())} error={cidr(range()) ? undefined : t.cidrInvalid} />
       </Section>
     </If>
     <Each of={shown()}>{list =>
-      <Section title={t.lists[list()]} note={list() === "bootstrap" || list() === "filter" ? t.listNotes[list()] : undefined} list id={`settings-dns-${list()}`}
+      <Section title={t.lists[list()]} note={listNote(list())} list id={`settings-dns-${list()}`}
         actions={<Button size="small" variant="ghost" icon="plus" label={t.add} describe={t.addTo(t.lists[list()])} onPress={() => edit(list(), null)} />}>
         <Each of={value()[list()]}>{(entry, index) =>
           <Row title={entry()} chevron onPress={() => edit(list(), index())} onContextMenu={() => menu(list(), index())} />
@@ -139,7 +140,7 @@ export function DnsPage(props: { app: DesktopApp }) {
       submit={{ label: editing()?.index === null ? t.add : t.done, onPress: save }}
       extra={editing() && editing()!.index !== null && removable(editing()!.list)
         ? <Button variant="danger" label={t.delete} onPress={() => void remove(editing()!.list, editing()!.index!)} /> : undefined}>
-      <Field label={editing() ? t.entry[editing()!.list] : ""} error={problem()} help={editing() ? t.listNotes[editing()!.list] : undefined}>
+      <Field label={editing() ? t.entry[editing()!.list] : ""} error={problem()} help={editing() ? listNote(editing()!.list) : undefined}>
         <TextField label={editing() ? t.entry[editing()!.list] : ""} value={draft()} onChange={draft.set} onSubmit={save} mono invalid={!!problem()}
           placeholder={editing()?.list === "bootstrap" ? "223.5.5.5" : editing()?.list === "filter" ? "+.example.com" : "https://dns.example/dns-query"} />
       </Field>
@@ -151,16 +152,16 @@ export function TcpPage(props: { app: DesktopApp }) {
   const tcp = () => tunnelStore.value().tcp;
   const fingerprints = ["none", "safari16", "safari26", "chrome120", "chrome131", "firefox120", "ios14", "edge106", "random"];
   return <Page title="TCP" parents={crumbs(props.app)} id="settings-tcp-page">
-    <Section title="TLS" note={t.tlsNote}>
+    <Section title="TLS">
       <Row title="TLS" value="Go TLS" />
       <SelectRow id="settings-fingerprint" title={t.fingerprint} options={fingerprints.map(id => ({ value: id, label: t.fingerprints[id] }))}
         value={tcp().fingerprint || "none"} onChange={id => tunnelStore.setTcp({ fingerprint: id === "none" ? "" : id })} />
     </Section>
-    <Section note={t.readSizeNote}>
+    <Section>
       <SelectRow title={t.readSize} options={[1024, 2048, 4096, 8192, 16384].map(size => ({ value: String(size), label: String(size) }))}
         value={String(tcp().readSize)} onChange={size => tunnelStore.setTcp({ readSize: Number(size) })} />
     </Section>
-    <Section title={t.connectionGroup2} note={t.fastOpenNote}>
+    <Section title={t.connectionGroup2}>
       <SwitchRow title={t.fastOpen} checked={tcp().fastOpen} onChange={fastOpen => tunnelStore.setTcp({ fastOpen })} />
       <SelectRow title={t.connectTimeout} options={seconds([5, 10, 20, 30])} value={String(tcp().timeout)} onChange={value => tunnelStore.setTcp({ timeout: Number(value) })} />
       <SelectRow title={t.keepAlive} options={seconds([15, 30, 60, 120])} value={String(tcp().keepAlive)} onChange={value => tunnelStore.setTcp({ keepAlive: Number(value) })} />
@@ -187,21 +188,17 @@ export function UdpPage(props: { app: DesktopApp }) {
     if (timeoutValid()) tunnelStore.setUdp({ timeout: timeout()! });
   }
   return <Page title="UDP" parents={crumbs(props.app)} id="settings-udp-page">
-    <Section note={t.forwardNote}>
+    <Section>
       <SwitchRow id="settings-udp-forward" title={t.forward} checked={udp().forward} onChange={forward => tunnelStore.setUdp({ forward })} />
-    </Section>
-    <Section note={t.blockStunNote}>
       <SwitchRow title={t.blockStun} checked={udp().blockStun} onChange={blockStun => tunnelStore.setUdp({ blockStun })} />
     </Section>
     <Section note={t.portsNote}>
-      <FieldRow title={t.allowedPorts} value={ports()} placeholder={t.allPorts} width={220} onChange={ports.set} onSubmit={savePorts} onBlur={savePorts}
+      <FieldRow title={t.allowedPorts} value={ports()} placeholder={t.allPorts} onChange={ports.set} onSubmit={savePorts} onBlur={savePorts}
         invalid={!portList(ports())} error={portList(ports()) ? undefined : t.portsInvalid} />
     </Section>
-    <Section note={t.udpTimeoutNote}>
+    <Section>
       <NumberRow title={t.udpTimeout} value={timeout()} min={1} max={3600} step={5} onChange={timeout.set} onCommit={saveTimeout}
         error={timeoutTried() && !timeoutValid() ? t.timeoutInvalid : undefined} />
-    </Section>
-    <Section note={t.blockQuicNote}>
       <SwitchRow title={t.blockQuic} checked={udp().blockQuic} onChange={blockQuic => tunnelStore.setUdp({ blockQuic })} />
       <SelectRow title={t.unsupported} options={(["direct", "reject"] as const).map(id => ({ value: id, label: t.unsupportedOptions[id] }))} value={udp().unsupported}
         onChange={unsupported => tunnelStore.setUdp({ unsupported })} />
@@ -219,19 +216,19 @@ export function FrontProxyPage(props: { app: DesktopApp }) {
     if (valid()) tunnelStore.setFront({ port: port()! });
   }
   return <Page title={t.front} parents={crumbs(props.app)} id="settings-front-page">
-    <Section note={t.frontNote}>
+    <Section>
       <SwitchRow id="settings-front-enable" title={t.front} checked={front().enabled} onChange={enabled => tunnelStore.setFront({ enabled })} />
     </Section>
     <If when={front().enabled}>
       <Section>
         <SelectRow title={t.proxyType} options={[{ value: "http", label: "HTTP" }, { value: "socks5", label: "SOCKS5" }]} value={front().type}
           onChange={type => tunnelStore.setFront({ type: type as "http" | "socks5" })} />
-        <FieldRow title={t.server} value={front().server} placeholder="proxy.example.com" width={240} onChange={server => tunnelStore.setFront({ server: server.trim() })} />
+        <FieldRow title={t.server} value={front().server} placeholder="proxy.example.com" onChange={server => tunnelStore.setFront({ server: server.trim() })} />
         <NumberRow title={t.serverPort} value={port()} min={1} max={65535} onChange={port.set} onCommit={savePort}
           error={tried() && !valid() ? t.portInvalid : undefined} />
       </Section>
       <Section>
-        <FieldRow title={t.user} value={front().user} placeholder={t.optional} width={200} onChange={user => tunnelStore.setFront({ user: user.trim() })} />
+        <FieldRow title={t.user} value={front().user} placeholder={t.optional} onChange={user => tunnelStore.setFront({ user: user.trim() })} />
         <SecretRow title={t.password} value={front().password} placeholder={t.optional} show={t.showPassword} hide={t.hidePassword}
           onChange={password => tunnelStore.setFront({ password })} />
       </Section>

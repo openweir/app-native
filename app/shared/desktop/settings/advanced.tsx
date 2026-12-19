@@ -70,9 +70,9 @@ export function Advanced(props: { app: DesktopApp }) {
     </Section>
 
     <Section title={t.backup} id="settings-backup">
-      <ActionRow id="settings-export" title={t.exportFile} subtitle={t.exportFileNote} icon={glyph("upload")} label={t.exportAction} disabled={busy()}
+      <ActionRow id="settings-export" title={t.exportFile} icon={glyph("upload")} label={t.exportAction} disabled={busy()}
         onPress={() => void s.backup("file")} />
-      <ActionRow id="settings-from-file" title={t.fromFile} subtitle={t.fromFileNote} icon={glyph("download")} label={t.restoreAction} disabled={busy()}
+      <ActionRow id="settings-from-file" title={t.fromFile} icon={glyph("download")} label={t.restoreAction} disabled={busy()}
         onPress={() => void startRestore(props.app, "file")} />
       <If when={snapshot().signedIn} else={
         <Row title={cloudName} subtitle={cloudLine()} icon={glyph("cloud")}>
@@ -82,7 +82,7 @@ export function Advanced(props: { app: DesktopApp }) {
       }>
         {os === "linux" ? <Expander id="settings-cloud" title={cloudName} subtitle={cloudLine()} icon="cloud" defaultOpen>
           <Row title={t.backupNow}><Button label={t.backupShort} icon="upload" describe={t.backupNow} disabled={busy()} onPress={() => void s.backup("cloud")} /></Row>
-          <Row title={t.fromCloudRow} subtitle={t.fromCloudNote}>
+          <Row title={t.fromCloudRow}>
             <Button label={t.restoreAction} describe={t.fromCloudRow} disabled={busy() || !hasCloud()} onPress={() => void startRestore(props.app, "cloud")} />
           </Row>
           <Row title={t.signOut}><Button label={t.signOutShort} describe={t.signOut} disabled={busy()} onPress={() => void s.session(false)} /></Row>

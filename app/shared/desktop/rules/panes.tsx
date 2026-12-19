@@ -101,7 +101,7 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
             </>}>
               <SelectRow id="rule-kind" title={t.kind} value={draft().kind} options={kinds.map(kind => ({ value: kind, label: kindText(kind) }))} onChange={chooseKind} />
               <If when={draft().kind === "RULE-SET"} else={
-                <FieldRow id="rule-value" title={t.content} value={draft().value} placeholder={placeholders[draft().kind]} width={220}
+                <FieldRow id="rule-value" title={t.content} value={draft().value} placeholder={placeholders[draft().kind]}
                   invalid={!!fault()} error={fault() || undefined} onChange={value => set({ value })} onSubmit={save} />
               }>
                 <SelectRow id="rule-set" title={t.source} value={draft().value} options={sets.map(id => ({ value: id, label: ruleName({ kind: "RULE-SET", value: id, target: "" }) }))}

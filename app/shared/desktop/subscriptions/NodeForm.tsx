@@ -1,5 +1,5 @@
 import { Clipboard, signal, untracked } from "nsh";
-import { ActionRow, Button, Field, FieldRow, IconButton, os, Page, Row, Section, SelectRow, SwitchRow, TextField, type Crumb } from "../../../ui/Desktop";
+import { ActionRow, Button, Field, FieldRow, IconButton, Page, Row, Section, SelectRow, SwitchRow, TextField, type Crumb } from "../../../ui/Desktop";
 import type { Node } from "../../fixtures/home";
 import { idOf, nodesOf, profiles } from "../../home/profiles";
 import { isRequired, knownProtocol, protocols, protocolText, type Field as FormField } from "../../protocols";
@@ -98,9 +98,9 @@ export function NodeForm(props: { ui: SubscriptionsUi; arg: string; parents: Cru
       options={choicesOf(field, value()).map(option => ({ value: option === "" ? NONE : option, label: optionLabel(field, option) }))}
       onChange={next => form.setValue(field.key, next === NONE ? "" : next)} />;
     const secret = () => field.kind === "secret";
-    return <Row title={fieldLabel(field)}>
+    return <Row title={fieldLabel(field)} fill>
       <TextField id={id} label={fieldLabel(field)} value={String(value())} placeholder={hint(field)} mono={field.kind !== "text"} masked={secret() && !revealed().includes(field.key)}
-        width={field.kind === "number" ? 140 : 260} align={os === "macos" ? "right" : "left"} onChange={next => form.setValue(field.key, next)} onSubmit={() => void save()} />
+        inline onChange={next => form.setValue(field.key, next)} onSubmit={() => void save()} />
       <If when={secret()}><RevealButton field={field} /></If>
     </Row>;
   }
@@ -115,13 +115,13 @@ export function NodeForm(props: { ui: SubscriptionsUi; arg: string; parents: Cru
       </Section>
       <Section note={fromSubscription ? zh.fromSubscription(subscriptionTitle(target.key)) : undefined}>
         <If when={fromSubscription} else={
-          <FieldRow id="node-name" title={s.nodeName} value={draft().name} placeholder={zh.required} width={260} onChange={value => form.set({ name: value })} onSubmit={() => void save()} />
+          <FieldRow id="node-name" title={s.nodeName} value={draft().name} placeholder={zh.required} onChange={value => form.set({ name: value })} onSubmit={() => void save()} />
         }>
           <Row id="node-name" title={s.nodeName} value={draft().name} />
         </If>
         <If when={form.addressed()}>
-          <FieldRow id="node-server" title={s.server} value={draft().server} placeholder={zh.serverHint} width={260} onChange={value => form.set({ server: value })} onSubmit={() => void save()} />
-          <FieldRow id="node-port" title={s.port} value={draft().port} width={140} onChange={value => form.set({ port: value })} onSubmit={() => void save()}
+          <FieldRow id="node-server" title={s.server} value={draft().server} placeholder={zh.serverHint} onChange={value => form.set({ server: value })} onSubmit={() => void save()} />
+          <FieldRow id="node-port" title={s.port} value={draft().port} onChange={value => form.set({ port: value })} onSubmit={() => void save()}
             invalid={!!draft().port && !form.portValid()} error={!!draft().port && !form.portValid() ? s.badPort : undefined} />
         </If>
       </Section>

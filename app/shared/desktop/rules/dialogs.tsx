@@ -1,16 +1,14 @@
-import { batch, effect, signal, untracked, View } from "nsh";
+import { batch, effect, signal, untracked } from "nsh";
 import { Radio, RadioGroup } from "nsh/base";
 import { ColorTile } from "../../../ui/Tile";
 import { freeIcon, iconName, planIconIds, planIcons } from "../../ruleLook";
-import { Badge, Button, Field, FormDialog, Label, Row, Section, Segmented, Select, SelectRow, SwitchRow, TextField, os } from "../../../ui/Desktop";
-import { Banner, BannerText, Checkbox, CheckList } from "../../../ui/DesktopInputs";
-import { confirmAction } from "../../../ui/Feedback";
+import { Button, Field, FormDialog, Label, Select, TextField, os } from "../../../ui/Desktop";
+import { Checkbox, CheckList } from "../../../ui/DesktopInputs";
 import { groupName } from "../../fixtures/rules";
 import { blankSource, copyName } from "../../state/planSources";
 import { outbounds, type Rule } from "../../state/plans";
-import { language } from "../../strings/feedback";
 import { ruleFault } from "../../ruleMatch";
-import { blankNetwork, exitTargets, gateCountries, networkProblems, networkStore, type Network, type NetworkDraft, type NetworkKind, type WarpProtocol } from "../../state/networks";
+import { exitTargets } from "../../state/networks";
 import type { DesktopGroup, RulesPage } from "./state";
 import { t } from "./strings";
 
@@ -25,7 +23,6 @@ function useDraft<R, D>(request: () => R | null, make: (request: R) => D) {
   return { last: () => last(), draft: () => draft()!, set: (patch: Partial<D>) => draft.update(old => ({ ...old!, ...patch })), tried, open: () => !!request() };
 }
 
-export { exitTargets };
 export function targetName(target: string) {
   if (target === exitTargets.warp) return t.warp;
   if (target === exitTargets.gate) return t.gate;
@@ -169,178 +166,6 @@ export function PlanNameDialog(props: { page: RulesPage }) {
           }</Each>
         </RadioGroup>
       </Field>
-    </If>
-  </FormDialog>;
-}
-
-const kinds: NetworkKind[] = ["tailscale", "zerotier", "easytier"];
-const kindLabels: Record<NetworkKind, string> = { tailscale: "Tailscale", zerotier: "ZeroTier", easytier: "EasyTier" };
-
-export function NetworkDialog(props: { page: RulesPage }) {
-  const page = props.page;
-  const store = page.store;
-  const existing = () => { const id = form.last()?.id; return id ? networkStore.networks().find(item => item.id === id) ?? null : null; };
-  const form = useDraft(() => page.network(), request => {
-    const network = request.id ? networkStore.networks().find(item => item.id === request.id) : undefined;
-    return network ? { ...network, tailscale: { ...network.tailscale } } as NetworkDraft
-      : blankNetwork("tailscale", os === "windows" ? "desktop-win" : os === "linux" ? "linux-laptop" : "macbook");
-  });
-  const draft = () => form.draft();
-  const problems = (): Record<string, string> => {
-    const found = networkProblems(draft(), name => networkStore.networks().some(item => item.name === name && item.id !== existing()?.id));
-    const words: Record<string, string> = { nameRequired: t.nameRequired, nameTaken: t.nameTaken, deviceRequired: t.deviceRequired, keyRequired: t.keyRequired,
-      controlInvalid: t.controlInvalid, networkIdInvalid: t.networkIdInvalid, networkNameRequired: t.nameRequired, secretRequired: t.secretRequired, peersRequired: t.peersRequired };
-    return Object.fromEntries(Object.entries(found).map(([key, code]) => [key, words[code!]]));
-  };
-  const error = (key: string) => form.tried() ? problems()[key] : undefined;
-  const close = () => page.network.set(null);
-  function save() {
-    form.tried.set(true);
-    if (Object.keys(problems()).length) return;
-    if (existing()) networkStore.update(existing()!.id, draft());
-    else networkStore.add(draft());
-    close();
-  }
-  const vias = () => [{ value: "DIRECT", label: t.direct }, ...store.plan().groups.filter(group => group.type === "select").map(group => ({ value: group.name, label: groupName(group.name) }))];
-  return <FormDialog id="network-dialog" title={existing() ? t.editNetwork(existing()!.name) : t.addNetworkTitle} open={form.open()} onClose={close} cancel={t.cancel}
-    width={os === "windows" ? 448 : 520} submit={{ label: existing() ? t.save : t.add, onPress: save }}>
-    <If when={form.draft()}>
-      <Field label={t.networkKind}>
-        <Segmented label={t.networkKind} wide value={draft().kind} options={kinds.map(kind => ({ value: kind, label: kindLabels[kind] }))}
-          onChange={kind => form.set({ kind, secret: "" })} />
-      </Field>
-      <Field label={t.name} error={error("name")}>
-        <TextField id="network-name" label={t.name} value={draft().name} invalid={!!error("name")} placeholder={t.networkPlaceholder} onChange={name => form.set({ name })} />
-      </Field>
-      <Field label={t.device} error={error("device")}>
-        <TextField id="network-device" label={t.device} value={draft().device} invalid={!!error("device")} onChange={device => form.set({ device })} />
-      </Field>
-      <If when={draft().kind === "tailscale"}>
-        <Field label={t.login}>
-          <Segmented label={t.login} wide value={draft().login} options={[{ value: "browser", label: t.browserLogin }, { value: "key", label: t.keyLogin }]}
-            onChange={login => form.set({ login })} />
-        </Field>
-        <If when={draft().login === "key"}>
-          <Field label={t.authKey} error={error("secret")}>
-            <TextField id="network-key" label={t.authKey} value={draft().secret} masked mono invalid={!!error("secret")} placeholder="tskey-auth-…" onChange={secret => form.set({ secret })} />
-          </Field>
-        </If>
-        <Field label={t.control} help={t.controlHelp} error={error("control")}>
-          <TextField id="network-control" label={t.control} value={draft().control} mono invalid={!!error("control")} placeholder="https://headscale.example" onChange={control => form.set({ control })} />
-        </Field>
-        <Field label={t.exitNode} help={t.exitNodeHelp}>
-          <TextField id="network-exit" label={t.exitNode} value={draft().tailscale.exitNode} placeholder={t.optional}
-            onChange={exitNode => form.set({ tailscale: { ...draft().tailscale, exitNode } })} />
-        </Field>
-        <Checkbox id="network-derp" label={t.derp} note={t.derpNote} checked={draft().tailscale.alwaysDerp}
-          onChange={alwaysDerp => form.set({ tailscale: { ...draft().tailscale, alwaysDerp } })} />
-        <Checkbox id="network-subnets" label={t.subnets} note={t.subnetsNote} checked={draft().tailscale.acceptRoutes}
-          onChange={acceptRoutes => form.set({ tailscale: { ...draft().tailscale, acceptRoutes } })} />
-      </If>
-      <If when={draft().kind === "zerotier"}>
-        <Field label={t.networkId} help={t.networkIdHelp} error={error("network")}>
-          <TextField id="network-id" label={t.networkId} value={draft().network} mono invalid={!!error("network")} placeholder="8f2a91c3d04e5b17" onChange={network => form.set({ network })} />
-        </Field>
-      </If>
-      <If when={draft().kind === "easytier"}>
-        <Field label={t.networkName} error={error("network")}>
-          <TextField id="network-net" label={t.networkName} value={draft().network} invalid={!!error("network")} onChange={network => form.set({ network })} />
-        </Field>
-        <Field label={t.networkSecret} error={error("secret")}>
-          <TextField id="network-secret" label={t.networkSecret} value={draft().secret} masked invalid={!!error("secret")} onChange={secret => form.set({ secret })} />
-        </Field>
-        <Field label={t.peers} help={t.peersHelp} error={error("peers")}>
-          <TextField id="network-peers" label={t.peers} value={draft().peers} mono invalid={!!error("peers")} placeholder="tcp://public.example.com:11010" onChange={peers => form.set({ peers })} />
-        </Field>
-      </If>
-      <Field label={t.via} help={t.viaHelp}>
-        <Select id="network-via" label={t.via} value={draft().via} options={vias()} onChange={via => form.set({ via })} />
-      </Field>
-      <Label size="small" tone="muted">{t.networkFoot}</Label>
-    </If>
-  </FormDialog>;
-}
-
-export async function removeNetwork(network: Network) {
-  if (await confirmAction(language(), t.removeNetworkTitle(network.name), t.removeNetworkNote, t.removeAction)) networkStore.remove(network.id);
-}
-
-export async function resetIdentity(network: Network) {
-  if (await confirmAction(language(), t.resetIdentityTitle, t.resetIdentityNote, t.resetConfirm, true)) networkStore.resetIdentity(network.id);
-}
-
-const exitVias = (page: RulesPage) => page.store.plan().groups.filter(group => group.nodes).map(group => ({ value: group.name, label: groupName(group.name) }));
-
-export function WarpDialog(props: { page: RulesPage }) {
-  const page = props.page;
-  const form = useDraft(() => page.exit() === "warp" ? "warp" : null, () => {
-    const warp = networkStore.warp();
-    return { enabled: warp.enabled, via: warp.via, protocol: warp.protocol as WarpProtocol };
-  });
-  const close = () => page.exit.set(null);
-  function save() { networkStore.setWarp(form.draft()); close(); }
-  const account = () => networkStore.warp().registered;
-  return <FormDialog id="warp-dialog" title={t.warp} open={form.open()} onClose={close} cancel={t.cancel} width={os === "windows" ? 400 : 420}
-    submit={{ label: t.done, onPress: save }}>
-    <If when={form.draft()}>
-      <Label tone="muted">{t.warpIntro}</Label>
-      <Section>
-        <SwitchRow id="warp-enabled" title={t.enable} checked={form.draft().enabled} onChange={enabled => form.set({ enabled })} />
-        <SelectRow title={t.via} value={form.draft().via} options={exitVias(page)} onChange={via => form.set({ via })} />
-        <SelectRow title={t.protocol} subtitle={t.warpProtocolNotes[form.draft().protocol]} value={form.draft().protocol}
-          options={Object.keys(t.warpProtocols).map(id => ({ value: id as WarpProtocol, label: t.warpProtocols[id] }))} onChange={protocol => form.set({ protocol })} />
-        <Row title={t.account} subtitle={account() ? t.registered(account()!.date, account()!.device) : t.notRegistered}>
-          <If when={account()}><Badge label={t.ready} tone="ok" /></If>
-        </Row>
-      </Section>
-    </If>
-  </FormDialog>;
-}
-
-export function GateDialog(props: { page: RulesPage }) {
-  const page = props.page;
-  const form = useDraft(() => page.exit() === "gate" ? "gate" : null, () => {
-    const gate = networkStore.gate();
-    return { enabled: gate.enabled, via: gate.via, count: gate.count, countries: [...gate.countries], assign: gate.assign };
-  });
-  const problem = () => form.tried() && form.draft().enabled && !form.draft().countries.length ? t.countriesEmpty : undefined;
-  const close = () => page.exit.set(null);
-  function save() {
-    form.tried.set(true);
-    if (form.draft().enabled && !form.draft().countries.length) return;
-    networkStore.setGate(form.draft());
-    close();
-  }
-  const toggle = (country: string, on: boolean) => form.set({ countries: on ? [...form.draft().countries, country] : form.draft().countries.filter(item => item !== country) });
-  const servers = () => networkStore.gate().servers;
-  return <FormDialog id="gate-dialog" title={t.gate} open={form.open()} onClose={close} cancel={t.cancel} width={os === "windows" ? 480 : 520}
-    submit={{ label: t.done, onPress: save }}>
-    <If when={form.draft()}>
-      <Banner tone="warn" title={t.gateWarnTitle}><BannerText>{t.gateWarn}</BannerText></Banner>
-      <Section>
-        <SwitchRow id="gate-enabled" title={t.enable} checked={form.draft().enabled} onChange={enabled => form.set({ enabled })} />
-        <SelectRow title={t.via} value={form.draft().via} options={exitVias(page)} onChange={via => form.set({ via })} />
-        <SelectRow title={t.serverCount} value={String(form.draft().count)} options={[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: t.servers(n) }))}
-          onChange={count => form.set({ count: Number(count) })} />
-        <SelectRow title={t.assign} subtitle={t.assignNotes[form.draft().assign]} value={form.draft().assign}
-          options={(["site", "rotate"] as const).map(id => ({ value: id, label: t.assigns[id] }))} onChange={assign => form.set({ assign })} />
-      </Section>
-      <Field label={t.countries} help={t.countriesHelp} error={problem()}>
-        <View class="flex-row flex-wrap gap-4">
-          <Each of={gateCountries}>{country =>
-            <Checkbox label={t.countryNames[country()]} checked={form.draft().countries.includes(country())} onChange={on => toggle(country(), on)} />
-          }</Each>
-        </View>
-      </Field>
-      <Section title={t.serverList(servers().length)} list
-        actions={<Button size="small" icon="refresh" label={networkStore.refreshing() ? t.refreshing : t.refresh} busy={networkStore.refreshing()}
-          disabled={!form.draft().countries.length} onPress={() => void networkStore.refresh(form.draft().countries, form.draft().count)} />}>
-        <If when={servers().length} else={<Row title={t.noServers} />}>
-          <Each of={servers()} key={server => server.name}>{server =>
-            <Row title={server().name} subtitle={t.countryNames[server().country]}><Label tone="success" mono>{`${server().latency} ms`}</Label></Row>
-          }</Each>
-        </If>
-      </Section>
     </If>
   </FormDialog>;
 }
