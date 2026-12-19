@@ -253,7 +253,7 @@ export function MaterialField(props: {
     <FieldLabel text={props.label} class={`text-[16px] ${focused() ? "text-accent-foreground" : "text-foreground"}`} />
     <View class="flex-1 flex-row items-center gap-1">
       <Input class={`flex-1 h-12 text-foreground text-[16px] ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
-        style={{ placeholderColor: token("faint") }}
+        style={{ placeholderColor: token("faint"), textAlign: "right" }}
         value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
         masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)}
         onFocus={() => focused.set(true)} onBlur={() => { focused.set(false); props.onCommit?.(); }} onSubmit={() => props.onCommit?.()} />

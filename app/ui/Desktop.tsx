@@ -3,7 +3,7 @@ import { Button as Pressable, Dialog as BaseDialog, Input, Radio, RadioGroup, Se
 import { Menu, type MenuItem } from "nsh/desktop";
 import { Glyph } from "./Controls";
 import { refreshed } from "./feel";
-import { FieldColumn, FieldLabel } from "./FieldLabel";
+import { FieldColumn, FieldLabel, labelColumn } from "./FieldLabel";
 import type { createFeedback } from "./Feedback";
 import { paths, type IconName } from "./icons";
 import { look, type Look } from "./look";
@@ -270,13 +270,15 @@ export function Section(props: { title?: string; note?: string; actions?: JSX.El
         {props.actions}
       </View>
     </If>
-    <If when={cards()} else={
-      <View class="overflow-hidden bg-card border border-foreground/10" style={{ borderRadius: os === "windows" ? 4 : scale.radius }}>
-        <View class="overflow-hidden"><View style={{ marginTop: -1 }}>{props.children}</View></View>
-      </View>
-    }>
-      <View style={{ gap: 4 }}>{props.children}</View>
-    </If>
+    <FieldColumn>
+      <If when={cards()} else={
+        <View class="overflow-hidden bg-card border border-foreground/10" style={{ borderRadius: os === "windows" ? 4 : scale.radius }}>
+          <View class="overflow-hidden"><View style={{ marginTop: -1 }}>{props.children}</View></View>
+        </View>
+      }>
+        <View style={{ gap: 4 }}>{props.children}</View>
+      </If>
+    </FieldColumn>
     <If when={props.note && (os !== "linux" || !(props.title || props.actions))}><View style={{ paddingHorizontal: os === "macos" ? 4 : 0 }}><Label size="small" tone="muted">{props.note}</Label></View></If>
   </View>;
 }
@@ -290,17 +292,20 @@ function Frame(props: { children: JSX.Element; tall?: boolean; nested?: boolean 
   </>;
 }
 
-function RowBody(props: { icon?: IconName; title: string; subtitle?: string; subtitleTone?: Tone; trailing?: JSX.Element; disabled?: boolean; tone?: Tone; lines?: number; leading?: JSX.Element }) {
+function RowBody(props: { icon?: IconName; title: string; subtitle?: string; subtitleTone?: Tone; trailing?: JSX.Element; disabled?: boolean; tone?: Tone; lines?: number; leading?: JSX.Element;
+  fill?: boolean }) {
+  const column = props.fill ? labelColumn() : null;
   return <>
     <If when={props.leading}>{props.leading}</If>
     <If when={props.icon && os !== "macos"}><View class="items-center" style={{ width: os === "windows" ? 20 : 16 }}><Icon name={props.icon!} size={os === "windows" ? 18 : 16} /></View></If>
-    <View class="flex-1 min-w-0" style={{ gap: os === "macos" ? 1 : 2, opacity: props.disabled ? 0.5 : 1 }}>
+    <View class={props.fill ? "min-w-0" : "flex-1 min-w-0"} onLayout={column ? ({ bounds }) => column.report(bounds.size.width) : undefined}
+      style={{ gap: os === "macos" ? 1 : 2, opacity: props.disabled ? 0.5 : 1, minWidth: column?.width() || undefined, maxWidth: props.fill ? 220 : undefined }}>
       <Text class={props.tone === "destructive" ? "text-destructive" : props.tone === "accent" ? "text-accent-foreground font-medium" : "text-foreground"}
         style={{ fontSize: scale.body, numberOfLines: props.lines }}>{props.title}</Text>
       <If when={props.subtitle}><Text class={props.subtitleTone === "warning" ? "text-warning" : props.subtitleTone === "destructive" ? "text-destructive" : "text-muted-foreground"}
         style={{ fontSize: scale.small }}>{props.subtitle}</Text></If>
     </View>
-    <If when={props.trailing}><View class="flex-row items-center gap-2 shrink-0">{props.trailing}</View></If>
+    <If when={props.trailing}><View class={`flex-row items-center gap-2 ${props.fill ? "flex-1 min-w-0" : "shrink-0"}`}>{props.trailing}</View></If>
   </>;
 }
 
@@ -311,6 +316,8 @@ const rowPad = (tall: boolean) => ({ paddingLeft: scale.inset, paddingRight: os 
 export function Row(props: {
   title: string; subtitle?: string; subtitleTone?: Tone; icon?: IconName; value?: string; children?: JSX.Element; onPress?: () => void; chevron?: boolean;
   disabled?: boolean; tone?: Tone; id?: string; selected?: boolean; leading?: JSX.Element; describe?: string; onContextMenu?: () => void; nested?: boolean;
+  /** The children take the room the title leaves, as a field does; titles of a section line up. */
+  fill?: boolean;
 }) {
   const tall = () => !!props.subtitle || (os === "windows" && !!props.icon);
   const trailing = () => <>
@@ -322,14 +329,14 @@ export function Row(props: {
     <View testID={props.id} class={`flex-row items-center ${rowClass()}`} classList={{ "bg-foreground/5": !!props.nested && os !== "windows" }}
       style={rowPad(tall())} onContextMenu={props.onContextMenu}>
       <Frame nested={props.nested}><RowBody icon={props.icon} title={props.title} subtitle={props.subtitle} subtitleTone={props.subtitleTone} disabled={props.disabled}
-        tone={props.tone} leading={props.leading} trailing={trailing()} /></Frame>
+        tone={props.tone} leading={props.leading} trailing={trailing()} fill={props.fill} /></Frame>
     </View>
   }>
     <Pressable testID={props.id} accessibilityLabel={props.describe ?? [props.title, props.subtitle, props.value].filter(Boolean).join("，")} disabled={props.disabled}
       selected={props.selected} onPress={() => props.onPress?.()} onContextMenu={props.onContextMenu}
       class={`flex-row items-center ${rowClass()} ${wash}`} classList={{ "bg-accent hover:bg-accent": !!props.selected }} style={rowPad(tall())}>
       <Frame nested={props.nested}><RowBody icon={props.icon} title={props.title} subtitle={props.subtitle} subtitleTone={props.subtitleTone} disabled={props.disabled}
-        tone={props.tone} leading={props.leading} trailing={trailing()} /></Frame>
+        tone={props.tone} leading={props.leading} trailing={trailing()} fill={props.fill} /></Frame>
     </Pressable>
   </If>;
 }
@@ -404,35 +411,53 @@ export function SegmentRow<Value extends string>(props: { title: string; subtitl
 }
 
 export function TextField(props: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; onSubmit?: () => void; onBlur?: () => void;
-  masked?: boolean; multiline?: boolean; mono?: boolean; invalid?: boolean; disabled?: boolean; id?: string; width?: number; height?: number; align?: "left" | "right" }) {
+  masked?: boolean; multiline?: boolean; mono?: boolean; invalid?: boolean; disabled?: boolean; id?: string; width?: number; height?: number; align?: "left" | "right";
+  /** Sits in a row after its label: takes the room the row leaves and draws no box, as on iOS. */
+  inline?: boolean }) {
+  const field = InField();
+  const inline = !props.multiline && (!!props.inline || !!field);
+  if (inline) field?.();
   return <Input testID={props.id ?? `field-${props.label}`} accessibilityLabel={props.label} value={props.value} placeholder={props.placeholder} masked={props.masked}
     autoCapitalize="none" multiline={props.multiline} readonly={props.disabled} onSubmit={props.onSubmit} onBlur={props.onBlur}
     onChange={({ value }) => props.onChange(value)}
-    class={`text-foreground focus-visible:ring-2 focus-visible:ring-ring ${os === "windows" ? "bg-foreground/5 border border-foreground/10 border-b-2 focus:border-b-primary" : os === "linux" ? "bg-foreground/10" : "bg-card border border-foreground/15"} ${props.mono ? "font-mono" : ""}`}
-    classList={{ "border-destructive": !!props.invalid, "ring-1 ring-destructive": !!props.invalid && os === "linux", "opacity-60": !!props.disabled }}
-    style={{ height: props.multiline ? props.height ?? 120 : os === "linux" ? 34 : scale.control, borderRadius: scale.round, paddingHorizontal: os === "macos" ? 8 : 11,
-      paddingVertical: props.multiline ? 8 : 0, fontSize: props.mono ? scale.body - 1 : scale.body, width: props.width, textAlign: props.align }} />;
+    class={`text-foreground focus-visible:ring-2 focus-visible:ring-ring ${inline ? props.inline ? "flex-1 min-w-0" : "min-w-0" : os === "windows" ? "bg-foreground/5 border border-foreground/10 border-b-2 focus:border-b-primary" : os === "linux" ? "bg-foreground/10" : "bg-card border border-foreground/15"} ${props.mono ? "font-mono" : ""}`}
+    classList={inline ? { "text-destructive": !!props.invalid, "opacity-60": !!props.disabled }
+      : { "border-destructive": !!props.invalid, "ring-1 ring-destructive": !!props.invalid && os === "linux", "opacity-60": !!props.disabled }}
+    style={{ height: props.multiline ? props.height ?? 120 : os === "linux" ? 34 : scale.control, borderRadius: scale.round, paddingHorizontal: inline ? 0 : os === "macos" ? 8 : 11,
+      paddingVertical: props.multiline ? 8 : 0, fontSize: props.mono ? scale.body - 1 : scale.body, width: props.width, textAlign: props.align ?? (inline ? "right" : undefined) }} />;
 }
 
 export function FieldRow(props: { title: string; subtitle?: string; icon?: IconName; label?: string; value: string; onChange: (value: string) => void; onSubmit?: () => void;
-  onBlur?: () => void; placeholder?: string; invalid?: boolean; error?: string; width?: number; masked?: boolean; id?: string }) {
-  return <Row title={props.title} subtitle={props.error ?? props.subtitle} subtitleTone={props.error ? "destructive" : undefined} icon={props.icon}>
+  onBlur?: () => void; placeholder?: string; invalid?: boolean; error?: string; masked?: boolean; mono?: boolean; id?: string; children?: JSX.Element }) {
+  return <Row title={props.title} subtitle={props.error ?? props.subtitle} subtitleTone={props.error ? "destructive" : undefined} icon={props.icon} fill>
     <TextField id={props.id} label={props.label ?? props.title} value={props.value} onChange={props.onChange} onSubmit={props.onSubmit} onBlur={props.onBlur}
-      placeholder={props.placeholder} invalid={props.invalid} width={props.width ?? 160} masked={props.masked} align={os === "macos" ? "right" : "left"} />
+      placeholder={props.placeholder} invalid={props.invalid} masked={props.masked} mono={props.mono} inline />
+    {props.children}
   </Row>;
 }
 
+const InField = context<(() => void) | null>(null);
+
 export function Field(props: { label: string; help?: string; error?: string; children: JSX.Element }) {
   const control = os === "linux" ? 34 : scale.control;
-  return <View class="flex-row items-start gap-3">
-    <FieldLabel text={props.label} class="text-foreground" size={scale.body} end={os === "macos"} top={Math.max(0, Math.round((control - scale.body * 1.3) / 2))} />
-    <View class="flex-1 gap-1.5">
-      {props.children}
-      <If when={props.error} else={<If when={props.help}><Label size="small" tone="muted">{props.help}</Label></If>}>
-        <Text accessibilityLiveRegion="polite" class="text-destructive" style={{ fontSize: scale.small }}>{props.error}</Text>
-      </If>
+  const inline = signal(false);
+  const note = () => <If when={props.error} else={<If when={props.help}><Label size="small" tone="muted">{props.help}</Label></If>}>
+    <Text accessibilityLiveRegion="polite" class="text-destructive" style={{ fontSize: scale.small }}>{props.error}</Text>
+  </If>;
+  return <InField.Provider value={() => inline.set(true)}>
+    <View class="gap-1.5">
+      <View class="flex-row gap-3" classList={{ "items-center bg-card border border-foreground/10": inline(), "items-start": !inline(), "border-destructive": inline() && !!props.error }}
+        style={inline() ? { ...rowPad(false), borderRadius: os === "windows" ? 4 : scale.radius } : undefined}>
+        <FieldLabel text={props.label} class="text-foreground" size={scale.body} end={os === "macos" && !inline()}
+          top={inline() ? 0 : Math.max(0, Math.round((control - scale.body * 1.3) / 2))} />
+        <View class="flex-1 gap-1.5">
+          {props.children}
+          <If when={!inline()}>{note()}</If>
+        </View>
+      </View>
+      <If when={inline()}><View style={{ paddingHorizontal: scale.inset }}>{note()}</View></If>
     </View>
-  </View>;
+  </InField.Provider>;
 }
 
 export function RadioList<Value extends string>(props: { label: string; options: (Option<Value> & { note?: string })[]; value: Value; onChange: (value: Value) => void;
