@@ -12,6 +12,7 @@ async function settings(platform: Platform, params: Record<string, unknown> = {}
 }
 
 const checked = (app: App, selector: string) => app.accessibility(selector)?.checked === "true";
+const label = (app: App, selector: string) => app.accessibility(selector)?.label ?? "";
 
 export function settingsTests(platform: Platform) {
   test("settings: the page opens from the sidebar", async () => {
@@ -52,17 +53,16 @@ export function settingsTests(platform: Platform) {
     await app.waitFor("text:界面");
   });
 
-  test("settings: IPv6 is automatic, IPv4 only or prefer IPv6, and the row explains the choice", async () => {
+  test("settings: IPv6 is automatic, IPv4 only or prefer IPv6", async () => {
     const app = await settings(platform);
     await app.press("label:连接");
-    await app.waitFor("id:settings-ip-stack");
-    await app.waitFor("text:网络支持 IPv6 时才用 IPv6，两者都能用时优先 IPv4");
+    await app.waitFor("id:settings-ip-stack >> text:自动");
     await app.press("id:settings-ip-stack");
     await app.press("仅 IPv4");
-    await app.waitFor("text:只用 IPv4：不解析 IPv6 地址，IPv6 连接立即拒绝");
+    await app.waitFor("id:settings-ip-stack >> text:仅 IPv4");
     await app.press("id:settings-ip-stack");
     await app.press("优先 IPv6");
-    await app.waitFor("text:网络支持 IPv6 时优先用 IPv6");
+    await app.waitFor("id:settings-ip-stack >> text:优先 IPv6");
   });
 
   test("settings: the mixed port is checked before it is saved", async () => {
@@ -118,14 +118,162 @@ export function settingsTests(platform: Platform) {
     await app.waitFor("id:settings-udp >> text:关闭");
   });
 
-  test("settings: 组网 says how many networks are online and opens 规则's groups, where they are (D105)", async () => {
+  test("settings: 组网 and 链式出口 list each kind with its status, and each opens its own page (D105)", async () => {
     const app = await settings(platform);
     await app.press("label:连接");
-    expect(app.shows("id:settings-networks >> text:1 个在线")).toBe(true);
-    await app.press("id:settings-networks");
-    await app.clock!.runFor(600);
-    expect(app.count("id:network-家里")).toBe(1);
-    expect(app.count("id:exit-warp")).toBe(1);
+    expect(label(app, "id:settings-network-tailscale")).toBe("Tailscale，在线");
+    expect(label(app, "id:settings-network-zerotier")).toBe("ZeroTier，等待授权");
+    expect(label(app, "id:settings-network-easytier")).toBe("EasyTier，关闭");
+    expect(label(app, "id:settings-exit-warp")).toBe("WARP，已就绪");
+    expect(label(app, "id:settings-exit-gate")).toBe("VPN Gate，未启用");
+    await app.press("id:settings-network-tailscale");
+    await app.waitFor("id:settings-tailscale-page");
+    expect(checked(app, "id:network-enabled")).toBe(true);
+    expect(app.value("id:network-name")).toBe("家里");
+    expect(app.shows("id:network-status >> text:在线")).toBe(true);
+    expect(app.shows("id:network-address >> text:100.101.12.4")).toBe(true);
+    await app.press("id:settings-tailscale-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    expect(app.shows("id:settings-network-tailscale")).toBe(true);
+  });
+
+  test("settings: a new network starts from its switch, which stays off until the form is complete (D105)", async () => {
+    const app = await settings(platform);
+    await app.press("label:连接");
+    await app.press("id:settings-network-easytier");
+    await app.waitFor("id:settings-easytier-page");
+    expect(app.value("id:network-name")).toBe("EasyTier");
+    expect(app.count("id:network-remove")).toBe(0);
+    await app.press("id:network-enabled");
+    await app.waitFor("text:请填写网络名称");
+    await app.waitFor("text:请填写网络密钥");
+    expect(checked(app, "id:network-enabled")).toBe(false);
+    expect(app.count("id:network-status")).toBe(0);
+    await app.type("id:network-net", "lab");
+    await app.type("id:network-secret", "lab-secret");
+    await app.type("id:network-peers", "tcp://public.example.com:11010");
+    await app.waitFor("text:请填写网络名称", { state: "gone" });
+    await app.press("id:network-enabled");
+    await app.clock!.runFor(300);
+    expect(checked(app, "id:network-enabled")).toBe(true);
+    expect(app.shows("id:network-status >> text:正在连接")).toBe(true);
+    await app.clock!.runFor(1500);
+    expect(app.shows("id:network-status >> text:在线")).toBe(true);
+    expect(app.value("id:network-net")).toBe("lab");
+    expect(app.count("id:network-remove")).toBe(1);
+    await app.press("id:settings-easytier-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    expect(label(app, "id:settings-network-easytier")).toBe("EasyTier，在线");
+  });
+
+  test("settings: a Tailscale network that signs in with the browser offers it on its page (D105)", async () => {
+    const app = await settings(platform);
+    await app.press("label:连接");
+    await app.press("id:settings-network-tailscale");
+    await app.waitFor("id:settings-tailscale-page");
+    await app.press("id:network-login");
+    await app.press("浏览器登录");
+    await app.clock!.runFor(1500);
+    expect(app.shows("id:network-status >> text:等待登录")).toBe(true);
+    await app.waitFor("text:在浏览器里登录 Tailscale 后连上。");
+    expect(app.count("id:network-key")).toBe(0);
+    await app.press("id:network-sign-in");
+    await app.waitFor("text:已在浏览器里打开登录页，登录后连上");
+    await app.clock!.runFor(1500);
+    expect(app.shows("id:network-status >> text:在线")).toBe(true);
+    expect(app.count("id:network-sign-in")).toBe(0);
+  });
+
+  test("settings: a Tailscale network keeps D68's options as they change, turns off and resets its identity (D105)", async () => {
+    const app = await settings(platform);
+    await app.press("label:连接");
+    await app.press("id:settings-network-tailscale");
+    await app.waitFor("id:settings-tailscale-page");
+    await app.type("id:network-exit", "nas");
+    await app.submit("id:network-exit");
+    await app.press("id:network-derp");
+    await app.clock!.runFor(1500);
+    expect(app.shows("id:network-status >> text:在线")).toBe(true);
+    await app.press("id:network-enabled");
+    await app.clock!.runFor(300);
+    expect(app.shows("id:network-status >> text:已停用")).toBe(true);
+    await app.press("id:network-enabled");
+    await app.clock!.runFor(1500);
+    expect(app.shows("id:network-status >> text:在线")).toBe(true);
+    app.onDialog(dialog => dialog.title?.includes("Tailscale") ? "重置" : null);
+    await app.press("id:network-reset");
+    await app.clock!.runFor(300);
+    expect(app.shows("id:network-status >> text:已停用")).toBe(true);
+    expect(app.value("id:network-key")).toBe("");
+    await app.press("id:settings-tailscale-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    await app.press("id:settings-network-tailscale");
+    await app.waitFor("id:settings-tailscale-page");
+    expect(app.value("id:network-exit")).toBe("nas");
+    expect(app.value("id:network-key")).toBe("");
+    expect(checked(app, "id:network-derp")).toBe(true);
+  });
+
+  test("settings: deleting a network asks first, then leaves its empty form with the switch off (D105)", async () => {
+    const app = await settings(platform);
+    await app.press("label:连接");
+    await app.press("id:settings-network-zerotier");
+    await app.waitFor("id:settings-zerotier-page");
+    expect(app.value("id:network-id")).toBe("8f2a91c3d04e5b17");
+    expect(app.shows("id:network-node-id >> text:a1c93e70b2")).toBe(true);
+    await app.press("id:network-copy");
+    await app.waitFor("text:已复制本机 ID，请网络管理员授权这台设备");
+    expect(app.clipboard()).toBe("a1c93e70b2");
+    app.onDialog(() => "取消");
+    await app.press("id:network-remove");
+    await app.clock!.runFor(300);
+    expect(app.count("id:network-remove")).toBe(1);
+    const asked: string[] = [];
+    app.onDialog(dialog => { asked.push(dialog.title ?? ""); return "删除"; });
+    await app.press("id:network-remove");
+    await app.clock!.runFor(300);
+    expect(asked).toEqual(["删除「办公室」？"]);
+    expect(app.count("id:network-remove")).toBe(0);
+    expect(app.count("id:network-status")).toBe(0);
+    expect(checked(app, "id:network-enabled")).toBe(false);
+    expect(app.value("id:network-name")).toBe("ZeroTier");
+    expect(app.value("id:network-id")).toBe("");
+    await app.press("id:settings-zerotier-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    expect(label(app, "id:settings-network-zerotier")).toBe("ZeroTier，关闭");
+  });
+
+  test("settings: WARP and VPN Gate turn on from their own pages (D105)", async () => {
+    const app = await settings(platform);
+    await app.press("label:连接");
+    await app.press("id:settings-exit-warp");
+    await app.waitFor("id:settings-warp-page");
+    await app.press("id:warp-enabled");
+    await app.waitUntil(() => !checked(app, "id:warp-enabled"));
+    await app.press("id:settings-warp-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    expect(label(app, "id:settings-exit-warp")).toBe("WARP，未启用");
+    await app.press("id:settings-exit-warp");
+    await app.waitFor("id:settings-warp-page");
+    await app.press("id:warp-enabled");
+    await app.waitUntil(() => checked(app, "id:warp-enabled"));
+    await app.press("id:settings-warp-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    expect(label(app, "id:settings-exit-warp")).toBe("WARP，已就绪");
+    await app.press("id:settings-exit-gate");
+    await app.waitFor("id:settings-gate-page");
+    await app.press("label:日本");
+    await app.press("label:韩国");
+    await app.waitFor("text:至少选一个国家");
+    expect(checked(app, "id:gate-KR")).toBe(true);
+    await app.press("label:美国");
+    await app.press("id:gate-enabled");
+    await app.clock!.runFor(400);
+    expect(checked(app, "id:gate-enabled")).toBe(true);
+    await app.waitFor("text:服务器 · 在用 3 台");
+    await app.press("id:settings-gate-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    expect(label(app, "id:settings-exit-gate")).toBe("VPN Gate，已就绪");
   });
 
   test("settings: resetting all settings asks first, then puts them back", async () => {

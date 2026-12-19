@@ -20,8 +20,6 @@ export function createRulesPage() {
   const rule = signal<RuleRequest | null>(null);
   const group = signal<{ name: string | null } | null>(null);
   const naming = signal<PlanNaming | null>(null);
-  const network = signal<{ id: string | null } | null>(null);
-  const exit = signal<"warp" | "gate" | null>(null);
   const query = signal("");
   const groupShown = signal<string | null>(null);
 
@@ -31,7 +29,7 @@ export function createRulesPage() {
   };
 
   return {
-    store, feedback, shown, nameOf, rule, group, naming, network, exit, query, groupShown,
+    store, feedback, shown, nameOf, rule, group, naming, query, groupShown,
     tab: () => tab(), setTab: (value: Tab) => tab.set(value),
     show: (id: string) => viewed.set(id === store.current() ? null : id),
     use(id: string) {

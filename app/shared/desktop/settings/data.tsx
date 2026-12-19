@@ -19,8 +19,8 @@ import { t } from "./strings";
 
 export function UpdatesPage(props: { app: DesktopApp }) {
   const value = () => updateStore.value();
-  const Schedule = (row: { id: string; title: string; note: string; schedule: () => UpdateSchedule; intervals: number[]; set: (patch: Partial<UpdateSchedule>) => void }) =>
-    <Section title={row.title} note={row.note}>
+  const Schedule = (row: { id: string; title: string; schedule: () => UpdateSchedule; intervals: number[]; set: (patch: Partial<UpdateSchedule>) => void }) =>
+    <Section title={row.title}>
       <SwitchRow id={row.id} title={t.autoUpdate} checked={row.schedule().auto} onChange={auto => row.set({ auto })} />
       <If when={row.schedule().auto}>
         <SelectRow title={t.interval} options={row.intervals.map(hours => ({ value: String(hours), label: t.every(hours) }))} value={String(row.schedule().every)}
@@ -28,11 +28,11 @@ export function UpdatesPage(props: { app: DesktopApp }) {
       </If>
     </Section>;
   return <Page title={t.updates} parents={crumbs(props.app)} id="settings-updates-page">
-    <Schedule id="settings-update-subscriptions" title={t.subscriptions} note={t.subscriptionsNote} schedule={() => value().subscriptions} intervals={subscriptionIntervals}
+    <Schedule id="settings-update-subscriptions" title={t.subscriptions} schedule={() => value().subscriptions} intervals={subscriptionIntervals}
       set={patch => updateStore.setSubscriptions(patch)} />
-    <Schedule id="settings-update-rules" title={t.rules} note={t.rulesNote} schedule={() => value().rules} intervals={ruleIntervals}
+    <Schedule id="settings-update-rules" title={t.rules} schedule={() => value().rules} intervals={ruleIntervals}
       set={patch => updateStore.setRules(patch)} />
-    <Section note={t.meteredNote}>
+    <Section>
       <SwitchRow title={t.metered} checked={value().wifiOnly} onChange={on => updateStore.setWifiOnly(on)} />
     </Section>
   </Page>;
@@ -43,7 +43,7 @@ export function DiagnosticsPage(props: { app: DesktopApp }) {
   const reports = () => s.snapshot().reports;
   const levels: LogLevel[] = ["debug", "info", "warning", "error"];
   return <Page title={t.diagnosticsPage} parents={crumbs(props.app)} id="settings-diagnostics-page">
-    <Section title={t.logs} note={`${t.loggingNote}\n${t.level}：${t.levelDetails[diagnosticsStore.level()]}`}>
+    <Section title={t.logs}>
       <SwitchRow id="settings-logging" title={t.logging} checked={activityLogging()} onChange={on => activityLogging.set(on)} />
       <If when={activityLogging()}>
         <Row title={t.viewActivity} chevron onPress={() => props.app.go(2)} />
@@ -52,7 +52,7 @@ export function DiagnosticsPage(props: { app: DesktopApp }) {
         onChange={level => diagnosticsStore.setLevel(level)} />
     </Section>
     <Section title={t.exports} note={t.exportNote}>
-      <ActionRow title={t.diagnostics} subtitle={t.privacy} label={t.exportAction} disabled={s.busy()} onPress={() => void s.report("diagnostics")} />
+      <ActionRow title={t.diagnostics} label={t.exportAction} disabled={s.busy()} onPress={() => void s.report("diagnostics")} />
       <Row title={t.crashes} subtitle={reports() ? t.hasCrash : t.noCrash}>
         <Button size={rowButton} label={t.clear} describe={`${t.crashes}，${t.clear}`} disabled={!reports() || s.busy()} onPress={() => void s.clearReports()} />
         <Button size={rowButton} label={t.exportAction} describe={`${t.crashes}，${t.exportAction}`} disabled={!reports() || s.busy()} onPress={() => void s.report("crashes")} />

@@ -31,21 +31,21 @@ export function General(props: { app: DesktopApp }) {
   const running = () => s.snapshot().running;
   return <>
     <Section title={t.systemGroup[os]} id="settings-system">
-      {os === "macos" ? <Row title={t.extension} subtitle={t.extensionNote}>
+      {os === "macos" ? <Row title={t.extension}>
         <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
         <If when={running()} else={<Button size="small" label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
           <Button id="settings-deactivate" size="small" label={t.deactivate} describe={`${t.extension}，${t.deactivate}`} disabled={busy()} onPress={() => void s.service("disable")} />
         </If>
       </Row> : os === "windows" ? <>
-        <Row title={t.service} subtitle={t.serviceNote} icon="server">
+        <Row title={t.service} icon="server">
           <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
           <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
             <Button id="settings-restart" label={t.restartService} disabled={busy()} onPress={() => void s.service("restart")} />
           </If>
         </Row>
-        <ActionRow title={t.beforeUninstall} subtitle={t.beforeUninstallNote} icon="trash" label={t.removeService} disabled={busy() || !running()}
+        <ActionRow title={t.beforeUninstall} icon="trash" label={t.removeService} disabled={busy() || !running()}
           onPress={() => void s.service("uninstall")} />
-      </> : <Row title={t.daemon} subtitle={t.daemonNote} icon="server">
+      </> : <Row title={t.daemon} icon="server">
         <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
         <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
           <Button id="settings-restart" label={t.restartShort} describe={`${t.daemon}，${t.restartShort}`} disabled={busy()} onPress={() => void s.service("restart")} />
@@ -58,31 +58,31 @@ export function General(props: { app: DesktopApp }) {
         <SelectRow id="settings-language" title={t.language} options={languages()} value={prefs().language} onChange={setLanguage} />
         <SegmentRow title={t.appearance} options={appearances()} value={prefs().appearance} onChange={setAppearance} />
       </> : os === "windows" ? <>
-        <SelectRow id="settings-appearance" title={t.appearance} subtitle={t.appearanceNote} icon="moon" options={appearances()} value={prefs().appearance} onChange={setAppearance} />
-        <SelectRow id="settings-language" title={t.language} subtitle={t.languageNote} icon="languages" options={languages()} value={prefs().language} onChange={setLanguage} />
+        <SelectRow id="settings-appearance" title={t.appearance} icon="moon" options={appearances()} value={prefs().appearance} onChange={setAppearance} />
+        <SelectRow id="settings-language" title={t.language} icon="languages" options={languages()} value={prefs().language} onChange={setLanguage} />
       </> : <>
         <Swatches label={t.appearance} options={appearances()} value={prefs().appearance} onChange={setAppearance} />
-        <SelectRow id="settings-language" title={t.language} subtitle={t.languageNote} options={languages()} value={prefs().language} onChange={setLanguage} />
+        <SelectRow id="settings-language" title={t.language} options={languages()} value={prefs().language} onChange={setLanguage} />
       </>}
     </Section>
 
     <Section title={t.startup[os]}>
-      <SwitchRow id="settings-login" title={t.login[os]} subtitle={t.loginNote[os] || undefined} icon={card("power")} checked={prefs().login} onChange={login => s.save({ login })} />
+      <SwitchRow id="settings-login" title={t.login[os]} icon={card("power")} checked={prefs().login} onChange={login => s.save({ login })} />
       {os === "linux"
-        ? <SwitchRow id="settings-background" title={t.background} subtitle={t.stayNote.linux} checked={prefs().background} onChange={background => s.save({ background })} />
-        : <SelectRow id="settings-closing" title={t.closing} subtitle={prefs().background ? t.stayNote[os] : t.quitNote} icon={card("x")}
+        ? <SwitchRow id="settings-background" title={t.background} checked={prefs().background} onChange={background => s.save({ background })} />
+        : <SelectRow id="settings-closing" title={t.closing} icon={card("x")}
           options={[{ value: "stay", label: t.stay[os] }, { value: "quit", label: t.quitApp }]} value={prefs().background ? "stay" : "quit"}
           onChange={choice => s.save({ background: choice === "stay" })} />}
-      <SwitchRow id="settings-tray" title={t.tray[os]} subtitle={t.trayNote[os] || undefined} icon={card("panelTop")} checked={prefs().tray} onChange={tray => s.save({ tray })} />
+      <SwitchRow id="settings-tray" title={t.tray[os]} icon={card("panelTop")} checked={prefs().tray} onChange={tray => s.save({ tray })} />
       <If when={os !== "windows" && prefs().tray}>
-        <SwitchRow nested id="settings-tray-rates" title={t.trayRates[os]} subtitle={t.trayRatesNote[os] || undefined} checked={prefs().trayRates} onChange={trayRates => s.save({ trayRates })} />
+        <SwitchRow nested id="settings-tray-rates" title={t.trayRates[os]} checked={prefs().trayRates} onChange={trayRates => s.save({ trayRates })} />
       </If>
     </Section>
 
     <Section title={t.notify}>
-      <SwitchRow id="settings-notify-failure" title={t.notifyFailure} subtitle={t.notifyFailureNote} icon={card("bell")} checked={prefs().notifications}
+      <SwitchRow id="settings-notify-failure" title={t.notifyFailure} icon={card("bell")} checked={prefs().notifications}
         onChange={notifications => s.save({ notifications })} />
-      <SwitchRow title={t.notifyDrop} subtitle={t.notifyDropNote} icon={card("alert")} checked={tunnelStore.value().notifyDisconnect}
+      <SwitchRow title={t.notifyDrop} icon={card("alert")} checked={tunnelStore.value().notifyDisconnect}
         onChange={notifyDisconnect => tunnelStore.set({ notifyDisconnect })} />
     </Section>
 
