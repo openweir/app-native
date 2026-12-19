@@ -18,15 +18,50 @@ pub(super) fn delay_test(settings: &store::Settings) -> client::DelayTest {
     }
 }
 
-/// The kinds of group that pick a member by themselves; in global mode the panel keeps those
-/// GLOBAL holds, so the list can tell its automatic choice and the node it stands on.
+/// The kinds of group that pick a member by themselves.
 const AUTOMATIC: [&str; 3] = ["URLTest", "Fallback", "LoadBalance"];
+
+/// The member a group uses. An automatic group the kernel has not measured yet uses its first.
+fn current(group: &ProxyGroup) -> &str {
+    match group.proxies.first() {
+        Some(first)
+            if group.now.is_empty() && matches!(group.kind.as_str(), "URLTest" | "Fallback") =>
+        {
+            &first.name
+        }
+        _ => &group.now,
+    }
+}
+
+/// The groups global mode shows: GLOBAL, the automatic groups it holds, and every group they
+/// pass through on the way to a node.
+fn in_global(groups: &[ProxyGroup]) -> Vec<&str> {
+    let named = |name: &str| groups.iter().find(|group| group.name == name);
+    let held = |name: &str| {
+        named("GLOBAL").is_some_and(|global| global.proxies.iter().any(|proxy| proxy.name == name))
+    };
+    let mut kept: Vec<&str> = Vec::new();
+    for start in groups.iter().filter(|group| {
+        group.name == "GLOBAL" || (AUTOMATIC.contains(&group.kind.as_str()) && held(&group.name))
+    }) {
+        let mut at = Some(start);
+        for _ in 0..8 {
+            let Some(group) = at.filter(|group| !kept.contains(&group.name.as_str())) else {
+                break;
+            };
+            kept.push(&group.name);
+            at = named(current(group));
+        }
+    }
+    kept
+}
 
 fn group_view(
     group: &ProxyGroup,
     test: client::DelayTest,
     regions: &HashMap<String, String>,
 ) -> Group {
+    let now = current(group);
     let mut by_region: Vec<Region> = Vec::new();
     let mut others = Vec::new();
     let mut auto_member = None;
@@ -48,7 +83,7 @@ fn group_view(
                     kind: proxy.kind.clone(),
                     delay_ms: proxy.delay(test),
                     tested_at: None,
-                    selected: proxy.name == group.now,
+                    selected: proxy.name == now,
                 };
                 match by_region.iter_mut().find(|region| region.code == code) {
                     Some(region) => region.nodes.push(node),
@@ -67,7 +102,7 @@ fn group_view(
     Group {
         name: group.name.clone(),
         kind: group.kind.clone(),
-        now: group.now.clone(),
+        now: now.to_owned(),
         selectable: group.selectable(),
         follow: None,
         applying: false,
@@ -99,18 +134,12 @@ fn project(
     source: PanelSource,
     regions: &HashMap<String, String>,
 ) -> HomePanel {
-    let global = groups.iter().find(|group| group.name == "GLOBAL");
-    let held = |name: &str| {
-        global.is_some_and(|global| global.proxies.iter().any(|proxy| proxy.name == name))
-    };
+    let global = in_global(groups);
     let mut groups: Vec<_> = groups
         .iter()
         .filter(|group| match mode {
             Mode::Rule => group.name != "GLOBAL",
-            Mode::Global => {
-                group.name == "GLOBAL"
-                    || (AUTOMATIC.contains(&group.kind.as_str()) && held(&group.name))
-            }
+            Mode::Global => global.contains(&group.name.as_str()),
             Mode::Direct => false,
         })
         .map(|group| group_view(group, test, regions))

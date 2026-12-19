@@ -294,11 +294,13 @@ export function createBusinessHome() {
   const regionShaped = (group: LiveGroup) => automatic.has(group.kind) && group.regions.length === 1 && group.regions[0].own && group.others.length === 0;
   const listedGroups = computed(() => groups().filter(group => !regionGroups().has(group.name) && !regionShaped(group)));
   const globalAuto = () => globalGroup()?.others.find(name => automatic.has(groups().find(item => item.name === name)?.kind ?? "") && !regionGroup(name)) ?? null;
+  const onGroup = (group: LiveGroup) => groups().some(item => item.name === group.now) || group.regions.some(row => row.via === group.now);
+  const unsettled = (group: LiveGroup) => group.selectable && !group.node && !onGroup(group);
   async function chooseFastestGlobal() {
     if (!globalNodes().some(item => item.latency != null)) await testDelays(GLOBAL);
     const group = globalGroup();
     const fastest = fastestOf(globalNodes());
-    if (mode() !== "global" || !group?.selectable || group.node || !fastest) return;
+    if (mode() !== "global" || !group || !unsettled(group) || !fastest) return;
     await select(GLOBAL, fastest.name).catch(error => console.error(`global node: ${codeOf(error)}`));
   }
   effect(() => {
@@ -306,7 +308,7 @@ export function createBusinessHome() {
     const group = globalGroup();
     if (!group) return;
     settleGlobal.set(false);
-    if (group.selectable && !group.node) untracked(() => void chooseFastestGlobal());
+    if (unsettled(group)) untracked(() => void chooseFastestGlobal());
   });
   const regionChosen = (group: LiveGroup, row: LiveRegion) => row.via !== null ? group.now === row.via : group.follow === row.region.code;
   const loneChosen = (group: LiveGroup, row: LiveRegion) => regionChosen(group, row) || row.own && group.follow == null && group.now === row.nodes[0]?.name;
