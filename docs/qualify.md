@@ -16,7 +16,7 @@ core/qualify/run.sh -update-baseline openweir-v1.0.3
 脚本依次完成以下步骤，然后把结果复制到 `core/qualify/results.jsonl`：
 
 1. 构建 `qualify` 和引擎测试；
-2. 启动对端：`qualify peer`，42 个协议服务端，前面各挂一个中继；
+2. 启动对端：`qualify peer`，43 个协议服务端，前面各挂一个中继；
 3. 运行 `TestQualifyGoKernel`：每个协议的每种网络条件单独启动一个子进程，引擎启动后调用 `qualify measure`；
 4. 运行 `TestQualifyTUN`；
 5. 调用 `qualify check`。
@@ -48,6 +48,8 @@ qualify load -peer ./peer -proxy 127.0.0.1:1080 -pid "$KERNEL_PID" -kernel go -p
 吞吐按时长计：零延迟 3 s，有延迟时 5 s，`-quick` 为 1 s。UDP 以 200 Mbps 匀速发送；`-quick` 只发 20 Mbps，只检查通路是否丢包，不测容量。上传由目标端每 20 ms 回报已收字节，不依赖半关闭。`half_close` 记录关闭写方向后能否收到回复：QUIC 类协议在 mihomo 中不传递半关闭，这一项只记录，不设预算。
 
 在 M4 上，UDP 中继大约能转发 2 Gbps，高于这里测到的所有 QUIC 结果。UDP 吞吐若超过这个量级，就是中继先饱和。
+
+QUIC 类协议的下载速度由对端服务端的拥塞控制决定。`hy2` 不声明带宽，服务端用 BBR：在 50 和 200 ms 下，5 s 内速度爬不上去，两个内核都只有几 Mbps，测到的是服务端的爬升速度，不是内核本身。`hy2-brutal` 声明上下行各 500 Mbps，服务端按固定速率发送，测到的是内核的收包路径和流控窗口。真实订阅里的 hy2 节点常带 `up` / `down`。
 
 ## 3. 预算与基线
 

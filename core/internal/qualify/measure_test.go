@@ -96,7 +96,7 @@ func TestProtocolTable(t *testing.T) {
 		}
 		seen[v.name] = true
 	}
-	if len(seen) != 42 {
+	if len(seen) != 43 {
 		t.Fatalf("%d variants", len(seen))
 	}
 }

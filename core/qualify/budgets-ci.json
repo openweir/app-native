@@ -41,6 +41,7 @@
       "protocols": [
         "hy2",
         "hy2-obfs",
+        "hy2-brutal",
         "tuic",
         "tuic-cubic",
         "tuic-newreno",

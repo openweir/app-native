@@ -187,6 +187,7 @@
       "protocols": [
         "hy2",
         "hy2-obfs",
+        "hy2-brutal",
         "tuic",
         "tuic-cubic",
         "tuic-newreno",
@@ -243,6 +244,29 @@
         "wire_overhead_up_pct": {
           "rtt0": null,
           "why": "As wire_overhead_down_pct."
+        }
+      }
+    },
+    "declared-bandwidth": {
+      "protocols": [
+        "hy2-brutal"
+      ],
+      "metrics": {
+        "down_mbps": {
+          "rtt0": {">=": 400},
+          "why": "The node declares 500 Mbps up and down, so the server sends at that fixed rate (Brutal) instead of ramping up; 80% of it at 0 ms is the bar. The RTT conditions keep the defaults: a stream window that cannot cover 500 Mbps x RTT shows there."
+        },
+        "up_mbps": {
+          "rtt0": {">=": 400},
+          "why": "As down_mbps."
+        },
+        "down4_mbps": {
+          "rtt0": {">=": 400},
+          "why": "As down_mbps: four streams share the declared rate."
+        },
+        "up4_mbps": {
+          "rtt0": {">=": 400},
+          "why": "As down4_mbps."
         }
       }
     }
