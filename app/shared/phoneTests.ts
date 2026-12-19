@@ -165,13 +165,10 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.texts()).not.toContain(zh.action.off);
   });
 
-  test("a subscription's node opens its details, keeps its edits on this device, is marked, and restores the subscription's settings", async () => {
+  test("a subscription's node opens for editing, keeps its edits on this device, is marked, and restores the subscription's settings", async () => {
     const app = await launch("zh-CN", { tab: 4 });
     await app.press("id:expand-provider:Example Cloud:0");
-    const edit = async () => {
-      await app.press(`label:${nodeLabel(nodes[0].name)} >> nth=0`);
-      await app.press("id:edit-node");
-    };
+    const edit = () => app.press(`label:${nodeLabel(nodes[0].name)} >> nth=0`);
     await edit();
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-01.example.net");
     expect(app.texts().some(text => text.startsWith("这个节点来自订阅「") && !text.startsWith("这个节点来自订阅「」"))).toBe(true);
@@ -180,16 +177,11 @@ export function phoneTests(platform: "ios" | "android") {
     await app.clear(`label:${zh.serverRow}`);
     await app.type(`label:${zh.serverRow}`, "hk-edit.example.net");
     await app.press("id:save-node");
-    await app.waitFor("id:edit-node");
-    expect(app.shows("id:delete-node")).toBe(false);
-    await app.back();
     await app.waitFor(`text:${nodes[0].protocol} · ${zh.editedNode}`);
     await edit();
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-edit.example.net");
     await app.press(`label:${zh.restoreNode}`);
     await app.press(`label:${zh.restoreNodeTitle(nodes[0].name)} >> label:${zh.restoreAction}`);
-    await app.waitFor("id:edit-node");
-    await app.back();
     await app.waitFor(`text:${nodes[0].protocol} · ${zh.editedNode}`, { state: "gone" });
     await edit();
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "hk-01.example.net");
@@ -220,13 +212,14 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("id:expand-source:manual");
     await app.press("id:expand-source:manual");
     await app.press("label:家里 >> nth=0");
-    await app.press("id:edit-node");
     await app.waitUntil(() => app.value(`label:${zh.serverRow}`) === "home.example.net");
     expect(app.enabled("id:save-node")).toBe(false);
     await app.clear(`label:${zh.nameRow}`);
     await app.type(`label:${zh.nameRow}`, "家里 2");
     await app.press("id:save-node");
     await app.waitFor("text:家里 2");
+    await app.press("label:家里 2 >> nth=0");
+    await app.waitUntil(() => app.value(`label:${zh.nameRow}`) === "家里 2");
     await app.press("id:delete-node");
     await app.press(`label:${zh.deleteNodeTitle("家里 2")} >> label:${zh.deleteNode}`);
     await app.waitFor("id:expand-source:manual", { state: "gone" });

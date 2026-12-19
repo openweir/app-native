@@ -1,7 +1,7 @@
 import { platform } from "nsh";
 
-export const iosUnsupported = { protocols: ["sudoku", "openvpn", "zerotier", "easytier"], plugins: ["restls", "kcptun", "jls"] };
-export const unsupported = (id: string, list: keyof typeof iosUnsupported = "protocols") => platform.os === "ios" && iosUnsupported[list].includes(id);
+const iosUnsupported = { protocols: ["sudoku", "openvpn", "zerotier", "easytier"], plugins: ["restls", "kcptun", "jls"] };
+export const offered = (id: string, list: keyof typeof iosUnsupported = "protocols") => platform.os !== "ios" || !iosUnsupported[list].includes(id);
 
 export type Value = string | boolean;
 export type Values = Record<string, Value>;
