@@ -7,7 +7,7 @@ impl From<pb::Error> for KernelError {
             code: error.code.into(),
             message: error.message,
             retryable: error.retryable,
-            args: Default::default(),
+            args: error.args.into_iter().collect(),
         }
     }
 }

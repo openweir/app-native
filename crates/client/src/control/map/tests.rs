@@ -356,11 +356,13 @@ fn known_and_unknown_errors_preserve_identifiers() {
             code: code.into(),
             message: "detail".into(),
             retryable: true,
+            args: [("limit".to_owned(), "512".to_owned())].into(),
         });
         assert_eq!(error.code, expected);
         assert_eq!(error.code(), code);
         assert_eq!(error.message, "detail");
         assert!(error.retryable);
+        assert_eq!(error.args, [("limit".to_owned(), "512".to_owned())].into());
     }
 }
 
