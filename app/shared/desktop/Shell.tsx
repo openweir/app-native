@@ -69,7 +69,7 @@ export function useSystem(app: DesktopApp) {
   const show = () => { window.show(); window.focus(); };
   const busy = () => home.phase() === "connecting" || home.phase() === "disconnecting";
   const toggleLabel = computed(() => home.phase() === "on" ? shell.disconnect : home.phase() === "connecting" ? shell.cancel : home.phase() === "failed" ? shell.retry : shell.connect);
-  const detail = computed(() => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${nodeLabel(home.node().name)}`);
+  const detail = computed(() => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : [home.node().region.name, nodeLabel(home.node().name)].filter(Boolean).join(" · "));
   const status = computed(() => home.phase() === "on" && home.mode() === "direct" ? zh.modes.direct : zh.title[home.phase()]);
   const ratesShown = computed(() => os !== "windows" && app.settings.prefs().tray && app.settings.prefs().trayRates);
   const rates = computed(() => {
