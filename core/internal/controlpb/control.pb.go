@@ -1674,10 +1674,12 @@ func (*Empty) Descriptor() ([]byte, []int) {
 }
 
 type Error struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
-	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
-	Retryable     bool                   `protobuf:"varint,3,opt,name=retryable,proto3" json:"retryable,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Code      string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Message   string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Retryable bool                   `protobuf:"varint,3,opt,name=retryable,proto3" json:"retryable,omitempty"`
+	// The values the code's text names (count, limit), filled into the app's own language.
+	Args          map[string]string `protobuf:"bytes,4,rep,name=args,proto3" json:"args,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1731,6 +1733,13 @@ func (x *Error) GetRetryable() bool {
 		return x.Retryable
 	}
 	return false
+}
+
+func (x *Error) GetArgs() map[string]string {
+	if x != nil {
+		return x.Args
+	}
+	return nil
 }
 
 type GetInfoRequest struct {
@@ -6865,11 +6874,15 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	"\x05fetch\x18= \x01(\v2\".openweir.control.v1.FetchResponseH\x00R\x05fetchB\b\n" +
 	"\x06resultJ\x04\b2\x103J\x04\b3\x104J\x04\b5\x106J\x04\b6\x107J\x04\b;\x10<J\x04\b<\x10=R\x13list_geo_categoriesR\rpreview_groupR\x0fconvert_to_planR\vexport_planR\x0eget_geo_updateR\n" +
 	"upload_geo\"\a\n" +
-	"\x05Empty\"S\n" +
+	"\x05Empty\"\xc6\x01\n" +
 	"\x05Error\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1c\n" +
-	"\tretryable\x18\x03 \x01(\bR\tretryable\"\x10\n" +
+	"\tretryable\x18\x03 \x01(\bR\tretryable\x128\n" +
+	"\x04args\x18\x04 \x03(\v2$.openweir.control.v1.Error.ArgsEntryR\x04args\x1a7\n" +
+	"\tArgsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x10\n" +
 	"\x0eGetInfoRequest\"\xfb\x01\n" +
 	"\x0fGetInfoResponse\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12'\n" +
@@ -7344,7 +7357,7 @@ func file_openweir_protocol_control_proto_rawDescGZIP() []byte {
 }
 
 var file_openweir_protocol_control_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_openweir_protocol_control_proto_msgTypes = make([]protoimpl.MessageInfo, 85)
+var file_openweir_protocol_control_proto_msgTypes = make([]protoimpl.MessageInfo, 86)
 var file_openweir_protocol_control_proto_goTypes = []any{
 	(RunState)(0),                       // 0: openweir.control.v1.RunState
 	(Ownership)(0),                      // 1: openweir.control.v1.Ownership
@@ -7440,9 +7453,10 @@ var file_openweir_protocol_control_proto_goTypes = []any{
 	(*LoginMeshResponse)(nil),           // 91: openweir.control.v1.LoginMeshResponse
 	(*MatchRuleRequest)(nil),            // 92: openweir.control.v1.MatchRuleRequest
 	(*MatchRuleResponse)(nil),           // 93: openweir.control.v1.MatchRuleResponse
-	nil,                                 // 94: openweir.control.v1.RunOptions.SelectionsEntry
-	nil,                                 // 95: openweir.control.v1.FetchRequest.HeadersEntry
-	nil,                                 // 96: openweir.control.v1.FetchResponse.HeadersEntry
+	nil,                                 // 94: openweir.control.v1.Error.ArgsEntry
+	nil,                                 // 95: openweir.control.v1.RunOptions.SelectionsEntry
+	nil,                                 // 96: openweir.control.v1.FetchRequest.HeadersEntry
+	nil,                                 // 97: openweir.control.v1.FetchResponse.HeadersEntry
 }
 var file_openweir_protocol_control_proto_depIdxs = []int32{
 	16,  // 0: openweir.control.v1.Request.get_info:type_name -> openweir.control.v1.GetInfoRequest
@@ -7497,72 +7511,73 @@ var file_openweir_protocol_control_proto_depIdxs = []int32{
 	88,  // 49: openweir.control.v1.Response.get_mesh_status:type_name -> openweir.control.v1.GetMeshStatusResponse
 	91,  // 50: openweir.control.v1.Response.login_mesh:type_name -> openweir.control.v1.LoginMeshResponse
 	51,  // 51: openweir.control.v1.Response.fetch:type_name -> openweir.control.v1.FetchResponse
-	0,   // 52: openweir.control.v1.GetInfoResponse.state:type_name -> openweir.control.v1.RunState
-	1,   // 53: openweir.control.v1.GetInfoResponse.ownership:type_name -> openweir.control.v1.Ownership
-	2,   // 54: openweir.control.v1.RunOptions.tun_stack:type_name -> openweir.control.v1.TunStack
-	5,   // 55: openweir.control.v1.RunOptions.mode:type_name -> openweir.control.v1.Mode
-	94,  // 56: openweir.control.v1.RunOptions.selections:type_name -> openweir.control.v1.RunOptions.SelectionsEntry
-	23,  // 57: openweir.control.v1.ValidateRequest.composition:type_name -> openweir.control.v1.Composition
-	23,  // 58: openweir.control.v1.StartRequest.composition:type_name -> openweir.control.v1.Composition
-	19,  // 59: openweir.control.v1.StartRequest.options:type_name -> openweir.control.v1.RunOptions
-	23,  // 60: openweir.control.v1.ReloadRequest.composition:type_name -> openweir.control.v1.Composition
-	19,  // 61: openweir.control.v1.ReloadRequest.options:type_name -> openweir.control.v1.RunOptions
-	31,  // 62: openweir.control.v1.Composition.sources:type_name -> openweir.control.v1.CompositionSource
-	29,  // 63: openweir.control.v1.Composition.egress:type_name -> openweir.control.v1.Egress
-	25,  // 64: openweir.control.v1.Composition.mesh:type_name -> openweir.control.v1.MeshNetwork
-	24,  // 65: openweir.control.v1.Composition.url_test:type_name -> openweir.control.v1.UrlTestSettings
-	26,  // 66: openweir.control.v1.MeshNetwork.tailscale:type_name -> openweir.control.v1.TailscaleNetwork
-	27,  // 67: openweir.control.v1.MeshNetwork.zerotier:type_name -> openweir.control.v1.ZeroTierNetwork
-	28,  // 68: openweir.control.v1.MeshNetwork.easytier:type_name -> openweir.control.v1.EasyTierNetwork
-	30,  // 69: openweir.control.v1.Egress.warp:type_name -> openweir.control.v1.WarpAccount
-	85,  // 70: openweir.control.v1.Egress.vpn_gate:type_name -> openweir.control.v1.VpnGateServer
-	3,   // 71: openweir.control.v1.WarpAccount.protocol:type_name -> openweir.control.v1.WarpProtocol
-	34,  // 72: openweir.control.v1.CompositionReport.warnings:type_name -> openweir.control.v1.CompositionWarning
-	35,  // 73: openweir.control.v1.CompositionReport.groups:type_name -> openweir.control.v1.ComposedGroup
-	58,  // 74: openweir.control.v1.CompositionReport.rules:type_name -> openweir.control.v1.Rule
-	36,  // 75: openweir.control.v1.CompositionReport.nodes:type_name -> openweir.control.v1.PoolNode
-	33,  // 76: openweir.control.v1.CompositionReport.mesh:type_name -> openweir.control.v1.MeshOutbound
-	4,   // 77: openweir.control.v1.ComposedGroup.kind:type_name -> openweir.control.v1.GroupKind
-	0,   // 78: openweir.control.v1.GetStatusResponse.state:type_name -> openweir.control.v1.RunState
-	5,   // 79: openweir.control.v1.GetStatusResponse.mode:type_name -> openweir.control.v1.Mode
-	15,  // 80: openweir.control.v1.GetStatusResponse.last_error:type_name -> openweir.control.v1.Error
-	6,   // 81: openweir.control.v1.GetStatusResponse.recovery_state:type_name -> openweir.control.v1.RecoveryState
-	5,   // 82: openweir.control.v1.SetModeRequest.mode:type_name -> openweir.control.v1.Mode
-	42,  // 83: openweir.control.v1.ProxyGroup.proxies:type_name -> openweir.control.v1.Proxy
-	7,   // 84: openweir.control.v1.ListGroupsRequest.sort:type_name -> openweir.control.v1.GroupSort
-	43,  // 85: openweir.control.v1.ListGroupsResponse.groups:type_name -> openweir.control.v1.ProxyGroup
-	7,   // 86: openweir.control.v1.GetGroupRequest.sort:type_name -> openweir.control.v1.GroupSort
-	43,  // 87: openweir.control.v1.GetGroupResponse.group:type_name -> openweir.control.v1.ProxyGroup
-	8,   // 88: openweir.control.v1.HealthCheckRequest.test:type_name -> openweir.control.v1.DelayTest
-	95,  // 89: openweir.control.v1.FetchRequest.headers:type_name -> openweir.control.v1.FetchRequest.HeadersEntry
-	96,  // 90: openweir.control.v1.FetchResponse.headers:type_name -> openweir.control.v1.FetchResponse.HeadersEntry
-	8,   // 91: openweir.control.v1.TestDelayRequest.test:type_name -> openweir.control.v1.DelayTest
-	9,   // 92: openweir.control.v1.Provider.kind:type_name -> openweir.control.v1.ProviderKind
-	54,  // 93: openweir.control.v1.ListProvidersResponse.providers:type_name -> openweir.control.v1.Provider
-	9,   // 94: openweir.control.v1.UpdateProviderRequest.kind:type_name -> openweir.control.v1.ProviderKind
-	58,  // 95: openweir.control.v1.ListRulesResponse.rules:type_name -> openweir.control.v1.Rule
-	10,  // 96: openweir.control.v1.SubscribeLogsRequest.level:type_name -> openweir.control.v1.LogLevel
-	72,  // 97: openweir.control.v1.PollEventsResponse.events:type_name -> openweir.control.v1.Event
-	73,  // 98: openweir.control.v1.Event.log:type_name -> openweir.control.v1.LogEntry
-	74,  // 99: openweir.control.v1.Event.traffic:type_name -> openweir.control.v1.TrafficSample
-	76,  // 100: openweir.control.v1.Event.connections:type_name -> openweir.control.v1.ConnectionSnapshot
-	10,  // 101: openweir.control.v1.LogEntry.level:type_name -> openweir.control.v1.LogLevel
-	75,  // 102: openweir.control.v1.ConnectionSnapshot.connections:type_name -> openweir.control.v1.Connection
-	79,  // 103: openweir.control.v1.InspectSourceResponse.nodes:type_name -> openweir.control.v1.SourceNode
-	80,  // 104: openweir.control.v1.InspectSourceResponse.warnings:type_name -> openweir.control.v1.SourceWarning
-	3,   // 105: openweir.control.v1.RegisterWarpRequest.protocol:type_name -> openweir.control.v1.WarpProtocol
-	30,  // 106: openweir.control.v1.RegisterWarpResponse.account:type_name -> openweir.control.v1.WarpAccount
-	85,  // 107: openweir.control.v1.ListVpnGateResponse.servers:type_name -> openweir.control.v1.VpnGateServer
-	86,  // 108: openweir.control.v1.VpnGateServer.openvpn:type_name -> openweir.control.v1.OpenVpnOptions
-	89,  // 109: openweir.control.v1.GetMeshStatusResponse.networks:type_name -> openweir.control.v1.MeshStatus
-	11,  // 110: openweir.control.v1.MeshStatus.state:type_name -> openweir.control.v1.MeshState
-	23,  // 111: openweir.control.v1.MatchRuleRequest.composition:type_name -> openweir.control.v1.Composition
-	58,  // 112: openweir.control.v1.MatchRuleResponse.rule:type_name -> openweir.control.v1.Rule
-	113, // [113:113] is the sub-list for method output_type
-	113, // [113:113] is the sub-list for method input_type
-	113, // [113:113] is the sub-list for extension type_name
-	113, // [113:113] is the sub-list for extension extendee
-	0,   // [0:113] is the sub-list for field type_name
+	94,  // 52: openweir.control.v1.Error.args:type_name -> openweir.control.v1.Error.ArgsEntry
+	0,   // 53: openweir.control.v1.GetInfoResponse.state:type_name -> openweir.control.v1.RunState
+	1,   // 54: openweir.control.v1.GetInfoResponse.ownership:type_name -> openweir.control.v1.Ownership
+	2,   // 55: openweir.control.v1.RunOptions.tun_stack:type_name -> openweir.control.v1.TunStack
+	5,   // 56: openweir.control.v1.RunOptions.mode:type_name -> openweir.control.v1.Mode
+	95,  // 57: openweir.control.v1.RunOptions.selections:type_name -> openweir.control.v1.RunOptions.SelectionsEntry
+	23,  // 58: openweir.control.v1.ValidateRequest.composition:type_name -> openweir.control.v1.Composition
+	23,  // 59: openweir.control.v1.StartRequest.composition:type_name -> openweir.control.v1.Composition
+	19,  // 60: openweir.control.v1.StartRequest.options:type_name -> openweir.control.v1.RunOptions
+	23,  // 61: openweir.control.v1.ReloadRequest.composition:type_name -> openweir.control.v1.Composition
+	19,  // 62: openweir.control.v1.ReloadRequest.options:type_name -> openweir.control.v1.RunOptions
+	31,  // 63: openweir.control.v1.Composition.sources:type_name -> openweir.control.v1.CompositionSource
+	29,  // 64: openweir.control.v1.Composition.egress:type_name -> openweir.control.v1.Egress
+	25,  // 65: openweir.control.v1.Composition.mesh:type_name -> openweir.control.v1.MeshNetwork
+	24,  // 66: openweir.control.v1.Composition.url_test:type_name -> openweir.control.v1.UrlTestSettings
+	26,  // 67: openweir.control.v1.MeshNetwork.tailscale:type_name -> openweir.control.v1.TailscaleNetwork
+	27,  // 68: openweir.control.v1.MeshNetwork.zerotier:type_name -> openweir.control.v1.ZeroTierNetwork
+	28,  // 69: openweir.control.v1.MeshNetwork.easytier:type_name -> openweir.control.v1.EasyTierNetwork
+	30,  // 70: openweir.control.v1.Egress.warp:type_name -> openweir.control.v1.WarpAccount
+	85,  // 71: openweir.control.v1.Egress.vpn_gate:type_name -> openweir.control.v1.VpnGateServer
+	3,   // 72: openweir.control.v1.WarpAccount.protocol:type_name -> openweir.control.v1.WarpProtocol
+	34,  // 73: openweir.control.v1.CompositionReport.warnings:type_name -> openweir.control.v1.CompositionWarning
+	35,  // 74: openweir.control.v1.CompositionReport.groups:type_name -> openweir.control.v1.ComposedGroup
+	58,  // 75: openweir.control.v1.CompositionReport.rules:type_name -> openweir.control.v1.Rule
+	36,  // 76: openweir.control.v1.CompositionReport.nodes:type_name -> openweir.control.v1.PoolNode
+	33,  // 77: openweir.control.v1.CompositionReport.mesh:type_name -> openweir.control.v1.MeshOutbound
+	4,   // 78: openweir.control.v1.ComposedGroup.kind:type_name -> openweir.control.v1.GroupKind
+	0,   // 79: openweir.control.v1.GetStatusResponse.state:type_name -> openweir.control.v1.RunState
+	5,   // 80: openweir.control.v1.GetStatusResponse.mode:type_name -> openweir.control.v1.Mode
+	15,  // 81: openweir.control.v1.GetStatusResponse.last_error:type_name -> openweir.control.v1.Error
+	6,   // 82: openweir.control.v1.GetStatusResponse.recovery_state:type_name -> openweir.control.v1.RecoveryState
+	5,   // 83: openweir.control.v1.SetModeRequest.mode:type_name -> openweir.control.v1.Mode
+	42,  // 84: openweir.control.v1.ProxyGroup.proxies:type_name -> openweir.control.v1.Proxy
+	7,   // 85: openweir.control.v1.ListGroupsRequest.sort:type_name -> openweir.control.v1.GroupSort
+	43,  // 86: openweir.control.v1.ListGroupsResponse.groups:type_name -> openweir.control.v1.ProxyGroup
+	7,   // 87: openweir.control.v1.GetGroupRequest.sort:type_name -> openweir.control.v1.GroupSort
+	43,  // 88: openweir.control.v1.GetGroupResponse.group:type_name -> openweir.control.v1.ProxyGroup
+	8,   // 89: openweir.control.v1.HealthCheckRequest.test:type_name -> openweir.control.v1.DelayTest
+	96,  // 90: openweir.control.v1.FetchRequest.headers:type_name -> openweir.control.v1.FetchRequest.HeadersEntry
+	97,  // 91: openweir.control.v1.FetchResponse.headers:type_name -> openweir.control.v1.FetchResponse.HeadersEntry
+	8,   // 92: openweir.control.v1.TestDelayRequest.test:type_name -> openweir.control.v1.DelayTest
+	9,   // 93: openweir.control.v1.Provider.kind:type_name -> openweir.control.v1.ProviderKind
+	54,  // 94: openweir.control.v1.ListProvidersResponse.providers:type_name -> openweir.control.v1.Provider
+	9,   // 95: openweir.control.v1.UpdateProviderRequest.kind:type_name -> openweir.control.v1.ProviderKind
+	58,  // 96: openweir.control.v1.ListRulesResponse.rules:type_name -> openweir.control.v1.Rule
+	10,  // 97: openweir.control.v1.SubscribeLogsRequest.level:type_name -> openweir.control.v1.LogLevel
+	72,  // 98: openweir.control.v1.PollEventsResponse.events:type_name -> openweir.control.v1.Event
+	73,  // 99: openweir.control.v1.Event.log:type_name -> openweir.control.v1.LogEntry
+	74,  // 100: openweir.control.v1.Event.traffic:type_name -> openweir.control.v1.TrafficSample
+	76,  // 101: openweir.control.v1.Event.connections:type_name -> openweir.control.v1.ConnectionSnapshot
+	10,  // 102: openweir.control.v1.LogEntry.level:type_name -> openweir.control.v1.LogLevel
+	75,  // 103: openweir.control.v1.ConnectionSnapshot.connections:type_name -> openweir.control.v1.Connection
+	79,  // 104: openweir.control.v1.InspectSourceResponse.nodes:type_name -> openweir.control.v1.SourceNode
+	80,  // 105: openweir.control.v1.InspectSourceResponse.warnings:type_name -> openweir.control.v1.SourceWarning
+	3,   // 106: openweir.control.v1.RegisterWarpRequest.protocol:type_name -> openweir.control.v1.WarpProtocol
+	30,  // 107: openweir.control.v1.RegisterWarpResponse.account:type_name -> openweir.control.v1.WarpAccount
+	85,  // 108: openweir.control.v1.ListVpnGateResponse.servers:type_name -> openweir.control.v1.VpnGateServer
+	86,  // 109: openweir.control.v1.VpnGateServer.openvpn:type_name -> openweir.control.v1.OpenVpnOptions
+	89,  // 110: openweir.control.v1.GetMeshStatusResponse.networks:type_name -> openweir.control.v1.MeshStatus
+	11,  // 111: openweir.control.v1.MeshStatus.state:type_name -> openweir.control.v1.MeshState
+	23,  // 112: openweir.control.v1.MatchRuleRequest.composition:type_name -> openweir.control.v1.Composition
+	58,  // 113: openweir.control.v1.MatchRuleResponse.rule:type_name -> openweir.control.v1.Rule
+	114, // [114:114] is the sub-list for method output_type
+	114, // [114:114] is the sub-list for method input_type
+	114, // [114:114] is the sub-list for extension type_name
+	114, // [114:114] is the sub-list for extension extendee
+	0,   // [0:114] is the sub-list for field type_name
 }
 
 func init() { file_openweir_protocol_control_proto_init() }
@@ -7662,7 +7677,7 @@ func file_openweir_protocol_control_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_openweir_protocol_control_proto_rawDesc), len(file_openweir_protocol_control_proto_rawDesc)),
 			NumEnums:      12,
-			NumMessages:   85,
+			NumMessages:   86,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

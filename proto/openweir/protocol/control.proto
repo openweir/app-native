@@ -87,6 +87,8 @@ message Error {
   string code = 1;
   string message = 2;
   bool retryable = 3;
+  // The values the code's text names (count, limit), filled into the app's own language.
+  map<string, string> args = 4;
 }
 
 enum RunState {

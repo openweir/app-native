@@ -153,6 +153,7 @@ async fn error_result_raises_host_error() {
                 code: code.into(),
                 message: "later".into(),
                 retryable: false,
+                ..Default::default()
             }),
         )
         .await;
