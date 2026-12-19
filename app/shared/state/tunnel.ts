@@ -67,6 +67,9 @@ export interface TunnelSettings {
   udp: UdpSettings;
 }
 
+// iOS reads into the extension's 4 MiB stream pool, which holds 200 loaded connections at 8192 but only 127 at 16384.
+const readSize = platform.os === "ios" ? 8192 : 16384;
+
 export const tunnelDefaults: TunnelSettings = {
   onDemand: "off",
   rules: [
@@ -86,7 +89,7 @@ export const tunnelDefaults: TunnelSettings = {
   proxy: { compat: false, localType: "http", localPort: 1082, localAddress: "127.0.0.1",
     front: { enabled: false, type: "socks5", server: "", port: 1080, user: "", password: "" },
     share: false, httpPort: 7890, socksPort: 7891, user: "", password: "" },
-  tcp: { tls: "rustls", fingerprint: "safari26", readSize: 4096, fastOpen: true, timeout: 10, keepAlive: 30 },
+  tcp: { tls: "rustls", fingerprint: "safari26", readSize, fastOpen: true, timeout: 10, keepAlive: 30 },
   udp: { forward: true, blockStun: false, ports: "", blockQuic: false, timeout: 30, unsupported: "direct" },
 };
 
