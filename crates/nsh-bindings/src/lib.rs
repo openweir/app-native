@@ -1233,6 +1233,18 @@ impl Profiles {
         .await
     }
 
+    /// The download link of a link subscription, read when the person edits or copies it.
+    pub async fn link(id: String) -> Result<Option<String>, Failure> {
+        run(|host| async move {
+            Ok(host
+                .library
+                .profiles
+                .link(&store::ProfileId::new(id)?)
+                .await?)
+        })
+        .await
+    }
+
     /// Apply supplied profile fields.
     pub async fn edit(id: String, edit: ProfileEdit) -> Result<(), Failure> {
         let hours = views::hours(edit.hours)?;

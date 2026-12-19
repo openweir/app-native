@@ -107,6 +107,22 @@ fn hours(value: i32, enabled: bool) -> ProfileEdit {
 }
 
 #[tokio::test]
+async fn link_reads_the_current_subscription_url_and_is_absent_for_files() {
+    let scene = Scene::new(RULES, "en-US");
+    let profiles = scene.profiles();
+    let id = scene.import().await;
+    assert!(profiles.link(&id).await.unwrap().as_deref() == Some(URL));
+    profiles.edit(&id, address(NEXT)).await.unwrap();
+    assert!(profiles.link(&id).await.unwrap().as_deref() == Some(NEXT));
+
+    let path = scene.dir.path().join("local.yaml");
+    std::fs::write(&path, RULES).unwrap();
+    let list = profiles.import_file(&path).await.unwrap();
+    let file = &list.profiles.last().unwrap().id;
+    assert!(profiles.link(file).await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn automatic_updates_follow_the_shared_schedule_not_a_subscriptions_own() {
     let mut scene = Scene::new(RULES, "en-US");
     let id = scene

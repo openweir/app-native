@@ -75,7 +75,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
     await store.importFileText(request.name, request.text, name);
     return true;
   }
-  async function copy(url: string) {
+  async function copy(url: string | Promise<string>) {
     try { await store.copy(url); feedback.show({ message: s.copied }); }
     catch { feedback.show({ message: s.clipboard, error: true }); }
   }
@@ -117,7 +117,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
       { label: words.test, onSelect: () => test(`source:${row.id}`) },
       link && { label: s.update, shortcut: "mod+r", disabled: row.state === "updating", onSelect: () => void store.update(row) },
       !page && { label: s.details, onSelect: () => nav.push("source", row.id) },
-      !!row.url && { label: s.copy, onSelect: () => void copy(row.url!) },
+      link && { label: s.copy, onSelect: () => void copy(store.link(row.id)) },
       { type: "separator" },
       row.id !== "manual" && { label: words.editInfoMenu, onSelect: () => editDialog.set({ kind: "source", id: row.id }) },
       { label: s.override, onSelect: () => overrideDialog.set({ scope: row.id, name: sourceName(row) }) },

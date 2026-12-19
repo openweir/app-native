@@ -249,6 +249,16 @@ pub(super) fn successor<'a>(
 }
 
 impl Profiles {
+    /// The download link of a link subscription; `None` for files, pasted nodes and account profiles.
+    pub async fn link(&self, id: &ProfileId) -> Result<Option<String>, ProfileError> {
+        let state = self.core.state.borrow();
+        let index = position(&state.list, id)?;
+        Ok(match &state.list.profiles[index].kind {
+            ProfileKind::Subscription { url } => Some(url.clone()),
+            _ => None,
+        })
+    }
+
     pub async fn edit(
         &self,
         id: &ProfileId,
