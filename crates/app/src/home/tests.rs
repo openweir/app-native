@@ -433,27 +433,81 @@ fn the_panel_follows_the_mode() {
             .groups
             .is_empty()
     );
-    let global = panel(Mode::Global, &groups(), DelayTest::Connect);
-    assert_eq!(global.groups.len(), 1);
-    assert_eq!(global.groups[0].name, "GLOBAL");
-    let mut held = groups();
-    held[3].proxies.push(Proxy {
-        name: "Auto".into(),
-        kind: "URLTest".into(),
-        delay_ms: None,
-        icmp_delay_ms: None,
-        tcp_delay_ms: None,
-    });
-    let global = panel(Mode::Global, &held, DelayTest::Connect);
-    assert_eq!(
-        global
+    let names = |panel: &HomePanel| {
+        panel
             .groups
+            .iter()
+            .map(|group| group.name.clone())
+            .collect::<Vec<_>>()
+    };
+    let global = panel(Mode::Global, &groups(), DelayTest::Connect);
+    assert_eq!(names(&global), ["GLOBAL", "Pick", "Auto"]);
+    assert_eq!(global.resolved_name("GLOBAL"), Some("香港 01"));
+    let mut held = groups();
+    held[3].now = "DIRECT".into();
+    held[3].proxies.extend(
+        [("DIRECT", "Direct"), ("Auto", "URLTest")].map(|(name, kind)| Proxy {
+            name: name.into(),
+            kind: kind.into(),
+            delay_ms: None,
+            icmp_delay_ms: None,
+            tcp_delay_ms: None,
+        }),
+    );
+    let global = panel(Mode::Global, &held, DelayTest::Connect);
+    assert_eq!(names(&global), ["GLOBAL", "Auto"]);
+    assert_eq!(smart().groups.len(), 3);
+}
+#[test]
+fn global_reaches_the_node_of_an_unmeasured_or_nested_automatic_group() {
+    let global = |auto: ProxyGroup| {
+        let groups = [
+            group(
+                "GLOBAL",
+                "Selector",
+                "Auto",
+                &[
+                    ("DIRECT", "Direct"),
+                    ("Auto", "URLTest"),
+                    ("Pick", "Selector"),
+                    ("Video", "Selector"),
+                    ("香港 01", "ss"),
+                    ("Tokyo", "ss"),
+                ],
+            ),
+            auto,
+            group(
+                "Pick",
+                "Selector",
+                "Tokyo",
+                &[("香港 01", "ss"), ("Tokyo", "ss")],
+            ),
+            group("Video", "Selector", "Tokyo", &[("Tokyo", "ss")]),
+        ];
+        panel(Mode::Global, &groups, DelayTest::Connect)
+    };
+    let mut unmeasured = group("Auto", "URLTest", "", &[("香港 01", "ss"), ("Tokyo", "ss")]);
+    for proxy in &mut unmeasured.proxies {
+        proxy.delay_ms = None;
+    }
+    let view = global(unmeasured);
+    assert_eq!(view.groups[1].now, "香港 01");
+    assert!(view.groups[1].regions[0].nodes[0].selected);
+    assert_eq!(view.resolved_name("GLOBAL"), Some("香港 01"));
+    let view = global(group(
+        "Auto",
+        "URLTest",
+        "Pick",
+        &[("Pick", "Selector"), ("Tokyo", "ss")],
+    ));
+    assert_eq!(
+        view.groups
             .iter()
             .map(|group| group.name.as_str())
             .collect::<Vec<_>>(),
-        ["GLOBAL", "Auto"]
+        ["GLOBAL", "Auto", "Pick"]
     );
-    assert_eq!(smart().groups.len(), 3);
+    assert_eq!(view.resolved_name("GLOBAL"), Some("Tokyo"));
 }
 #[tokio::test]
 async fn selecting_a_node_updates_both_screens() {
