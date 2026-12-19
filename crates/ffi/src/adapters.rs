@@ -48,6 +48,7 @@ mod foreign {
                     message: code.clone(),
                     code: code.into(),
                     retryable,
+                    args: Default::default(),
                 }),
             }
         }

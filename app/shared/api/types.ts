@@ -29,6 +29,7 @@ export interface AppError {
   message: string
   retryable: boolean
   retryAfterS?: number | null
+  args?: Record<string, string> | null
 }
 
 export interface Traffic {

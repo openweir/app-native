@@ -80,6 +80,7 @@ impl subscription::Fetcher for Offline {
             return Err(profiles::ProfileError {
                 code: profiles::ProfileCode::HttpError,
                 message: String::new(),
+                args: Default::default(),
             });
         }
         let mut data = response();

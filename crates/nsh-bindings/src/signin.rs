@@ -8,7 +8,7 @@ impl Drop for SignInFlow {
     }
 }
 
-pub(super) fn service(this: &Instance<SignInFlow>) -> Result<Arc<app::SignInFlow>, String> {
+pub(super) fn service(this: &Instance<SignInFlow>) -> Result<Arc<app::SignInFlow>, Failure> {
     if this.is_disposed() {
         return Err("cancelled".into());
     }

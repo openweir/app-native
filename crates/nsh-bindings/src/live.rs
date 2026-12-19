@@ -10,9 +10,58 @@ pub(super) fn app() -> Option<Arc<app::App>> {
     app::App::try_global()
 }
 
-/// An application call's refusal as TSX receives it: the stable code.
-pub(super) fn code(error: app::AppError) -> String {
-    error.code
+/// An application call's refusal as TSX receives it: an `Error` whose message is the refusal's
+/// own text, carrying the stable `code`, `retryable`, `retryAfterS` and the `args` the code's text
+/// names, the fields `I18n.errorText` takes back to say it in the app's language.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Failure(JsError);
+
+impl From<app::AppError> for Failure {
+    fn from(error: app::AppError) -> Self {
+        Self(
+            JsError::Error(error.message)
+                .with_code(&error.code)
+                .with("retryable", error.retryable)
+                .with("retryAfterS", error.retry_after_s)
+                .with(
+                    "args",
+                    error.args.into_iter().collect::<nsh_core::JsonValue>(),
+                ),
+        )
+    }
+}
+
+/// A refusal the bindings make themselves: its code is its message.
+impl From<&str> for Failure {
+    fn from(code: &str) -> Self {
+        app::AppError {
+            code: code.into(),
+            message: code.into(),
+            retryable: false,
+            retry_after_s: None,
+            args: Default::default(),
+        }
+        .into()
+    }
+}
+
+impl From<String> for Failure {
+    fn from(code: String) -> Self {
+        code.as_str().into()
+    }
+}
+
+impl Failure {
+    /// The refusal's stable code.
+    pub fn code(&self) -> &str {
+        self.0.code().unwrap_or_default()
+    }
+}
+
+impl IntoThrown for Failure {
+    fn into_thrown(self) -> Thrown {
+        self.0.into_thrown()
+    }
 }
 
 /// A watched value of the application as a TSX signal.
@@ -288,12 +337,15 @@ fn condition(value: app::Condition) -> Condition {
     }
 }
 
-fn app_error(value: &app::AppError) -> AppError {
-    AppError {
-        code: value.code.clone(),
-        message: value.message.clone(),
-        retryable: value.retryable,
-        retry_after_s: value.retry_after_s,
+impl From<&app::AppError> for AppError {
+    fn from(value: &app::AppError) -> Self {
+        Self {
+            code: value.code.clone(),
+            message: value.message.clone(),
+            retryable: value.retryable,
+            retry_after_s: value.retry_after_s,
+            args: Some(value.args.clone()),
+        }
     }
 }
 
@@ -326,7 +378,7 @@ impl From<&app::AccountRow> for AccountRow {
                 .collect(),
             active: row.active.map(|id| id as f64),
             synced_at: row.synced_at,
-            error: row.error.as_ref().map(app_error),
+            error: row.error.as_ref().map(AppError::from),
         }
     }
 }
@@ -425,7 +477,7 @@ pub(super) fn restore_mode(mode: RestoreMode) -> app::RestoreMode {
 
 /// The page's preference changes as the application applies them: to the running tunnel, the
 /// login item and the system proxy first, then the store (the desktops, D160).
-pub(super) fn settings_patch(patch: SettingsPatch) -> Result<app::SettingsPatch, String> {
+pub(super) fn settings_patch(patch: SettingsPatch) -> Result<app::SettingsPatch, Failure> {
     let number = |v: f64| {
         if v.fract() == 0. && (0.0..=u32::MAX as f64).contains(&v) {
             Ok(v as u32)
@@ -495,7 +547,7 @@ pub(super) fn settings_patch(patch: SettingsPatch) -> Result<app::SettingsPatch,
 /// the installed Linux service's socket, or the macOS system extension through the bundled
 /// manager. The host's languages (`localeSettings().languages`) resolve "system".
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(super) async fn open_desktop(ui_languages: Vec<String>) -> Result<(), String> {
+pub(super) async fn open_desktop(ui_languages: Vec<String>) -> Result<(), Failure> {
     use std::sync::Mutex;
     pump();
     static OPEN: Mutex<()> = Mutex::new(());
@@ -527,7 +579,7 @@ pub(super) async fn open_desktop(ui_languages: Vec<String>) -> Result<(), String
             launched_at_login: platform::autostart::launched_at_login(&args),
             elevated_helper: elevated_helper(),
         })
-        .map_err(code)?;
+        .map_err(Failure::from)?;
         app::App::install_global(opened);
         Ok(())
     });
@@ -569,6 +621,51 @@ fn elevated_helper() -> Option<Arc<dyn client::ElevatedHelper>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn too_many_nodes() -> app::AppError {
+        app::AppError {
+            code: "automatic_group_too_large".into(),
+            message: "An automatic group has 513 nodes".into(),
+            retryable: false,
+            retry_after_s: None,
+            args: [("count", "513"), ("limit", "512")]
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .into(),
+        }
+    }
+
+    #[test]
+    fn a_refusal_reaches_tsx_with_its_message_and_the_values_its_text_names() {
+        let Failure(JsError::Fields(fields)) = Failure::from(too_many_nodes()) else {
+            panic!("a refusal without fields")
+        };
+        assert_eq!(fields.message, "An automatic group has 513 nodes");
+        assert_eq!(
+            fields.field("code"),
+            Some(&nsh_core::JsonValue::from("automatic_group_too_large"))
+        );
+        assert_eq!(
+            fields.field("args"),
+            Some(
+                &[("count", "513"), ("limit", "512")]
+                    .into_iter()
+                    .collect::<nsh_core::JsonValue>()
+            )
+        );
+        assert_eq!(fields.field("retryable"), Some(&false.into()));
+        assert_eq!(
+            fields.field("retryAfterS"),
+            Some(&nsh_core::JsonValue::Null)
+        );
+        assert_eq!(Failure::from("unavailable").code(), "unavailable");
+    }
+
+    #[test]
+    fn a_kept_refusal_stays_whole() {
+        let error = AppError::from(&too_many_nodes());
+        assert_eq!(error.message, "An automatic group has 513 nodes");
+        assert_eq!(error.args, Some(too_many_nodes().args));
+    }
 
     #[test]
     fn a_patch_keeps_only_what_the_page_changed() {
@@ -613,7 +710,10 @@ mod tests {
         for port in [0.5, 0.0, 70000.0, f64::NAN] {
             patch.mixed_port = Some(port);
             assert_eq!(
-                settings_patch(patch.clone()).err().as_deref(),
+                settings_patch(patch.clone())
+                    .err()
+                    .as_ref()
+                    .map(Failure::code),
                 Some("invalid_settings")
             );
         }

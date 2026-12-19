@@ -563,6 +563,7 @@ async fn pending_pick(app: &App, host: &Host) {
             code: client::ErrorCode::Timeout,
             message: "timeout".into(),
             retryable: true,
+            args: Default::default(),
         },
     );
     app.home

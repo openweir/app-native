@@ -27,6 +27,8 @@ export interface AppError {
   message: string;
   retryable: boolean;
   retryAfterS?: number | null;
+  /** The values the code's text names (`count`, `limit`). */
+  args?: Record<string, string> | null;
 }
 
 /** Supported appearance values. */

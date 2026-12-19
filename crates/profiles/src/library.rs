@@ -29,6 +29,7 @@ impl ProfileError {
         Self {
             code,
             message: message.into(),
+            args: Default::default(),
         }
     }
 }
@@ -41,7 +42,11 @@ impl From<StoreError> for ProfileError {
 
 impl From<KernelError> for ProfileError {
     fn from(error: KernelError) -> Self {
-        Self::new(ProfileCode::from_code(error.code()), error.message)
+        Self {
+            code: ProfileCode::from_code(error.code()),
+            message: error.message,
+            args: error.args,
+        }
     }
 }
 

@@ -19,6 +19,7 @@ fn error(code: ProfileCode, message: impl Into<String>) -> ProfileError {
     ProfileError {
         code,
         message: message.into(),
+        args: Default::default(),
     }
 }
 #[async_trait::async_trait]

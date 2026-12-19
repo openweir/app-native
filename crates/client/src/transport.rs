@@ -6,6 +6,7 @@ fn unavailable(error: std::io::Error) -> KernelError {
         code: super::ErrorCode::ServiceUnavailable,
         message: error.kind().to_string(),
         retryable: true,
+        args: Default::default(),
     }
 }
 

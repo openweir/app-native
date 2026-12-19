@@ -323,6 +323,7 @@ async fn scripted_errors_and_calls() {
                 code,
                 message: "script".into(),
                 retryable: true,
+                args: Default::default(),
             },
         );
     }

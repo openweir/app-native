@@ -1,4 +1,4 @@
-use nsh_bindings::{SignInFlow, StepKind};
+use nsh_bindings::{Failure, SignInFlow, StepKind};
 use nsh_core::prelude::Instance;
 use std::sync::Arc;
 use testkit::{FakeKernel, FakeProvider};
@@ -56,7 +56,8 @@ async fn provider_sign_in_through_native_instances() {
         SignInFlow::probe(flow.clone(), String::new())
             .await
             .err()
-            .as_deref(),
+            .as_ref()
+            .map(Failure::code),
         Some("provider_unreachable")
     );
     let site = SignInFlow::probe(flow.clone(), String::new())
@@ -68,7 +69,8 @@ async fn provider_sign_in_through_native_instances() {
         SignInFlow::sign_in_password(flow.clone(), EMAIL.into(), "wrong".into())
             .await
             .err()
-            .as_deref(),
+            .as_ref()
+            .map(Failure::code),
         Some("provider_sign_in_failed")
     );
     provider.set_two_factor(true);
@@ -131,7 +133,8 @@ async fn provider_sign_in_through_native_instances() {
         SignInFlow::probe(flow, provider.address())
             .await
             .err()
-            .as_deref(),
+            .as_ref()
+            .map(Failure::code),
         Some("cancelled")
     );
     app.quit(app::QuitReason::Shutdown).await;

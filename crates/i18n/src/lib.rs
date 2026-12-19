@@ -112,10 +112,12 @@ pub fn t(lang: Lang, key: &str, args: &Args) -> String {
 }
 
 pub fn error_text(lang: Lang, code: &str) -> String {
-    failure_text(lang, code, "")
+    failure_text(lang, code, "", &Args::new())
 }
 
-pub fn failure_text(lang: Lang, code: &str, detail: &str) -> String {
+/// A failure in `lang`: its code's text with the values `args` name, and for some codes the
+/// failure's own `detail` after it.
+pub fn failure_text(lang: Lang, code: &str, detail: &str, args: &Args) -> String {
     if cfg!(target_os = "linux") && code == "credentials_unavailable" {
         return t(lang, "error-secret_service", &Args::new());
     }
@@ -130,7 +132,7 @@ pub fn failure_text(lang: Lang, code: &str, detail: &str) -> String {
         return t(lang, "error-connected_unsupported", &Args::new());
     }
     let key = format!("error-{code}");
-    let mut text = t(lang, &key, &Args::new());
+    let mut text = t(lang, &key, args);
     let unknown = text == key;
     if unknown {
         text = t(lang, "error-operation_failed", &Args::new());

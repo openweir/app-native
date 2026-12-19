@@ -150,6 +150,8 @@ pub struct AppError {
     pub message: String,
     pub retryable: bool,
     pub retry_after_s: Option<f64>,
+    /// The values the code's text names, as `i18n::failure_text` takes them.
+    pub args: i18n::Args,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -750,7 +752,7 @@ impl I18nService {
         } else {
             err.message.as_str()
         };
-        i18n::failure_text(self.lang(), &err.code, detail)
+        i18n::failure_text(self.lang(), &err.code, detail, &err.args)
     }
 }
 impl I18nService {

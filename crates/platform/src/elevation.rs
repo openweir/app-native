@@ -5,6 +5,7 @@ fn error(code: ErrorCode, message: impl ToString) -> KernelError {
         code,
         message: message.to_string(),
         retryable: false,
+        args: Default::default(),
     }
 }
 

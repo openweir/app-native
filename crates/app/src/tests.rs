@@ -230,6 +230,7 @@ fn errors_and_formats_read_in_the_chosen_language() {
         message: message.into(),
         retryable: false,
         retry_after_s: None,
+        args: Default::default(),
     };
     assert_eq!(*app.i18n.language().borrow(), Language::En);
     assert_eq!(
@@ -256,6 +257,18 @@ fn errors_and_formats_read_in_the_chosen_language() {
             "proxy 香港 01: password is required"
         )),
         "配置无效：proxy 香港 01: password is required"
+    );
+    assert_eq!(
+        app.i18n.error_text(AppError {
+            args: [("count", "513"), ("limit", "512")]
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .into(),
+            ..error(
+                "automatic_group_too_large",
+                "An automatic group has 513 nodes"
+            )
+        }),
+        "自动选择节点的组有 513 个节点，请减到 512 个以内，或改为手动选择"
     );
     assert_eq!(app.i18n.t("now".into(), None), "刚刚");
     assert_eq!(app.i18n.size(1536), "1.5 KB");

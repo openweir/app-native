@@ -22,6 +22,7 @@ fn failure(code: ErrorCode) -> KernelError {
         code,
         message: "host refused".into(),
         retryable: false,
+        args: Default::default(),
     }
 }
 

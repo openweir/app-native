@@ -74,8 +74,42 @@ fn english_failures() {
             "Couldn’t update the proxy or rule provider",
         ),
     ] {
-        assert_eq!(failure_text(En, code, detail), text)
+        assert_eq!(failure_text(En, code, detail, &Args::new()), text)
     }
+}
+#[test]
+fn kernel_limits_have_their_own_guidance_in_every_language() {
+    let nodes = Args::from([
+        ("count".into(), "513".into()),
+        ("limit".into(), "512".into()),
+    ]);
+    let detail = "An automatic group has 513 nodes. Reduce it to 512 or fewer, or use a manual selection group.";
+    for lang in Lang::ALL {
+        let generic = t(lang, "error-invalid_config", &Args::new());
+        let group = failure_text(lang, "automatic_group_too_large", detail, &nodes);
+        assert!(
+            group.contains("513") && group.contains("512"),
+            "{lang:?} {group}"
+        );
+        assert!(
+            !group.contains("{ $") && !group.contains(detail) && !group.contains(&generic),
+            "{lang:?} {group}"
+        );
+        let budget = failure_text(
+            lang,
+            "config_too_large",
+            "configuration too large (maximum 65536 Protobuf messages)",
+            &Args::new(),
+        );
+        assert!(
+            !budget.contains("Protobuf") && !budget.contains(&generic),
+            "{lang:?}"
+        );
+    }
+    assert_eq!(
+        failure_text(Zh, "automatic_group_too_large", detail, &nodes),
+        "自动选择节点的组有 513 个节点，请减到 512 个以内，或改为手动选择"
+    );
 }
 #[test]
 fn every_backup_error_has_a_text() {
@@ -91,7 +125,7 @@ fn every_backup_error_has_a_text() {
     for code in codes {
         for lang in Lang::ALL {
             assert_ne!(
-                failure_text(lang, code, ""),
+                failure_text(lang, code, "", &Args::new()),
                 t(lang, "error-operation_failed", &Args::new()),
                 "{lang:?} {code}"
             );

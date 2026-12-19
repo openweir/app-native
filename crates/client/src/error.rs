@@ -35,6 +35,8 @@ error_codes! {
     OwnedByOtherUser => "owned_by_other_user",
     ServiceRestarting => "service_restarting",
     InvalidConfig => "invalid_config",
+    AutomaticGroupTooLarge => "automatic_group_too_large",
+    ConfigTooLarge => "config_too_large",
     NotRunning => "not_running",
     AlreadyRunning => "already_running",
     ApplyFailed => "apply_failed",
@@ -64,11 +66,15 @@ error_codes! {
     NotAuthorized => "not_authorized",
 }
 
+/// The values a failure's text names (`count`, `limit`), so the app can say it in its language.
+pub type ErrorArgs = std::collections::BTreeMap<String, String>;
+
 #[derive(Clone, Debug)]
 pub struct KernelError {
     pub code: ErrorCode,
     pub message: String,
     pub retryable: bool,
+    pub args: ErrorArgs,
 }
 
 impl KernelError {
@@ -91,6 +97,7 @@ mod tests {
             code: ErrorCode::SystemProxyUnavailable,
             message: String::new(),
             retryable: false,
+            args: Default::default(),
         };
         assert!(error.system_proxy_unavailable());
         error.code = ErrorCode::StartedWithoutSystemProxy;

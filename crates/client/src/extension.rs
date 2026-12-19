@@ -134,6 +134,7 @@ fn failure(code: ErrorCode, message: &str, retryable: bool) -> KernelError {
         code,
         message: message.into(),
         retryable,
+        args: Default::default(),
     }
 }
 fn unexpected() -> KernelError {

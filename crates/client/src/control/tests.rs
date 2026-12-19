@@ -155,6 +155,7 @@ impl ElevatedHelper for Helper {
                 code: ErrorCode::Cancelled,
                 message: String::new(),
                 retryable: false,
+                args: Default::default(),
             })
         }
     }
@@ -225,6 +226,7 @@ async fn claim_error_at_deadline_keeps_timeout_and_ownership_distinct() {
                 code: code.clone(),
                 message: String::new(),
                 retryable: false,
+                args: Default::default(),
             },
             deadline,
         )

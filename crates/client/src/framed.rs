@@ -74,6 +74,7 @@ impl FramedConnection {
                     code: ErrorCode::UnknownSubscription,
                     message: "subscription connection changed".into(),
                     retryable: true,
+                    args: Default::default(),
                 });
             }
             request.id = self.next_id.fetch_add(1, Ordering::Relaxed);
@@ -229,6 +230,7 @@ fn invalid_request() -> KernelError {
         code: ErrorCode::InvalidRequest,
         message: "request exceeds frame limit".into(),
         retryable: false,
+        args: Default::default(),
     }
 }
 
@@ -237,6 +239,7 @@ fn timed_out() -> KernelError {
         code: ErrorCode::Timeout,
         message: "request timed out".into(),
         retryable: true,
+        args: Default::default(),
     }
 }
 
@@ -245,6 +248,7 @@ fn connection_closed() -> KernelError {
         code: ErrorCode::ConnectionClosed,
         message: "control connection closed".into(),
         retryable: true,
+        args: Default::default(),
     }
 }
 
