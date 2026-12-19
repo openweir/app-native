@@ -438,6 +438,23 @@ export async function withGlobalAuto(api: Api.OpenWeir) {
   api.Home.selectProxy = async (group, proxy) => { now.update(previous => ({ ...previous, [group]: proxy })); };
 }
 
+export async function withUntestedAndFailed(api: Api.OpenWeir) {
+  const tunnel = await api.Tunnel.state();
+  const now = signal<Record<string, string>>({ GLOBAL: "DIRECT", Proxy: "Tokyo 01" });
+  const testedAt = Date.now() - 2 * 60_000;
+  const tokyo = { code: "JP", nodes: [{ name: "Tokyo 01", kind: "Vless", selected: false, delayMs: null, testedAt: null }] };
+  const singapore = { code: "SG", nodes: [{ name: "Singapore 01", kind: "Trojan", selected: false, delayMs: 0, testedAt },
+    { name: "Singapore 02", kind: "Trojan", selected: false, delayMs: 88, testedAt }] };
+  const panel = computed<Api.HomePanel>(() => {
+    const { mode, phase } = tunnel();
+    const name = mode === "global" ? "GLOBAL" : "Proxy";
+    const groups = mode === "direct" ? [] : [{ name, kind: "Selector", now: now()[name], selectable: true, regions: [tokyo, singapore], others: ["DIRECT"], follow: null, applying: false }];
+    return { source: phase === "connected" ? "kernel" : "configuration", mode, groups };
+  });
+  api.Home.panel = async () => panel;
+  api.Home.selectProxy = async (group, proxy) => { now.update(previous => ({ ...previous, [group]: proxy })); };
+}
+
 export async function withNestedAuto(api: Api.OpenWeir) {
   const tunnel = await api.Tunnel.state();
   const now = signal<Record<string, string>>({ GLOBAL: "Auto", Proxy: "Auto", Auto: "Pick", Pick: "Singapore 01" });
