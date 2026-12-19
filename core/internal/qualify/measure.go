@@ -3,6 +3,7 @@ package qualify
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"math"
@@ -16,8 +17,16 @@ import (
 type Options struct {
 	Peer, Proxy, Kernel, Protocol, Conditions, Out string
 	PID                                            int
-	Quick                                          bool
+	Quick, ConditionsOnly                          bool
 }
+
+func (o *Options) MeasureFlags(flags *flag.FlagSet) {
+	o.Flags(flags)
+	flags.StringVar(&o.Conditions, "conditions", DefaultConditions, "comma-separated conditions")
+	flags.BoolVar(&o.Quick, "quick", false, "short rtt0 run")
+	flags.BoolVar(&o.ConditionsOnly, "conditions-only", false, "write only the condition rows: the kernel was started for these conditions alone")
+}
+
 type measurement struct {
 	Options
 	info      manifest
@@ -187,7 +196,7 @@ func (m *measurement) run(r *Result, s scenario) {
 		metrics = append(metrics, "wire_overhead_down_pct", "wire_overhead_up_pct")
 	}
 	if err := m.request("/condition", s.condition, nil); err != nil {
-		if s.name == "rtt0" {
+		if s.name == "rtt0" && !m.ConditionsOnly {
 			m.resources.fail(err, "rss_load_mib", "threads_load", "cpu_pct_per_100mbps")
 		}
 		r.fail(err, metrics...)
@@ -252,17 +261,19 @@ func Measure(opts Options) (err error) {
 	if !m.proxy.reached.Load() {
 		return fmt.Errorf("cannot reach proxy: %v", cold.Errors)
 	}
-	m.halfClose(cold)
-	if err = write(cold); err != nil {
-		return err
-	}
-	m.resources = m.result("resources")
-	idle, e := process(m.PID)
-	if e != nil {
-		m.resources.fail(e, "rss_idle_mib", "threads_idle")
-	} else {
-		m.resources.Metrics["rss_idle_mib"] = idle.rss / 1024
-		m.resources.Metrics["threads_idle"] = idle.threads
+	if !m.ConditionsOnly {
+		m.halfClose(cold)
+		if err = write(cold); err != nil {
+			return err
+		}
+		m.resources = m.result("resources")
+		idle, e := process(m.PID)
+		if e != nil {
+			m.resources.fail(e, "rss_idle_mib", "threads_idle")
+		} else {
+			m.resources.Metrics["rss_idle_mib"] = idle.rss / 1024
+			m.resources.Metrics["threads_idle"] = idle.threads
+		}
 	}
 	for _, s := range list {
 		r := m.result(s.name)
@@ -271,14 +282,17 @@ func Measure(opts Options) (err error) {
 			return err
 		}
 	}
+	if m.ConditionsOnly {
+		return nil
+	}
 	if err = reset(); err != nil {
 		return err
 	}
-	if e = m.memory(); e != nil {
+	if e := m.memory(); e != nil {
 		m.resources.fail(e, "rss_per_conn_kib")
 	}
 	if !m.Quick {
-		if e = m.leak(); e != nil {
+		if e := m.leak(); e != nil {
 			m.resources.fail(e, "leak_rss_mib", "leak_threads")
 		}
 	}

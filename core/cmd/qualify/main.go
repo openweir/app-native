@@ -46,12 +46,10 @@ func run(args []string) (bool, error) {
 		return false, qualify.Load(flags, args[1:])
 	case "measure":
 		var o qualify.Options
-		o.Flags(flags)
-		flags.StringVar(&o.Conditions, "conditions", qualify.DefaultConditions, "comma-separated conditions")
-		flags.BoolVar(&o.Quick, "quick", false, "short rtt0 run")
+		o.MeasureFlags(flags)
 		flags.Parse(args[1:])
 		if flags.NArg() != 0 || !o.Valid() {
-			return false, errors.New("usage: qualify measure -peer DIR -proxy HOST:PORT -pid PID -kernel NAME -protocol NAME -out FILE [-conditions LIST] [-quick]")
+			return false, errors.New("usage: qualify measure -peer DIR -proxy HOST:PORT -pid PID -kernel NAME -protocol NAME -out FILE [-conditions LIST] [-conditions-only] [-quick]")
 		}
 		return false, qualify.Measure(o)
 	case "check":

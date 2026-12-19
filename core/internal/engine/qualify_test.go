@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/openweir/app-native/core/internal/admission"
 	"github.com/openweir/app-native/core/internal/porttest"
+	"github.com/openweir/app-native/core/internal/qualify"
 )
 
 func qualifyPeer(t *testing.T) string {
@@ -38,6 +40,49 @@ func qualifyPeer(t *testing.T) string {
 		t.Skip("set QUALIFY_PEER_DIR and QUALIFY_BIN")
 	}
 	return dir
+}
+
+func qualifyFlags(t *testing.T) (qualify.Options, *flag.FlagSet) {
+	t.Helper()
+	var opts qualify.Options
+	flags := flag.NewFlagSet("measure", flag.ContinueOnError)
+	opts.MeasureFlags(flags)
+	if err := flags.Parse(strings.Fields(os.Getenv("QUALIFY_FLAGS"))); err != nil {
+		t.Fatal(err)
+	}
+	if flags.NArg() != 0 {
+		t.Fatalf("unexpected measure arguments: %v", flags.Args())
+	}
+	return opts, flags
+}
+
+func qualifyRuns(t *testing.T) []string {
+	t.Helper()
+	opts, flags := qualifyFlags(t)
+	if opts.Quick {
+		return []string{os.Getenv("QUALIFY_FLAGS")}
+	}
+	if opts.Conditions == "" {
+		opts.Conditions = qualify.DefaultConditions
+	}
+	var base []string
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name != "conditions" && f.Name != "conditions-only" {
+			base = append(base, "-"+f.Name+"="+f.Value.String())
+		}
+	})
+	var runs []string
+	for i, name := range strings.Split(opts.Conditions, ",") {
+		if name == "" {
+			t.Fatal("empty condition name")
+		}
+		args := append(base, "-conditions", name)
+		if i > 0 || opts.ConditionsOnly {
+			args = append(args, "-conditions-only")
+		}
+		runs = append(runs, strings.Join(args, " "))
+	}
+	return runs
 }
 
 func TestQualifyGoKernel(t *testing.T) {
@@ -60,17 +105,20 @@ func TestQualifyGoKernel(t *testing.T) {
 	if len(names) == 0 {
 		t.Fatal("no protocols in peer.json")
 	}
+	runs := qualifyRuns(t)
 	for _, name := range names {
 		name = strings.TrimSpace(name)
 		t.Run(name, func(t *testing.T) {
 			if name == "" {
 				t.Fatal("empty protocol name")
 			}
-			cmd := exec.Command(os.Args[0], "-test.run=^TestQualifyChild$")
-			cmd.Env = append(os.Environ(), "QUALIFY_PROTOCOL="+name)
-			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-			if err := cmd.Run(); err != nil {
-				t.Fatal(err)
+			for _, flags := range runs {
+				cmd := exec.Command(os.Args[0], "-test.run=^TestQualifyChild$")
+				cmd.Env = append(os.Environ(), "QUALIFY_PROTOCOL="+name, "QUALIFY_FLAGS="+flags)
+				cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+				if err := cmd.Run(); err != nil {
+					t.Fatal(err)
+				}
 			}
 		})
 	}
@@ -145,6 +193,10 @@ func TestQualifyChild(t *testing.T) {
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		t.Error(err)
+	}
+	opts, _ := qualifyFlags(t)
+	if opts.ConditionsOnly {
+		return
 	}
 	var peer struct{ Target string }
 	if data, err = os.ReadFile(filepath.Join(dir, "peer.json")); err == nil {

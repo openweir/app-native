@@ -130,7 +130,7 @@ func (m *measurement) throughput(r *Result, s scenario) {
 	cold := r.Condition == "rtt0"
 	var before sample
 	var sampleErr error
-	if cold {
+	if cold && !m.ConditionsOnly {
 		stop := m.samplePeak(m.resources, 200*time.Millisecond, "rss_load_mib", "threads_load")
 		defer stop()
 		before, sampleErr = process(m.PID)
@@ -166,7 +166,7 @@ func (m *measurement) throughput(r *Result, s scenario) {
 			r.Metrics[wire] = overhead(n, t.bytes)
 		}
 	}
-	if cold {
+	if cold && !m.ConditionsOnly {
 		elapsed := time.Since(start)
 		after, err := process(m.PID)
 		const metric = "cpu_pct_per_100mbps"

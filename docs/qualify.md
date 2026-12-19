@@ -17,11 +17,11 @@ core/qualify/run.sh -update-baseline openweir-v1.0.3
 
 1. 构建 `qualify` 和引擎测试；
 2. 启动对端：`qualify peer`，42 个协议服务端，前面各挂一个中继；
-3. 运行 `TestQualifyGoKernel`：每个协议一个子进程，引擎启动后调用 `qualify measure`；
+3. 运行 `TestQualifyGoKernel`：每个协议的每种网络条件单独启动一个子进程，引擎启动后调用 `qualify measure`；
 4. 运行 `TestQualifyTUN`；
 5. 调用 `qualify check`。
 
-其他内核按同样步骤接入：启动 `qualify peer`；按 `proxies.yaml` 逐协议启动内核并开 SOCKS5 端口；调用 `qualify measure -kernel 名字 -pid 内核进程`；最后用自己的预算和基线运行 `qualify check`。
+其他内核按同样步骤接入：启动 `qualify peer`；按 `proxies.yaml` 为每个协议的每种网络条件启动内核并开 SOCKS5 端口；调用 `qualify measure -kernel 名字 -pid 内核进程 -conditions 条件名`（同一协议从第二次起加 `-conditions-only`）；最后用自己的预算和基线运行 `qualify check`。
 
 路由、DNS、健康检查、重载、冷启动和崩溃恢复是普通测试，不需要对端：Go 侧在 `core/internal/engine/qualify_routing_test.go`，用例在 `core/qualify/routing-cases.json`，其他内核可以复用同一份用例。
 
@@ -37,7 +37,7 @@ qualify load -peer ./peer -proxy 127.0.0.1:1080 -pid "$KERNEL_PID" -kernel go -p
 
 ## 2. 指标
 
-中继按条件模拟三种往返延迟：0、50、200 ms。1 Gbps 瓶颈始终存在。1% 丢包只用于 UDP 承载的协议：用户态 TCP 中继无法丢 TCP 包，TCP 承载协议的丢包条件标为 `tcp-loss-needs-os-netem`。
+中继按条件模拟三种往返延迟：0、50、200 ms。每种条件下都重新启动内核，避免复用连接时把上一种 RTT 下的拥塞控制状态和窗口大小带入下一次测量。中继不限速：UDP 数据报只加延迟；TCP 由中继在本机收发，每个方向最多有 1 Gbps × RTT 的数据在途，所以 TCP 承载协议在 50 和 200 ms 下的上限约为 2 Gbps，测到的是协议自身的窗口（多路复用、HTTP/2、QUIC），不是系统 TCP 的窗口。1% 丢包只用于 UDP 承载的协议：用户态 TCP 中继无法丢 TCP 包，TCP 承载协议的丢包条件标为 `tcp-loss-needs-os-netem`。
 
 | 组 | 指标 |
 |---|---|

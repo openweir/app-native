@@ -2,6 +2,7 @@ package qualify
 
 import (
 	"bytes"
+	"flag"
 	"io"
 	"strings"
 	"testing"
@@ -40,6 +41,15 @@ func TestMetricArithmetic(t *testing.T) {
 	s, err := linuxSample("42 (name with ) spaces) S 1 2 3 4 5 6 7 8 9 10 125 25 99", "VmRSS:\t4096 kB\nThreads:\t7\n")
 	if err != nil || s != (sample{4096, 7, 1.5}) {
 		t.Fatalf("linux sample: %+v %v", s, err)
+	}
+}
+
+func TestConditionsOnlyFlag(t *testing.T) {
+	var o Options
+	flags := flag.NewFlagSet("measure", flag.ContinueOnError)
+	o.MeasureFlags(flags)
+	if err := flags.Parse([]string{"-conditions-only"}); err != nil || !o.ConditionsOnly {
+		t.Fatalf("conditions-only: %v, %v", o.ConditionsOnly, err)
 	}
 }
 
