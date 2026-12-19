@@ -198,8 +198,12 @@ and the shortcut; it does not erase user data.
 The runner links the C runtime in (`crt-static`, with vcpkg's `*-windows-static` SQLite) and
 delay-loads Media Foundation (`.cargo/config.toml`): no Visual C++ Redistributable to install, and
 N editions without the Media Feature Pack still start. Packaging fails when the runner or the
-service imports `VCRUNTIME*`, `MSVCP*` or a Media Foundation DLL; `cargo xtask check-imports
-<exe>...` runs the same check on any build.
+service imports `VCRUNTIME*`, `MSVCP*` or a Media Foundation DLL, or is not a Windows GUI program
+(the service links with `-H windowsgui`): Windows would open a console window for it. `cargo
+xtask check-imports <exe>...` runs the same check on any build.
+
+The UI starts no console program. It reads the service state from the Service Control Manager
+and runs `openweir-service.exe -control enable|disable|restart|uninstall` elevated to change it.
 
 The service, not MSI, creates `\\.\pipe\ProtectedPrefix\Administrators\openweir`
 on each start with `product.PipeSDDL` (`D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)`).

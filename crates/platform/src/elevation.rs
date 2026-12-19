@@ -241,7 +241,7 @@ mod windows {
         Win32::{
             Foundation::*,
             Security::*,
-            System::Threading::*,
+            System::{Services::*, Threading::*},
             UI::{Shell::*, WindowsAndMessaging::SW_HIDE},
         },
         core::w,
@@ -275,42 +275,37 @@ mod windows {
         elevate(&service, "-take-over")
     }
     pub(super) fn service(action: &str) -> std::result::Result<bool, KernelError> {
-        use std::os::windows::ffi::OsStringExt;
-        let mut buffer = [0u16; 32768];
-        let length = unsafe {
-            windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
-                buffer.as_mut_ptr(),
-                buffer.len() as u32,
-            )
-        } as usize;
-        if length == 0 || length >= buffer.len() {
-            return Err(error(
-                ErrorCode::OperationFailed,
-                "Missing system directory",
-            ));
+        if matches!(action, "enable" | "disable" | "restart" | "uninstall") {
+            let exe = std::env::current_exe()
+                .map_err(|reason| error(ErrorCode::OperationFailed, reason))?;
+            elevate(&windows_service(&exe), &format!("-control {action}"))
+                .map_err(service_error)?;
         }
-        let system = std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..length]));
-        let shell = system.join(r"WindowsPowerShell\v1.0\powershell.exe");
-        let name = product::SERVICE_NAME;
-        let command = match action {
-            "enable" => "Start-Service $name",
-            "restart" => "Restart-Service $name",
-            "disable" => "Stop-Service $name",
-            "uninstall" => "Stop-Service $name; & $sc delete $name; exit $LASTEXITCODE",
-            _ => "",
-        };
-        if !command.is_empty() {
-            let args = format!(
-                r#"-NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $name='{name}'; $sc='{}'; {command}""#,
-                system.join("sc.exe").display()
-            );
-            elevate(&shell, &args).map_err(service_error)?;
-        }
-        let status = std::process::Command::new(shell).args(["-NoProfile", "-NonInteractive", "-Command", &format!("if ((Get-Service -Name '{name}' -ErrorAction SilentlyContinue).Status -eq 'Running') {{ exit 0 }}; exit 3")]).status().map_err(|reason| error(ErrorCode::OperationFailed, reason))?;
-        match status.code() {
-            Some(0) => Ok(true),
-            Some(3) => Ok(false),
-            _ => Err(error(ErrorCode::OperationFailed, "Cannot query service")),
+        let failed = || error(ErrorCode::OperationFailed, "Cannot query service");
+        let name: Vec<_> = product::SERVICE_NAME.encode_utf16().chain([0]).collect();
+        unsafe {
+            let manager = OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT);
+            if manager.is_null() {
+                return Err(failed());
+            }
+            let service = OpenServiceW(manager, name.as_ptr(), SERVICE_QUERY_STATUS);
+            if service.is_null() {
+                let reason = GetLastError();
+                CloseServiceHandle(manager);
+                return if reason == ERROR_SERVICE_DOES_NOT_EXIST {
+                    Ok(false)
+                } else {
+                    Err(failed())
+                };
+            }
+            CloseServiceHandle(manager);
+            let mut status = SERVICE_STATUS::default();
+            let success = QueryServiceStatus(service, &mut status);
+            CloseServiceHandle(service);
+            if success == 0 {
+                return Err(failed());
+            }
+            Ok(status.dwCurrentState == SERVICE_RUNNING)
         }
     }
     fn elevate(service: &std::path::Path, arguments: &str) -> Result {
