@@ -13,7 +13,7 @@ pub struct Services {
 }
 
 static SERVICES: OnceLock<Services> = OnceLock::new();
-pub fn install_services(_services: Services) -> Result<(), Failure> {
+pub fn install_services(_services: Services) -> Result<(), String> {
     Ok(())
 }
 impl From<app::Mode> for Mode {
