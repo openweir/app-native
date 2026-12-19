@@ -214,7 +214,7 @@ func Peer(ctx context.Context, dir, names string) error {
 		c.(*tls.Conn).Handshake()
 		io.Copy(io.Discard, c)
 	})
-	info := manifest{Target: "target.qualify.test:7000", UDPTarget: "target.qualify.test:7001", Protocols: []protocol{}}
+	info := manifest{Target: "target.qualify.test:7000", UDPTarget: "192.0.2.1:7001", Protocols: []protocol{}}
 	for _, name := range strings.Fields("ssr hysteria wireguard naive nowhere ssh masque openvpn tailscale zerotier easytier gost-relay") {
 		info.Unserved = append(info.Unserved, unsupported{name, "no mihomo inbound"})
 	}
