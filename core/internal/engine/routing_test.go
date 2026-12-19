@@ -302,3 +302,40 @@ func TestInspectSource(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalModeSelectsComposedGroupsAndNodes(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	profile := admission.Profile{Composition: composition(`{"version": 1}`), Options: admission.RunOptions{MixedPort: uint16(porttest.Free(t))}}
+	if _, err := engine.Start(profile); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Stop()
+	if err := engine.SetMode(controlpb.Mode_MODE_GLOBAL); err != nil {
+		t.Fatal(err)
+	}
+	groups := mustQuery(engine.ListGroups(0, false))
+	var names []string
+	for _, group := range groups {
+		names = append(names, group.GetName())
+	}
+	if !slices.Equal(names, []string{"节点选择", "自动选择", "香港", "日本", "GLOBAL"}) {
+		t.Fatalf("groups = %v", names)
+	}
+	var got []string
+	for _, proxy := range groups[len(groups)-1].GetProxies() {
+		got = append(got, proxy.GetName())
+	}
+	want := []string{"DIRECT", "REJECT", "节点选择", "自动选择", "香港", "日本",
+		"🇯🇵 东京 01", "香港 01", "香港 02 0.1x", "香港 01 · B"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("GLOBAL members = %v, want %v", got, want)
+	}
+	for _, target := range []string{"自动选择", "香港 01 · B"} {
+		if err := engine.SelectProxy(globalGroup, target); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustQuery(engine.GetGroup(globalGroup, 0)).GetNow(); got != target {
+			t.Errorf("GLOBAL selected %q, want %q", got, target)
+		}
+	}
+}

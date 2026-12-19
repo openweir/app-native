@@ -65,8 +65,11 @@ func TestNetworksAreOutboundsOfTheirOwn(t *testing.T) {
 	if !slices.Equal(mesh, want) {
 		t.Fatalf("report.mesh = %q", mesh)
 	}
-	if groups := marshalled(t, result.Config["proxy-groups"]); strings.Contains(groups, "家里") {
-		t.Fatalf("a group holds a network: %s", groups)
+	for _, raw := range result.Config["proxy-groups"].([]any) {
+		group := raw.(map[string]any)
+		if strings.Contains(groupMembers(group), "家里") != (group["name"] == "GLOBAL") {
+			t.Fatalf("unexpected network membership in %v", group)
+		}
 	}
 	if got := warnings(result); len(got) != 0 {
 		t.Fatalf("warnings = %v", got)

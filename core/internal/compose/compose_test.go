@@ -662,3 +662,40 @@ func TestNodeRegions(t *testing.T) {
 		t.Errorf("inspected = %v", n)
 	}
 }
+
+func TestGlobalGroupIncludesPoolProviders(t *testing.T) {
+	input := Composition{Sources: sources(), InfoFilter: testInfoFilter, Plan: []byte(`{"version": 1}`)}
+	slices.Reverse(input.Sources)
+	result, err := Compose(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups := result.Config["proxy-groups"].([]any)
+	if len(groups) != len(result.Report.Groups)+1 {
+		t.Fatalf("groups = %v, report = %v", groups, result.Report.Groups)
+	}
+	global := groups[len(groups)-1].(map[string]any)
+	if global["name"] != "GLOBAL" || global["type"] != "select" {
+		t.Fatalf("last group = %v", global)
+	}
+	want := []any{"DIRECT", "REJECT"}
+	for _, raw := range groups[:len(groups)-1] {
+		want = append(want, raw.(map[string]any)["name"])
+	}
+	if got := global["proxies"].([]any); !slices.Equal(got, want) {
+		t.Errorf("GLOBAL proxies = %v, want %v", got, want)
+	}
+	if got := global["use"].([]any); !slices.Equal(got, []any{"pool:b", "pool:a"}) {
+		t.Errorf("GLOBAL use = %v", got)
+	}
+
+	static, err := ComposeIOS(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range static.Config["proxy-groups"].([]any) {
+		if raw.(map[string]any)["name"] == "GLOBAL" {
+			t.Fatal("static configuration contains GLOBAL")
+		}
+	}
+}
