@@ -87,7 +87,12 @@ func TestVpnGateExitSharesOutSitesOverItsServers(t *testing.T) {
 	}
 	for _, raw := range result.Config["proxy-groups"].([]any) {
 		g := raw.(map[string]any)
-		if g["name"] != "VPN Gate 出口" && strings.Contains(g["name"].(string)+groupMembers(g), "vpn1") {
+		if g["name"] == "GLOBAL" {
+			names := g["proxies"].([]any)
+			if len(names) < 5 || names[2] != "VPN Gate JP vpn1" || names[3] != "VPN Gate KR vpn2" || names[len(names)-1] != "VPN Gate 出口" {
+				t.Fatalf("GLOBAL members = %v", names)
+			}
+		} else if g["name"] != "VPN Gate 出口" && strings.Contains(g["name"].(string)+groupMembers(g), "vpn1") {
 			t.Fatalf("%v holds a server", g)
 		}
 	}

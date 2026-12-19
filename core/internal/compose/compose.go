@@ -182,10 +182,8 @@ func assemble(composition Composition, static bool) (*Result, error) {
 			})
 			return true
 		})
-	} else {
-		config["proxy-providers"] = c.providers()
 	}
-	config["proxy-groups"] = c.groupConfigs(result.Report, static)
+	groups := c.groupConfigs(result.Report, static)
 	config["rules"] = c.rules(result)
 	if len(c.plan.Providers) > 0 {
 		config["rule-providers"] = c.plan.Providers
@@ -224,8 +222,31 @@ func assemble(composition Composition, static bool) (*Result, error) {
 	if c.vpnGateUsed {
 		outbounds, group := c.vpnGateExit(result.Report)
 		proxies = append(proxies, outbounds...)
-		config["proxy-groups"] = append(config["proxy-groups"].([]any), group)
+		groups = append(groups, group)
 	}
+	if !static {
+		providers, use := c.providers()
+		config["proxy-providers"] = providers
+		members := []any{"DIRECT", "REJECT"}
+		pooled := make(map[string]bool, len(c.pool))
+		for _, n := range c.pool {
+			pooled[n.name] = true
+		}
+		for _, proxy := range proxies {
+			if name := proxy.(map[string]any)["name"]; !pooled[name.(string)] {
+				members = append(members, name)
+			}
+		}
+		for _, group := range groups {
+			members = append(members, group.(map[string]any)["name"])
+		}
+		global := map[string]any{"name": "GLOBAL", "type": "select", "proxies": members}
+		if len(use) != 0 {
+			global["use"] = use
+		}
+		groups = append(groups, global)
+	}
+	config["proxy-groups"] = groups
 	if len(proxies) != 0 {
 		config["proxies"] = proxies
 	}
@@ -500,7 +521,8 @@ func (c *composer) spreadRegions() {
 
 func providerName(source Source) string { return providerPrefix + source.ID }
 
-func (c *composer) providers() map[string]any {
+func (c *composer) providers() (map[string]any, []any) {
+	var names []any
 	providers := map[string]any{}
 	for index, source := range c.sources {
 		var payload []any
@@ -510,10 +532,12 @@ func (c *composer) providers() map[string]any {
 			}
 		}
 		if len(payload) != 0 {
-			providers[providerName(source)] = map[string]any{"type": "inline", "payload": payload}
+			name := providerName(source)
+			names = append(names, name)
+			providers[name] = map[string]any{"type": "inline", "payload": payload}
 		}
 	}
-	return providers
+	return providers, names
 }
 
 func exactFilter(nodes []*node) string {
