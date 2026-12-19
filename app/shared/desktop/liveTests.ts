@@ -347,6 +347,24 @@ export function liveTests(platform: Platform) {
     expect(app.texts().some(text => / · (Auto|Pick)$/.test(text))).toBe(false);
   });
 
+  test("live: a node never tested shows no latency, a node whose test failed shows 超时, and 全局 never takes the failed one for the fastest", async () => {
+    const app = await launch(platform, { untestedAndFailed: true });
+    await app.clock!.runFor(600);
+    await app.press("id:connect");
+    await app.clock!.runFor(1200);
+    expect(app.count(`label:${homeStrings.zh.mapRegion("Tokyo 01")}`)).toBe(1);
+    expect(app.count("label:Tokyo 01，Vless")).toBe(1);
+    expect(app.count("label:Singapore，2 个节点，88 ms")).toBe(1);
+    await app.press("label:展开Singapore的节点");
+    await app.clock!.runFor(300);
+    expect(app.count("label:Singapore 01，Trojan，超时")).toBe(1);
+    expect(app.count("label:Singapore 02，Trojan，88 ms")).toBe(1);
+    await app.press("label:全局");
+    await app.clock!.runFor(1200);
+    expect(app.count(`label:${homeStrings.zh.mapRegion("Singapore 02", "88 ms")}`)).toBe(1);
+    expect(app.texts().some(text => text.endsWith(" · Singapore 02"))).toBe(true);
+  });
+
   test("live: 全局 first tests and picks the fastest node, then keeps the node chosen; the list counts its groups and nodes", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);

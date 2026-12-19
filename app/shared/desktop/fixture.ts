@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import { createFixture, withGlobalAuto, withNestedAuto, withRegionGroups } from "../api/fixture";
+import { createFixture, withGlobalAuto, withNestedAuto, withRegionGroups, withUntestedAndFailed } from "../api/fixture";
 import type { DesktopBusiness, MeshNetwork } from "./business";
 
 export async function createDesktopFixture(params: Record<string, unknown> = {}): Promise<DesktopBusiness> {
@@ -80,6 +80,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   if (params.regionGroups === true) withRegionGroups(api);
   if (params.globalAuto === true) await withGlobalAuto(api);
   if (params.nestedAuto === true) await withNestedAuto(api);
+  if (params.untestedAndFailed === true) await withUntestedAndFailed(api);
   if (params.connected === true) await api.Tunnel.connect();
   if (params.empty === true) await api.Accounts.signOut("example");
   return api;
