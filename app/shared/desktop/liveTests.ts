@@ -1,5 +1,6 @@
 import { expect, open, test, type AccessibilityNode, type Platform } from "nsh/test";
 import { activityWords } from "./activity/strings";
+import { homeStrings } from "../zh";
 
 const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./Fixture.tsx", {
   platform, width: 1200, height: 820, locale: "zh-CN", clock: {}, colorScheme: "light", host: { params },
@@ -316,6 +317,22 @@ export function liveTests(platform: Platform) {
     await reopen();
     expect(app.count("label:收起Singapore的节点")).toBe(1);
     expect(app.accessibility(second)?.selected).toBe(true);
+  });
+
+  test("live: 全局 with the automatic group chosen shows the node it uses on the map and beside the status", async () => {
+    const app = await launch(platform, { globalAuto: true });
+    await app.clock!.runFor(600);
+    await app.press("id:connect");
+    await app.clock!.runFor(1200);
+    await app.press("label:全局");
+    await app.clock!.runFor(1200);
+    expect(app.count(`label:${homeStrings.zh.mapRegion("Singapore 01", "64 ms")}`)).toBe(1);
+    expect(app.accessibility("label:Auto，Tokyo 01，147 ms")?.selected).toBe(false);
+    await app.press("label:Auto，Tokyo 01，147 ms");
+    await app.clock!.runFor(600);
+    expect(app.accessibility("label:Auto，Tokyo 01，147 ms")?.selected).toBe(true);
+    expect(app.count(`label:${homeStrings.zh.mapRegion("Tokyo 01", "147 ms")}`)).toBe(1);
+    expect(app.texts().some(text => text.endsWith(" · Tokyo 01"))).toBe(true);
   });
 
   test("live: 全局 first tests and picks the fastest node, then keeps the node chosen; the list counts its groups and nodes", async () => {
