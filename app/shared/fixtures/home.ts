@@ -1,7 +1,7 @@
 import { initialValues, protocolOf, type NodeSettings, type Values } from "../protocols";
 import { zh } from "../zh";
 
-export interface Region { readonly name: string; index: number; code: string; point: number[]; landIndex: number | null }
+export interface Region { readonly name: string; index: number; code: string; point: number[] }
 export interface Node { region: Region; name: string; protocol: string; latency?: number | null; testedAt?: number | null; edited?: boolean; editable?: boolean }
 
 const codes = ["HK", "JP", "SG", "TW", "US"];
@@ -9,7 +9,6 @@ const codes = ["HK", "JP", "SG", "TW", "US"];
 export const regions: Region[] = codes.map((code, index) => ({
   get name() { return zh.regions[index]; },
   index, code, point: [[252.2, 388.8], [338.9, 336.7], [217, 462.1], [277.3, 378.8], [686, 343.5]][index],
-  landIndex: [null, 59, null, 52, 3][index],
 }));
 
 export const cities = ["香港", "东京", "新加坡", "台北", "洛杉矶"];

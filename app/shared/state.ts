@@ -17,7 +17,7 @@ function sameList<T>(before: T[], after: T[], same: (a: T, b: T) => boolean) {
   return before.length === after.length && before.every((item, at) => same(item, after[at]));
 }
 
-const nobody: Node = { region: { name: "", index: -1, code: "", point: [], landIndex: null }, name: "", protocol: "", latency: null };
+const nobody: Node = { region: { name: "", index: -1, code: "", point: [] }, name: "", protocol: "", latency: null };
 
 export function createHome() {
   const tab = signal(0);

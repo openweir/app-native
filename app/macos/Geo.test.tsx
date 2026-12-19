@@ -1,5 +1,7 @@
 import { expect, test } from "nsh/test";
-import { fitExits, gathered, landMiddle, mapFocus, mapPoint, placed, placeTags, standing } from "../shared/geo";
+import { fitExits, gathered, landMiddle, mapFocus, mapPoint, nearest, placed, placeTags, standing, WORLD, wrap } from "../shared/geo";
+import { regions } from "../shared/fixtures/home";
+import { land } from "../shared/fixtures/land";
 
 test("geo: a point without a place isn't drawn, and the map centres on the local place instead", () => {
   const exit = mapPoint(139.69, 35.69);
@@ -55,4 +57,59 @@ test("geo: on a map that wraps, exits across the seam take the short way round",
   expect(gathered([[950, 5], [10, 5]], 960)).toEqual([[950, 5], [970, 5]]);
   expect(gathered([[100, 0], [300, 0]], 960)).toEqual([[100, 0], [300, 0]]);
   expect(fitExits([[950, 0], [10, 0]], { width: 400, height: 300 }, { zoom: 2, floor: 0.5, pad: { x: 10, y: 10 }, wrap: 960 }).center).toEqual([960, 0]);
+});
+
+const pinned: Record<string, [number, number, number, number]> = {
+  HK: [114.17, 22.32, 252.2, 388.8],
+  JP: [139.69, 35.69, 338.9, 336.7],
+  SG: [103.82, 1.35, 217, 462.1],
+  TW: [121.56, 25.03, 277.3, 378.7],
+  US: [-118.24, 34.05, 685.8, 343.5],
+  GB: [-0.13, 51.51, -136.2, 261.8],
+  DE: [8.68, 50.11, -106.3, 269.3],
+  FR: [2.35, 48.86, -127.8, 275.8],
+  RU: [37.62, 55.76, -7.9, 237.4],
+  CN: [116.4, 39.9, 259.8, 318.5],
+  IN: [72.88, 19.08, 111.9, 400.6],
+  AU: [151.21, -33.87, 378.1, 589.1],
+  BR: [-46.63, -23.55, 929.1, 549],
+  AR: [-58.38, -34.6, 889.2, 592.1],
+  ZA: [28.05, -26.2, -40.4, 558.9],
+  MX: [-99.13, 19.43, 750.7, 399.3],
+  CA: [-79.38, 43.65, 817.8, 301.5],
+  IS: [-21.85, 64.15, 1013.3, 180.1],
+  SN: [-17.43, 14.67, 1028.3, 416.2],
+};
+const tenth = (point: readonly number[]) => point.map(value => Math.round(value * 10) / 10);
+const rings = land.flatMap(path => path.split("M").filter(Boolean)
+  .map(ring => ring.replace("Z", "").split("L").map(pair => pair.split(",").map(Number))));
+const onLand = ([x, y]: readonly number[]) => [-WORLD, 0, WORLD].some(dx => rings.some(ring => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[j];
+    if (ay > y !== by > y && x - dx < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}));
+
+test("geo: each region's place is pinned on the map, on the land the map draws for it", () => {
+  for (const [code, [longitude, latitude, x, y]] of Object.entries(pinned)) {
+    const point = mapPoint(longitude, latitude);
+    expect([code, ...tenth(point)]).toEqual([code, x, y]);
+    expect([code, onLand(point)]).toEqual([code, true]);
+  }
+  for (const region of regions) {
+    const [, , x, y] = pinned[region.code];
+    expect(Math.abs(region.point[0] - x) + Math.abs(region.point[1] - y)).toBeLessThan(0.3);
+  }
+});
+
+test("geo: the map wraps every 360°, so places either side of the seam are neighbours and exits across it are framed the short way", () => {
+  expect(Math.round(WORLD * 100) / 100).toBe(1223.28);
+  expect(Math.round(wrap(mapPoint(-16, 14)[0] - mapPoint(-18, 14)[0]) * 1000) / 1000).toBe(6.796);
+  const angeles = mapPoint(-118.24, 34.05), london = mapPoint(-0.13, 51.51);
+  expect(tenth(nearest(london, angeles))).toEqual([1087.1, 261.8]);
+  const fit = fitExits([angeles, london], { width: 1200, height: 800 }, { zoom: 1.4, floor: 0.5, pad: { x: 64, y: 36 }, wrap: WORLD });
+  expect(Math.round(fit.center[0])).toBe(886);
+  expect(gathered([[10, 5], [950, 5]], 960)).toEqual([[10, 5], [-10, 5]]);
 });
