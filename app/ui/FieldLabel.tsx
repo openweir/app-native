@@ -4,6 +4,8 @@ import type { JSX } from "nsh/types";
 type Column = { width: () => number; report: (width: number) => void };
 const LabelColumn = context<Column | null>(null);
 
+export const labelColumn = () => LabelColumn();
+
 export function FieldColumn(props: { children: JSX.Element }) {
   const width = signal(0);
   const column: Column = { width, report: next => { if (next > width()) width.set(Math.ceil(next)); } };
