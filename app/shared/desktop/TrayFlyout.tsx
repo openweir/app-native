@@ -29,7 +29,7 @@ function Flyout(props: { app: DesktopApp; show: () => void }) {
   const busy = () => phase() === "connecting" || phase() === "disconnecting";
   const tone = () => token(on() ? "success" : busy() ? "info" : "destructive").slice(0, 7);
   const rates = () => home.traffic().bytesPerSecond;
-  const detail = () => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : `${home.node().region.name} · ${nodeLabel(home.node().name)}`;
+  const detail = () => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : [home.node().region.name, nodeLabel(home.node().name)].filter(Boolean).join(" · ");
   const open = () => { Window.get("tray-flyout")?.close(); props.show(); };
   flyoutOpen.set(true);
   cleanup(() => flyoutOpen.set(false));

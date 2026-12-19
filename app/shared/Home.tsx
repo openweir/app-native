@@ -78,7 +78,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     const now = mapRoom();
     if (!now || now.left !== room.left || now.right !== room.right || now.top !== room.top || now.bottom !== room.bottom) mapRoom.set(room);
   }
-  const place = () => `${home.node().region.name} · ${home.node().name}`;
+  const place = () => [home.node().region.name, home.node().name].filter(Boolean).join(" · ");
   const fallback = () => (home.isLive() ? [...home.nodes()].filter(server => server.latency !== null).sort((a, b) => a.latency! - b.latency!) : nodes)
     .find(server => server.latency !== null && server !== home.node()) ?? (home.isLive() ? null : nodes[0]);
   function title() {
