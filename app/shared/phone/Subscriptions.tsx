@@ -11,7 +11,7 @@ import type { AccountData } from "../fixtures/account";
 import type { Source } from "../fixtures/subscriptions";
 import { accountKey, activationError, byLatency, combine, idOf, isUsed, nodesOf, profiles, setCombine, setSortByLatency, sortByLatency, updateEverything, updateQueue, useProfile, type Profile } from "../home/profiles";
 import { nodeLabel } from "../home/label";
-import { protocols, unsupported } from "../protocols";
+import { offered, protocols } from "../protocols";
 import { accountStore } from "../state/account";
 import { check, GLOBAL, overrideStore } from "../state/overrides";
 import { subscriptionStore } from "../state/subscriptions";
@@ -214,7 +214,7 @@ export function PhoneSubscriptions(props: {
       { id: "test", label: words.test, icon: "speedometer" },
       ...(link() ? [{ id: "update", label: t.update, icon: "arrow.triangle.2.circlepath" }] : []),
       { id: "details", label: home.details, icon: "info.circle" },
-      ...(row().url ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
+      ...(link() ? [{ id: "copy", label: t.copy, icon: "doc.on.doc" }] : []),
       { id: "edits", label: "", inline: true, items: [
         ...(row().id !== "manual" && props.editSource ? [{ id: "edit", label: words.editInfo, icon: "pencil" }] : []),
         ...(props.openOverride ? [{ id: "override", label: words.editOverride, icon: "chevron.left.forwardslash.chevron.right" }] : []),
@@ -227,7 +227,7 @@ export function PhoneSubscriptions(props: {
       if (id === "details") details(key(), sourceTitle(row()));
       else if (id === "test") test(key());
       else if (id === "update") void store.update(row());
-      else if (id === "copy") void store.copy(row().url ?? "").catch(() => {});
+      else if (id === "copy") void store.copy(store.link(row().id)).catch(() => {});
       else if (id === "edit") opening(sourceTitle(row()), () => props.editSource?.(row().id));
       else if (id === "override") props.openOverride?.(row().id);
       else if (id === "rules") props.openRules?.();
@@ -303,9 +303,8 @@ export function PhoneSubscriptions(props: {
         <If when={!!error()}><Text class="text-destructive text-[13px] mx-8 -mt-3 mb-5">{error()}</Text></If>
         <If when={props.newNode}>
           <Group title={words.nodesRow}>
-            <Each of={protocols}>{(protocol, index) =>
-              <Cell title={protocol().label} chevron={!unsupported(protocol().id)} divider={index() > 0} onPress={() => props.newNode?.(protocol().id)}
-                disabled={unsupported(protocol().id)} note={unsupported(protocol().id) ? say(common.unsupported) : undefined} />
+            <Each of={protocols.filter(protocol => offered(protocol.id))}>{(protocol, index) =>
+              <Cell title={protocol().label} chevron divider={index() > 0} onPress={() => props.newNode?.(protocol().id)} />
             }</Each>
           </Group>
         </If>
@@ -363,8 +362,8 @@ export function SourcePage(props: { id: string; back: () => void; bottom: number
         <Group card class="mb-3" note={detail()!.dropped ? home.droppedEdits(detail()!.dropped!) : undefined}>
           <Cell title={words.source} note={detail()!.source} chevron={!!detail()!.sourcePress} onPress={detail()!.sourcePress}
             tile={<IconTile path={glyphs.link} tint={token("tile-blue")} size={tile} />}
-            trailing={<If when={!detail()!.sourcePress && (detail()!.url || ((detail()!.failed || detail()!.broken) && row()))}>
-              <If when={detail()!.failed || detail()!.broken} else={<ActionText testID="copy-link" label={words.copyShort} onPress={() => void store.copy(detail()!.url!).catch(() => {})} />}>
+            trailing={<If when={!detail()!.sourcePress && (detail()!.link || ((detail()!.failed || detail()!.broken) && row()))}>
+              <If when={detail()!.failed || detail()!.broken} else={<ActionText testID="copy-link" label={words.copyShort} onPress={() => void store.copy(detail()!.link!()).catch(() => {})} />}>
                 <ActionText testID="edit-link" label={words.editShort} onPress={props.openEdit} />
               </If>
             </If>} />
@@ -416,7 +415,7 @@ function TextField(props: { testID: string; label: string; value: string; placeh
   return <View class="min-h-[52px] flex-row items-center pl-4 pr-2.5 gap-4">
     <If when={props.divider}>{android ? <Gap /> : <View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" />}</If>
     <FieldLabel text={props.label} class={android ? "text-foreground text-[16px]" : "text-foreground text-[17px]"} />
-    <Input testID={props.testID} class={`flex-1 h-[52px] text-foreground ${android ? "text-[16px]" : "text-[17px]"}`} style={{ placeholderColor: token("faint") }} accessibilityLabel={props.label}
+    <Input testID={props.testID} class={`flex-1 h-[52px] text-foreground ${android ? "text-[16px]" : "text-[17px]"}`} style={{ placeholderColor: token("faint"), textAlign: "right" }} accessibilityLabel={props.label}
       placeholder={props.placeholder} keyboardType={props.url ? "url" : "default"} autoCapitalize="none" value={props.value}
       onChange={({ value }) => props.onChange(value)} onSubmit={props.onSubmit} />
     <If when={props.paste}>
@@ -492,9 +491,8 @@ export function AddPage(props: {
       </Group>
       <If when={props.newNode}>
         <Group title={words.nodesRow}>
-          <Each of={protocols}>{(protocol, index) =>
-            <Cell title={protocol().label} chevron={!unsupported(protocol().id)} divider={index() > 0} onPress={() => props.newNode?.(protocol().id)}
-              disabled={unsupported(protocol().id)} note={unsupported(protocol().id) ? say(common.unsupported) : undefined} />
+          <Each of={protocols.filter(protocol => offered(protocol.id))}>{(protocol, index) =>
+            <Cell title={protocol().label} chevron divider={index() > 0} onPress={() => props.newNode?.(protocol().id)} />
           }</Each>
         </Group>
       </If>
@@ -562,11 +560,16 @@ export function SourceEditPage(props: { id: string; back: () => void; bottom: nu
   const row = untracked(() => store.listSubscriptions().find(item => item.id === props.id) ?? null);
   const name = signal(row ? row.name || untracked(() => words.names[row.nameKey ?? 0]) : "");
   const url = signal(row?.url ?? "");
+  const original = signal(url());
   const error = signal("");
+  if (row?.kind === "link") void store.link(row.id).then(link => {
+    if (url() === original()) url.set(link);
+    original.set(link);
+  });
   async function save() {
     if (!row) return props.back();
     try {
-      await store.edit(row.id, name().trim(), row.url === undefined ? undefined : url().trim());
+      await store.edit(row.id, name().trim(), row.kind === "link" && url().trim() !== original() ? url().trim() : undefined);
       props.back();
     } catch (failure) {
       error.set(refusal(failure, (failure as Error).message === "required" ? words.required : words.invalid));
@@ -576,9 +579,9 @@ export function SourceEditPage(props: { id: string; back: () => void; bottom: nu
     <CollapsingPage title={words.editInfo} back={props.back} bottom={props.bottom} actions={
       <BarAction testID="save-source" label={t.done} onPress={save} />
     }>
-      <Group note={row?.url ? words.hint : undefined}>
+      <Group>
         <FieldCell label={t.name} value={name()} onChange={value => { name.set(value); error.set(""); }} />
-        <If when={row?.url !== undefined}>
+        <If when={row?.kind === "link"}>
           <FieldCell label={t.address} value={url()} keyboardType="url" onChange={value => { url.set(value); error.set(""); }} divider />
         </If>
       </Group>

@@ -11,7 +11,7 @@ import { ChoicePage, ConfirmSheet, contentSpan, glyphs, DetailRoot, GlassTabs, r
 import type { Skin } from "../../ui/skin";
 import { MobileHome } from "../home/MobileHome";
 import { MobileNodes, NodeGroupPage } from "../home/MobileNodes";
-import { NodeDetailPage, NodePage } from "./NodePage";
+import { NodePage } from "./NodePage";
 import { LiveGroupPage, LiveNodes } from "../home/LiveNodes";
 import type { Node } from "../fixtures/home";
 import type { Rule } from "../state/plans";
@@ -26,8 +26,8 @@ import { AboutPage, SchemesPage, BackupPage, LatencyPage, LicencesPage, ResetPag
 import { DnsEntryPage, DnsPage } from "./Dns";
 import { DiagnosticsPage } from "./Diagnostics";
 import { FakeIpPage, FrontProxyPage, OnDemandPage, OnDemandRulePage, ProxyPage, ProxySharePage, TcpPage, TunnelOptionsPage, UdpPage } from "./Tunnel";
-import { ExitsPage, GatePage, NetworkPage, NetworksPage, WarpPage } from "./Networks";
-import { networkStore } from "../state/networks";
+import { GatePage, NetworkPage, WarpPage } from "./Networks";
+import { networkStore, type NetworkKind } from "../state/networks";
 import { createSettings } from "../state/settings";
 import type { DnsList } from "../state/dns";
 import { AddPage, AddTypePage, NodesImportPage, OverridePage, PhoneSubscriptions, SourceEditPage, SourcePage } from "./Subscriptions";
@@ -91,7 +91,6 @@ export function PhoneShell(props: {
   const nodeGroup = signal(0);
   const liveGroup = signal("");
   const onDemandRule = signal<number | null>(null);
-  const network = signal<string | null>(null);
   const settingsState = createSettings("macos");
   const dnsEntry = signal<{ list: DnsList; index: number | null }>({ list: "overseas", index: null });
   const naming = signal<PlanNaming>("new");
@@ -197,7 +196,7 @@ export function PhoneShell(props: {
     <If when={home.tab() !== 4} else={<PhoneSubscriptions bottom={bottom()} addProvider={() => fromList("providers")}
       openSource={id => { source.set(id); fromList("source"); }} openAdd={value => { prefill.set(value ?? ""); fromList("add"); }}
       openNodes={value => { prefill.set(value ?? ""); fromList("nodes-import"); }} openAddType={() => fromList("add-type")}
-      openProvider={host => { provider.set(host); fromList("provider"); }} inspect={(server, subscription) => { node.set(server); nodeSource.set(subscription); fromList("node-detail"); }}
+      openProvider={host => { provider.set(host); fromList("provider"); }} inspect={(server, subscription) => { node.set(server); nodeSource.set(subscription); fromList("node"); }}
       editSource={id => { source.set(id); fromList("source-edit"); }}
       newNode={protocol => { node.set(null); newProtocol.set(protocol); fromList("node"); }}
       openOverride={scope => { override.set(scope); fromList("override"); }} openRules={() => select({ index: tabs.indexOf(1) })} />}>
@@ -240,10 +239,8 @@ export function PhoneShell(props: {
       if (route === "proxy-front") return <NavPage headerVisible={false}><FrontProxyPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "tunnel-tcp") return <NavPage headerVisible={false}><TcpPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "tunnel-udp") return <NavPage headerVisible={false}><UdpPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
-      if (route === "tunnel-networks") return <NavPage headerVisible={false}><NetworksPage back={() => nav.pop()} bottom={bottom()}
-        edit={id => { network.set(id); nav.push("network"); }} /></NavPage>;
-      if (route === "network") return <NavPage headerVisible={false}><NetworkPage id={network()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
-      if (route === "tunnel-exits") return <NavPage headerVisible={false}><ExitsPage back={() => nav.pop()} bottom={bottom()} open={next => nav.push(next)} /></NavPage>;
+      if (route === "network-tailscale" || route === "network-zerotier" || route === "network-easytier") return <NavPage headerVisible={false}>
+        <NetworkPage kind={route.slice(8) as NetworkKind} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "exit-warp") return <NavPage headerVisible={false}><WarpPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "exit-gate") return <NavPage headerVisible={false}><GatePage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "settings-reset") return <NavPage headerVisible={false}><ResetPage state={settingsState} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
@@ -268,15 +265,12 @@ export function PhoneShell(props: {
       if (route === "plan-name") return <NavPage headerVisible={false}><PlanNamePage mode={naming()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "plan-group") return <NavPage headerVisible={false}><PlanGroupPage home={home} back={() => nav.pop()} bottom={bottom()} editGroup={openGroup} /></NavPage>;
       if (route === "connection") return <NavPage headerVisible={false}><ConnectionPage detail={connection()!} back={() => nav.pop()} bottom={bottom()} addRule={ruleFor} /></NavPage>;
-      if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} subscription={nodeSource()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()}
-        saved={server => node.set(server)} /></NavPage>;
+      if (route === "node") return <NavPage headerVisible={false}><NodePage server={node()} subscription={nodeSource()} protocol={newProtocol()} back={() => nav.pop()} bottom={bottom()} choose={choose} done={() => nav.popToRoot()} /></NavPage>;
       if (route === "choice") return <NavPage headerVisible={false}><ChoicePage request={choice()!} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "rule") return <NavPage headerVisible={false}><RulePage index={rule()} prefill={rulePrefill()} first={ruleFirst()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "source") return <NavPage headerVisible={false}><SourcePage id={source()} back={() => nav.pop()} bottom={bottom()} openEdit={() => nav.push("source-edit")}
         openOverride={scope => { override.set(scope); nav.push("override"); }} openProvider={host => { provider.set(host); nav.push("provider"); }} /></NavPage>;
       if (route === "override") return <NavPage headerVisible={false}><OverridePage scope={override()} title={overrideTitle()} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
-      if (route === "node-detail") return <NavPage headerVisible={false}><NodeDetailPage server={node()!} subscription={nodeSource()} back={() => nav.pop()} bottom={bottom()}
-        edit={() => nav.push("node")} /></NavPage>;
       if (route === "provider") return <NavPage headerVisible={false}><ProviderPage host={provider()} back={() => nav.pop()} bottom={bottom()} push={push} choose={choose} /></NavPage>;
       if (route === "source-edit") return <NavPage headerVisible={false}><SourceEditPage id={source()} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "add-type") return <NavPage headerVisible={false}><AddTypePage back={() => nav.pop()} bottom={bottom()} done={() => nav.popToRoot()}

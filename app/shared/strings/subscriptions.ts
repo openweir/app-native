@@ -6,7 +6,7 @@ const zh = {
   edit: "编辑信息…", rename: "重命名", copy: "复制订阅链接", copied: "已复制订阅链接", clipboard: "无法访问剪贴板", delete: "删除", confirm: "删除订阅？",
   remove: (name: string, count: number) => `「${name}」的 ${count} 个节点会从本机移除；正在使用时会先断开。`,
   link: "从链接导入", file: "导入文件", text: "导入节点", paste: "从剪贴板粘贴", url: "订阅链接", address: "订阅地址", name: "名称", optional: "可选，默认用订阅里的名称", lines: "分享链接，一行一个", imported: "导入的节点", import: "导入", importing: "正在导入…", save: "保存", cancel: "取消", saved: "已导入订阅",
-  hint: "修改地址后保留现有配置，下次更新使用新地址。", formats: "支持 OpenWeir、Clash / mihomo、sing-box、Surge、V2Ray 和 Base64 等常见格式的订阅", invalid: "请输入有效的订阅链接", forbidden: "无法导入，链接可能已过期或被重置", unsupported: "内容无法识别，请检查文件或节点链接", required: "请输入名称", warning: "上次更新失败", broken: "链接已失效，请修改订阅地址", retry: "立即重试", empty: "还没有可用的订阅", login: "登录服务商", loading: "正在加载订阅…", nodes: (count: number) => `${count} 个节点`, recognized: (count: number) => `已识别 ${count} 个节点`, active: "使用中", expiry: "到期", local: "文件", names: ["Clash 配置", "备用订阅", "家里 NAS 配置"],
+  formats: "支持 OpenWeir、Clash / mihomo、sing-box、Surge、V2Ray 和 Base64 等常见格式的订阅", invalid: "请输入有效的订阅链接", forbidden: "无法导入，链接可能已过期或被重置", unsupported: "内容无法识别，请检查文件或节点链接", required: "请输入名称", warning: "上次更新失败", broken: "链接已失效，请修改订阅地址", retry: "立即重试", empty: "还没有可用的订阅", login: "登录服务商", loading: "正在加载订阅…", nodes: (count: number) => `${count} 个节点`, recognized: (count: number) => `已识别 ${count} 个节点`, active: "使用中", expiry: "到期", local: "文件", names: ["Clash 配置", "备用订阅", "家里 NAS 配置"],
   mergeNote: "节点按地区合并", sort: "节点按延迟排序", sortNote: "延迟低的在前",
   devicesOnline: (online: number, limit: number) => `${online} / ${limit} 台设备在线`,
   refreshingRow: "刷新中…", updatingRow: "更新中…", waiting: "等待更新", localFile: "本地文件",
@@ -17,10 +17,8 @@ const zh = {
   summary: (count: number, regions: string) => `${count} 个 · ${regions}`, listJoin: "、",
   providers: "服务商", subscriptions: "订阅", addSubscription: "添加订阅", scanImport: "扫码导入", importFile: "导入文件", signIn: "登录服务商",
   inUse: "正在使用", rules: "使用它的规则", search: "搜索这个订阅里的节点",
-  from: (name: string) => `来自 ${name}`, addressRow: "地址", protocol: "协议", region: "地区", detected: "自动识别", latency: "延迟",
-  tested: (minutes: number) => minutes < 1 ? "刚刚测过" : `${minutes} 分钟前测过`, untested: "还没测过", test: "测速", testing: "测速中…", info: "详情", renew: "更新",
+  protocol: "协议", latency: "延迟", test: "测速", info: "详情", renew: "更新",
   expiresOn: (date: string) => `${date} 到期`, outside: "不加入节点池",
-  groupsUsing: "用在这些策略组", editNode: "编辑节点", editNote: "只改本机；更新订阅后仍然保留", deleteNode: "删除节点",
 };
 
 const nodeCount = (count: number) => count === 1 ? "1 node" : `${count} nodes`;
@@ -32,7 +30,7 @@ const en: typeof zh = {
   title: "Subscriptions & sources", provider: "Provider subscriptions", external: "External subscriptions", add: "Add", all: "Update all", update: "Update", updating: "Updating…", now: "Updated just now", more: "More actions",
   edit: "Edit details…", rename: "Rename", copy: "Copy subscription link", copied: "Subscription link copied", clipboard: "Clipboard unavailable", delete: "Delete", confirm: "Delete subscription?", remove: (name, count) => `Remove ${count} nodes from “${name}” on this device. An active connection will disconnect first.`,
   link: "Import from link", file: "Import file", text: "Import nodes", paste: "Paste from clipboard", url: "Subscription link", address: "Subscription address", name: "Name", optional: "Optional. Defaults to the subscription name", lines: "One share link per line", imported: "Imported nodes", import: "Import", importing: "Importing…", save: "Save", cancel: "Cancel", saved: "Subscription imported",
-  hint: "The current configuration stays until the next update uses the new address.", formats: "Supports OpenWeir, Clash / mihomo, sing-box, Surge, V2Ray, Base64 and other common subscription formats", invalid: "Enter a valid subscription link", forbidden: "Import failed. The link may have expired or changed.", unsupported: "Unrecognized file or node links", required: "Enter a name", warning: "The last update failed", broken: "Link expired. Edit the subscription address.", retry: "Retry now", empty: "No subscriptions yet", login: "Sign in to a provider", loading: "Loading subscriptions…", nodes: nodeCount, recognized: count => `${nodeCount(count)} detected`, active: "In use", expiry: "Expires", local: "File", names: ["Clash configuration", "Backup", "Home NAS"],
+  formats: "Supports OpenWeir, Clash / mihomo, sing-box, Surge, V2Ray, Base64 and other common subscription formats", invalid: "Enter a valid subscription link", forbidden: "Import failed. The link may have expired or changed.", unsupported: "Unrecognized file or node links", required: "Enter a name", warning: "The last update failed", broken: "Link expired. Edit the subscription address.", retry: "Retry now", empty: "No subscriptions yet", login: "Sign in to a provider", loading: "Loading subscriptions…", nodes: nodeCount, recognized: count => `${nodeCount(count)} detected`, active: "In use", expiry: "Expires", local: "File", names: ["Clash configuration", "Backup", "Home NAS"],
   mergeNote: "Nodes merged by region", sort: "Sort Nodes by Latency", sortNote: "Lowest latency first",
   devicesOnline: (online, limit) => `${online} of ${limit} devices online`,
   refreshingRow: "Refreshing…", updatingRow: "Updating…", waiting: "Waiting to update", localFile: "Local file",
@@ -43,10 +41,8 @@ const en: typeof zh = {
   summary: (count, regions) => `${count} · ${regions}`, listJoin: ", ",
   providers: "Providers", subscriptions: "Subscriptions", addSubscription: "Add Subscription", scanImport: "Import from QR Code", importFile: "Import File", signIn: "Sign In to a Provider",
   inUse: "In use", rules: "Use Its Rules", search: "Search nodes in this subscription",
-  from: name => `From ${name}`, addressRow: "Address", protocol: "Protocol", region: "Region", detected: "Auto-detected", latency: "Latency",
-  tested: minutes => minutes < 1 ? "Tested just now" : `Tested ${minutes} min ago`, untested: "Not tested yet", test: "Test", testing: "Testing…", info: "Info", renew: "Update",
+  protocol: "Protocol", latency: "Latency", test: "Test", info: "Info", renew: "Update",
   expiresOn: date => `Expires ${date}`, outside: "Not in node pool",
-  groupsUsing: "Used in These Groups", editNode: "Edit Node", editNote: "Changes stay on this device and are kept when the subscription updates", deleteNode: "Delete Node",
 };
 
 export const subscriptionStrings = { zh, en };

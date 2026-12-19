@@ -11,29 +11,24 @@ const t = bilingual({
     onDemand: "按需连接", tunnel: "隧道", proxy: "代理", tcp: "TCP", udp: "UDP",
     on: "开启", off: "关闭",
     modes: { off: "关闭", always: "始终开启", rules: "按规则连接" } as Record<string, string>,
-    modeDetails: {
-      off: "只在你点「连接」时连接",
-      always: "断开后自动重连，网络变化时也保持连接",
-      rules: "按下面的规则，在指定的网络上连接或断开",
-    } as Record<string, string>,
     rules: "规则", rulesNote: "从上到下，第一条符合当前网络的规则生效；都不符合时保持现状。", addRule: "添加规则",
     networks: { any: "任意网络", wifi: "Wi-Fi", cellular: "蜂窝网络", ethernet: "有线网络" } as Record<string, string>,
     wifiNamed: (names: string[]) => `Wi-Fi「${names.join("、")}」`, anyWifi: "任意 Wi-Fi", actions: { connect: "连接", disconnect: "断开", ignore: "不处理" } as Record<string, string>,
     actionDetails: { connect: "连上隧道", disconnect: "断开隧道", ignore: "已连接就保持，未连接就不连" } as Record<string, string>,
     rule: "规则", newRule: "新规则", network: "网络", ssids: "Wi-Fi 名称", ssidsPlaceholder: "不填即任意 Wi-Fi",
     ssidsNote: "多个名称用逗号分开。", action: "动作", done: "完成", removeRule: "删除规则", removeTitle: "删除这条规则？", cancel: "取消",
-    enforce: "强制路由", enforceNote: "开启后，隧道的路由优先于本地网络自己定义的路由。默认关闭。",
+    enforce: "强制路由",
     ignoredNote: "开启「包括所有网络」时，系统不再看「强制路由」。",
     includeLocal: "包括本地网络", includeLocalNote: "开启「包括所有网络」或「强制路由」时才有效。关闭时，本地网络的连接不经过隧道；与「强制路由」一起开启时，隧道的路由也用于本地网络。",
-    includeAPNs: "包括 APNs", includeAPNsNote: "开启后，苹果推送通知服务（APNs）的流量也经过隧道。",
-    includeCellular: "包括蜂窝服务", includeCellularNote: "开启后，蜂窝服务的可路由流量（VoLTE、Wi-Fi 通话、IMS、彩信、可视语音信箱等）也经过隧道。",
+    includeAPNs: "包括 APNs",
+    includeCellular: "包括蜂窝服务",
     fakeIp: "Fake IP 范围", fakeIpNote: "改动后重新连接隧道才生效。", cidrInvalid: "填 CIDR 网段，例如 198.18.0.0/16。",
-    scope: "接管范围", includeAll: "包括所有网络", includeAllNote: "开启后，所有网络流量都经过隧道（少数系统流量除外），重连时也不绕过。",
+    scope: "接管范围", includeAll: "包括所有网络",
     excludeLocal: "局域网直连", excludeAPNs: "推送通知不经过隧道", excludeCellular: "电话与短信不经过隧道",
-    scopeNote: "局域网直连：打印机、投屏等局域网设备不经过隧道。", excludeLocalNote: "打印机、投屏等局域网设备不经过隧道。",
-    sleep: "睡眠时断开", sleepNote: "锁屏睡眠时断开，唤醒后按「按需连接」重新连接。",
-    compat: "兼容模式", compatNote: "开启后，隧道不设为默认路由，应用经系统代理使用它，可改善与个别应用的兼容问题。",
-    front: "前置代理", frontNote: "开启后，连接每个节点都先经过这个代理。",
+    scopeNote: "局域网直连：打印机、投屏等局域网设备不经过隧道。",
+    sleep: "睡眠时断开",
+    compat: "兼容模式",
+    front: "前置代理",
     local: "代理设置", localNote: "系统代理指向的本机代理。", localType: "代理类型", localPort: "代理端口", localAddress: "代理地址",
     proxyTypes: { http: "HTTP", socks5: "SOCKS5" } as Record<string, string>, server: "服务器", port: "端口",
     tlsNote: "Reality 节点始终用内核自带的实现；指纹决定 TLS 握手模仿哪种客户端，用于自身没有设置指纹的节点。",
@@ -44,16 +39,14 @@ const t = bilingual({
     libraries: { rustls: "内置", network: "系统" } as Record<string, string>,
     libraryDetails: { rustls: "Rustls/TLS 1.3/全部 iOS/内存更低", network: "Network/TLS 1.3/iOS 12 及以上/系统指纹" } as Record<string, string>,
     readSize: "最大读取长度", readSizeNote: "每次从连接读取的最大字节数。数值越大吞吐越高，占用内存也越多。", connection: "连接",
-    share: "代理共享", shareNote: "开启后，同一局域网的其他设备可以把这台手机当作 HTTP / SOCKS5 代理。",
+    share: "代理共享",
     address: "局域网地址", httpPort: "HTTP 端口", socksPort: "SOCKS5 端口", user: "用户名", password: "密码", optional: "可选",
     authNote: "设置后，连接代理需要这组用户名与密码。",
     fastOpen: "TCP 快速打开", fastOpenNote: "握手时就带上数据，减少一次往返；个别网络不支持时会自动退回。",
     timeout: "连接超时", keepAlive: "保持连接间隔", seconds: (value: number) => `${value} 秒`,
-    forward: "启用转发", forwardNote: "开启时，UDP 流量按配置的规则转发；关闭时，全部 UDP 流量直连。", blockQuic: "阻止 QUIC",
-    blockStun: "禁用 STUN", blockStunNote: "开启后阻止 STUN，防止 WebRTC 泄露你的真实 IP 地址。",
+    forward: "启用转发", blockQuic: "阻止 QUIC",
+    blockStun: "禁用 STUN",
     ports: "允许端口", allPorts: "全部端口", portsNote: "留空时允许所有端口；填 0 时不允许任何端口。多个端口或范围用逗号分开，例如 53,443,1000-2000。",
-    udpTimeoutNote: "UDP 会话多久没有数据就结束，单位是秒。",
-    blockQuicNote: "阻止 UDP 443，让 HTTP/3 回落到 TCP；节点对 UDP 支持不好时有用。",
     udpTimeout: "UDP 会话超时", unsupported: "节点不支持 UDP 时",
     unsupportedOptions: { direct: "直连", reject: "拒绝" } as Record<string, string>,
   },
@@ -62,30 +55,24 @@ const t = bilingual({
     onDemand: "Connect On Demand", tunnel: "Tunnel", proxy: "Proxy", tcp: "TCP", udp: "UDP",
     on: "On", off: "Off",
     modes: { off: "Off", always: "Always On", rules: "By Rules" },
-    modeDetails: {
-      off: "Connects only when you tap Connect",
-      always: "Reconnects after it drops and through network changes",
-      rules: "Connects or disconnects on the networks the rules below name",
-    },
     rules: "Rules", rulesNote: "From the top, the first rule that fits the current network applies; with none, nothing changes.", addRule: "Add Rule",
     networks: { any: "Any Network", wifi: "Wi-Fi", cellular: "Cellular", ethernet: "Ethernet" },
     wifiNamed: (names: string[]) => `Wi-Fi “${names.join("”, “")}”`, anyWifi: "Any Wi-Fi", actions: { connect: "Connect", disconnect: "Disconnect", ignore: "Leave As Is" },
     actionDetails: { connect: "Brings the tunnel up", disconnect: "Takes the tunnel down", ignore: "Stays connected if it is, doesn't connect if not" },
     rule: "Rule", newRule: "New Rule", network: "Network", ssids: "Wi-Fi Names", ssidsPlaceholder: "Empty for any Wi-Fi",
     ssidsNote: "Separate names with commas.", action: "Action", done: "Done", removeRule: "Delete Rule", removeTitle: "Delete this rule?", cancel: "Cancel",
-    enforce: "Enforce Routes", enforceNote: "When on, the tunnel's routes win over routes the local network defines. Off by default.",
+    enforce: "Enforce Routes",
     ignoredNote: "With Include All Networks on, the system ignores Enforce Routes.",
     includeLocal: "Include Local Network", includeLocalNote: "Applies with Include All Networks or Enforce Routes on. When off, local network connections stay outside the tunnel; with Enforce Routes, on applies the tunnel's routes to the local network too.",
-    includeAPNs: "Include APNs", includeAPNsNote: "When on, Apple Push Notification service traffic goes through the tunnel too.",
-    includeCellular: "Include Cellular Services", includeCellularNote: "When on, cellular services' routable traffic (VoLTE, Wi-Fi Calling, IMS, MMS, visual voicemail and more) goes through the tunnel too.",
+    includeAPNs: "Include APNs",
+    includeCellular: "Include Cellular Services",
     fakeIp: "Fake IP Range", fakeIpNote: "A change applies once the tunnel reconnects.", cidrInvalid: "A CIDR range, such as 198.18.0.0/16.",
-    scope: "Coverage", includeAll: "Include All Networks", includeAllNote: "When on, all network traffic goes through the tunnel (bar a few system exceptions), even while it reconnects.",
+    scope: "Coverage", includeAll: "Include All Networks",
     excludeLocal: "Direct Local Network", excludeAPNs: "Push Notifications Bypass", excludeCellular: "Calls and Texts Bypass",
     scopeNote: "Direct Local Network: printers, casting and other local devices stay outside the tunnel.",
-    excludeLocalNote: "Printers, casting and other local devices stay outside the tunnel.",
-    sleep: "Disconnect on Sleep", sleepNote: "Disconnects while the device sleeps; Connect On Demand reconnects it when it wakes.",
-    compat: "Compatibility Mode", compatNote: "When on, the tunnel isn't the default route; apps use it through the system proxy, which helps a few apps that don't work otherwise.",
-    front: "Front Proxy", frontNote: "When on, every node is reached through this proxy first.",
+    sleep: "Disconnect on Sleep",
+    compat: "Compatibility Mode",
+    front: "Front Proxy",
     local: "Proxy Settings", localNote: "The local proxy the system proxy points to.", localType: "Proxy Type", localPort: "Proxy Port", localAddress: "Proxy Address",
     proxyTypes: { http: "HTTP", socks5: "SOCKS5" }, server: "Server", port: "Port",
     tlsNote: "The TLS library the core uses; the fingerprint is the client whose TLS handshake it imitates, for nodes that don't set their own.",
@@ -96,16 +83,14 @@ const t = bilingual({
     libraries: { rustls: "Built-in", network: "System" },
     libraryDetails: { rustls: "Rustls/TLS 1.3/All iOS/Lower memory", network: "Network/TLS 1.3/iOS 12+/System fingerprint" },
     readSize: "Maximum Read Length", readSizeNote: "The most bytes read from a connection at a time. Larger is faster but holds more memory.", connection: "Connection",
-    share: "Proxy Sharing", shareNote: "When on, other devices on the local network can use this phone as an HTTP / SOCKS5 proxy.",
+    share: "Proxy Sharing",
     address: "Local Address", httpPort: "HTTP Port", socksPort: "SOCKS5 Port", user: "User", password: "Password", optional: "Optional",
     authNote: "When set, connecting to the proxy takes this user and password.",
     fastOpen: "TCP Fast Open", fastOpenNote: "Sends data with the handshake, saving a round trip; falls back where a network doesn't allow it.",
     timeout: "Connection Timeout", keepAlive: "Keep-Alive Interval", seconds: (value: number) => `${value} s`,
-    forward: "Forward UDP", forwardNote: "When on, UDP follows the configured rules; when off, all UDP goes direct.", blockQuic: "Block QUIC",
-    blockStun: "Block STUN", blockStunNote: "When on, STUN is blocked so WebRTC can't reveal your real IP address.",
+    forward: "Forward UDP", blockQuic: "Block QUIC",
+    blockStun: "Block STUN",
     ports: "Allowed Ports", allPorts: "All ports", portsNote: "Empty allows every port; 0 allows none. Separate ports or ranges with commas, such as 53,443,1000-2000.",
-    udpTimeoutNote: "How long a UDP session lasts without traffic, in seconds.",
-    blockQuicNote: "Blocks UDP 443 so HTTP/3 falls back to TCP; useful when the nodes handle UDP poorly.",
     udpTimeout: "UDP Session Timeout", unsupported: "When a Node Has No UDP",
     unsupportedOptions: { direct: "Go Direct", reject: "Refuse" },
   },
@@ -140,7 +125,7 @@ export function TunnelOptionsPage(props: { back: () => void; bottom: number; edi
   const routed = () => value().includeAll || value().enforceRoutes;
   if (platform.os === "android") return <View class="flex-1 bg-background">
     <CollapsingPage title={t.tunnel} back={props.back} bottom={props.bottom}>
-      <Group note={t.excludeLocalNote}>
+      <Group>
         <Switch title={t.excludeLocal} on={value().excludeLocal} set={on => store.set({ excludeLocal: on })} />
       </Group>
       <Group title="Fake IP" note={t.fakeIpNote}>
@@ -150,20 +135,20 @@ export function TunnelOptionsPage(props: { back: () => void; bottom: number; edi
   </View>;
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.tunnel} back={props.back} bottom={props.bottom}>
-      <Group note={`${t.enforceNote}\n${t.ignoredNote}`}>
+      <Group note={t.ignoredNote}>
         <Switch title={t.enforce} on={value().enforceRoutes} set={on => store.set({ enforceRoutes: on })} />
       </Group>
-      <Group title={t.includeAll} note={`${t.includeAllNote}\n${t.ignoredNote}`}>
+      <Group title={t.includeAll}>
         <Switch title={t.includeAll} on={value().includeAll} set={on => store.set({ includeAll: on })} />
       </Group>
       <Group title={t.includeLocal} note={t.includeLocalNote}>
         <Cell title={t.includeLocal} disabled={!routed()}
           trailing={<Toggle checked={routed() && !value().excludeLocal} disabled={!routed()} label={t.includeLocal} onChange={on => store.set({ excludeLocal: !on })} />} />
       </Group>
-      <Group title={t.includeAPNs} note={t.includeAPNsNote}>
+      <Group title={t.includeAPNs}>
         <Switch title={t.includeAPNs} on={!value().excludeAPNs} set={on => store.set({ excludeAPNs: !on })} />
       </Group>
-      <Group title={t.includeCellular} note={t.includeCellularNote}>
+      <Group title={t.includeCellular}>
         <Switch title={t.includeCellular} on={!value().excludeCellular} set={on => store.set({ excludeCellular: !on })} />
       </Group>
       <Group title="Fake IP" note={t.fakeIpNote}>
@@ -198,13 +183,13 @@ export function ProxyPage(props: { back: () => void; bottom: number; choose: (re
   const port = (text: string) => Math.max(1, Math.min(65535, Number(text.replace(/\D/g, "")) || 0));
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.proxy} back={props.back} bottom={props.bottom}>
-      <Group title={t.compat} note={t.compatNote}>
+      <Group title={t.compat}>
         <Switch title={t.compat} on={proxy().compat} set={on => store.setProxy({ compat: on })} />
       </Group>
       <Group title={t.share}>
         <Cell title={t.share} value={proxy().share ? t.on : t.off} chevron onPress={() => props.open("proxy-share")} />
       </Group>
-      <Group title={t.front} note={t.frontNote}>
+      <Group title={t.front}>
         <Cell title={t.front} value={proxy().front.enabled && proxy().front.server ? `${proxy().front.server}:${proxy().front.port}` : t.off} chevron
           onPress={() => props.open("proxy-front")} />
       </Group>
@@ -227,7 +212,7 @@ export function ProxySharePage(props: { back: () => void; bottom: number }) {
   const port = (text: string) => Math.max(1, Math.min(65535, Number(text.replace(/\D/g, "")) || 0));
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.share} back={props.back} bottom={props.bottom}>
-      <Group note={t.shareNote}>
+      <Group>
         <Switch title={t.share} on={proxy().share} set={on => store.setProxy({ share: on })} />
         <If when={proxy().share && !business()}>
           <Cell title={t.address} value={`192.168.1.23:${proxy().httpPort}`} divider />
@@ -317,21 +302,21 @@ export function UdpPage(props: { back: () => void; bottom: number; choose: (requ
   const udp = () => store.value().udp;
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.udp} back={props.back} bottom={props.bottom}>
-      <Group note={t.forwardNote}>
+      <Group>
         <Switch title={t.forward} on={udp().forward} set={on => store.setUdp({ forward: on })} />
       </Group>
-      <Group note={t.blockStunNote}>
+      <Group>
         <Switch title={t.blockStun} on={udp().blockStun} set={on => store.setUdp({ blockStun: on })} />
       </Group>
       <Group note={t.portsNote}>
         <FieldCell label={t.ports} value={udp().ports} placeholder={t.allPorts} keyboardType="url" mono
           onChange={text => store.setUdp({ ports: text.replace(/[^\d,\-\s]/g, "") })} />
       </Group>
-      <Group note={t.udpTimeoutNote}>
+      <Group>
         <FieldCell label={t.udpTimeout} value={String(udp().timeout)} keyboardType="number-pad"
           onChange={text => store.setUdp({ timeout: Math.max(1, Number(text.replace(/\D/g, "")) || 30) })} />
       </Group>
-      <Group note={t.blockQuicNote}>
+      <Group>
         <Switch title={t.blockQuic} on={udp().blockQuic} set={on => store.setUdp({ blockQuic: on })} />
         <Cell title={t.unsupported} value={t.unsupportedOptions[udp().unsupported]} chevron field divider onPress={() => props.choose({
           title: t.unsupported, value: () => udp().unsupported,
@@ -351,7 +336,7 @@ export function OnDemandPage(props: { back: () => void; bottom: number; editRule
     <CollapsingPage title={t.onDemand} back={props.back} bottom={props.bottom}>
       <Group>
         <Each of={modes}>{(mode, index) =>
-          <Cell title={t.modes[mode()]} note={t.modeDetails[mode()]} divider={index() > 0} selected={value().onDemand === mode()}
+          <Cell title={t.modes[mode()]} divider={index() > 0} selected={value().onDemand === mode()}
             mark={<RadioMark checked={value().onDemand === mode()} />} onPress={() => { feel.select(); store.set({ onDemand: mode() }); }} />
         }</Each>
       </Group>
@@ -365,7 +350,7 @@ export function OnDemandPage(props: { back: () => void; bottom: number; editRule
           <Cell title={t.addRule} accent divider={value().rules.length > 0} onPress={() => props.editRule(null)} />
         </Group>
       </If>
-      <Group note={t.sleepNote}>
+      <Group>
         <Switch title={t.sleep} on={value().disconnectOnSleep} set={on => store.set({ disconnectOnSleep: on })} />
       </Group>
     </CollapsingPage>

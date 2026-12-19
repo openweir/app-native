@@ -8,8 +8,6 @@ import { bilingual } from "../strings/feedback";
 const t = bilingual({
   zh: {
     title: "诊断", guard: "内存压力监测",
-    guardNote: "系统会结束超出内存上限的隧道。开启后，收到内存警告时先关闭空闲连接；警告升级时关闭全部连接并清空 DNS 缓存，隧道保持运行。",
-    guardNoteAndroid: "系统内存不足时会结束后台的隧道。开启后，内存紧张时先关闭空闲连接；更紧张时关闭全部连接并清空 DNS 缓存，隧道保持运行。",
     memory: "隧道内存", usage: (used: number, limit: number, peak: number) => `${used} MB / ${limit} MB · 峰值 ${peak} MB`,
     last: "最近一次回收", lastValue: (at: string, closed: number, freed: number) => `${at} · 关闭 ${closed} 个连接 · 释放 ${freed} MB`,
     never: "还没有", levels: { warning: "警告", critical: "严重" } as Record<string, string>,
@@ -22,8 +20,6 @@ const t = bilingual({
   },
   en: {
     title: "Diagnostics", guard: "Memory Pressure Guard",
-    guardNote: "The system ends a tunnel that outgrows its memory limit. When on, a memory warning closes idle connections first; if it turns critical, every connection closes and the DNS cache empties, and the tunnel keeps running.",
-    guardNoteAndroid: "When memory runs low the system ends a tunnel in the background. When on, low memory closes idle connections first; if it gets worse, every connection closes and the DNS cache empties, and the tunnel keeps running.",
     memory: "Tunnel Memory", usage: (used: number, limit: number, peak: number) => `${used} MB / ${limit} MB · peak ${peak} MB`,
     last: "Last Reclaim", lastValue: (at: string, closed: number, freed: number) => `${at} · ${closed} connections closed · ${freed} MB freed`,
     never: "Not yet", levels: { warning: "Warning", critical: "Critical" },
@@ -43,7 +39,7 @@ export function DiagnosticsPage(props: { back: () => void; bottom: number; choos
   const memory = () => store.memory();
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.title} back={props.back} bottom={props.bottom}>
-      <Group note={platform.os === "android" ? t.guardNoteAndroid : t.guardNote}>
+      <Group>
         <Cell title={t.guard} tile={<IconTile path={glyphs.memory} tint={token("tile-green")} />}
           trailing={<Toggle checked={store.guard()} label={t.guard} onChange={on => store.setGuard(on)} />} />
       </Group>

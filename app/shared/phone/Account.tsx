@@ -270,7 +270,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
       <View class="mt-4 rounded-2xl overflow-hidden bg-list" classList={{ "border border-destructive": !!emailError() }}>
         <View class="flex-row items-center px-4 min-h-[52px] gap-3">
           <Text class="text-muted-foreground text-[15px] line-clamp-1" style={{ minWidth: labelWidth() }} onLayout={measureLabel}>{w.email}</Text>
-          <Input class="flex-1 h-[52px] text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={w.email} placeholder="name@example.com"
+          <Input class="flex-1 h-[52px] text-foreground text-[17px]" style={{ placeholderColor: token("faint"), textAlign: "right" }} accessibilityLabel={w.email} placeholder="name@example.com"
             keyboardType="email-address" autoCapitalize="none" autoComplete="email" value={email()} onChange={({ value }) => email.set(value)} />
           <If when={!!emailError()}><Glyph path={glyphs.alert} size={18} weight={2.2} color={token("destructive")} /></If>
         </View>
@@ -279,7 +279,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
           <Text class="text-muted-foreground text-[15px] line-clamp-1" style={{ minWidth: labelWidth() }} onLayout={measureLabel}>
             {method() === "password" ? w.password : w.code}
           </Text>
-          <Input class="flex-1 h-[52px] text-foreground text-[17px]" accessibilityLabel={method() === "password" ? w.password : w.code}
+          <Input class="flex-1 h-[52px] text-foreground text-[17px]" style={{ textAlign: "right" }} accessibilityLabel={method() === "password" ? w.password : w.code}
             masked={method() === "password" && !reveal()} keyboardType={method() === "password" ? "default" : "number-pad"}
             autoComplete={method() === "password" ? "current-password" : "one-time-code"} value={secret()} onChange={({ value }) => secret.set(value)} />
           <If when={method() === "password"} else={
