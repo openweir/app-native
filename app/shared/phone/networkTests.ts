@@ -267,13 +267,14 @@ export function networkTests(platform: "ios" | "android") {
     await settle(app, 300);
     await app.press("label:添加");
     await settle(app);
-    for (const protocol of ["Sudoku", "OpenVPN", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(!ios);
+    for (const protocol of ["OpenVPN", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(!ios);
+    expect(app.texts()).toContain("Sudoku");
     expect(app.enabled("label:Shadowsocks")).toBe(true);
     await app.press("label:Shadowsocks");
     await settle(app);
     await app.press("label:协议");
     await settle(app);
-    for (const protocol of ["Sudoku", "OpenVPN", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(!ios);
+    for (const protocol of ["OpenVPN", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(!ios);
     await app.back();
     await settle(app);
     await app.press("label:插件");

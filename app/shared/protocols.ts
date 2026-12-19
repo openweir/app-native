@@ -1,6 +1,6 @@
 import { platform } from "nsh";
 
-const iosUnsupported = { protocols: ["sudoku", "openvpn", "zerotier", "easytier"], plugins: ["restls", "kcptun", "jls"] };
+const iosUnsupported = { protocols: ["openvpn", "zerotier", "easytier"], plugins: ["restls", "kcptun", "jls"] };
 export const offered = (id: string, list: keyof typeof iosUnsupported = "protocols") => platform.os !== "ios" || !iosUnsupported[list].includes(id);
 
 export type Value = string | boolean;
