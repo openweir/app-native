@@ -11,6 +11,7 @@ mod configured_rules;
 mod imports;
 mod latency;
 mod manual;
+mod mesh_nodes;
 mod networks;
 mod nodes;
 mod placing;
@@ -143,6 +144,7 @@ impl Library {
 
     pub fn new(deps: LibraryDeps) -> Result<Self, ProfileError> {
         routing::load_regions(&deps.db)?;
+        let _ = mesh_nodes::migrate(&deps);
         let node_exits = placing::load(&deps.db)?;
         let list = store::Profiles(&deps.db).load()?;
         let mut routing = Routing(&deps.db).state()?;
@@ -272,7 +274,18 @@ impl Core {
         let inspection = backend
             .inspect_source(text, Self::info_filter(routing))
             .await?;
-        if matches!(profile.kind, ProfileKind::File { path: None }) {
+        let mesh = inspection.mesh_skipped();
+        let listed = matches!(profile.kind, ProfileKind::File { path: None });
+        if !mesh.is_empty() && listed {
+            return Err(manual::mesh_refused(mesh.join(", ")));
+        }
+        if !mesh.is_empty() && inspection.node_count() == 0 {
+            return Err(ProfileError::new(
+                ProfileCode::MeshNodeSkipped,
+                mesh.join(", "),
+            ));
+        }
+        if listed {
             let expected = if profile.is_manual() {
                 manual::parse(text)?.len()
             } else {

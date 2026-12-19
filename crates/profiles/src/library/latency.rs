@@ -16,7 +16,7 @@ impl Core {
         let text = if inspection.is_some_and(|read| {
             read.nodes
                 .iter()
-                .all(|node| node.mesh || node.info || !node.server.is_empty())
+                .all(|node| node.info || !node.server.is_empty())
         }) {
             String::new()
         } else {

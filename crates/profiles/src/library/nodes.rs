@@ -115,7 +115,7 @@ pub(super) fn addresses(
         return inspection
             .nodes
             .iter()
-            .filter(|node| !node.info && !node.mesh)
+            .filter(|node| !node.info)
             .filter_map(|node| {
                 let (server, port) = if node.server.is_empty() {
                     let names = fallback.get_or_insert_with(|| {
@@ -240,7 +240,7 @@ impl Profiles {
             inspection
                 .nodes
                 .iter()
-                .filter(|node| !node.info && !node.mesh)
+                .filter(|node| !node.info)
                 .map(|node| {
                     let (server, port) = match names.get(node.name.as_str()) {
                         _ if !node.server.is_empty() => (node.server.as_str(), node.port),

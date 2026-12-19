@@ -83,13 +83,6 @@ var adapterTypes = map[string]string{
 	"naive": "Naive", "nowhere": "Nowhere",
 }
 
-var meshTypes = map[string]bool{"tailscale": true, "zerotier": true, "easytier": true}
-
-func isMesh(mapping map[string]any) bool {
-	kind, _ := mapping["type"].(string)
-	return meshTypes[kind]
-}
-
 func adapterType(mapping map[string]any) string {
 	kind, _ := mapping["type"].(string)
 	if adapter, ok := adapterTypes[kind]; ok {
@@ -159,14 +152,12 @@ func Inspect(data []byte, infoPattern string, template *rules.Client, regionTabl
 		out.Warnings = append(out.Warnings, &controlpb.SourceWarning{Code: warning.Code, Detail: warning.Detail})
 	}
 	for name, mapping := range parsed.named {
-		mesh := isMesh(mapping)
 		server, port := endpoint(mapping)
 		out.Nodes = append(out.Nodes, &controlpb.SourceNode{
 			Name:   name,
 			Type:   adapterType(mapping),
 			Region: set.of(name),
-			Info:   !mesh && filter.matches(name),
-			Mesh:   mesh,
+			Info:   filter.matches(name),
 			Server: server,
 			Port:   port,
 		})
@@ -203,8 +194,7 @@ func readPool(sources []Source, filter *nameMatcher, set *regionSet, nodeRegions
 			return nil, fmt.Errorf("subscription %q: %w", source.Name, err)
 		}
 		for original, mapping := range parsed.named {
-			meshOutbound := isMesh(mapping)
-			if !meshOutbound && filter.matches(original) {
+			if filter.matches(original) {
 				continue
 			}
 			region, ok := regions[original]
@@ -217,24 +207,20 @@ func readPool(sources []Source, filter *nameMatcher, set *regionSet, nodeRegions
 			if code, ok := nodeRegions[nodeKey(mapping)]; ok && code != OtherRegion && set.byCode[code] != nil {
 				region = code
 			}
-			n := &node{
+			nodes = append(nodes, &node{
 				original: original,
 				source:   index,
 				kind:     adapterType(mapping),
 				region:   region,
 				mapping:  mapping,
-			}
-			if meshOutbound {
-				n.id = meshPrefix + source.ID + "/" + original
-			}
-			nodes = append(nodes, n)
+			})
 		}
 	}
 	return nodes, nil
 }
 
-// namePool names the nodes readPool read, around the names taken, and splits off the mesh outbounds.
-func namePool(nodes []*node, sources []Source, taken map[string]bool) (pool, mesh []*node) {
+// namePool names the nodes readPool read, around the names taken.
+func namePool(nodes []*node, sources []Source, taken map[string]bool) {
 	for _, n := range nodes {
 		name := n.original
 		if taken[name] {
@@ -247,11 +233,5 @@ func namePool(nodes []*node, sources []Source, taken map[string]bool) (pool, mes
 		taken[name] = true
 		n.name = name
 		n.mapping["name"] = name
-		if n.id != "" {
-			mesh = append(mesh, n)
-		} else {
-			pool = append(pool, n)
-		}
 	}
-	return pool, mesh
 }

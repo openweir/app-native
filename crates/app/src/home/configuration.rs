@@ -151,7 +151,7 @@ async fn composed(
             nodes.extend(
                 read.nodes
                     .into_iter()
-                    .filter(|item| !item.info && !item.mesh)
+                    .filter(|item| !item.info)
                     .map(|node| json!({"name":node.name,"type":node.kind,"region":node.region,"server":node.server,"port":node.port})),
             );
         }

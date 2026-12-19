@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/openweir/subconv"
 	"github.com/openweir/subconv/rules"
@@ -69,16 +70,17 @@ func parseSubscription(data []byte, template *rules.Client) (*Normalized, error)
 			return nil, readError(err)
 		}
 		original["proxies"] = []any{}
-		encoded, marshalErr := yaml.Marshal(original)
-		if marshalErr != nil {
-			return nil, marshalErr
+		if data, err = yaml.Marshal(original); err != nil {
+			return nil, err
 		}
-		if result, err = convert(encoded, template); err != nil {
+		if result, err = convert(data, template); err != nil {
 			return nil, readError(err)
 		}
 	}
+	LeaveOutMesh(result, data)
 	if len(result.Proxies) == 0 && len(result.ProxyProviders) == 0 && len(result.Groups) == 0 &&
-		len(result.Rules) == 0 && len(result.Warnings) > 0 {
+		len(result.Rules) == 0 && len(result.Warnings) > 0 &&
+		!slices.ContainsFunc(result.Warnings, func(w subconv.Warning) bool { return w.Code == WarningMeshNodeSkipped }) {
 		first := result.Warnings[0]
 		return nil, fmt.Errorf("nothing in the subscription could be read: %s: %s", first.Code, first.Detail)
 	}

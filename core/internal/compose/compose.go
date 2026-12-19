@@ -137,8 +137,8 @@ func newComposer(composition Composition) (*composer, error) {
 	if c.mesh, err = networkNodes(composition.Mesh, taken); err != nil {
 		return nil, err
 	}
-	pool, mesh := namePool(nodes, composition.Sources, taken)
-	c.pool, c.mesh = pool, append(c.mesh, mesh...)
+	namePool(nodes, composition.Sources, taken)
+	c.pool = nodes
 	for _, n := range c.mesh {
 		c.meshByID[n.id] = n
 	}
@@ -203,14 +203,11 @@ func assemble(composition Composition, static bool) (*Result, error) {
 		}
 	}
 	for _, n := range c.mesh {
-		outbound := &controlpb.MeshOutbound{Id: n.id, Name: n.name, Type: n.kind}
-		if n.source >= 0 {
-			outbound.SourceId = c.sources[n.source].ID
-		} else if via := c.networkVia(n, result.Report); via != "" {
+		if via := c.networkVia(n, result.Report); via != "" {
 			n.mapping["dialer-proxy"] = via
 		}
 		proxies = append(proxies, n.mapping)
-		result.Report.Mesh = append(result.Report.Mesh, outbound)
+		result.Report.Mesh = append(result.Report.Mesh, &controlpb.MeshOutbound{Id: n.id, Name: n.name, Type: n.kind})
 	}
 	if c.warpUsed {
 		outbound, err := c.warpOutbound(result.Report)
@@ -338,9 +335,7 @@ func (c *composer) groupNames(nodes []*node) (map[string]bool, error) {
 	named := maps.Clone(taken)
 	for _, n := range nodes {
 		named[n.original] = true
-		if n.id == "" {
-			placed[n.region] = true
-		}
+		placed[n.region] = true
 	}
 	c.regionNames = map[string]string{}
 	for _, region := range c.plan.regions().list {

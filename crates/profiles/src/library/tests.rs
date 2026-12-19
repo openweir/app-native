@@ -9,6 +9,7 @@ use subscription::{Download, Fetched};
 use testkit::{FakeClock, FakeKernel, Op};
 
 mod latency;
+mod mesh_nodes;
 mod placing;
 mod provider_library;
 mod tunnel;

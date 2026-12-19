@@ -131,6 +131,9 @@ pub fn failure_text(lang: Lang, code: &str, detail: &str, args: &Args) -> String
     {
         return t(lang, "error-connected_unsupported", &Args::new());
     }
+    if code == "mesh_node_skipped" && args.get("source").is_some_and(|source| source == "manual") {
+        return t(lang, "error-mesh_node_manual", &Args::new());
+    }
     let key = format!("error-{code}");
     let mut text = t(lang, &key, args);
     let unknown = text == key;

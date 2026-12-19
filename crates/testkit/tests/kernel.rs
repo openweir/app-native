@@ -89,7 +89,7 @@ async fn inspection() {
                 omit_defaults(json!({
                     "name": node.name, "type": node.kind, "region": node.region,
                     "server": node.server, "port": node.port,
-                    "info": node.info, "mesh": node.mesh
+                    "info": node.info
                 }))
             })
             .collect();

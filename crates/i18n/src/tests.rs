@@ -112,6 +112,19 @@ fn kernel_limits_have_their_own_guidance_in_every_language() {
     );
 }
 #[test]
+fn a_mesh_node_added_by_hand_is_not_called_a_subscription_node() {
+    let manual = Args::from([("source".into(), "manual".into())]);
+    for lang in Lang::ALL {
+        let subscription = failure_text(lang, "mesh_node_skipped", "家里", &Args::new());
+        let added = failure_text(lang, "mesh_node_skipped", "家里", &manual);
+        assert_ne!(subscription, added, "{lang:?}");
+    }
+    assert_eq!(
+        failure_text(En, "mesh_node_skipped", "Home", &manual),
+        "Tailscale, ZeroTier and EasyTier can only be added under Networks"
+    );
+}
+#[test]
 fn every_backup_error_has_a_text() {
     let codes = include_str!("../../backup/src/lib.rs")
         .lines()

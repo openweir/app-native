@@ -356,6 +356,8 @@ export interface ProfileRow {
   proxyCount: number | null;
   /** Local edits discarded by the latest update, or null when none were discarded. */
   droppedEdits: number | null;
+  /** The Tailscale, ZeroTier and EasyTier nodes the latest read skipped: those come in only through the networks page. */
+  meshSkipped: (string)[];
   status: string;
   condition: Condition | null;
   notice: string | null;

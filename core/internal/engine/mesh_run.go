@@ -99,10 +99,8 @@ type meshRun struct {
 func (e *Engine) adoptMesh(admitted *admittedConfig) *meshRun {
 	order, fingerprints := meshFingerprints(admitted.doc)
 	ids := map[string]string{}
-	networks := map[string]bool{}
 	for _, mesh := range admitted.report.GetMesh() {
 		ids[mesh.GetName()] = mesh.GetId()
-		networks[mesh.GetName()] = mesh.GetSourceId() == ""
 	}
 	run := &meshRun{next: map[string]*meshOutbound{}, networks: admitted.networks}
 	e.meshMu.Lock()
@@ -126,7 +124,7 @@ func (e *Engine) adoptMesh(admitted *admittedConfig) *meshRun {
 		}
 		outbound := &meshOutbound{name: name, adapter: proxy.ProxyAdapter, fingerprint: fingerprints[name], id: ids[name]}
 		run.next[name] = outbound
-		if networks[name] {
+		if _, network := ids[name]; network {
 			run.fresh = append(run.fresh, outbound)
 		}
 	}

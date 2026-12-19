@@ -59,9 +59,9 @@ func TestNetworksAreOutboundsOfTheirOwn(t *testing.T) {
 	}
 	var mesh []string
 	for _, m := range result.Report.Mesh {
-		mesh = append(mesh, m.Id+" "+m.Name+" "+m.Type+" "+m.SourceId)
+		mesh = append(mesh, m.Id+" "+m.Name+" "+m.Type)
 	}
-	want := []string{"mesh:ts1 家里 Tailscale ", "mesh:zt1 公司 ZeroTier ", "mesh:et1 实验室 EasyTier "}
+	want := []string{"mesh:ts1 家里 Tailscale", "mesh:zt1 公司 ZeroTier", "mesh:et1 实验室 EasyTier"}
 	if !slices.Equal(mesh, want) {
 		t.Fatalf("report.mesh = %q", mesh)
 	}

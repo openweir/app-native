@@ -3079,7 +3079,6 @@ type MeshOutbound struct {
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
-	SourceId      string                 `protobuf:"bytes,4,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3131,13 +3130,6 @@ func (x *MeshOutbound) GetName() string {
 func (x *MeshOutbound) GetType() string {
 	if x != nil {
 		return x.Type
-	}
-	return ""
-}
-
-func (x *MeshOutbound) GetSourceId() string {
-	if x != nil {
-		return x.SourceId
 	}
 	return ""
 }
@@ -5728,7 +5720,6 @@ type SourceNode struct {
 	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
 	Region        string                 `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
 	Info          bool                   `protobuf:"varint,4,opt,name=info,proto3" json:"info,omitempty"`
-	Mesh          bool                   `protobuf:"varint,5,opt,name=mesh,proto3" json:"mesh,omitempty"`
 	Server        string                 `protobuf:"bytes,6,opt,name=server,proto3" json:"server,omitempty"`
 	Port          uint32                 `protobuf:"varint,7,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -5789,13 +5780,6 @@ func (x *SourceNode) GetRegion() string {
 func (x *SourceNode) GetInfo() bool {
 	if x != nil {
 		return x.Info
-	}
-	return false
-}
-
-func (x *SourceNode) GetMesh() bool {
-	if x != nil {
-		return x.Mesh
 	}
 	return false
 }
@@ -6999,12 +6983,11 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	"\x06groups\x18\x02 \x03(\v2\".openweir.control.v1.ComposedGroupR\x06groups\x12/\n" +
 	"\x05rules\x18\x03 \x03(\v2\x19.openweir.control.v1.RuleR\x05rules\x123\n" +
 	"\x05nodes\x18\x04 \x03(\v2\x1d.openweir.control.v1.PoolNodeR\x05nodes\x125\n" +
-	"\x04mesh\x18\x05 \x03(\v2!.openweir.control.v1.MeshOutboundR\x04mesh\"c\n" +
+	"\x04mesh\x18\x05 \x03(\v2!.openweir.control.v1.MeshOutboundR\x04mesh\"W\n" +
 	"\fMeshOutbound\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04type\x18\x03 \x01(\tR\x04type\x12\x1b\n" +
-	"\tsource_id\x18\x04 \x01(\tR\bsourceId\"_\n" +
+	"\x04type\x18\x03 \x01(\tR\x04typeJ\x04\b\x04\x10\x05R\tsource_id\"_\n" +
 	"\x12CompositionWarning\x12\x19\n" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x16\n" +
@@ -7192,16 +7175,15 @@ const file_openweir_protocol_control_proto_rawDesc = "" +
 	"rule_count\x18\x04 \x01(\rR\truleCount\x12>\n" +
 	"\bwarnings\x18\x05 \x03(\v2\".openweir.control.v1.SourceWarningR\bwarnings\x12&\n" +
 	"\frouting_json\x18\x06 \x01(\tH\x00R\vroutingJson\x88\x01\x01B\x0f\n" +
-	"\r_routing_json\"\xa0\x01\n" +
+	"\r_routing_json\"\x98\x01\n" +
 	"\n" +
 	"SourceNode\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x16\n" +
 	"\x06region\x18\x03 \x01(\tR\x06region\x12\x12\n" +
-	"\x04info\x18\x04 \x01(\bR\x04info\x12\x12\n" +
-	"\x04mesh\x18\x05 \x01(\bR\x04mesh\x12\x16\n" +
+	"\x04info\x18\x04 \x01(\bR\x04info\x12\x16\n" +
 	"\x06server\x18\x06 \x01(\tR\x06server\x12\x12\n" +
-	"\x04port\x18\a \x01(\rR\x04port\";\n" +
+	"\x04port\x18\a \x01(\rR\x04portJ\x04\b\x05\x10\x06R\x04mesh\";\n" +
 	"\rSourceWarning\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
 	"\x06detail\x18\x02 \x01(\tR\x06detail\"\x99\x01\n" +

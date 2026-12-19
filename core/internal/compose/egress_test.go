@@ -205,9 +205,10 @@ func TestIOSStaticOutbounds(t *testing.T) {
 	result, err := ComposeIOS(Composition{
 		Sources: []Source{{ID: "m", Name: "Networks", YAML: []byte(meshSource)}},
 		Plan: []byte(`{"version":1,"locale":"en-US","rules":[
-			{"id":"work","items":[{"type":"DOMAIN","value":"lab.example"}],"target":"mesh:m/实验室"}],
+			{"id":"work","items":[{"type":"DOMAIN","value":"lab.example"}],"target":"mesh:et1"}],
 			"fallback":"egress:warp"}`),
 		Warp: warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2),
+		Mesh: testNetworks(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -228,72 +229,31 @@ func TestIOSStaticOutbounds(t *testing.T) {
 	}
 }
 
-func TestMeshOutboundsStayOutOfThePool(t *testing.T) {
+func TestSubscriptionMeshProxiesAreLeftOut(t *testing.T) {
 	mesh := Source{ID: "m", Name: "组网", YAML: []byte(meshSource)}
-	plan := `{"version": 1, "groups": [
-	  {"id": "g-src", "kind": "custom", "name": "From m", "members": {"sources": ["m"], "nodes": [{"source": "m", "name": "公司"}]}},
-	  {"id": "g-name", "kind": "custom", "name": "Named", "members": {"name": {"mode": "regex", "pattern": "."}}}],
-	  "rules": [
-	  {"id": "ts", "items": [{"type": "IP-CIDR", "value": "100.64.0.0/10", "no_resolve": true}], "target": "mesh:m/家里"},
-	  {"id": "lab", "items": [{"type": "DOMAIN-SUFFIX", "value": "lab.internal"}], "target": "mesh:m/实验室"},
-	  {"id": "gone", "items": [{"type": "DOMAIN-SUFFIX", "value": "gone.internal"}], "target": "mesh:m/没了"}]}`
+	plan := `{"version": 1, "rules": [
+	  {"id": "ts", "items": [{"type": "IP-CIDR", "value": "100.64.0.0/10", "no_resolve": true}], "target": "mesh:m/家里"}]}`
 	result, err := composeWith(t, plan, nil, mesh)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, m := range result.Report.Mesh {
-		got = append(got, m.Id+" → "+m.Name+" "+m.Type+" "+m.SourceId)
+	if len(result.Report.Mesh) != 0 {
+		t.Fatalf("mesh = %v", result.Report.Mesh)
 	}
-	want := []string{
-		"mesh:m/家里 → 家里 Tailscale m",
-		"mesh:m/公司 → 公司 ZeroTier m",
-		"mesh:m/实验室 → 实验室 EasyTier m",
-		"mesh:m/剩余流量 1 GB → 剩余流量 1 GB EasyTier m",
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("mesh = %v\nwant %v", got, want)
-	}
-	for _, n := range result.Report.Nodes {
-		if n.SourceId == "m" && n.OriginalName != "香港 01" {
-			t.Errorf("%s is in the pool", n.OriginalName)
-		}
-	}
-	for _, name := range []string{"家里", "公司", "实验室"} {
-		if outbound(result, name) == nil {
-			t.Errorf("%s is not a top-level proxy", name)
+	for _, name := range []string{"家里", "公司", "实验室", "剩余流量 1 GB"} {
+		if outbound(result, name) != nil {
+			t.Errorf("%s is an outbound", name)
 		}
 	}
 	payload := result.Config["proxy-providers"].(map[string]any)["pool:m"].(map[string]any)["payload"].([]any)
 	if len(payload) != 1 || payload[0].(map[string]any)["name"] != "香港 01 · 组网" {
 		t.Fatalf("pool:m holds %v", payload)
 	}
-	for _, name := range []string{"From m", "Named"} {
-		filter, _ := groupConfig(t, result, name)["filter"].(string)
-		if strings.Contains(filter, "家里") || strings.Contains(filter, "公司") || strings.Contains(filter, "实验室") {
-			t.Errorf("%s takes a mesh outbound: %s", name, filter)
-		}
-	}
-	if members := reportGroup(result, "g-src"); members.NodeCount != 1 {
-		t.Errorf("From m has %d nodes", members.NodeCount)
-	}
-
-	lines := composedRules(result)
-	if lines[0] != "IP-CIDR,100.64.0.0/10,家里,no-resolve" || lines[1] != "DOMAIN-SUFFIX,lab.internal,实验室" ||
-		lines[2] != "DOMAIN-SUFFIX,gone.internal,REJECT" {
+	if lines := composedRules(result); lines[0] != "IP-CIDR,100.64.0.0/10,REJECT,no-resolve" {
 		t.Fatalf("rules = %v", lines)
 	}
-	if got := warnings(result); !slices.Equal(got, []string{"gone mesh_missing mesh:m/没了"}) {
+	if got := warnings(result); !slices.Equal(got, []string{"ts mesh_missing mesh:m/家里"}) {
 		t.Fatalf("warnings = %v", got)
-	}
-
-	clash := Source{ID: "n", Name: "另一个", YAML: []byte("proxies:\n  - {name: 家里, type: tailscale}\n")}
-	renamed, err := composeWith(t, `{"version": 1}`, nil, mesh, clash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if last := renamed.Report.Mesh[len(renamed.Report.Mesh)-1]; last.Id != "mesh:n/家里" || last.Name != "家里 · 另一个" {
-		t.Fatalf("the clashing mesh outbound is %+v", last)
 	}
 }
 
@@ -312,30 +272,100 @@ func TestMeshTargetsAreNotMembers(t *testing.T) {
 	}
 }
 
-func TestInspectMarksMeshOutbounds(t *testing.T) {
+func TestInspectLeavesOutMeshProxies(t *testing.T) {
 	inspected, err := Inspect([]byte(meshSource), testInfoFilter, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	var nodes, left []string
 	for _, n := range inspected.Nodes {
-		got = append(got, n.Name+" "+n.Type+" mesh="+boolText(n.Mesh)+" info="+boolText(n.Info))
+		nodes = append(nodes, n.Name+" "+n.Type)
 	}
-	want := []string{
-		"家里 Tailscale mesh=1 info=0",
-		"香港 01 Shadowsocks mesh=0 info=0",
-		"公司 ZeroTier mesh=1 info=0",
-		"实验室 EasyTier mesh=1 info=0",
-		"剩余流量 1 GB EasyTier mesh=1 info=0",
+	for _, w := range inspected.Warnings {
+		if w.Code == WarningMeshNodeSkipped {
+			left = append(left, w.Detail)
+		}
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("nodes = %v\nwant %v", got, want)
+	if !slices.Equal(nodes, []string{"香港 01 Shadowsocks"}) {
+		t.Fatalf("nodes = %v", nodes)
+	}
+	if want := []string{"家里", "公司", "实验室", "剩余流量 1 GB"}; !slices.Equal(left, want) {
+		t.Fatalf("left out %v\nwant %v", left, want)
 	}
 }
 
-func boolText(b bool) string {
-	if b {
-		return "1"
+func TestMeshProxiesLeaveNoDanglingReferences(t *testing.T) {
+	parsed, err := parseSubscription([]byte(`
+proxies:
+  - {name: 香港 01, type: ss, server: h.example, port: 9, cipher: aes-128-gcm, password: x}
+  - {name: 家里, type: tailscale, auth-key: tskey-auth-x}
+  - {name: 经家里, type: ss, server: j.example, port: 9, cipher: aes-128-gcm, password: x, dialer-proxy: 家里}
+proxy-groups:
+  - {name: 选择, type: select, proxies: [香港 01, 家里]}
+  - {name: 内网, type: select, proxies: [家里, 经家里]}
+rules:
+  - IP-CIDR,100.64.0.0/10,家里,no-resolve
+  - AND,((DOMAIN-SUFFIX,lab.internal),(DST-PORT,22)),家里
+  - DOMAIN-SUFFIX,corp.internal,内网
+  - MATCH,选择
+`), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return "0"
+	if got := marshalled(t, parsed.Profile["proxies"]); strings.Contains(got, "家里") {
+		t.Fatalf("proxies = %s", got)
+	}
+	groups := map[string]string{}
+	for _, raw := range parsed.Profile["proxy-groups"].([]any) {
+		group := raw.(map[string]any)
+		groups[group["name"].(string)] = marshalled(t, group["proxies"])
+	}
+	if groups["选择"] != `["香港 01"]` || groups["内网"] != `["REJECT"]` {
+		t.Fatalf("groups = %v", groups)
+	}
+	var rules []string
+	for _, raw := range parsed.Profile["rules"].([]any) {
+		rules = append(rules, raw.(string))
+	}
+	want := []string{"IP-CIDR,100.64.0.0/10,REJECT,no-resolve", "AND,((DOMAIN-SUFFIX,lab.internal),(DST-PORT,22)),REJECT",
+		"DOMAIN-SUFFIX,corp.internal,内网", "MATCH,选择"}
+	if !slices.Equal(rules, want) {
+		t.Fatalf("rules = %v\nwant %v", rules, want)
+	}
+	var codes []string
+	for _, w := range parsed.Warnings {
+		codes = append(codes, w.Code+" "+w.Detail)
+	}
+	if want := []string{"mesh_node_skipped 家里", "unknown_reference 经家里: dialer-proxy 家里"}; !slices.Equal(codes, want) {
+		t.Fatalf("warnings = %v", codes)
+	}
+}
+
+func TestMeshOnlySubscriptionReadsAsEmpty(t *testing.T) {
+	inspected, err := Inspect([]byte("proxies:\n  - {name: 家里, type: tailscale, auth-key: tskey-auth-x}\n"), "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inspected.Nodes) != 0 || len(inspected.Warnings) != 1 || inspected.Warnings[0].Code != WarningMeshNodeSkipped {
+		t.Fatalf("inspected = %v", inspected)
+	}
+}
+
+func TestASkippedMeshNodeLeavesOneNotice(t *testing.T) {
+	inspected, err := Inspect([]byte(`
+proxies:
+  - {name: 香港 01, type: ss, server: h.example, port: 9, cipher: aes-128-gcm, password: x}
+  - {name: 公司, type: zerotier}
+  - {name: 家里, type: tailscale, auth-key: tskey-auth-x, unknown-option: 1}
+`), "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range inspected.Warnings {
+		got = append(got, w.Code+" "+w.Detail)
+	}
+	if want := []string{"mesh_node_skipped 家里", "mesh_node_skipped 公司"}; !slices.Equal(got, want) {
+		t.Fatalf("warnings = %v\nwant %v", got, want)
+	}
 }

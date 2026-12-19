@@ -328,16 +328,15 @@ func TestEasyTierAddress(t *testing.T) {
 	}
 }
 
-func TestSubscriptionMeshOutboundsWaitForTraffic(t *testing.T) {
+func TestOverrideMeshOutboundsWaitForTraffic(t *testing.T) {
 	starts := replaceStartMesh(t)
 	engine := openEngine(t, admission.TunNone)
 	profile := meshProfile(porttest.Free(t), easyTierNetwork("et", "实验室", "s"))
-	profile.Composition.Sources = append(profile.Composition.Sources, compose.Source{ID: "m", Name: "M", YAML: []byte(`
-proxies:
+	profile.Overrides = [][]byte{[]byte(`prepend-proxies:
   - {name: 公司, type: zerotier, network: 8056c2e21c000001}
   - {name: 机房, type: easytier, network-name: n, network-secret: s, peers: ['tcp://198.51.100.1:11010'],
      no-listener: false, listeners: ['tcp://0.0.0.0:11010']}
-`)})
+`)}
 	report, err := engine.Start(profile)
 	if err != nil {
 		t.Fatal(err)
@@ -357,7 +356,7 @@ proxies:
 			restricted = append(restricted, warning.GetEntryId()+" "+warning.GetTarget())
 		}
 	}
-	if want := []string{"mesh:m/机房 listeners", "mesh:m/机房 no-listener"}; !slices.Equal(restricted, want) {
+	if want := []string{"机房 listeners", "机房 no-listener"}; !slices.Equal(restricted, want) {
 		t.Fatalf("restricted %v", restricted)
 	}
 	statuses, err := engine.MeshStatus(context.Background())

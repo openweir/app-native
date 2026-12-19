@@ -240,6 +240,13 @@ fn subscription(input: &str, filter: Option<&Regex>) -> Result<(SourceInspection
             if original.is_empty() || proxy["port"] == 0 {
                 return false;
             }
+            if matches!(text(&proxy["type"]), "tailscale" | "zerotier" | "easytier") {
+                warnings.push(SourceWarning {
+                    code: "mesh_node_skipped".into(),
+                    detail: original.into(),
+                });
+                return false;
+            }
             let name = unique(&mut taken, original, "");
             if name != original {
                 warnings.push(SourceWarning {
@@ -257,7 +264,6 @@ fn subscription(input: &str, filter: Option<&Regex>) -> Result<(SourceInspection
                     .unwrap_or_default(),
                 region: region(&name).into(),
                 info: filter.is_some_and(|regex| regex.is_match(&name)),
-                mesh: matches!(kind, "tailscale" | "zerotier" | "easytier"),
                 kind: adapter(kind).into(),
                 name: name.clone(),
             });
@@ -320,7 +326,7 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
         let pool: Vec<_> = inspection
             .nodes
             .into_iter()
-            .filter(|node| !node.info && !node.mesh)
+            .filter(|node| !node.info)
             .collect();
         read.push((sub, pool));
     }

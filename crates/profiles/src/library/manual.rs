@@ -5,6 +5,14 @@ fn invalid() -> ProfileError {
     ProfileError::new(ProfileCode::InvalidConfig, "invalid manual node")
 }
 
+/// A mesh node added by hand rather than skipped in a subscription, which its text says.
+pub(super) fn mesh_refused(names: impl Into<String>) -> ProfileError {
+    ProfileError {
+        args: [("source".into(), "manual".into())].into(),
+        ..ProfileError::new(ProfileCode::MeshNodeSkipped, names)
+    }
+}
+
 pub(super) fn parse(text: &str) -> Result<Vec<Value>, ProfileError> {
     let mut config: Value = serde_json::from_str(text).map_err(|_| invalid())?;
     config
@@ -20,9 +28,10 @@ pub(super) fn validate(node: &Value) -> Result<(), ProfileError> {
     if field("name").is_empty() {
         return Err(invalid());
     }
-    if !matches!(kind, "tailscale" | "zerotier" | "easytier")
-        && (field("server").is_empty() || !matches!(node["port"].as_u64(), Some(1..=65535)))
-    {
+    if matches!(kind, "tailscale" | "zerotier" | "easytier") {
+        return Err(mesh_refused(field("name")));
+    }
+    if field("server").is_empty() || !matches!(node["port"].as_u64(), Some(1..=65535)) {
         return Err(invalid());
     }
     let required: &[&str] = match kind {
@@ -37,10 +46,6 @@ pub(super) fn validate(node: &Value) -> Result<(), ProfileError> {
         "wireguard" if field("ipv6").is_empty() => &["private-key", "public-key", "ip"],
         "wireguard" | "masque" => &["private-key", "public-key"],
         "openvpn" => &["ca"],
-        "tailscale" => &["auth-key"],
-        "zerotier" => &["network"],
-        "easytier" if node["dhcp"] != true => &["network-name", "ipv4"],
-        "easytier" => &["network-name"],
         "sudoku" => &["key"],
         "snell" => &["psk"],
         "tuic" if field("token").is_empty() => &["uuid", "password"],
@@ -59,7 +64,6 @@ pub(super) fn validate(node: &Value) -> Result<(), ProfileError> {
             && missing("plugin-opts", "password"))
         || (node["ss-opts"]["enabled"] == true && missing("ss-opts", "password"))
         || (node["shadow-tls-opts"].is_object() && missing("shadow-tls-opts", "password"))
-        || (kind == "easytier" && node["peers"].as_array().is_none_or(Vec::is_empty))
         || (kind == "hysteria"
             && ["up", "down"]
                 .iter()

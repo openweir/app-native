@@ -243,10 +243,11 @@ message CompositionReport {
   repeated MeshOutbound mesh = 5;
 }
 message MeshOutbound {
+  reserved 4;
+  reserved "source_id";
   string id = 1;
   string name = 2;
   string type = 3;
-  string source_id = 4;
 }
 message CompositionWarning {
   string entry_id = 1;
@@ -476,11 +477,12 @@ message InspectSourceResponse {
   optional string routing_json = 6;
 }
 message SourceNode {
+  reserved 5;
+  reserved "mesh";
   string name = 1;
   string type = 2;
   string region = 3;
   bool info = 4;
-  bool mesh = 5;
   string server = 6;
   uint32 port = 7;
 }

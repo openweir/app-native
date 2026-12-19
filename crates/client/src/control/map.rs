@@ -411,7 +411,6 @@ impl From<pb::MeshOutbound> for MeshOutbound {
             id: value.id,
             name: value.name,
             kind: value.r#type,
-            source_id: value.source_id,
         }
     }
 }
@@ -497,7 +496,6 @@ impl From<pb::SourceNode> for SourceNode {
             kind: value.r#type,
             region: value.region,
             info: value.info,
-            mesh: value.mesh,
         }
     }
 }

@@ -124,6 +124,7 @@ impl Profiles {
         let requests = tokio::task::spawn_blocking(move || {
             let mut refresh = core.lock.blocking_lock();
             write()?;
+            let _ = mesh_nodes::migrate(&core.deps);
             let list = core.store().load()?;
             let accounts = account_ops::load(
                 &core.deps,

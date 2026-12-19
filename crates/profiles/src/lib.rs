@@ -74,6 +74,7 @@ profile_codes! {
     InvalidName => "invalid_name",
     InvalidUpdateInterval => "invalid_update_interval",
     InvalidNodeLinks => "invalid_node_links",
+    MeshNodeSkipped => "mesh_node_skipped",
     NoProfileSource => "no_profile_source",
     DownloadFailed => "download_failed",
     HttpError => "http_error",

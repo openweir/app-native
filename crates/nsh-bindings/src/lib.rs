@@ -469,6 +469,9 @@ mirror! {
         proxy_count: Option<f64>,
         /// Local edits discarded by the latest update, or null when none were discarded.
         dropped_edits: Option<f64>,
+        /// The Tailscale, ZeroTier and EasyTier nodes the latest read skipped: those come in only
+        /// through the networks page.
+        mesh_skipped: Vec<String>,
         status: String,
         condition: Option<Condition>,
         notice: Option<String>,

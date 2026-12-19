@@ -334,6 +334,9 @@ impl ProfileRow {
             nodes_left_out: inspection.map_or(0, |value| {
                 value.nodes_left_out().try_into().unwrap_or(u32::MAX)
             }),
+            mesh_skipped: inspection
+                .map(|value| value.mesh_skipped())
+                .unwrap_or_default(),
             status: if update_failed {
                 "update_failed"
             } else if status.is_empty() && profile.unread {

@@ -117,15 +117,19 @@ proxies:
 
 func TestMeshOutboundsInAComposition(t *testing.T) {
 	composed := composition(`{"version": 1, "rules": [
-		{"id": "lab", "items": [{"type": "IP-CIDR", "value": "10.144.0.0/16", "no_resolve": true}], "target": "mesh:m/实验室"},
-		{"id": "gone", "items": [{"type": "DOMAIN-SUFFIX", "value": "gone.internal"}], "target": "mesh:m/没了"}]}`)
+		{"id": "lab", "items": [{"type": "IP-CIDR", "value": "10.144.0.0/16", "no_resolve": true}], "target": "mesh:et"},
+		{"id": "gone", "items": [{"type": "DOMAIN-SUFFIX", "value": "gone.internal"}], "target": "mesh:m/实验室"}]}`)
+	composed.Mesh = []*controlpb.MeshNetwork{zeroTierNetwork("zt", "公司"), easyTierNetwork("et", "实验室", "s")}
 	composed.Sources = append(composed.Sources, compose.Source{ID: "m", Name: "M", YAML: []byte(meshNodes)})
-	admitted, err := admitProfile(admission.Profile{Composition: composed}, noTUN)
+	admitted, err := admitProfile(admission.Profile{Composition: composed, Overrides: [][]byte{[]byte(`prepend-proxies:
+  - {name: 机房, type: easytier, network-name: n, network-secret: s, peers: ['tcp://198.51.100.1:11010'],
+     enable-exit-node: true, proxy-networks: [192.168.1.0/24]}
+`)}}, noTUN)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := admitted.cfg
-	for name, want := range map[string]C.AdapterType{"公司": C.ZeroTier, "实验室": C.EasyTier} {
+	for name, want := range map[string]C.AdapterType{"公司": C.ZeroTier, "实验室": C.EasyTier, "机房": C.EasyTier} {
 		if proxy, ok := cfg.Proxies[name]; !ok || proxy.Type() != want {
 			t.Errorf("%s is %v", name, proxy)
 		}
@@ -146,14 +150,14 @@ func TestMeshOutboundsInAComposition(t *testing.T) {
 		got = append(got, w.GetEntryId()+" "+w.GetReason()+" "+w.GetTarget())
 	}
 	want := []string{
-		"gone mesh_missing mesh:m/没了",
-		"mesh:m/实验室 mesh_restricted enable-exit-node",
-		"mesh:m/实验室 mesh_restricted proxy-networks",
+		"gone mesh_missing mesh:m/实验室",
+		"机房 mesh_restricted enable-exit-node",
+		"机房 mesh_restricted proxy-networks",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("warnings = %v\nwant %v", got, want)
 	}
-	if mesh := admitted.report.GetMesh(); len(mesh) != 2 || mesh[1].GetId() != "mesh:m/实验室" || mesh[1].GetType() != "EasyTier" {
+	if mesh := admitted.report.GetMesh(); len(mesh) != 2 || mesh[1].GetId() != "mesh:et" || mesh[1].GetType() != "EasyTier" {
 		t.Fatalf("mesh = %v", mesh)
 	}
 }

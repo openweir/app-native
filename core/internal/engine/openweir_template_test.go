@@ -260,8 +260,8 @@ func TestForkOpenWeirTemplateKeepsItsRouting(t *testing.T) {
 	seen := map[string]bool{}
 	for _, node := range inspection.GetNodes() {
 		seen[node.GetName()] = true
-		if node.GetInfo() || node.GetMesh() {
-			t.Errorf("%s: info %v, mesh %v", node.GetName(), node.GetInfo(), node.GetMesh())
+		if node.GetInfo() {
+			t.Errorf("%s is an info node", node.GetName())
 		}
 	}
 	for _, node := range openweirNodes {

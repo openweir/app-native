@@ -354,7 +354,7 @@
       }
     },
     {
-      "name": "mesh outbounds stay out of the pool; without an account the WARP rules reject",
+      "name": "subscription mesh nodes are skipped; without an account the WARP rules reject",
       "composition": {
         "sources": [
           {
@@ -373,6 +373,11 @@
       },
       "report": {
         "warnings": [
+          {
+            "entry_id": "ts",
+            "reason": "mesh_missing",
+            "target": "mesh:home/家里"
+          },
           {
             "entry_id": "gone",
             "reason": "mesh_missing",
@@ -430,7 +435,7 @@
           {
             "type": "DOMAIN-SUFFIX",
             "payload": "ts.net",
-            "proxy": "家里",
+            "proxy": "REJECT",
             "entry_id": "ts"
           },
           {
@@ -533,20 +538,6 @@
             "server": "node8.example.net",
             "port": 443
           }
-        ],
-        "mesh": [
-          {
-            "id": "mesh:home/家里",
-            "name": "家里",
-            "type": "Tailscale",
-            "source_id": "home"
-          },
-          {
-            "id": "mesh:home/香港 01",
-            "name": "香港 01 · 家",
-            "type": "EasyTier",
-            "source_id": "home"
-          }
         ]
       }
     },
@@ -583,6 +574,11 @@
       },
       "report": {
         "warnings": [
+          {
+            "entry_id": "ts",
+            "reason": "mesh_missing",
+            "target": "mesh:home/家里"
+          },
           {
             "entry_id": "gone",
             "reason": "mesh_missing",
@@ -640,7 +636,7 @@
           {
             "type": "DOMAIN-SUFFIX",
             "payload": "ts.net",
-            "proxy": "家里",
+            "proxy": "REJECT",
             "entry_id": "ts"
           },
           {
@@ -742,20 +738,6 @@
             "region": "US",
             "server": "node8.example.net",
             "port": 443
-          }
-        ],
-        "mesh": [
-          {
-            "id": "mesh:home/家里",
-            "name": "家里",
-            "type": "Tailscale",
-            "source_id": "home"
-          },
-          {
-            "id": "mesh:home/香港 01",
-            "name": "香港 01 · 家",
-            "type": "EasyTier",
-            "source_id": "home"
           }
         ]
       }
@@ -1423,22 +1405,18 @@
       }
     },
     {
-      "name": "mesh outbounds",
+      "name": "mesh nodes are skipped",
       "yaml": "proxies:\n  - {name: 家里, type: tailscale, auth-key: tskey-sample}\n  - {name: 香港 01, type: easytier, network-name: home}\n",
       "info_filter": "",
       "inspection": {
-        "nodes": [
+        "warnings": [
           {
-            "name": "家里",
-            "type": "Tailscale",
-            "region": "ZZ",
-            "mesh": true
+            "code": "mesh_node_skipped",
+            "detail": "家里"
           },
           {
-            "name": "香港 01",
-            "type": "EasyTier",
-            "region": "HK",
-            "mesh": true
+            "code": "mesh_node_skipped",
+            "detail": "香港 01"
           }
         ]
       }

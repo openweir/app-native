@@ -283,6 +283,7 @@ pub struct ProfileRow {
     pub proxy_count: Option<u32>,
     pub dropped_edits: Option<u32>,
     pub nodes_left_out: u32,
+    pub mesh_skipped: Vec<String>,
     pub status: String,
     pub condition: Option<Condition>,
     pub notice: Option<String>,

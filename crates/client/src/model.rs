@@ -326,7 +326,6 @@ pub struct MeshOutbound {
     pub name: String,
     #[cfg_attr(feature = "composition-json", serde(rename = "type"))]
     pub kind: String,
-    pub source_id: String,
 }
 
 #[derive(Clone)]
@@ -356,7 +355,6 @@ pub struct SourceNode {
     pub kind: String,
     pub region: String,
     pub info: bool,
-    pub mesh: bool,
 }
 
 /// An HTTP request to send through a node: no redirects followed, the body cut at `max_bytes`.
@@ -506,10 +504,17 @@ pub struct TrafficSample {
 }
 impl SourceInspection {
     pub fn node_count(&self) -> usize {
-        self.nodes
+        self.nodes.iter().filter(|node| !node.info).count()
+    }
+
+    /// The Tailscale, ZeroTier and EasyTier nodes the source carried, which come in only
+    /// through the app's own networks.
+    pub fn mesh_skipped(&self) -> Vec<String> {
+        self.warnings
             .iter()
-            .filter(|node| !node.info && !node.mesh)
-            .count()
+            .filter(|warning| warning.code == "mesh_node_skipped")
+            .map(|warning| warning.detail.clone())
+            .collect()
     }
 
     pub fn template(&self) -> bool {
@@ -595,17 +600,16 @@ mod tests {
     }
 
     #[test]
-    fn nodes_are_counted_without_info_nodes_and_mesh_outbounds() {
-        let nodes = [(false, false), (true, false), (false, true), (false, false)]
+    fn nodes_are_counted_without_info_nodes() {
+        let nodes = [false, true, false]
             .into_iter()
-            .map(|(info, mesh)| SourceNode {
+            .map(|info| SourceNode {
                 server: String::new(),
                 port: 0,
                 name: String::new(),
                 kind: String::new(),
                 region: String::new(),
                 info,
-                mesh,
             })
             .collect();
         let mut inspection = SourceInspection {
@@ -620,7 +624,7 @@ mod tests {
         assert!(!inspection.template());
         let warning = |code: &str| SourceWarning {
             code: code.into(),
-            detail: String::new(),
+            detail: code.into(),
         };
         inspection.warnings = [
             "unsupported_proxy",
@@ -628,11 +632,13 @@ mod tests {
             "invalid_proxy",
             "invalid_credential",
             "unsupported_rule",
+            "mesh_node_skipped",
             "unknown",
         ]
         .map(warning)
         .into();
         assert_eq!(inspection.nodes_left_out(), 4);
+        assert_eq!(inspection.mesh_skipped(), ["mesh_node_skipped"]);
         assert_eq!(inspection.rules_left_out(), 1);
         inspection.warnings.push(warning("template_applied"));
         assert!(inspection.template());

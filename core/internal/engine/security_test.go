@@ -311,7 +311,7 @@ proxy-providers:
 	providers := admitted.doc["proxy-providers"].(map[string]any)
 	outbounds := append(slices.Clone(admitted.doc["proxies"].([]any)),
 		providers["inline"].(map[string]any)["payload"].([]any)...)
-	if len(outbounds) != 3 {
+	if len(outbounds) != 2 {
 		t.Fatalf("outbounds = %v", outbounds)
 	}
 	for _, raw := range outbounds {
@@ -321,10 +321,11 @@ proxy-providers:
 			t.Errorf("%v still serves other devices", outbound)
 		}
 	}
-	for _, name := range []string{"et-profile", "et-override"} {
-		if _, ok := admitted.cfg.Proxies[name]; !ok {
-			t.Errorf("%s did not build", name)
-		}
+	if _, ok := admitted.cfg.Proxies["et-override"]; !ok {
+		t.Error("et-override did not build")
+	}
+	if _, ok := admitted.cfg.Proxies["et-profile"]; ok {
+		t.Error("the profile's own EasyTier outbound was not left out")
 	}
 
 	override := providers["remote"].(map[string]any)["override"].(map[string]any)

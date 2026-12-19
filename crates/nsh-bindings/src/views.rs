@@ -220,6 +220,7 @@ mod tests {
                     proxy_count: None,
                     dropped_edits: Some(2),
                     nodes_left_out: 0,
+                    mesh_skipped: vec![],
                     status: status.into(),
                     condition: Some(condition),
                     notice: None,

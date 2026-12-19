@@ -274,7 +274,7 @@ fn composition_report_is_optional() {
             ..Default::default()
         }],
         mesh: vec![pb::MeshOutbound {
-            source_id: "source".into(),
+            id: "mesh:home".into(),
             ..Default::default()
         }],
     };
@@ -288,7 +288,7 @@ fn composition_report_is_optional() {
     assert_eq!(mapped.rules[0].kind, "MATCH");
     assert_eq!(mapped.warnings[0].reason, "region_empty");
     assert_eq!(mapped.nodes[0].original_name, "original");
-    assert_eq!(mapped.mesh[0].source_id, "source");
+    assert_eq!(mapped.mesh[0].id, "mesh:home");
 }
 
 #[test]
@@ -333,17 +333,24 @@ fn host_status_and_events() {
 fn inspection_details() {
     let inspected = SourceInspection::from(pb::InspectSourceResponse {
         nodes: vec![pb::SourceNode {
-            mesh: true,
+            info: true,
             ..Default::default()
         }],
-        warnings: vec![pb::SourceWarning {
-            code: "template_applied".into(),
-            ..Default::default()
-        }],
+        warnings: vec![
+            pb::SourceWarning {
+                code: "template_applied".into(),
+                ..Default::default()
+            },
+            pb::SourceWarning {
+                code: "mesh_node_skipped".into(),
+                detail: "家里".into(),
+            },
+        ],
         ..Default::default()
     });
     assert!(inspected.template());
     assert_eq!(inspected.node_count(), 0);
+    assert_eq!(inspected.mesh_skipped(), ["家里"]);
 }
 
 #[test]
