@@ -374,7 +374,7 @@ export function ConfirmSheet(props: {
           class="flex-1 h-[52px] rounded-full bg-field items-center justify-center active:opacity-75 focus-visible:ring-2 focus-visible:ring-ring">
           <Text class="text-foreground text-[17px] font-semibold">{props.cancel ?? say(words.cancel)}</Text>
         </Button>
-        <Button accessibilityLabel={props.confirm} disabled={props.busy} onPress={props.onConfirm}
+        <Button testID="confirm-sheet-confirm" accessibilityLabel={props.confirm} disabled={props.busy} onPress={props.onConfirm}
           class="flex-1 h-[52px] rounded-full items-center justify-center flex-row gap-2 active:opacity-75 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring"
           classList={{ "bg-primary": !props.destructive, "bg-destructive": !!props.destructive }}>
           <If when={props.busy}><Glyph path={glyphs.spinner} size={18} weight={2.4} color={token("primary-foreground")} /></If>
