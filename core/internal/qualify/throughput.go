@@ -38,7 +38,11 @@ func (m *measurement) span(rtt float64) time.Duration {
 }
 
 func (m *measurement) transfer(upload bool, span time.Duration) (t transfer) {
-	c, _, err := m.proxy.open(m.info.Target, socks5.CmdConnect)
+	return m.transferTo(m.info.Target, upload, span)
+}
+
+func (m *measurement) transferTo(target string, upload bool, span time.Duration) (t transfer) {
+	c, _, err := m.proxy.open(target, socks5.CmdConnect)
 	if err != nil {
 		t.err = err
 		return
@@ -89,11 +93,11 @@ func (m *measurement) transfer(upload bool, span time.Duration) (t transfer) {
 	return
 }
 
-func (m *measurement) load() func() {
+func (m *measurement) samplePeak(r *Result, interval time.Duration, memory, threads string) func() {
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(200 * time.Millisecond)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		var peak sample
 		var err error
@@ -108,10 +112,10 @@ func (m *measurement) load() func() {
 			select {
 			case <-stop:
 				if peak.rss == 0 {
-					m.resources.fail(err, "rss_load_mib", "threads_load")
+					r.fail(err, memory, threads)
 				} else {
-					m.resources.Metrics["rss_load_mib"] = peak.rss / 1024
-					m.resources.Metrics["threads_load"] = peak.threads
+					r.Metrics[memory] = peak.rss / 1024
+					r.Metrics[threads] = peak.threads
 				}
 				return
 			case <-ticker.C:
@@ -127,7 +131,7 @@ func (m *measurement) throughput(r *Result, s scenario) {
 	var before sample
 	var sampleErr error
 	if cold {
-		stop := m.load()
+		stop := m.samplePeak(m.resources, 200*time.Millisecond, "rss_load_mib", "threads_load")
 		defer stop()
 		before, sampleErr = process(m.PID)
 	}

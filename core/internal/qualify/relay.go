@@ -86,7 +86,7 @@ func (d *direction) schedule(now time.Time, c condition, n int, udp bool) (time.
 }
 
 type relay struct {
-	current   *atomic.Pointer[condition]
+	current   atomic.Pointer[condition]
 	up, down  direction
 	server    string
 	socksPort int

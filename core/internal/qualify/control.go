@@ -49,7 +49,18 @@ func (p *peer) control() http.Handler {
 			http.Error(w, "invalid condition", 400)
 			return
 		}
-		p.current.Store(&c)
+		if name := r.URL.Query().Get("protocol"); name != "" {
+			relay := p.relays[name]
+			if relay == nil {
+				http.NotFound(w, r)
+				return
+			}
+			relay.current.Store(&c)
+			return
+		}
+		for _, relay := range p.relays {
+			relay.current.Store(&c)
+		}
 	})
 	counts := func(w http.ResponseWriter, r *http.Request) {
 		relay := p.relays[r.URL.Query().Get("protocol")]

@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/listener"
@@ -49,7 +48,6 @@ type manifest struct {
 type peer struct {
 	tcp, dest string
 	udp       *net.UDPAddr
-	current   atomic.Pointer[condition]
 	relays    map[string]*relay
 	listeners []io.Closer
 	mu        sync.Mutex
@@ -149,7 +147,8 @@ func (p *peer) serve(v variant, cert, key string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &relay{current: &p.current, server: fmt.Sprintf("127.0.0.1:%d", port)}
+	r := &relay{server: fmt.Sprintf("127.0.0.1:%d", port)}
+	r.current.Store(&condition{})
 	r.up.seed, r.down.seed = 42, 43
 	if v.name == "socks5" {
 		r.socksPort = front
@@ -192,7 +191,6 @@ func Peer(ctx context.Context, dir, names string) error {
 	}
 	p := &peer{sessions: map[sessionKey]*net.UDPConn{}, flows: map[uint32]flow{}, relays: map[string]*relay{}, routes: []routeRun{}}
 	defer p.close()
-	p.current.Store(&condition{})
 	tcp, err := p.listen()
 	if err != nil {
 		return err

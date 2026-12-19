@@ -25,6 +25,16 @@ core/qualify/run.sh -update-baseline openweir-v1.0.3
 
 路由、DNS、健康检查、重载、冷启动和崩溃恢复是普通测试，不需要对端：Go 侧在 `core/internal/engine/qualify_routing_test.go`，用例在 `core/qualify/routing-cases.json`，其他内核可以复用同一份用例。
 
+### 并发传输时的内存占用
+
+启动对端和内核后，用 `qualify load` 测量内核进程空闲时、并发传输期间（每 100 ms 采样取峰值）和连接关闭 1 秒后的内存占用，同时记录线程数、成功连接数和总吞吐量。下例用 8 条连接各下载 5 秒，结果以 `load-down8` 追加到文件。改用 `-dir up` 可测上传。`-hosts` 中的域名按连接轮流使用，只影响内核选路。
+
+```sh
+qualify load -peer ./peer -proxy 127.0.0.1:1080 -pid "$KERNEL_PID" -kernel go -protocol ss \
+  -hosts a.qualify.test,b.qualify.test -conns 8 -condition rtt50 -seconds 5 \
+  -dir down -label down8 -out load.jsonl
+```
+
 ## 2. 指标
 
 中继按条件模拟三种往返延迟：0、50、200 ms。1 Gbps 瓶颈始终存在。1% 丢包只用于 UDP 承载的协议：用户态 TCP 中继无法丢 TCP 包，TCP 承载协议的丢包条件标为 `tcp-loss-needs-os-netem`。

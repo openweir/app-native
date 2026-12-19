@@ -203,23 +203,30 @@ func (m *measurement) run(r *Result, s scenario) {
 	}
 }
 
-func Measure(opts Options) (err error) {
-	m := &measurement{Options: opts}
-	if err = readJSON(filepath.Join(opts.Peer, "peer.json"), &m.info); err != nil {
+func (m *measurement) prepare() error {
+	if err := readJSON(filepath.Join(m.Peer, "peer.json"), &m.info); err != nil {
 		return err
 	}
-	if !loopback(opts.Proxy) || !loopback(m.info.Control) {
+	if !loopback(m.Proxy) || !loopback(m.info.Control) {
 		return errors.New("expected loopback proxy and control addresses")
 	}
-	m.proxy.address = opts.Proxy
+	m.proxy.address = m.Proxy
 	for _, v := range m.info.Protocols {
-		if v.Name == opts.Protocol {
+		if v.Name == m.Protocol {
 			m.protocol = v
 			break
 		}
 	}
 	if m.protocol.Name == "" {
-		return fmt.Errorf("protocol %q not served", opts.Protocol)
+		return fmt.Errorf("protocol %q not served", m.Protocol)
+	}
+	return nil
+}
+
+func Measure(opts Options) (err error) {
+	m := &measurement{Options: opts}
+	if err = m.prepare(); err != nil {
+		return err
 	}
 	list, err := scenarios(opts.Conditions, opts.Quick)
 	if err != nil {
