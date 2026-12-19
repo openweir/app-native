@@ -6,6 +6,7 @@ import { accountStore } from "../state/account";
 import { planStore } from "../state/plans";
 import { profileView, subscriptionStore } from "../state/subscriptions";
 import { business, call, codeOf, preferences } from "../live";
+import { delayOf } from "./latency";
 import { bilingual } from "../strings/feedback";
 import { accountStrings } from "../strings/account";
 import { subscriptionStrings } from "../strings/subscriptions";
@@ -150,9 +151,8 @@ export function setSortByLatency(on: boolean) {
   void api.Settings.update({ sortByLatency: on }).catch(error => console.error(`sort by latency: ${codeOf(error)}`))
     .finally(() => { if (untracked(sortChoice) === on) sortChoice.set(null); });
 }
-const unmeasured = (node: Node) => node.latency == null || node.latency <= 0 ? Infinity : node.latency;
 export const byLatency = (list: Node[]) => !sortByLatency() ? list
-  : [...list].sort((a, b) => { const x = unmeasured(a), y = unmeasured(b); return x === y ? 0 : x < y ? -1 : 1; });
+  : [...list].sort((a, b) => { const x = delayOf(a), y = delayOf(b); return x === y ? 0 : x < y ? -1 : 1; });
 
 export interface UpdateJob { key: string; run: () => Promise<unknown> }
 function createUpdateQueue(parallel = 2) {

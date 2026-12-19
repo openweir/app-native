@@ -1,6 +1,7 @@
 import { batch, cleanup, computed, effect, signal, type Signal } from "nsh";
 import { nodes, regions, traffic, type Node, type Region } from "./fixtures/home";
 import { businessHome, type LiveGroup, type TrafficView } from "./home/business";
+import { quickest } from "./home/latency";
 import { business } from "./live";
 import type { zh } from "./zh";
 
@@ -10,14 +11,14 @@ export type GlobalVia = "node" | "region" | "auto" | "group" | "direct";
 
 export function fastest(region: number): Node {
   const members = nodes.filter(server => server.region.index === region);
-  return [...members].filter(server => server.latency !== null).sort((a, b) => a.latency! - b.latency!)[0] ?? members[0];
+  return quickest(members) ?? members[0];
 }
 
 function sameList<T>(before: T[], after: T[], same: (a: T, b: T) => boolean) {
   return before.length === after.length && before.every((item, at) => same(item, after[at]));
 }
 
-const nobody: Node = { region: { name: "", index: -1, code: "", point: [] }, name: "", protocol: "", latency: null };
+const nobody: Node = { region: { name: "", index: -1, code: "", point: [] }, name: "", protocol: "" };
 
 export function createHome() {
   const tab = signal(0);

@@ -6,6 +6,7 @@ import type { Node } from "../../fixtures/home";
 import { groupName, ruleName, templateRules } from "../../fixtures/rules";
 import type { LiveGroup, LiveRegion } from "../../home/business";
 import { nodeLabel } from "../../home/label";
+import { quickest } from "../../home/latency";
 import { errorText } from "../../live";
 import { groupKinds, groupUse, kindText, ruleSize, ruleSummary } from "../../ruleLook";
 import { ruleFault } from "../../ruleMatch";
@@ -177,4 +178,4 @@ export function GroupPane(props: { page: RulesPage; home: HomeState; skin: Skin;
   </Page>;
 }
 
-const fastest = (pool: Node[]) => [...pool].sort((a, b) => (a.latency ?? Infinity) - (b.latency ?? Infinity))[0];
+const fastest = (pool: Node[]) => quickest(pool) ?? pool[0];

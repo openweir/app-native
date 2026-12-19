@@ -9,6 +9,7 @@ import { feedback, type Skin } from "../../ui/skin";
 import type { Node } from "../fixtures/home";
 import { OTHER_REGION, type LiveGroup, type LiveRegion } from "../home/business";
 import { nodeLabel } from "../home/label";
+import { bestDelay } from "../home/latency";
 import { groupLayout, isAutomatic, kindName, leadRegion, lone } from "../home/layout";
 import { hasProfile } from "../home/profiles";
 import { codeOf } from "../live";
@@ -23,10 +24,6 @@ function uses(group: LiveGroup) {
   return [kind ? say(kind) : group.kind, nodeLabel(group.now)].filter(Boolean).join(" · ");
 }
 const nodeDetail = (home: HomeState, name: string, protocol: string) => home.measuring(name) ? `${zh.measuring}…` : protocol;
-const best = (members: Node[]) => {
-  const known = members.map(server => server.latency).filter((value): value is number => value !== null);
-  return known.length ? Math.min(...known) : null;
-};
 const ICON = 20;
 const GAP = 8;
 const FRONT = 12;
@@ -239,7 +236,7 @@ function GroupMembers(props: GroupMembersProps & {
     <Each of={shown()} key={item => item.row.region.code}>{(item, index) =>
       <If when={!lone(item().row)} else={nodeRow(item().row, item().nodes[0], ruled(members().length, index()))}>
         <PanelRow skin={skin} inset={props.inset} divider={ruled(members().length, index())} title={item().row.region.name}
-          detail={regionDetail(item().row, item().nodes.length)} latency={best(item().nodes)}
+          detail={regionDetail(item().row, item().nodes.length)} latency={bestDelay(item().nodes)}
           lead={item().row.own ? <Disclose open={isOpen(item().row)} name={item().row.region.name}
             onPress={() => opened.update(previous => ({ ...previous, [item().row.region.code]: !isOpen(item().row) }))} /> : <Mark path={paths.gauge} />}
           chosen={chosenRow(item().row)} disabled={!props.group.selectable} onPress={() => props.chooseRegion(item().row)} />

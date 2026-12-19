@@ -7,6 +7,7 @@ import type { DesktopApp } from "./desktop/app";
 import { home as words } from "./desktop/strings";
 import { nodes, traffic } from "./fixtures/home";
 import { nodeLabel } from "./home/label";
+import { byDelay, delayOf } from "./home/latency";
 import { hasProfile } from "./home/profiles";
 import { ExitMap, type MapRoom } from "./Map";
 import { besideFolds, contentEdges, firstRow } from "../ui/span";
@@ -79,8 +80,8 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
     if (!now || now.left !== room.left || now.right !== room.right || now.top !== room.top || now.bottom !== room.bottom) mapRoom.set(room);
   }
   const place = () => [home.node().region.name, home.node().name].filter(Boolean).join(" · ");
-  const fallback = () => (home.isLive() ? [...home.nodes()].filter(server => server.latency !== null).sort((a, b) => a.latency! - b.latency!) : nodes)
-    .find(server => server.latency !== null && server !== home.node()) ?? (home.isLive() ? null : nodes[0]);
+  const fallback = () => (home.isLive() ? byDelay(home.nodes()) : nodes)
+    .find(server => delayOf(server) < Infinity && server !== home.node()) ?? (home.isLive() ? null : nodes[0]);
   function title() {
     if (authorizing()) return words.authorizing;
     if (offline()) return words.offlineTitle;
