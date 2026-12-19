@@ -1,11 +1,11 @@
-//! The application's own services behind the module once a host opened it (iOS through
-//! `ffi::open_app`, the desktops through `Desktop.open`, D160), as TSX takes them: the
+//! The application's own services behind the module once a host opened it (iOS and Android in
+//! their runtimes, the desktops through `Desktop.open`, D160), as TSX takes them: the
 //! conversions, watches as signals, and an engine-side pump
 //! that starts the tasks of synchronous calls (`App.onEvent`), which run outside the reactive
 //! runtime where `spawn` panics ("no reactive runtime").
 use super::*;
 
-/// The process-wide application, when a host opened it (iOS through `ffi::open_app`).
+/// The process-wide application, once a host opened it.
 pub(super) fn app() -> Option<Arc<app::App>> {
     app::App::try_global()
 }

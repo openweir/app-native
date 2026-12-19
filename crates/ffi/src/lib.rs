@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 mod adapters;
 mod cloud;
 #[cfg(all(test, feature = "foreign"))]
@@ -13,6 +13,8 @@ pub enum FfiError {
         detail: String,
         retryable: bool,
         retry_after_s: Option<f64>,
+        /// The values the code's text names (`count`, `limit`).
+        args: HashMap<String, String>,
     },
     #[error("Operation cancelled")]
     Cancelled,
@@ -128,7 +130,18 @@ pub struct TunnelState {
     pub core_available: bool,
     pub traffic: Traffic,
     pub history: History,
-    pub last_error: Option<String>,
+    pub last_error: Option<AppFailure>,
+}
+
+/// A refusal as the app keeps it: the stable code, its own text, and the values the code's text
+/// names, so the host can say it in its language as the app does.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AppFailure {
+    pub code: String,
+    pub message: String,
+    pub retryable: bool,
+    pub retry_after_s: Option<f64>,
+    pub args: HashMap<String, String>,
 }
 
 #[derive(Clone, uniffi::Record)]

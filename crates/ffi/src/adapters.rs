@@ -43,12 +43,16 @@ mod foreign {
                 FfiError::NotConnected => Self::NotConnected,
                 FfiError::NotConfigured => Self::NotConfigured,
                 FfiError::Failed {
-                    code, retryable, ..
-                } => Self::Failed(KernelError {
-                    message: code.clone(),
-                    code: code.into(),
+                    code,
+                    detail,
                     retryable,
-                    args: Default::default(),
+                    args,
+                    ..
+                } => Self::Failed(KernelError {
+                    code: code.into(),
+                    message: detail,
+                    retryable,
+                    args: args.into_iter().collect(),
                 }),
             }
         }

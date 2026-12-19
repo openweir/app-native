@@ -161,3 +161,25 @@ async fn exports_share_the_app_and_observation_ends_on_drop() {
     handle.disconnect().await.unwrap();
     handle.set_foreground(false);
 }
+
+#[test]
+fn a_refusal_keeps_its_message_and_values_across_the_bindings() {
+    let refusal = app::AppError {
+        code: "automatic_group_too_large".into(),
+        message: "An automatic group has 513 nodes.".into(),
+        retryable: false,
+        retry_after_s: None,
+        args: [("count", "513"), ("limit", "512")]
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .into(),
+    };
+    let failure = AppFailure::from(refusal.clone());
+    assert_eq!(failure.message, refusal.message);
+    assert_eq!(failure.args, refusal.args.clone().into_iter().collect());
+    let client::TransportError::Failed(error) = FfiError::from(refusal.clone()).into() else {
+        panic!("a refusal stays a failure");
+    };
+    assert_eq!(error.code(), refusal.code);
+    assert_eq!(error.message, refusal.message);
+    assert_eq!(error.args, refusal.args);
+}

@@ -25,11 +25,23 @@ impl From<app::AppError> for FfiError {
             "not_configured" => Self::NotConfigured,
             "not_connected" => Self::NotConnected,
             _ => Self::Failed {
-                detail: error.code.clone(),
                 code: error.code,
+                detail: error.message,
                 retryable: error.retryable,
                 retry_after_s: error.retry_after_s,
+                args: error.args.into_iter().collect(),
             },
+        }
+    }
+}
+impl From<app::AppError> for AppFailure {
+    fn from(error: app::AppError) -> Self {
+        Self {
+            code: error.code,
+            message: error.message,
+            retryable: error.retryable,
+            retry_after_s: error.retry_after_s,
+            args: error.args.into_iter().collect(),
         }
     }
 }
@@ -55,7 +67,7 @@ impl From<app::TunnelState> for TunnelState {
                 up: state.history.up.into(),
                 down: state.history.down.into(),
             },
-            last_error: state.last_error.map(|error| error.code),
+            last_error: state.last_error.map(AppFailure::from),
         }
     }
 }
