@@ -1,4 +1,5 @@
 import { expect, test } from "nsh/test";
+import { protocolTests } from "../shared/protocolTests";
 import { documentOf, initialValues, protocolOf, protocols, settingsFromDocument, settled, type NodeSettings } from "../shared/protocols";
 
 type Proxy = Record<string, unknown>;
@@ -10,6 +11,8 @@ const load = (proxy: Proxy) => settingsFromDocument(JSON.stringify(proxy));
 const save = (settings: NodeSettings) => JSON.parse(documentOf(settings)) as Proxy;
 const change = (settings: NodeSettings, values: NodeSettings["values"]) =>
   ({ ...settings, values: settled(protocolOf(settings.protocol), settings.values, { ...settings.values, ...values }) });
+
+protocolTests(same);
 
 test("a saved node keeps the keys the form does not know, and an edit changes only what changed", () => {
   const node = { name: "东京 01", type: "trojan", server: "jp.example.net", port: 443, password: "p", "ip-version": "ipv4-prefer", smux: { enabled: true } };

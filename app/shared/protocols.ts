@@ -511,8 +511,10 @@ function drop(proxy: Proxy, key: string) {
     path.pop();
   }
 }
+const numericChoices = ["version", "plugin-opts.version", "shadow-tls-opts.version", "udp-over-tcp-version"];
 const stored = (field: Field, value: Value) =>
-  field.kind === "number" ? Number(value) : field.kind === "list" ? String(value).split(",").map(item => item.trim()).filter(Boolean) : value;
+  field.kind === "number" || (numericChoices.includes(field.key) && field.options?.includes(String(value))) ? Number(value)
+    : field.kind === "list" ? String(value).split(",").map(item => item.trim()).filter(Boolean) : value;
 
 export function documentOf(settings: NodeSettings) {
   const protocol = protocolOf(settings.protocol);
