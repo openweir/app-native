@@ -19,7 +19,7 @@ enum Task {
     SetVersion { version: String },
     /// Build a desktop package and its update manifest.
     Package(Package),
-    /// Fail when a Windows executable imports a DLL some supported Windows lacks.
+    /// Fail when a Windows executable is no GUI program or imports a DLL some supported Windows lacks.
     CheckImports {
         #[arg(required = true, num_args = 1..)]
         files: Vec<PathBuf>,

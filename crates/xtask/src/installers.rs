@@ -57,6 +57,9 @@ impl Package {
         });
         let release = self.signing.sign == Mode::Release;
         let mut flags = format!("-s -w -X {MODULE}.Version={version}");
+        if windows {
+            flags.push_str(" -H windowsgui");
+        }
         if windows && release {
             let signer = required("WINDOWS_SIGNER")?;
             let eku = required("WINDOWS_SIGNER_EKU")?;

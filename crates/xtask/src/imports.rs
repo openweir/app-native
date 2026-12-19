@@ -1,5 +1,7 @@
-//! The DLLs a Windows executable loads before it runs: its import table (delay-loaded DLLs are
-//! apart and load at their first call). None may be one Windows 10 1809 and later do not all ship.
+//! What a shipped Windows executable must be. A Windows GUI program: Windows opens a console
+//! window for any other when Explorer, the UI or UAC starts it. And the DLLs it loads before it runs,
+//! its import table (delay-loaded DLLs are apart and load at their first call), must all ship with
+//! Windows 10 1809 and later.
 
 use anyhow::{Context, Result, bail, ensure};
 use std::{fs, path::Path};
@@ -28,13 +30,21 @@ fn u32_at(image: &[u8], at: usize) -> Result<usize> {
     Ok(u32::from_le_bytes(read(image, at)?).try_into()?)
 }
 
-/// The DLL names in the import table of a PE32 or PE32+ image, in its order.
-pub fn dlls(image: &[u8]) -> Result<Vec<String>> {
+fn optional_header(image: &[u8]) -> Result<usize> {
     ensure!(image.starts_with(b"MZ"), "not a PE file");
     let pe = u32_at(image, 0x3c)?;
     ensure!(read::<4>(image, pe)? == *b"PE\0\0", "not a PE file");
-    let coff = pe + 4;
-    let optional = coff + 20;
+    Ok(pe + 24)
+}
+
+fn subsystem(image: &[u8]) -> Result<usize> {
+    u16_at(image, optional_header(image)? + 68)
+}
+
+/// The DLL names in the import table of a PE32 or PE32+ image, in its order.
+pub fn dlls(image: &[u8]) -> Result<Vec<String>> {
+    let optional = optional_header(image)?;
+    let coff = optional - 20;
     let directories = match u16_at(image, optional)? {
         0x10b => optional + 96,
         0x20b => optional + 112,
@@ -73,9 +83,17 @@ pub fn dlls(image: &[u8]) -> Result<Vec<String>> {
     }
 }
 
-/// Fails when `path` imports a DLL some supported Windows lacks; prints what it imports otherwise.
+/// Fails when `path` is no GUI program or imports a DLL some supported Windows lacks; prints what
+/// it imports otherwise.
 pub fn check(path: &Path) -> Result<()> {
-    let dlls = dlls(&fs::read(path)?).with_context(|| path.display().to_string())?;
+    let image = fs::read(path)?;
+    let subsystem = subsystem(&image).with_context(|| path.display().to_string())?;
+    ensure!(
+        subsystem == 2,
+        "{} is no Windows GUI program (PE subsystem {subsystem}), so Windows opens a console window for it",
+        path.display()
+    );
+    let dlls = dlls(&image).with_context(|| path.display().to_string())?;
     let missing: Vec<_> = dlls.iter().filter(|dll| unshipped(dll)).cloned().collect();
     ensure!(
         missing.is_empty(),
@@ -123,6 +141,15 @@ mod tests {
             .copy_from_slice(&u32::try_from(SECTION_FILE).unwrap().to_le_bytes());
         image.extend(section);
         image
+    }
+
+    #[test]
+    fn reads_the_subsystem() {
+        let mut image = image(&[]);
+        assert_eq!(subsystem(&image).unwrap(), 0);
+        image[0x58 + 68] = 2;
+        assert_eq!(subsystem(&image).unwrap(), 2);
+        assert!(subsystem(b"MZ").is_err());
     }
 
     #[test]

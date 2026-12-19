@@ -40,14 +40,19 @@ const (
 	logLimit       = 1 << 20
 	restartDelay   = 200 * time.Millisecond
 	stopWait       = time.Minute
+	controlWait    = 45 * time.Second
 	dialWait       = 10 * time.Second
 )
 
 func run() error {
 	console := flag.Bool("console", false, "run in the foreground from an administrator terminal")
 	restart := flag.Bool("restart", false, "start the service again once it has stopped; the service runs this for a new owner")
+	control := flag.String("control", "", "enable, disable, restart or uninstall the service; the UI runs this elevated")
 	takeOver := flag.Bool("take-over", false, "stop another user's tunnel and make the user running this the owner; the UI runs this elevated")
 	flag.Parse()
+	if *control != "" {
+		return controlService(*control)
+	}
 	if *restart {
 		return restartService()
 	}
@@ -64,12 +69,29 @@ func run() error {
 	if !*console {
 		return errors.New("not started by the Service Control Manager; pass -console to run in the foreground")
 	}
+	attachParentConsole()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	return serve(ctx, nil, power.NewQueue(), func() {
 		slog.Warn("the service has a new owner; start it again to serve them")
 		time.AfterFunc(restartDelay, stop)
 	})
+}
+
+func attachParentConsole() {
+	const attachParentProcess = 0xFFFFFFFF
+	attach := windows.NewLazySystemDLL("kernel32.dll").NewProc("AttachConsole")
+	if ok, _, _ := attach.Call(attachParentProcess); ok == 0 {
+		return
+	}
+	output, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0)
+	if err != nil {
+		return
+	}
+	os.Stdout, os.Stderr = output, output
+	handle := windows.Handle(output.Fd())
+	_ = windows.SetStdHandle(windows.STD_OUTPUT_HANDLE, handle)
+	_ = windows.SetStdHandle(windows.STD_ERROR_HANDLE, handle)
 }
 
 func serviceRoot() (string, error) {
@@ -240,7 +262,7 @@ func exitCode(err error) uint32 {
 	return 0
 }
 
-func restartService() error {
+func withService(run func(*mgr.Service) error) error {
 	manager, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -251,18 +273,73 @@ func restartService() error {
 		return err
 	}
 	defer service.Close()
-	for deadline := time.Now().Add(stopWait); ; time.Sleep(100 * time.Millisecond) {
+	return run(service)
+}
+
+func waitFor(ctx context.Context, service *mgr.Service, state svc.State) error {
+	for {
 		status, err := service.Query()
 		if err != nil {
 			return err
 		}
-		if status.State == svc.Stopped {
-			return service.Start()
+		if status.State == state {
+			return nil
 		}
-		if time.Now().After(deadline) {
-			return errors.New("the service did not stop")
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the service did not reach state %d: %w", state, ctx.Err())
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+func restartService() error {
+	ctx, cancel := context.WithTimeout(context.Background(), stopWait)
+	defer cancel()
+	return withService(func(service *mgr.Service) error {
+		if err := waitFor(ctx, service, svc.Stopped); err != nil {
+			return err
+		}
+		return service.Start()
+	})
+}
+
+func stopAndWait(ctx context.Context, service *mgr.Service) error {
+	if _, err := service.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
+		return err
+	}
+	return waitFor(ctx, service, svc.Stopped)
+}
+
+func startAndWait(ctx context.Context, service *mgr.Service) error {
+	if err := service.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
+		return err
+	}
+	return waitFor(ctx, service, svc.Running)
+}
+
+func controlService(action string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), controlWait)
+	defer cancel()
+	return withService(func(service *mgr.Service) error {
+		switch action {
+		case "enable":
+			return startAndWait(ctx, service)
+		case "disable":
+			return stopAndWait(ctx, service)
+		case "restart":
+			if err := stopAndWait(ctx, service); err != nil {
+				return err
+			}
+			return startAndWait(ctx, service)
+		case "uninstall":
+			if err := stopAndWait(ctx, service); err != nil {
+				return err
+			}
+			return service.Delete()
+		}
+		return fmt.Errorf("unknown service action %q", action)
+	})
 }
 
 func takeOverTunnel() error {
