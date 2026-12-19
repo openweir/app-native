@@ -30,6 +30,8 @@ func TestOnlyTheEngineTouchesMihomosRuntime(t *testing.T) {
 		denied[mihomoModule+"/"+path] = true
 	}
 	engine := filepath.Join("..", "engine")
+	// The qualification peer serves protocols from its own process, never the app's.
+	peer := filepath.Join("..", "qualify")
 	scanned := map[string]bool{}
 	for _, root := range []string{"..", filepath.Join("..", "..", "service"), filepath.Join("..", "..", "apple")} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
@@ -38,7 +40,7 @@ func TestOnlyTheEngineTouchesMihomosRuntime(t *testing.T) {
 			}
 			if entry.IsDir() {
 				name := entry.Name()
-				if path == engine || path != root && (name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
+				if path == engine || path == peer || path != root && (name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
 					return filepath.SkipDir
 				}
 				return nil
