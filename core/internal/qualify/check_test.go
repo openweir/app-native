@@ -11,7 +11,7 @@ import (
 
 const budgetJSON = `{
  "metrics":{"down_mbps":{"*":{">=":100},"rtt0":{">=":200},"why":"minimum rate"},"setup_ms_p50":{"*":{"<=":50}}},
- "classes":{"slow":{"protocols":["sudoku"],"metrics":{"down_mbps":{"rtt0":{">=":20}}}}},
+ "classes":{"slow":{"protocols":["sudoku"],"metrics":{"down_mbps":{"rtt0":{">=":20}}}},"unjudged":{"protocols":["mieru-udp"],"metrics":{"down_mbps":{"rtt0":null}}}},
  "tolerance":{"higher":0.15,"lower":0.20,"floor":{"_ms":0.5,"_us":200,"_mbps":5,"threads":2,"_pct":2}}
 }`
 
@@ -38,6 +38,8 @@ func TestBudgets(t *testing.T) {
 		{key{"sudoku", "down_mbps", "rtt0"}, 19, false},
 		{key{"sudoku", "down_mbps", "rtt50"}, 99, false},
 		{key{"sudoku", "down_mbps", "rtt50"}, 100, true},
+		{key{"mieru-udp", "down_mbps", "rtt0"}, 1, true},
+		{key{"mieru-udp", "down_mbps", "rtt50"}, 99, false},
 	} {
 		_, pass, err := b.budget(tc.k, tc.v)
 		if err != nil || pass != tc.pass {

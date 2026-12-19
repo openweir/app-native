@@ -84,7 +84,7 @@ func (b budgets) budget(k key, value float64) (string, bool, error) {
 			}
 		}
 	}
-	if raw == nil {
+	if raw == nil || string(raw) == "null" {
 		return "—", true, nil
 	}
 	var bound map[string]float64

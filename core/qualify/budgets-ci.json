@@ -68,8 +68,7 @@
         "anytls-reality",
         "vless-vision",
         "vless-reality",
-        "mieru",
-        "mieru-udp"
+        "mieru"
       ],
       "metrics": {
         "wire_overhead_down_pct": {
@@ -79,6 +78,21 @@
         "wire_overhead_up_pct": {
           "rtt0": {"<=": 15},
           "why": "As above."
+        }
+      }
+    },
+    "resending": {
+      "protocols": [
+        "mieru-udp"
+      ],
+      "metrics": {
+        "wire_overhead_down_pct": {
+          "rtt0": null,
+          "why": "mieru's UDP transport resends what it has not seen acknowledged, and on loopback its retransmission timer follows a round trip of microseconds, so any scheduling pause resends: from 7% to 150% of the payload across runs. That is not framing, so it is not judged; the 50 and 200 ms rates judge the transport."
+        },
+        "wire_overhead_up_pct": {
+          "rtt0": null,
+          "why": "As wire_overhead_down_pct."
         }
       }
     }
