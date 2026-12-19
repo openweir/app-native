@@ -1204,15 +1204,10 @@ dependencies = [
 name = "ffi"
 version = "0.1.0"
 dependencies = [
- "app",
  "async-trait",
- "backup",
  "client",
- "platform",
  "thiserror 2.0.21",
- "tokio",
  "uniffi",
- "url",
 ]
 
 [[package]]

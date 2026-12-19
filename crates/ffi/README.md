@@ -1,15 +1,14 @@
 # Native bindings
 
 `ffi` is a Rust dependency of `nsh-bindings`, not a second shared library.
-Call `open_app` before mounting the NSH UI. The first successful call installs
-the process-wide app; later calls return handles to that same app. Retain the
-observation while subscribed and dispatch UI updates onto the UI thread.
+It holds what a host supplies when the tunnel runs outside the app process: a
+tunnel controller and a message transport, which `PlatformBridge::backend`
+turns into the app's kernel backend. Supply both or neither.
 
 On Android, `android/runtime` (the `libnsh.so` the Kotlin host loads) supplies
 the VPN service controller and message transport as a pair and calls the host
-over JNI. On macOS supply the extension controller and
-transport together, or omit both to use the bundled manager with `apple-manager`.
-Timeouts are in milliseconds. Use `NotConnected` for an offline transport.
+over JNI. Timeouts are in milliseconds. Use `NotConnected` for an offline
+transport.
 
 From the repository root on macOS, generate both languages from a downstream
 library that calls the same native module registration function as NSH:

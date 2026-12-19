@@ -130,10 +130,6 @@ fn start(host: GlobalRef, directory: String, languages: &str) -> Result<(), Stri
     let bridge = ffi::PlatformBridge {
         tunnel: Some(host.clone()),
         transport: Some(host.clone()),
-        credentials: None,
-        icloud: None,
-        oauth: None,
-        ui_languages: languages.split(',').map(String::from).collect(),
     };
     let application = app::App::open(app::AppConfig {
         data_dir: directory.into(),
@@ -143,7 +139,7 @@ fn start(host: GlobalRef, directory: String, languages: &str) -> Result<(), Stri
         login_item: platform::autostart::system().into(),
         icloud: None,
         oauth: None,
-        ui_languages: bridge.ui_languages,
+        ui_languages: languages.split(',').map(String::from).collect(),
         launched_at_login: false,
         elevated_helper: None,
     })
