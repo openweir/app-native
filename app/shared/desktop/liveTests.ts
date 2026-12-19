@@ -335,6 +335,18 @@ export function liveTests(platform: Platform) {
     expect(app.texts().some(text => text.endsWith(" · Tokyo 01"))).toBe(true);
   });
 
+  test("live: 全局 on an automatic group that holds a group shows the node it ends on, never a group", async () => {
+    const app = await launch(platform, { nestedAuto: true });
+    await app.clock!.runFor(600);
+    await app.press("id:connect");
+    await app.clock!.runFor(1200);
+    await app.press("label:全局");
+    await app.clock!.runFor(1200);
+    expect(app.texts().some(text => text.endsWith(" · Singapore 01"))).toBe(true);
+    expect(app.count(`label:${homeStrings.zh.mapRegion("Singapore 01", "64 ms")}`)).toBe(1);
+    expect(app.texts().some(text => / · (Auto|Pick)$/.test(text))).toBe(false);
+  });
+
   test("live: 全局 first tests and picks the fastest node, then keeps the node chosen; the list counts its groups and nodes", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);

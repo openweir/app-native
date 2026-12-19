@@ -437,3 +437,31 @@ export async function withGlobalAuto(api: Api.OpenWeir) {
   api.Home.panel = async () => panel;
   api.Home.selectProxy = async (group, proxy) => { now.update(previous => ({ ...previous, [group]: proxy })); };
 }
+
+export async function withNestedAuto(api: Api.OpenWeir) {
+  const tunnel = await api.Tunnel.state();
+  const now = signal<Record<string, string>>({ GLOBAL: "Auto", Proxy: "Auto", Auto: "Pick", Pick: "Singapore 01" });
+  const delays = signal<Record<string, number>>({});
+  const node = (name: string, kind: string) =>
+    ({ name, kind, selected: false, delayMs: delays()[name] ?? null, testedAt: delays()[name] === undefined ? null : Date.now() });
+  const panel = computed<Api.HomePanel>(() => {
+    const { mode, phase } = tunnel();
+    const singapore = { code: "SG", nodes: [node("Singapore 01", "Snell")] };
+    const tokyo = { code: "JP", nodes: [node("Tokyo 01", "Vless")] };
+    const main = mode === "global"
+      ? { name: "GLOBAL", kind: "Selector", now: now().GLOBAL, selectable: true, autoMember: "Auto", regions: [singapore, tokyo], others: ["DIRECT", "Proxy", "Pick"], follow: null, applying: false }
+      : { name: "Proxy", kind: "Selector", now: now().Proxy, selectable: true, autoMember: "Auto", regions: [singapore, tokyo], others: ["Pick", "DIRECT"], follow: null, applying: false };
+    const groups = mode === "direct" ? [] : [main,
+      { name: "Auto", kind: "URLTest", now: now().Auto, selectable: false, regions: [tokyo], others: ["Pick"], follow: null, applying: false },
+      { name: "Pick", kind: "Selector", now: now().Pick, selectable: true, regions: [singapore, tokyo], others: [], follow: null, applying: false }];
+    return { source: phase === "connected" ? "kernel" : "configuration", mode, groups };
+  });
+  api.Home.panel = async () => panel;
+  api.Home.selectProxy = async (group, proxy) => { now.update(previous => ({ ...previous, [group]: proxy })); };
+  const measure = api.Home.testDelays.bind(api.Home);
+  api.Home.testDelays = async group => {
+    delays.set({ "Singapore 01": 64, "Tokyo 01": 147 });
+    now.update(previous => ({ ...previous, Auto: "Pick" }));
+    return measure(group);
+  };
+}
