@@ -155,6 +155,7 @@ export interface ProfileRow {
   notice?: string | null
   updateFailed: boolean
   droppedEdits?: number | null
+  meshSkipped?: string[]
 }
 
 export interface ProfilesView {

@@ -1,18 +1,18 @@
-import { signal, untracked, View } from "nsh";
+import { effect, signal, untracked, View } from "nsh";
 import { ActionRow, Badge, Button, FieldRow, Label, os, Page, Row, Section, SelectRow, SwitchRow } from "../../../ui/Desktop";
 import { Banner, BannerText, Checkbox } from "../../../ui/DesktopInputs";
 import { confirmAction } from "../../../ui/Feedback";
 import { groupName } from "../../fixtures/rules";
-import { blankNetwork, gateCountries, networkProblems, networkStore, supports, type Network, type NetworkDraft, type NetworkKind,
+import { blankNetwork, gateCountries, networkLabels as kindLabels, networkProblems, networkStore, supports, type Network, type NetworkDraft, type NetworkKind,
   type NetworkStatus, type TailscaleOptions, type VpnGate, type Warp, type WarpProtocol } from "../../state/networks";
 import { planStore } from "../../state/plans";
 import type { DesktopApp } from "../app";
 import { networkAction, takeNetworkAction } from "./live";
 import { card, crumbs, language, rowButton } from "./shared";
 import { networkWords as t } from "./strings";
+import { zh as home } from "../../zh";
 
-const kinds: NetworkKind[] = ["tailscale", "zerotier", "easytier"];
-const kindLabels: Record<NetworkKind, string> = { tailscale: "Tailscale", zerotier: "ZeroTier", easytier: "EasyTier" };
+const kinds = Object.keys(kindLabels) as NetworkKind[];
 const tones: Record<NetworkStatus, "ok" | "warn" | "info" | "idle"> = { online: "ok", waiting: "warn", connecting: "info", off: "idle" };
 const device = os === "windows" ? "desktop-win" : os === "linux" ? "linux-laptop" : "macbook";
 
@@ -26,8 +26,10 @@ export function NetworkSections(props: { app: DesktopApp }) {
     const network = networkOf(kind);
     return network ? statusLabel(network) : t.off;
   };
+  const dropped = () => networkStore.dropped().map(item => home.meshDropped(kindLabels[item.kind], item.name)).join(" ");
+  effect(() => { if (dropped()) untracked(networkStore.droppedSeen); });
   return <>
-    <Section title={t.networks}>
+    <Section title={t.networks} note={dropped() || undefined}>
       <Each of={kinds.filter(supports.network)}>{kind =>
         <Row id={`settings-network-${kind()}`} title={kindLabels[kind()]} icon={card("waypoints")} value={status(kind())} chevron
           onPress={() => nav.push(`network-${kind()}`)} />
@@ -55,7 +57,7 @@ function NetworkForm(props: { app: DesktopApp; kind: NetworkKind; id: string | n
   const network = () => props.id ? networkStore.find(props.id) : undefined;
   const draft = signal<NetworkDraft>(untracked(() => {
     const kept = network();
-    return kept ? { ...kept, tailscale: { ...kept.tailscale } } : { ...blankNetwork(props.kind, device), name: kindLabels[props.kind] };
+    return kept ? { ...kept, device: kept.device || device, tailscale: { ...kept.tailscale } } : { ...blankNetwork(props.kind, device), name: kindLabels[props.kind] };
   }));
   const tried = signal(false);
   const problems = () => networkProblems(draft(), name => networkStore.networks().some(item => item.name === name && item.id !== props.id));

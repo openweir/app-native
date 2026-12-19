@@ -54,6 +54,9 @@ export function SourcePage(props: { ui: SubscriptionsUi; id: string }) {
     <If when={detail()!.dropped}>
       <Banner id="source-dropped-edits" tone="info" title={home.droppedEdits(detail()!.dropped!)} />
     </If>
+    <If when={detail()!.mesh}>
+      <Banner id="source-mesh" tone="info"><BannerText>{detail()!.mesh!}</BannerText></Banner>
+    </If>
     <If when={detail()!.total}>
       <Section list id="source-usage">
         <Row title={words.usage} subtitle={[`${detail()!.used} / ${detail()!.total} GB`, detail()!.expires ? words.expiresOn(shortDate(detail()!.expires!)) : ""].filter(Boolean).join(" · ")}

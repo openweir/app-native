@@ -62,6 +62,21 @@ export function subscriptionsTests(platform: Platform) {
     expect(name(app, "id:source-external-1")).toContain("工作");
   });
 
+  test("subscriptions: a subscription's Tailscale, ZeroTier and EasyTier nodes are skipped with one notice each (D205)", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.keyboard.press(keys.link);
+    await app.waitFor("id:add-page");
+    await app.type("id:link-url", "https://work.example.com/s/mesh");
+    await app.press("id:import-link");
+    await app.waitFor("id:source-external-1");
+    await app.rightClick("id:source-external-1");
+    await app.chooseMenuItem("详细信息");
+    await app.waitFor("id:source-mesh");
+    const notice = "Tailscale、ZeroTier 和 EasyTier 只能在「组网」中添加，订阅里的这个节点已跳过";
+    expect(app.texts()).toContain(`家里 · ${notice}\n公司 · ${notice}`);
+  });
+
   test("subscriptions: 导入节点 recognises share links and saves them as a subscription", async () => {
     const app = await launch(platform);
     await show(app);
@@ -217,6 +232,14 @@ export function subscriptionsTests(platform: Platform) {
     await app.press(row);
     await app.waitUntil(() => app.value("id:node-server") === "hk-01.example.net");
     expect(app.count("id:restore-node")).toBe(0);
+  });
+
+  test("subscriptions: adding a node leaves out Tailscale, ZeroTier and EasyTier, which come in through 组网 (D205)", async () => {
+    const app = await launch(platform);
+    await show(app);
+    await app.press("id:add-subscription");
+    await app.waitFor("id:add-ss");
+    for (const kind of ["tailscale", "zerotier", "easytier"]) expect(app.count(`id:add-${kind}`)).toBe(0);
   });
 
   test("subscriptions: the node form keeps shared fields when the protocol changes, and checks the port", async () => {

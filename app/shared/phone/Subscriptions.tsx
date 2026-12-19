@@ -359,7 +359,7 @@ export function SourcePage(props: { id: string; back: () => void; bottom: number
             </View>
           </Group>
         </If>
-        <Group card class="mb-3" note={detail()!.dropped ? home.droppedEdits(detail()!.dropped!) : undefined}>
+        <Group card class="mb-3" note={[detail()!.dropped ? home.droppedEdits(detail()!.dropped!) : "", detail()!.mesh ?? ""].filter(Boolean).join("\n") || undefined}>
           <Cell title={words.source} note={detail()!.source} chevron={!!detail()!.sourcePress} onPress={detail()!.sourcePress}
             tile={<IconTile path={glyphs.link} tint={token("tile-blue")} size={tile} />}
             trailing={<If when={!detail()!.sourcePress && (detail()!.link || ((detail()!.failed || detail()!.broken) && row()))}>

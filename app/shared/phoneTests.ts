@@ -225,6 +225,25 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("id:expand-source:manual", { state: "gone" });
   });
 
+  test("Tailscale, ZeroTier and EasyTier are not offered as new nodes (D205)", async () => {
+    const app = await launch("zh-CN", { tab: 4 });
+    await app.press("id:add-subscription");
+    await app.waitFor("text:Trojan");
+    for (const protocol of ["Tailscale", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(false);
+  });
+
+  // A headless iOS run uncovers a row's swipe actions without letting a press reach them.
+  if (platform === "android") test("a subscription's Tailscale, ZeroTier and EasyTier nodes are skipped with one notice each (D205)", async () => {
+    const app = await launch("zh-CN", { tab: 4 });
+    await app.press("id:add-subscription");
+    await app.type("id:link-url", "https://work.example.com/s/mesh");
+    await app.press("id:import-link");
+    await app.waitFor("id:expand-source:external-1");
+    await app.drag("text:work.example.com >> nth=0", { x: -120 });
+    await app.press("label:work.example.com 详情");
+    await app.waitFor(`text:家里 · ${zh.meshNodeSkipped}\n公司 · ${zh.meshNodeSkipped}`);
+  });
+
   test("IPv6 is chosen from automatic, IPv4 only and prefer IPv6, each option saying what it does", async () => {
     const app = await launch("zh-CN", { tab: 5 });
     await app.press("text:IPv6");

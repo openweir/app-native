@@ -9,6 +9,7 @@ import { subscriptionStore } from "./subscriptions";
 import { accountStrings } from "../strings/account";
 import { bilingual } from "../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
+import { zh as home } from "../zh";
 
 const words = bilingual(subscriptionStrings);
 const t = bilingual(phoneSubscriptionStrings);
@@ -50,8 +51,9 @@ export interface Detail {
   used?: number; total?: number; usage?: string; expires?: string;
   source: string; sourcePress?: () => void; link?: () => Promise<string>;
   updated: string; updating: boolean; failed: boolean; broken: boolean; update?: () => void;
-  pool?: boolean; setPool?: (on: boolean) => void; scope: string; edit?: () => void; remove?: boolean; dropped?: number;
+  pool?: boolean; setPool?: (on: boolean) => void; scope: string; edit?: () => void; remove?: boolean; dropped?: number; mesh?: string;
 }
+
 
 export function sourceDetail(row: Source): Detail {
   const key = `source:${row.id}`;
@@ -64,6 +66,7 @@ export function sourceDetail(row: Source): Detail {
     updating: row.state === "updating", failed: row.state === "warning", broken: row.state === "broken",
     update: row.kind === "link" ? () => void subscriptionStore.update(row) : undefined,
     pool: row.inPool !== false, setPool: on => subscriptionStore.configure(row.id, { inPool: on }), scope: row.id, remove: true, dropped: row.droppedEdits,
+    mesh: row.mesh?.map(name => `${name} · ${home.meshNodeSkipped}`).join("\n"),
   };
 }
 

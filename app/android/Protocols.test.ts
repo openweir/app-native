@@ -55,7 +55,7 @@ test("every protocol's new node reads back the same, and a port edit changes onl
     const once = save(fresh);
     const back = load(once);
     same(save(back), once);
-    if (protocol.address !== false) same(save({ ...back, port: "444" }), { ...once, port: 444 });
+    same(save({ ...back, port: "444" }), { ...once, port: 444 });
   }
 });
 

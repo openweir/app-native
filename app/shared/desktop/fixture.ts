@@ -76,7 +76,8 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
       async login(name) { signedIn.set(true); return `https://login.example.org/${encodeURIComponent(name)}`; },
     },
   };
-  if (params.networks === true) await base.Settings.update({ networkSettings: JSON.stringify({ networks: [{ id: "network-1", kind: "tailscale", name: "家里", enabled: true }] }) });
+  if (params.networks === true || params.droppedMesh === true) await base.Settings.update({ networkSettings: JSON.stringify({
+    networks: [{ id: "network-1", kind: "tailscale", name: "家里", enabled: true }], ...params.droppedMesh === true && { dropped: [{ kind: "tailscale", name: "备用" }] } }) });
   if (params.regionGroups === true) withRegionGroups(api);
   if (params.globalAuto === true) await withGlobalAuto(api);
   if (params.nestedAuto === true) await withNestedAuto(api);

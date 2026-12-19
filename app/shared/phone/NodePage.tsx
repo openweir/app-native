@@ -92,12 +92,10 @@ export function NodePage(props: { server: Node | null; back: () => void; bottom:
           <If when={fromSubscription} else={<FieldCell label={zh.nameRow} value={draft().name} placeholder={zh.required} onChange={value => form.set({ name: value })} />}>
             <Cell title={zh.nameRow} value={draft().name} />
           </If>
-          <If when={form.addressed()}>
-            <FieldCell label={zh.serverRow} value={draft().server} placeholder={zh.serverHint} keyboardType="url" mono divider onChange={value => form.set({ server: value })} />
-            <FieldCell label={zh.portRow} value={draft().port} keyboardType="number-pad" mono divider onChange={value => form.set({ port: value })} />
-          </If>
+          <FieldCell label={zh.serverRow} value={draft().server} placeholder={zh.serverHint} keyboardType="url" mono divider onChange={value => form.set({ server: value })} />
+          <FieldCell label={zh.portRow} value={draft().port} keyboardType="number-pad" mono divider onChange={value => form.set({ port: value })} />
         </Group>
-        <If when={form.addressed() && !!draft().port && !form.portValid() && !!draft().name.trim() && !!draft().server.trim()}>
+        <If when={!!draft().port && !form.portValid() && !!draft().name.trim() && !!draft().server.trim()}>
           <Text class="text-destructive text-[13px] mx-8 -mt-5 mb-6">{zh.portInvalid}</Text>
         </If>
         <Each of={formSections}>{section => {

@@ -4,9 +4,10 @@ import { feel } from "../../ui/feel";
 import { groupName } from "../fixtures/rules";
 import { business, errorText } from "../live";
 import { planStore } from "../state/plans";
-import { blankNetwork, exitTargets, gateCountries, networkProblems, networkStore, supports, type GateAssign, type Network, type NetworkDraft, type NetworkKind,
+import { blankNetwork, exitTargets, gateCountries, networkLabels as kindLabels, networkProblems, networkStore, supports, type GateAssign, type Network, type NetworkDraft, type NetworkKind,
   type NetworkStatus, type TailscaleOptions, type VpnGate, type Warp, type WarpProtocol } from "../state/networks";
 import { bilingual, monthDay } from "../strings/feedback";
+import { zh as home } from "../zh";
 
 const t = bilingual({
   zh: {
@@ -99,8 +100,7 @@ const t = bilingual({
 });
 
 const android = platform.os === "android";
-const kinds: NetworkKind[] = ["tailscale", "zerotier", "easytier"];
-const kindLabels: Record<NetworkKind, string> = { tailscale: "Tailscale", zerotier: "ZeroTier", easytier: "EasyTier" };
+const kinds = Object.keys(kindLabels) as NetworkKind[];
 const tones: Record<NetworkStatus, ChipTone> = { online: "ok", waiting: "warn", connecting: "plain", off: "plain" };
 
 export type NetworkRoute = "network-tailscale" | "network-zerotier" | "network-easytier" | "exit-warp" | "exit-gate";
@@ -110,6 +110,7 @@ export const networkSummary = {
   exitsTitle: () => t.exits,
   kinds: () => kinds.filter(supports.network),
   label: (kind: NetworkKind) => kindLabels[kind],
+  dropped: () => networkStore.dropped().map(item => home.meshDropped(kindLabels[item.kind], item.name)).join(" "),
   status: (kind: NetworkKind) => {
     const network = networkStore.networks().find(item => item.kind === kind);
     return network ? statusLabel(network) : t.off;
@@ -141,8 +142,9 @@ export function NetworkPage(props: { kind: NetworkKind; back: () => void; bottom
 function NetworkForm(props: { id: string | null; kind: NetworkKind; back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const existing = untracked(() => props.id ? networkStore.find(props.id) : undefined);
   const live = () => props.id ? networkStore.find(props.id) : undefined;
-  const draft = signal<NetworkDraft>(existing ? { ...existing, tailscale: { ...existing.tailscale } }
-    : { ...blankNetwork(props.kind, platform.os === "ios" ? "iphone" : "android"), name: kindLabels[props.kind] });
+  const device = platform.os === "ios" ? "iphone" : "android";
+  const draft = signal<NetworkDraft>(existing ? { ...existing, device: existing.device || device, tailscale: { ...existing.tailscale } }
+    : { ...blankNetwork(props.kind, device), name: kindLabels[props.kind] });
   const joining = signal(false);
   const tried = signal(false);
   const asking = signal<"reset" | "remove" | null>(null);

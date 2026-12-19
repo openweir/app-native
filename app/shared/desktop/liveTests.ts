@@ -76,6 +76,16 @@ export function liveTests(platform: Platform) {
     expect(app.shows("id:network-address >> text:100.101.102.103")).toBe(true);
   });
 
+  test("live: a manual node of a kind 组网 already had is removed on upgrade, and 组网 says so (D205)", async () => {
+    const app = await launch(platform, { droppedMesh: true });
+    await app.clock!.runFor(600);
+    await app.press("label:设置 >> nth=0");
+    await app.clock!.runFor(400);
+    await app.press("label:连接");
+    expect(app.texts()).toContain(homeStrings.zh.meshDropped("Tailscale", "备用"));
+    expect(label(app, "id:settings-network-tailscale")).toBe("Tailscale，已停用");
+  });
+
   test("live: a network waiting for its sign-in offers it on its page, and goes online once signed in (D164)", async () => {
     const app = await launch(platform, { networks: true, meshLogin: true, connected: true });
     await app.clock!.runFor(600);

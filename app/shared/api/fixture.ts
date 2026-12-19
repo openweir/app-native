@@ -226,7 +226,11 @@ export function createFixture(): Api.OpenWeir {
     async removeManualNode(name) { changeManual(name); },
     async checkTemplate() { return "up to date"; },
     async view() { return profiles; },
-    async importUrl(url, name, auto, hours, inPool) { links.set(add("link", name || "Subscription", auto ?? true, hours ?? 24, inPool ?? true), url); },
+    async importUrl(url, name, auto, hours, inPool) {
+      const id = add("link", name || "Subscription", auto ?? true, hours ?? 24, inPool ?? true);
+      links.set(id, url);
+      if (url.endsWith("/mesh")) change(id, { meshSkipped: ["家里", "公司"] });
+    },
     async importFile(path) { add("file", path.split(/[\\/]/).pop() || "File"); },
     async importLinks(_text, name) { add("file", name); },
     async link(id) { return links.get(id) ?? null; },

@@ -5,6 +5,7 @@ import { businessHome } from "../home/business";
 import { samples } from "../samples";
 
 export type NetworkKind = "tailscale" | "zerotier" | "easytier";
+export const networkLabels: Record<NetworkKind, string> = { tailscale: "Tailscale", zerotier: "ZeroTier", easytier: "EasyTier" };
 export type NetworkStatus = "online" | "waiting" | "connecting" | "off";
 
 export interface TailscaleOptions {
@@ -30,6 +31,7 @@ export interface Network {
   address?: string; devices?: number;
 }
 export type NetworkDraft = Omit<Network, "id" | "enabled" | "status" | "address" | "devices">;
+export interface DroppedNode { kind: NetworkKind; name: string }
 
 export type WarpProtocol = "masque-h2" | "masque-h3" | "wireguard";
 export interface Warp { enabled: boolean; via: string; protocol: WarpProtocol; registered?: { date: string; device: string } }
@@ -99,7 +101,7 @@ const warpOff: Warp = { enabled: false, via: "Proxy", protocol: "masque-h2" };
 const gateOff: VpnGate = { enabled: false, via: "Proxy", count: 3, countries: ["JP", "KR"], assign: "site", servers: [] };
 
 type KeptNetwork = Omit<Network, "status" | "address" | "devices">;
-const kinds: NetworkKind[] = ["tailscale", "zerotier", "easytier"];
+const kinds = Object.keys(networkLabels) as NetworkKind[];
 const text = (value: unknown, fallback: string) => typeof value === "string" ? value : fallback;
 function restoredNetwork(value: unknown): KeptNetwork | null {
   if (!value || typeof value !== "object") return null;
@@ -113,6 +115,12 @@ function restoredNetwork(value: unknown): KeptNetwork | null {
     tailscale: { lowPower: typeof options.lowPower === "boolean" ? options.lowPower : tailscaleDefaults.lowPower,
       exitNode: text(options.exitNode, ""), alwaysDerp: options.alwaysDerp === true,
       acceptRoutes: typeof options.acceptRoutes === "boolean" ? options.acceptRoutes : tailscaleDefaults.acceptRoutes } };
+}
+function restoredDropped(value: unknown): DroppedNode[] {
+  return (Array.isArray(value) ? value : []).flatMap(item => {
+    const entry = item && typeof item === "object" ? item as Record<string, unknown> : {};
+    return kinds.includes(entry.kind as NetworkKind) && typeof entry.name === "string" ? [{ kind: entry.kind as NetworkKind, name: entry.name }] : [];
+  });
 }
 function restoredExit<T extends object>(off: T, value: unknown): T {
   if (!value || typeof value !== "object") return off;
@@ -142,6 +150,8 @@ export function createNetworks() {
   const gate = signal<VpnGate>({ ...gateOff, servers: samples ? pick(["JP", "KR"], 3) : [] });
   const refreshing = signal(false);
   const restored = signal(false);
+  const dropped = signal<DroppedNode[]>([]);
+  const droppedShown = signal(false);
   let made = 0;
   let ids = 0;
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -216,9 +226,12 @@ export function createNetworks() {
   const secretOf = (id: string) => `network.${id}.secret`;
   const secrets = secretKeeper(() => Object.fromEntries(networks().map(item => [secretOf(item.id), item.secret])));
   keepInSettings("networkSettings",
-    () => ({ networks: networks().map(({ status, address, devices, secret, ...kept }) => kept), warp: warp(), gate: gate() }),
+    () => ({ networks: networks().map(({ status, address, devices, secret, ...kept }) => kept), warp: warp(), gate: gate(),
+      ...droppedShown() || !dropped().length ? {} : { dropped: dropped() } }),
     stored => {
       const kept = (Array.isArray(stored.networks) ? stored.networks : []).map(restoredNetwork).filter((item): item is KeptNetwork => item !== null);
+      const left = restoredDropped(stored.dropped);
+      if (left.length) { dropped.set(left); droppedShown.set(false); }
       networks.set(kept.map(item => ({ ...item, status: item.enabled ? "connecting" : "off" })));
       warp.set(restoredExit(warpOff, stored.warp));
       gate.set(restoredExit(gateOff, stored.gate));
@@ -310,6 +323,8 @@ export function createNetworks() {
     },
     targets: () => [...networks().filter(item => supports.network(item.kind)).map(item => item.name),
       ...(warp().enabled ? [exitTargets.warp] : []), ...(gate().enabled && supports.gate() ? [exitTargets.gate] : [])],
+    dropped: () => dropped(),
+    droppedSeen: () => droppedShown.set(true),
     warp: () => warp(),
     setWarp(next: Omit<Warp, "registered">) {
       const old = warp();
@@ -336,6 +351,7 @@ export function createNetworks() {
       registration++; request++; refreshing.set(false);
       void business()?.Networks.forgetExits().catch(error => console.error(`exits: ${codeOf(error)}`));
       networks.set([]);
+      dropped.set([]);
       warp.set(warpOff);
       gate.set(gateOff);
     },

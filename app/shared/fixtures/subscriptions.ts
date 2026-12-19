@@ -18,6 +18,7 @@ export interface Source {
   updatedAt?: number;
   hours?: number;
   droppedEdits?: number;
+  mesh?: string[];
   state: "ready" | "updating" | "warning" | "broken";
 }
 

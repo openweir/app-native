@@ -1,6 +1,6 @@
 import { platform } from "nsh";
 
-const iosUnsupported = { protocols: ["openvpn", "zerotier", "easytier"], plugins: ["restls", "kcptun", "jls"] };
+const iosUnsupported = { protocols: ["openvpn"], plugins: ["restls", "kcptun", "jls"] };
 export const offered = (id: string, list: keyof typeof iosUnsupported = "protocols") => platform.os !== "ios" || !iosUnsupported[list].includes(id);
 
 export type Value = string | boolean;
@@ -26,7 +26,6 @@ export interface Protocol {
   id: string;
   label: string;
   fields: Field[];
-  address?: false;
 }
 
 export const fieldNames: Record<string, [string, string]> = {
@@ -78,11 +77,6 @@ export const fieldNames: Record<string, [string, string]> = {
   proto: ["传输协议", "Protocol"], ca: ["CA 证书", "CA certificate"], cert: ["客户端证书", "Client certificate"], "tls-auth": ["tls-auth 密钥", "tls-auth key"],
   "key-direction": ["密钥方向", "Key direction"], "tls-crypt": ["tls-crypt 密钥", "tls-crypt key"], "tls-crypt-v2": ["tls-crypt-v2 密钥", "tls-crypt-v2 key"],
   "data-ciphers": ["数据加密方式", "Data ciphers"], auth: ["HMAC 摘要", "HMAC digest"], "comp-lzo": ["LZO 压缩", "LZO compression"],
-  "auth-key": ["认证密钥", "Auth key"], hostname: ["设备名", "Device name"], "control-url": ["控制服务器", "Control server"],
-  "exit-node": ["出口节点", "Exit node"], "accept-routes": ["接受子网路由", "Accept subnet routes"], ephemeral: ["临时设备", "Ephemeral device"],
-  "identity-secret": ["身份私钥", "Identity secret"], planet: ["Planet 文件", "Planet file"], "network-name": ["网络名", "Network name"],
-  "network-secret": ["网络密钥", "Network secret"], peers: ["对等节点", "Peers"], ipv4: ["IPv4 地址", "IPv4 address"], dhcp: ["DHCP", "DHCP"],
-  "exit-nodes": ["出口节点", "Exit nodes"], "enable-encryption": ["加密", "Encryption"], "encryption-algorithm": ["加密算法", "Encryption algorithm"],
   forward: ["服务器指定目标", "Server picks the target"], ws: ["WebSocket", "WebSocket"], mux: ["多路复用", "Multiplexing"],
 };
 
@@ -421,36 +415,6 @@ const declared: Protocol[] = [
     { key: "mtu", kind: "number", section: "advanced" },
     { key: "dns", kind: "list", section: "advanced" },
   ] },
-  { id: "tailscale", label: "Tailscale", address: false, fields: [
-    { key: "auth-key", kind: "secret", section: "auth", required },
-    { key: "hostname", kind: "text", section: "auth" },
-    { key: "control-url", kind: "text", section: "transport" },
-    { key: "exit-node", kind: "text", section: "transport" },
-    { key: "accept-routes", kind: "toggle", section: "transport", initial: false },
-    { key: "ephemeral", kind: "toggle", section: "advanced", initial: false },
-    udp,
-  ] },
-  { id: "zerotier", label: "ZeroTier", address: false, fields: [
-    { key: "network", kind: "text", section: "auth", label: ["网络 ID", "Network ID"], required },
-    { key: "identity-secret", kind: "secret", section: "auth" },
-    { key: "planet", kind: "text", section: "transport" },
-    { key: "dns", kind: "list", section: "transport" },
-    { key: "mtu", kind: "number", section: "advanced" },
-    udp,
-  ] },
-  { id: "easytier", label: "EasyTier", address: false, fields: [
-    { key: "network-name", kind: "text", section: "auth", required },
-    { key: "network-secret", kind: "secret", section: "auth" },
-    { key: "peers", kind: "list", section: "transport", required },
-    { key: "dhcp", kind: "toggle", section: "transport", initial: true, missing: true },
-    { key: "ipv4", kind: "text", section: "transport", required: values => values.dhcp !== true, when: values => values.dhcp !== true },
-    { key: "hostname", kind: "text", section: "transport" },
-    { key: "exit-nodes", kind: "list", section: "transport" },
-    { key: "enable-encryption", kind: "toggle", section: "advanced", initial: true, missing: true },
-    { key: "encryption-algorithm", kind: "text", section: "advanced", when: values => values["enable-encryption"] === true },
-    { key: "mtu", kind: "number", section: "advanced" },
-    udp,
-  ] },
   { id: "gost-relay", label: "GOST Relay", fields: [
     { key: "username", kind: "text", section: "auth" },
     { key: "password", kind: "secret", section: "auth" },
@@ -463,7 +427,7 @@ const declared: Protocol[] = [
     udp,
   ] },
 ];
-export const protocols = declared.map(protocol => protocol.address === false ? protocol : { ...protocol, fields: [...protocol.fields, ipVersion] });
+export const protocols = declared.map(protocol => ({ ...protocol, fields: [...protocol.fields, ipVersion] }));
 
 export const protocolOf = (id: string): Protocol => protocols.find(protocol => protocol.id === id) ?? (id ? { id, label: id, fields: [] } : protocols[0]);
 export const visibleFields = (protocol: Protocol, values: Values) => protocol.fields.filter(field => !field.when || field.when(values));
@@ -523,10 +487,8 @@ export function documentOf(settings: NodeSettings) {
   const name = settings.name.trim();
   if (!saved || name !== String(saved.document.name ?? "").trim()) proxy.name = name;
   proxy.type = settings.protocol;
-  if (protocol.address !== false) {
-    if (!saved || settings.server !== saved.server) proxy.server = settings.server.trim();
-    if (!saved || settings.port !== saved.port) proxy.port = Number(settings.port);
-  }
+  if (!saved || settings.server !== saved.server) proxy.server = settings.server.trim();
+  if (!saved || settings.port !== saved.port) proxy.port = Number(settings.port);
   const before = saved ? visibleFields(protocol, saved.values) : [];
   const shown = visibleFields(protocol, settings.values);
   for (const field of protocol.fields) {

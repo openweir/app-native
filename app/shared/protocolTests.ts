@@ -59,11 +59,6 @@ const fixtures: Record<string, Proxy> = {
   openvpn: { ...login, ca: "fake\nca", cert: "fake\ncert", key: "fake\nkey", proto: "tcp", "tls-auth": "fake\nauth",
     "key-direction": "1", "tls-crypt": "fake\ncrypt", "tls-crypt-v2": "fake\nv2", cipher: "AES-256-GCM",
     "data-ciphers": ["AES-128-GCM", "AES-256-GCM"], auth: "SHA256", "comp-lzo": "no", mtu: 1350, dns },
-  tailscale: { "auth-key": "fake-auth", hostname: "fake-device", "control-url": "https://localhost", "exit-node": "127.0.0.1",
-    "accept-routes": true, ephemeral: true, udp: true },
-  zerotier: { network: "0000000000000001", "identity-secret": "fake-id", planet: "fake-planet", dns, mtu: 1390, udp: true },
-  easytier: { "network-name": "fake-net", "network-secret": "fake-secret", peers: ["tcp://127.0.0.1:8000", "udp://127.0.0.1:8001"],
-    dhcp: false, ipv4: "127.0.0.1", hostname: "fake-host", "exit-nodes": dns, "enable-encryption": true, "encryption-algorithm": "aes-gcm", mtu: 1340, udp: true },
   "gost-relay": { ...login, ...ws, forward: true, ws: true, mux: true, tls: true, sni: "localhost", "skip-cert-verify": true, "client-fingerprint": "chrome", udp: true },
 };
 
@@ -83,11 +78,8 @@ export function protocolTests(same: (actual: unknown, expected: unknown) => void
   for (const protocol of protocols) {
     test(`${protocol.id} keeps every imported and newly entered node field`, () => {
       const type = protocol.id;
-      const addressed = protocol.address !== false;
-      const address = addressed ? { server: "127.0.0.1", port: 8443, "ip-version": "ipv4" } : {};
-      const node: Proxy = { name: "fake", type, ...address, ...fixtures[type] };
-      const fresh: NodeSettings = { name: "fake", protocol: type, server: addressed ? "127.0.0.1" : "",
-        port: addressed ? "8443" : "", values: initialValues(protocol) };
+      const node: Proxy = { name: "fake", type, server: "127.0.0.1", port: 8443, "ip-version": "ipv4", ...fixtures[type] };
+      const fresh: NodeSettings = { name: "fake", protocol: type, server: "127.0.0.1", port: "8443", values: initialValues(protocol) };
       for (const field of protocol.fields) {
         const path = field.presence ?? field.key;
         const value = path.split(".").reduce<unknown>((parent, key) => (parent as Proxy)?.[key], node);

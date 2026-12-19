@@ -41,16 +41,15 @@ export function createNodeDraft(node: Node | null, profile: string, protocolId: 
   }).catch(failure => { if (alive) failed(failureText(failure)); });
 
   const protocol = () => protocolOf(draft().protocol);
-  const addressed = () => protocol().address !== false;
   const port = () => Number(draft().port);
   const portValid = () => Number.isInteger(port()) && port() >= 1 && port() <= 65535;
   const filled = () => visibleFields(protocol(), draft().values)
     .every(field => !isRequired(field, draft().values) || String(draft().values[field.key] ?? "").trim() !== "");
   const set = (patch: Partial<NodeSettings>) => draft.update(value => ({ ...value, ...patch }));
   return {
-    draft, loaded, protocol, addressed, portValid, set,
+    draft, loaded, protocol, portValid, set,
     fields: (section: Section) => visibleFields(protocol(), draft().values).filter(field => field.section === section),
-    valid: () => !!draft().name.trim() && (!addressed() || (!!draft().server.trim() && portValid())) && filled(),
+    valid: () => !!draft().name.trim() && !!draft().server.trim() && portValid() && filled(),
     changed: () => node === null || JSON.stringify(draft()) !== JSON.stringify(saved()),
     trimmed: (): NodeSettings => ({ ...draft(), name: draft().name.trim(), server: draft().server.trim() }),
     setValue(key: string, value: Value) {

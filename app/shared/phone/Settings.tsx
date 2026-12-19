@@ -1,5 +1,5 @@
 import { feel } from "../../ui/feel";
-import { Clipboard, host, platform, signal, Text, token, untracked, View } from "nsh";
+import { Clipboard, effect, host, platform, signal, Text, token, untracked, View } from "nsh";
 import { Glyph, Mark } from "../../ui/Controls";
 import { Feedback } from "../../ui/Feedback";
 import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Toggle, RadioMark, PageFoot } from "../../ui/Mobile";
@@ -151,6 +151,7 @@ export function PhoneSettings(props: {
   const reinstalling = signal(false);
   type Tint = "tile-blue" | "tile-indigo" | "tile-gray" | "tile-red" | "tile-green" | "tile-cyan" | "tile-orange";
   const networkTints: Record<NetworkKind, Tint> = { tailscale: "tile-indigo", zerotier: "tile-orange", easytier: "tile-green" };
+  effect(() => { if (networkSummary.dropped()) untracked(networkStore.droppedSeen); });
   const Entry = (row: { title: string; value?: string; route?: SettingsRoute; onPress?: () => void; path: string; tint: Tint; divider?: boolean }) =>
     <Cell testID={row.route} title={row.title} value={row.value} chevron divider={row.divider} onPress={row.onPress ?? (() => props.open(row.route!))}
       tile={<IconTile path={row.path} tint={token(row.tint)} />} />;
@@ -204,7 +205,7 @@ export function PhoneSettings(props: {
             options: ipStacks.map(id => ({ id, label: say(ipStackStrings[id].label), detail: say(ipStackStrings[id].note) })),
             choose: id => tunnelStore.set({ ipStack: id as IpStack }) })} />
       </Group>
-      <Group title={networkSummary.networksTitle()}>
+      <Group title={networkSummary.networksTitle()} note={networkSummary.dropped() || undefined}>
         <Each of={networkSummary.kinds()}>{(kind, index) =>
           <Entry title={networkSummary.label(kind())} value={networkSummary.status(kind())} route={`network-${kind()}`} path={glyphs.mesh}
             tint={networkTints[kind()]} divider={index() > 0} />

@@ -119,11 +119,9 @@ export function NodeForm(props: { ui: SubscriptionsUi; arg: string; parents: Cru
         }>
           <Row id="node-name" title={s.nodeName} value={draft().name} />
         </If>
-        <If when={form.addressed()}>
-          <FieldRow id="node-server" title={s.server} value={draft().server} placeholder={zh.serverHint} onChange={value => form.set({ server: value })} onSubmit={() => void save()} />
-          <FieldRow id="node-port" title={s.port} value={draft().port} onChange={value => form.set({ port: value })} onSubmit={() => void save()}
-            invalid={!!draft().port && !form.portValid()} error={!!draft().port && !form.portValid() ? s.badPort : undefined} />
-        </If>
+        <FieldRow id="node-server" title={s.server} value={draft().server} placeholder={zh.serverHint} onChange={value => form.set({ server: value })} onSubmit={() => void save()} />
+        <FieldRow id="node-port" title={s.port} value={draft().port} onChange={value => form.set({ port: value })} onSubmit={() => void save()}
+          invalid={!!draft().port && !form.portValid()} error={!!draft().port && !form.portValid() ? s.badPort : undefined} />
       </Section>
       <Each of={formSections}>{section => {
         const fields = () => form.fields(section().id);

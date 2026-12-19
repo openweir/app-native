@@ -38,6 +38,7 @@ export function sourceOf(row: Api.ProfileRow, updating: boolean): Source {
       ? `${gigabytes(usage.upload + usage.download)} / ${usage.total ? `${gigabytes(usage.total)} GB` : "∞"}` : undefined,
     expires: usage?.expire ? day(usage.expire) : undefined,
     updated: 0, updatedAt: row.updatedAt, hours: row.hours, droppedEdits: row.droppedEdits || undefined,
+    mesh: row.meshSkipped?.length ? row.meshSkipped : undefined,
     state: updating ? "updating" : broken.has(row.status) ? "broken" : row.updateFailed || row.status === "update_failed" ? "warning" : "ready",
   };
 }
@@ -140,7 +141,8 @@ export function createSubscriptions(initial = samples ? sources : []) {
     await wait();
     if (/\/(403|2b81d0)/.test(url)) throw new Error("forbidden");
     const preview = previewLink(url);
-    return add({ kind: "link", url, autoUpdate, inPool, hours, name: name || (preview ? "" : url.split("/")[2]), nameKey: preview?.nameKey, nodes: 24, usage: "38.2 / 200 GB", expires: "2026-12-31" });
+    const mesh = url.endsWith("/mesh") ? ["家里", "公司"] : undefined;
+    return add({ kind: "link", url, autoUpdate, inPool, hours, name: name || (preview ? "" : url.split("/")[2]), nameKey: preview?.nameKey, nodes: 24, usage: "38.2 / 200 GB", expires: "2026-12-31", mesh });
   }
   async function importText(text: string, name: string) {
     const nodes = inspectNodes(text).length;

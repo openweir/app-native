@@ -262,19 +262,21 @@ export function networkTests(platform: "ios" | "android") {
     expect(app.accessibility("label:默认 - 1，自定义 · 75 条规则，当前")?.selected).toBe(true);
   });
 
-  test("the node form lists every protocol; on iOS what its kernel lacks is left out (D105)", async () => {
+  test("the node form lists every protocol but the mesh networks; on iOS what its kernel lacks is left out (D105, D205)", async () => {
     const app = await launch({ tab: 4 });
     await settle(app, 300);
     await app.press("label:添加");
     await settle(app);
-    for (const protocol of ["OpenVPN", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(!ios);
+    expect(app.texts().includes("OpenVPN")).toBe(!ios);
+    for (const protocol of ["Tailscale", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(false);
     expect(app.texts()).toContain("Sudoku");
     expect(app.enabled("label:Shadowsocks")).toBe(true);
     await app.press("label:Shadowsocks");
     await settle(app);
     await app.press("label:协议");
     await settle(app);
-    for (const protocol of ["OpenVPN", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(!ios);
+    expect(app.texts().includes("OpenVPN")).toBe(!ios);
+    for (const protocol of ["Tailscale", "ZeroTier", "EasyTier"]) expect(app.texts().includes(protocol)).toBe(false);
     await app.back();
     await settle(app);
     await app.press("label:插件");
