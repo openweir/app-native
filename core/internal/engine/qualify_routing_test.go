@@ -393,10 +393,11 @@ func TestQualifySwitch(t *testing.T) {
 			a, stopA := qualifyListener(t, "a", &nodeTunnel{})
 			b, stopB := qualifyListener(t, "b", &nodeTunnel{})
 			port := porttest.Free(t)
+			name := "QUALIFY-" + kind
 			profile := qualifyProfile(t, port, map[string]any{
-				"proxies": []any{a, b}, "rules": []string{"MATCH,PROXY"},
+				"proxies": []any{a, b}, "rules": []string{"MATCH," + name},
 				"proxy-groups": []any{map[string]any{
-					"type": kind, "name": "PROXY", "proxies": []string{"a", "b"},
+					"type": kind, "name": name, "proxies": []string{"a", "b"},
 					"url": url, "lazy": false, "interval": int(interval / time.Second), "timeout": timeout.Milliseconds(),
 				}},
 			})
@@ -405,12 +406,12 @@ func TestQualifySwitch(t *testing.T) {
 				t.Fatal(err)
 			}
 			proxies := tunnel.Proxies()
-			if proxies["PROXY"] == nil || proxies["a"] == nil || proxies["b"] == nil {
+			if proxies[name] == nil || proxies["a"] == nil || proxies["b"] == nil {
 				t.Fatal("missing switch group or nodes")
 			}
-			group, ok := groupOf(proxies["PROXY"])
+			group, ok := groupOf(proxies[name])
 			if !ok {
-				t.Fatal("missing PROXY group")
+				t.Fatal("missing switch group")
 			}
 			if !eventually(func() bool {
 				for _, name := range []string{"a", "b"} {
