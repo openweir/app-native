@@ -1,6 +1,5 @@
 use super::*;
 use std::{sync::Mutex, time::Duration};
-use tokio::sync::mpsc;
 
 #[derive(Default)]
 struct Android(Mutex<Vec<&'static str>>);
@@ -49,10 +48,6 @@ impl Android {
         PlatformBridge {
             tunnel: Some(self.clone()),
             transport: Some(self.clone()),
-            credentials: None,
-            icloud: None,
-            oauth: None,
-            ui_languages: vec!["en".into()],
         }
     }
 }
@@ -102,84 +97,20 @@ async fn disconnected_android_is_stopped_and_empty() {
     );
 }
 
-struct Observer(mpsc::UnboundedSender<&'static str>);
-impl StateObserver for Observer {
-    fn tunnel(&self, state: TunnelState) {
-        assert_eq!(state.history.up.len(), 40);
-        let _ = self.0.send("state");
-    }
-    fn event(&self, event: AppEventFfi) {
-        if matches!(
-            event,
-            AppEventFfi::LinkReceived {
-                action: LinkActionFfi::Install { .. }
-            }
-        ) {
-            let _ = self.0.send("install");
-        }
-    }
-}
-
-#[tokio::test]
-async fn exports_share_the_app_and_observation_ends_on_drop() {
-    let dir = tempfile::tempdir().unwrap();
-    let android = Arc::new(Android::default());
-    let open = || {
-        open_app(
-            dir.path().to_str().unwrap().into(),
-            Platform::Android,
-            android.bridge(),
-        )
-        .unwrap()
-    };
-    let handle = open();
-    assert!(Arc::ptr_eq(&handle.app, &open().app));
-    assert!(Arc::ptr_eq(&handle.app, &app::App::global()));
-    handle.set_foreground(true);
-    assert_eq!(handle.tunnel_state().history.down.len(), 40);
-    let (send, mut receive) = mpsc::unbounded_channel();
-    let subscription = handle.observe(Arc::new(Observer(send)));
-    tokio::time::timeout(Duration::from_secs(5), async {
-        assert_eq!(receive.recv().await, Some("state"));
-        let url = "openweir://install-config?url=https%3A%2F%2Fexample.org%2Fsecret&name=test";
-        let action = handle.handle_link(url.into());
-        assert!(matches!(action, LinkActionFfi::Install { handle, name }
-            if !handle.contains("secret") && name == "test"));
-        let mut next = receive.recv().await;
-        while next == Some("state") {
-            next = receive.recv().await;
-        }
-        assert_eq!(next, Some("install"));
-        drop(subscription);
-        while receive.recv().await.is_some() {}
-    })
-    .await
-    .unwrap();
-    assert!(handle.set_mode(Mode::Direct).await.is_ok());
-    assert!(handle.connect().await.is_err());
-    assert!(handle.toggle().await.is_err());
-    handle.disconnect().await.unwrap();
-    handle.set_foreground(false);
-}
-
 #[test]
-fn a_refusal_keeps_its_message_and_values_across_the_bindings() {
-    let refusal = app::AppError {
+fn a_native_refusal_keeps_its_text_and_values() {
+    let args = HashMap::from([("limit".to_owned(), "512".to_owned())]);
+    let refusal = FfiError::Failed {
         code: "automatic_group_too_large".into(),
-        message: "An automatic group has 513 nodes.".into(),
+        detail: "An automatic group has 513 nodes.".into(),
         retryable: false,
         retry_after_s: None,
-        args: [("count", "513"), ("limit", "512")]
-            .map(|(name, value)| (name.to_owned(), value.to_owned()))
-            .into(),
+        args: args.clone(),
     };
-    let failure = AppFailure::from(refusal.clone());
-    assert_eq!(failure.message, refusal.message);
-    assert_eq!(failure.args, refusal.args.clone().into_iter().collect());
-    let client::TransportError::Failed(error) = FfiError::from(refusal.clone()).into() else {
+    let client::TransportError::Failed(error) = refusal.into() else {
         panic!("a refusal stays a failure");
     };
-    assert_eq!(error.code(), refusal.code);
-    assert_eq!(error.message, refusal.message);
-    assert_eq!(error.args, refusal.args);
+    assert_eq!(error.code(), "automatic_group_too_large");
+    assert_eq!(error.message, "An automatic group has 513 nodes.");
+    assert_eq!(error.args, args.into_iter().collect());
 }

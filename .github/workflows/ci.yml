@@ -159,7 +159,7 @@ jobs:
           mise exec -- cargo build -p nsh-bindings --example native --features foreign,apple-manager --locked
           nm -gU target/debug/examples/libnative.dylib > target/native-symbols.txt
           grep ' _openweir_native_registration_check$' target/native-symbols.txt
-          grep ' _uniffi_ffi_fn_func_open_app$' target/native-symbols.txt
+          grep ' _uniffi_ffi_fn_init_callback_vtable_foreigntunnelcontroller$' target/native-symbols.txt
           mise exec -- cargo run --manifest-path tools/bindgen/Cargo.toml --locked --target-dir target/bindgen -- \
             generate --library target/debug/examples/libnative.dylib --language swift --language kotlin --out-dir target/native --no-format
       - if: matrix.app == 'macos'

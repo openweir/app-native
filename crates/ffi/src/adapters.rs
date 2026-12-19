@@ -2,8 +2,6 @@ use super::*;
 use client::KernelBackend;
 #[cfg(feature = "foreign")]
 use foreign::{Controller, Transport};
-use platform::credentials::{CredentialError, CredentialStore, Secret, SystemCredentials};
-struct Vault(Arc<dyn ForeignCredentialStore>);
 
 impl PlatformBridge {
     pub fn backend(&self) -> Result<Option<Arc<dyn KernelBackend>>, FfiError> {
@@ -17,12 +15,6 @@ impl PlatformBridge {
             }
             (None, None) => Ok(None),
             _ => Err(FfiError::NotConfigured),
-        }
-    }
-    pub fn vault(&self) -> Arc<dyn CredentialStore> {
-        match &self.credentials {
-            Some(store) => Arc::new(Vault(store.clone())),
-            None => Arc::new(SystemCredentials),
         }
     }
 }
@@ -54,6 +46,20 @@ mod foreign {
                     retryable,
                     args: args.into_iter().collect(),
                 }),
+            }
+        }
+    }
+
+    impl From<TunnelStatus> for client::TunnelStatus {
+        fn from(status: TunnelStatus) -> Self {
+            match status {
+                TunnelStatus::NotConfigured => Self::NotConfigured,
+                TunnelStatus::Invalid => Self::Invalid,
+                TunnelStatus::Disconnected => Self::Disconnected,
+                TunnelStatus::Connecting => Self::Connecting,
+                TunnelStatus::Connected => Self::Connected,
+                TunnelStatus::Reasserting => Self::Reasserting,
+                TunnelStatus::Disconnecting => Self::Disconnecting,
             }
         }
     }
@@ -97,30 +103,5 @@ mod foreign {
         async fn deactivate(&self, limit: Duration) -> Result<(), TransportError> {
             Ok(self.0.deactivate(millis(limit)).await?)
         }
-    }
-}
-
-fn credential_error(error: FfiError) -> CredentialError {
-    match error.code() {
-        "credentials_denied" => CredentialError::Denied,
-        "credentials_unavailable" => CredentialError::Unavailable,
-        _ => CredentialError::Failed("credentials_failed".into()),
-    }
-}
-impl CredentialStore for Vault {
-    fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError> {
-        Ok(self
-            .0
-            .read(key.into())
-            .map_err(credential_error)?
-            .map(Secret::new))
-    }
-    fn write(&self, key: &str, value: &str) -> Result<(), CredentialError> {
-        self.0
-            .write(key.into(), value.into())
-            .map_err(credential_error)
-    }
-    fn delete(&self, key: &str) -> Result<(), CredentialError> {
-        self.0.delete(key.into()).map_err(credential_error)
     }
 }
