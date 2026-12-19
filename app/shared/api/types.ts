@@ -468,6 +468,7 @@ export interface Profiles {
   importUrl(url: string, name?: string | null, autoUpdate?: boolean | null, hours?: number | null, inPool?: boolean | null): Promise<void>
   importFile(path: string): Promise<void>
   importLinks(text: string, name: string): Promise<void>
+  link(id: string): Promise<string | null>
   edit(id: string, edit: ProfileEdit): Promise<void>
   update(id: string): Promise<void>
   activate(id: string): Promise<void>

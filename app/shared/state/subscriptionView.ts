@@ -48,7 +48,7 @@ export function regionSummary(list: Node[], count: number) {
 export interface Detail {
   title: string; key: string; nodes: number; list: Node[];
   used?: number; total?: number; usage?: string; expires?: string;
-  source: string; sourcePress?: () => void; url?: string;
+  source: string; sourcePress?: () => void; link?: () => Promise<string>;
   updated: string; updating: boolean; failed: boolean; broken: boolean; update?: () => void;
   pool?: boolean; setPool?: (on: boolean) => void; scope: string; edit?: () => void; remove?: boolean; dropped?: number;
 }
@@ -59,7 +59,7 @@ export function sourceDetail(row: Source): Detail {
   return {
     title: sourceTitle(row), key, nodes: row.nodes, list: nodesOf(key, row.nodes),
     used: Number.isFinite(used) ? used : undefined, total: Number.isFinite(total) && total > 0 ? total : undefined, usage: row.usage, expires: row.expires,
-    source: row.kind === "file" ? words.localFile : sourceHost(row), url: row.url,
+    source: row.kind === "file" ? words.localFile : sourceHost(row), link: row.kind === "link" ? () => subscriptionStore.link(row.id) : undefined,
     updated: row.state === "updating" ? words.updatingRow : row.updatedAt ? ago(row.updatedAt) : row.updated < 0 ? t.whenNow : t.when[row.updated] ?? "",
     updating: row.state === "updating", failed: row.state === "warning", broken: row.state === "broken",
     update: row.kind === "link" ? () => void subscriptionStore.update(row) : undefined,
@@ -74,7 +74,7 @@ export function planDetail(item: Profile, open: (host: string) => void): Detail 
   return {
     title: item.title, key: item.key, nodes: item.nodes ?? plan.nodes, list: nodesOf(item.key, item.nodes ?? plan.nodes),
     used: plan.total ? plan.used : undefined, total: plan.total || undefined, usage: plan.total ? `${gb(plan.used)} / ${gb(plan.total)} GB` : undefined, expires: plan.expires,
-    source: `${account.provider.name} · ${account.email}`, sourcePress: () => open(account.provider.host), url: plan.url,
+    source: `${account.provider.name} · ${account.email}`, sourcePress: () => open(account.provider.host), link: plan.url ? async () => plan.url! : undefined,
     updated: plan.updating ? words.updatingRow : plan.updatedAt ? ago(plan.updatedAt) : t.when[0],
     updating: !!plan.updating, failed: !!plan.updateFailed, broken: false,
     update: () => void accountStore.updatePlan(account.provider.host, plan.id), scope: item.key,

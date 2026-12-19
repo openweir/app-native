@@ -63,8 +63,8 @@ export function SourcePage(props: { ui: SubscriptionsUi; id: string }) {
     <Section list id="source-facts">
       <Row id="source-origin" title={words.source} subtitle={detail()!.source} icon="link"
         onPress={detail()!.sourcePress} chevron={!!detail()!.sourcePress}>
-        <If when={(detail()!.failed || detail()!.broken) && row()?.url !== undefined} else={
-          <If when={detail()!.url}><Button id="source-copy" label={words.copyShort} variant="ghost" size="small" onPress={() => void ui.copy(detail()!.url!)} /></If>
+        <If when={(detail()!.failed || detail()!.broken) && row()?.kind === "link"} else={
+          <If when={detail()!.link}><Button id="source-copy" label={words.copyShort} variant="ghost" size="small" onPress={() => void ui.copy(detail()!.link!())} /></If>
         }>
           <Button id="source-edit-link" label={words.editShort} variant="ghost" size="small" onPress={edit} />
         </If>

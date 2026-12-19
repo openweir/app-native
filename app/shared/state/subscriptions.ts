@@ -47,7 +47,9 @@ export const profileView = watched(api => api.Profiles.view(), { rows: [], activ
 export function createSubscriptions(initial = samples ? sources : []) {
   const sampleRows = signal(initial);
   const updating = signal<string[]>([]);
-  const liveRows = computed(() => profileView().rows.filter(row => row.kind !== "provider").map(row => sourceOf(row, updating().includes(row.id))));
+  const links = signal<Record<string, string>>({});
+  const liveRows = computed(() => profileView().rows.filter(row => row.kind !== "provider")
+    .map(row => ({ ...sourceOf(row, updating().includes(row.id)), url: links()[row.id] })));
   const rows = Object.assign(() => business() ? liveRows() : sampleRows(), { update: sampleRows.update });
   let next = 0;
   const wait = () => new Promise<void>(resolve => setTimeout(resolve, 450));
@@ -178,8 +180,16 @@ export function createSubscriptions(initial = samples ? sources : []) {
     if (!name) throw new Error("required");
     if (url !== undefined) validate(url);
     const api = business();
-    if (api) return call(() => api.Profiles.edit(id, { name, url: url ?? null }));
+    if (api) return call(() => api.Profiles.edit(id, { name, url: url ?? null }))
+      .then(() => { if (url !== undefined) links.update(all => ({ ...all, [id]: url })); });
     patch(id, url === undefined ? { name } : { name, url });
+  }
+  async function link(id: string) {
+    const api = business();
+    if (!api) return rows().find(row => row.id === id)?.url ?? "";
+    const url = await api.Profiles.link(id) ?? "";
+    links.update(all => ({ ...all, [id]: url }));
+    return url;
   }
   async function test(id: string) {
     const api = business();
@@ -204,8 +214,9 @@ export function createSubscriptions(initial = samples ? sources : []) {
     else if (row.url.includes("/503")) patch(row.id, { state: "warning" });
     else patch(row.id, { state: "ready", updated: -1 });
   }
-  async function copy(url: string) {
-    if (await Clipboard.writeText(url) === "failed") throw new Error("clipboard");
+  async function copy(url: string | Promise<string>) {
+    const text = await url;
+    if (!text || await Clipboard.writeText(text) === "failed") throw new Error("clipboard");
   }
   return { listSubscriptions: () => rows(), addManualNode, test,
     manualNodes: manualList,
@@ -216,7 +227,7 @@ export function createSubscriptions(initial = samples ? sources : []) {
       if (api) return settingsFromDocument(await call(() => api.Profiles.node(id, node.name)));
       const kept = id === "manual" ? sampleManual().find(item => item.node.name === node.name)?.settings : sampleEdits()[id]?.[node.name];
       return kept ?? sampleSettings(node);
-    }, importFromLink, importFile, importFileText, importText, edit, update, copy,
+    }, importFromLink, importFile, importFileText, importText, edit, link, update, copy,
     async editNode(id: string, name: string, settings: NodeSettings) {
       if (id === "manual") checkName(settings.name, name);
       else if (settings.name.trim() !== name.trim()) throw new Error("invalid");

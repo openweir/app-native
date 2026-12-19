@@ -115,8 +115,11 @@ export function createFixture(): Api.OpenWeir {
     if (!items.some(item => item.id === active)) active = items[0]?.id ?? null;
     profiles.set({ active, rows: items.map(item => ({ ...item, active: item.id === active })) });
   }
+  const links = new Map<string, string>();
   function add(kind: Api.ProfileKind, name: string, autoUpdate = false, hours = 24, inPool = true) {
-    publish([...profiles().rows, { ...sample, providerId: null, remoteId: null, id: String(nextId++), name, kind, autoUpdate, hours, inPool, usage: null, condition: null }]);
+    const id = String(nextId++);
+    publish([...profiles().rows, { ...sample, providerId: null, remoteId: null, id, name, kind, autoUpdate, hours, inPool, usage: null, condition: null }]);
+    return id;
   }
   function change(id: string, patch: Partial<Api.ProfileRow>) {
     publish(profiles().rows.map(row => row.id === id ? { ...row, ...patch } : row));
@@ -223,10 +226,12 @@ export function createFixture(): Api.OpenWeir {
     async removeManualNode(name) { changeManual(name); },
     async checkTemplate() { return "up to date"; },
     async view() { return profiles; },
-    async importUrl(_url, name, auto, hours, inPool) { add("link", name || "Subscription", auto ?? true, hours ?? 24, inPool ?? true); },
+    async importUrl(url, name, auto, hours, inPool) { links.set(add("link", name || "Subscription", auto ?? true, hours ?? 24, inPool ?? true), url); },
     async importFile(path) { add("file", path.split(/[\\/]/).pop() || "File"); },
     async importLinks(_text, name) { add("file", name); },
-    async edit(id, { name, autoUpdate, hours }) {
+    async link(id) { return links.get(id) ?? null; },
+    async edit(id, { name, url, autoUpdate, hours }) {
+      if (url != null && links.has(id)) links.set(id, url);
       change(id, { ...(name != null && { name }), ...(autoUpdate != null && { autoUpdate }), ...(hours != null && { hours }) });
     },
     async update(id) { change(id, { updatedAt: now(), updateFailed: false }); },

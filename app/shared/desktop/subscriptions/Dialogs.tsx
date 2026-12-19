@@ -61,6 +61,7 @@ function EditDialog(props: { ui: SubscriptionsUi }) {
   const ui = props.ui;
   const name = signal("");
   const url = signal("");
+  const original = signal("");
   const nameError = signal("");
   const urlError = signal("");
   const target = () => ui.editDialog();
@@ -74,17 +75,23 @@ function EditDialog(props: { ui: SubscriptionsUi }) {
     if (!target()) return;
     untracked(() => batch(() => {
       name.set(source() ? sourceName(source()!) : plan() ? planName(plan()!) : "");
-      url.set(source()?.url ?? "");
+      url.set(source()?.url ?? ""); original.set(url());
       nameError.set(""); urlError.set("");
     }));
+    const value = untracked(target);
+    if (value?.kind === "source" && untracked(source)?.kind === "link") void subscriptionStore.link(value.id).then(link => {
+      if (ui.editDialog() !== value) return;
+      if (url() === original()) url.set(link);
+      original.set(link);
+    });
   });
-  function submit() {
+  async function submit() {
     const value = target();
     if (!value) return;
     nameError.set(""); urlError.set("");
     if (!name().trim()) { nameError.set(s.required); return; }
     try {
-      if (value.kind === "source") subscriptionStore.edit(value.id, name().trim(), source()?.url === undefined ? undefined : url().trim());
+      if (value.kind === "source") await subscriptionStore.edit(value.id, name().trim(), source()?.kind === "link" && url().trim() !== original() ? url().trim() : undefined);
       else accountStore.editSource(value.host, value.id, { localName: name().trim() });
       ui.editDialog.set(null);
     } catch (failure) {
@@ -96,9 +103,9 @@ function EditDialog(props: { ui: SubscriptionsUi }) {
     <Field label={s.nameLabel} error={nameError()}>
       <TextField id="edit-name" label={s.nameLabel} value={name()} invalid={!!nameError()} onChange={value => { name.set(value); nameError.set(""); }} onSubmit={submit} />
     </Field>
-    <If when={source()?.url !== undefined}>
-      <Field label={s.address} help={s.hint} error={urlError()}>
-        <TextField id="edit-url" label={s.address} value={url()} invalid={!!urlError()} onChange={value => { url.set(value); urlError.set(""); }} onSubmit={submit} />
+    <If when={source()?.kind === "link"}>
+      <Field label={s.address} error={urlError()}>
+        <TextField id="edit-url" label={s.address} value={url()} invalid={!!urlError()} onChange={value => { url.set(value); urlError.set(""); }} onSubmit={() => void submit()} />
       </Field>
     </If>
   </FormDialog>;

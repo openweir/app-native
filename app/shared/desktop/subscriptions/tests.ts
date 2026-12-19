@@ -75,7 +75,7 @@ export function subscriptionsTests(platform: Platform) {
     expect(name(app, "id:source-external-1")).toContain("导入的节点");
   });
 
-  test("subscriptions: 编辑名称和地址… from a row's menu renames it", async () => {
+  test("subscriptions: 编辑名称和地址… from a row's menu renames it and changes its address", async () => {
     const app = await launch(platform);
     await show(app);
     await app.rightClick("id:source-main");
@@ -89,6 +89,15 @@ export function subscriptionsTests(platform: Platform) {
     await app.press("id:dialog-submit");
     await app.waitFor("id:edit-dialog", { state: "gone" });
     expect(name(app, "id:source-main")).toContain("工作订阅");
+    await app.rightClick("id:source-main");
+    await app.chooseMenuItem("编辑名称和地址…");
+    await app.clear("id:edit-url");
+    await app.type("id:edit-url", "https://sub.example.com/s/next");
+    await app.press("id:dialog-submit");
+    await app.waitFor("id:edit-dialog", { state: "gone" });
+    await app.rightClick("id:source-main");
+    await app.chooseMenuItem("编辑名称和地址…");
+    await app.waitUntil(() => app.value("id:edit-url") === "https://sub.example.com/s/next");
   });
 
   test("subscriptions: a row's right-click menu lists its actions, switches the pool and copies the link", async () => {
