@@ -4,6 +4,7 @@ import type { TileColor } from "../ui/Tile";
 import { nodes } from "./fixtures/home";
 import { groupName } from "./fixtures/rules";
 import { nodeLabel } from "./home/label";
+import { quickest } from "./home/latency";
 import { isAutomatic, kindName } from "./home/layout";
 import type { HomeState } from "./state";
 import { planStore, type Group, type Plan, type Rule } from "./state/plans";
@@ -145,7 +146,7 @@ export function groupUse(name: string): { kind?: string; detail: string; latency
 
 function sampleLeaf(group: Group, depth: number): { name: string; latency?: number | null } {
   if (group.type !== "select") {
-    const fastest = [...nodes].sort((a, b) => (a.latency ?? Infinity) - (b.latency ?? Infinity))[0];
+    const fastest = quickest(nodes) ?? nodes[0];
     return { name: nodeLabel(fastest.name), latency: fastest.latency };
   }
   const first = group.options[0];

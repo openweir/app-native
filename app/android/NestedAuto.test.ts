@@ -16,7 +16,7 @@ test("global mode on an automatic group keeps that choice and shows the node it 
   for (let waited = 0; waited < 10; waited++) await settle();
   expect(global()?.now).toBe("Auto");
   expect(global()?.node?.name).toBe("Singapore 01");
-  expect(global()?.node?.latency).toBe(null);
+  expect(global()?.node?.latency).toBe(undefined);
   expect(global()?.node?.region.point.length).toBe(2);
 
   await api.Home.selectProxy("Auto", "");

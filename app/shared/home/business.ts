@@ -1,6 +1,7 @@
 import { computed, effect, lifecycle, signal, untracked } from "nsh";
 import type * as Api from "../api/types";
 import type { Node, Region } from "../fixtures/home";
+import { quickest } from "./latency";
 import { mapPoint } from "../geo";
 import { business, codeOf, errorText, size, watched } from "../live";
 import { exitPlace } from "../state/place";
@@ -93,7 +94,7 @@ export function createBusinessHome() {
     const views = raw.map(group => {
       const regions = group.regions.map(row => {
         const region = regionOf(row.code);
-        const nodes = row.nodes.map(item => ({ region, name: item.name, protocol: item.kind, latency: item.delayMs ?? null, testedAt: item.testedAt ?? null }));
+        const nodes = row.nodes.map(item => ({ region, name: item.name, protocol: item.kind, latency: item.delayMs == null ? undefined : item.delayMs > 0 ? item.delayMs : null, testedAt: item.testedAt ?? null }));
         return { region, nodes, via: null as string | null, own: true };
       });
       const others = group.autoMember ? [group.autoMember, ...group.others] : group.others;
@@ -279,8 +280,7 @@ export function createBusinessHome() {
     catch (error) { settle(group, pick); throw error; }
   }
   const select = (group: string, proxy: string) => pickFor(group, { member: proxy }, () => business()?.Home.selectProxy(group, proxy));
-  const fastestOf = (members: Node[]) => members.reduce<Node | null>((found, item) =>
-    item.latency != null && (found?.latency == null || item.latency < found.latency) ? item : found, null) ?? members[0] ?? null;
+  const fastestOf = (members: Node[]) => quickest(members) ?? members.find(item => item.latency !== null) ?? members[0] ?? null;
   async function chooseRegion(group: LiveGroup, row: LiveRegion) {
     if (row.via) return select(group.name, row.via);
     const code = row.region.code;
@@ -297,7 +297,7 @@ export function createBusinessHome() {
   const onGroup = (group: LiveGroup) => groups().some(item => item.name === group.now) || group.regions.some(row => row.via === group.now);
   const unsettled = (group: LiveGroup) => group.selectable && !group.node && !onGroup(group);
   async function chooseFastestGlobal() {
-    if (!globalNodes().some(item => item.latency != null)) await testDelays(GLOBAL);
+    if (!quickest(globalNodes())) await testDelays(GLOBAL);
     const group = globalGroup();
     const fastest = fastestOf(globalNodes());
     if (mode() !== "global" || !group || !unsettled(group) || !fastest) return;

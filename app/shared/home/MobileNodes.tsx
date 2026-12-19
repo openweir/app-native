@@ -10,14 +10,11 @@ import { nodeSummary } from "./summary";
 import type { HomeState } from "../state";
 import { zh } from "../zh";
 import { nodeLabel } from "./label";
+import { bestDelay } from "./latency";
 
 const android = platform.os === "android";
-const best = (members: Node[]) => {
-  const known = members.map(server => server.latency).filter((value): value is number => value != null);
-  return known.length ? Math.min(...known) : null;
-};
 const ordered = [...regions].sort((a, b) =>
-  (best(nodes.filter(server => server.region === a)) ?? Infinity) - (best(nodes.filter(server => server.region === b)) ?? Infinity));
+  (bestDelay(nodes.filter(server => server.region === a)) ?? Infinity) - (bestDelay(nodes.filter(server => server.region === b)) ?? Infinity));
 const sourceOf = new Map<Node, string>();
 function pool(): Node[] {
   const used = usedProfiles();
@@ -233,7 +230,7 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
               <CardRow flat title={region().name} leading={<Flag code={region().code} size={22} ring={token("flag-ring")} />}
                 detail={zh.count(rows().length)}
                 chosen={chosen()} chosenLabel={zh.inUse} disabled={readOnly} onPress={pick(() => home.chooseRegion(region().index, group))}
-                trailing={<Latency value={best(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
+                trailing={<Latency value={bestDelay(rows())} timeout={zh.timeout} measuring={rows().some(pending) ? zh.measuring : undefined} size={12} />} />
               <Each of={rows()}>{server => nodeRow(server(), false)}</Each>
             </If>
           </Group>

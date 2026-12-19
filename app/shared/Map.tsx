@@ -15,7 +15,7 @@ export interface MapRoom { left: number; top: number; right: number; bottom: num
 let parsedLand: Path2D[] | undefined;
 const landShapes = () => parsedLand ??= land.map(data => new Path2D(data));
 
-export const latencyTone = (value: number | null) => value === null || value > 300 ? "destructive" : value >= 100 ? "warning" : "success";
+export const latencyTone = (value: number | null | undefined) => value === null || (value ?? 0) > 300 ? "destructive" : (value ?? 0) >= 100 ? "warning" : "success";
 export const latencyText = (value: number | null | undefined) => value === undefined ? "" : value === null ? zh.timeout : `${value} ms`;
 
 export function exitTag(home: HomeState, region: Region): { name: string; latency: number | null | undefined } {
@@ -191,7 +191,7 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
         context.font = plain;
         const dotWidth = delay ? context.measureText(" · ").width : 0;
         const delayWidth = delay ? context.measureText(delay).width : 0;
-        return { name, nameWidth, delay, dotWidth, latency: tag.latency ?? null, width: pad * 2 + nameWidth + dotWidth + delayWidth };
+        return { name, nameWidth, delay, dotWidth, latency: tag.latency, width: pad * 2 + nameWidth + dotWidth + delayWidth };
       });
       const boxes = placeTags(tags.map((tag, index) => ({ dot: index, width: tag.width, height })), dots, area);
       const fade = (at: AnimatedNode, low: number, high: number) =>

@@ -12,14 +12,10 @@ import { say } from "../strings/feedback";
 import { zh } from "../zh";
 import { OTHER_REGION, type LiveGroup, type LiveRegion } from "./business";
 import { nodeLabel } from "./label";
+import { bestDelay } from "./latency";
 import { groupLayout, isAutomatic, kindName, leadRegion, lone } from "./layout";
 import { hasProfile } from "./profiles";
 import { nodeSummary } from "./summary";
-
-const best = (members: Node[]) => {
-  const known = members.map(server => server.latency).filter((value): value is number => value !== null);
-  return known.length ? Math.min(...known) : null;
-};
 
 function MeasureButton(props: { home: HomeState; available: boolean }) {
   const spin = createMotion();
@@ -190,7 +186,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
     home.chooseLoneIn(current, row).catch(error => failed.set(errorText(error)));
   };
   const member = (name: string) => home.groups().find(item => item.name === name);
-  const latency = (value: number | null | undefined) => <Latency value={value ?? null} timeout={zh.timeout} size={12} />;
+  const latency = (value: number | null | undefined) => <Latency value={value} timeout={zh.timeout} size={12} />;
   const nodeRow = (row: LiveRegion, server: Node, divider: boolean) => {
     const alone = lone(row);
     const chosen = () => alone ? !!group() && home.loneChosenIn(group()!, row) : settled() && group()?.now === server.name;
@@ -229,7 +225,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
                 label={`${item().row.region.name}，${regionDetail(item().row, item().nodes.length)}`}
                 leading={item().row.own ? <Disclose open={isOpen(item().row)} name={item().row.region.name} onPress={() => toggle(item().row)} /> : <Icon path={glyphs.gauge} />}
                 chosen={chosenRow(item().row)} disabled={!group()?.selectable} onPress={() => chooseRegion(item().row)}
-                trailing={latency(best(item().nodes))} />
+                trailing={latency(bestDelay(item().nodes))} />
               <If when={isOpen(item().row)}>
                 <Each of={item().nodes} key={server => server.name}>{server => nodeRow(item().row, server(), true)}</Each>
               </If>

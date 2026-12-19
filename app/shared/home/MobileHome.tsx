@@ -16,6 +16,7 @@ import { currentFirst, exitTag, FIT_FLOOR, FRAMING_MS, IDLE_MS, latencyText, lat
 import { strip, StripMap, tile, world } from "./StripMap";
 import { contentEdges, firstRow } from "../../ui/span";
 import { nodeLabel } from "./label";
+import { quickest } from "./latency";
 
 export interface MobileHomeProps {
   home: HomeState;
@@ -141,9 +142,8 @@ export function MobileHome(props: MobileHomeProps) {
   const row = () => android && height() > 0 && height() < 480 && cardWidth() >= 340;
   const toneName = () => on() && direct() ? "info" : tones[phase()];
   const tone = () => token(toneName()).slice(0, 7);
-  const fallback = () => home.nodes().find(server => server.latency !== null && server.name !== home.node().name) ?? home.nodes()[0];
-  const labelled = () => [...home.nodes()].filter(server => server.latency !== null && server.region !== home.node().region)
-    .sort((a, b) => a.latency! - b.latency!)[0]?.region ?? home.nodes()[0]?.region;
+  const fallback = () => quickest(home.nodes().filter(server => server.name !== home.node().name)) ?? home.nodes()[0];
+  const labelled = () => quickest(home.nodes().filter(server => server.region !== home.node().region))?.region ?? home.nodes()[0]?.region;
   const named = (): Region[] => (lit().length ? lit() : [labelled()]).filter(region => region?.point.length);
   const widths = signal<Record<number, number>>({});
   const tagged = computed(() => {
@@ -233,7 +233,7 @@ export function MobileHome(props: MobileHomeProps) {
           <Text class="text-foreground text-[12px] font-semibold">{tag().name}</Text>
           <If when={delay()}>
             <Text class="text-muted-foreground text-[12px]">·</Text>
-            <Text class="text-[12px] font-medium" style={{ color: token(latencyTone(tag().latency ?? null)) }}>{delay()}</Text>
+            <Text class="text-[12px] font-medium" style={{ color: token(latencyTone(tag().latency)) }}>{delay()}</Text>
           </If>
         </Button>;
       }}</Each>
@@ -318,7 +318,7 @@ function ConnectionCard(props: MobileHomeProps & { fallback: Node | undefined; r
         <View class="flex-row gap-2.5">
           <CardAction class="w-28" variant="tinted" icon={glyphs.retry} label={zh.action.failed} onPress={activate} />
           <CardAction class="flex-1" testID="connect" variant="primary" label={`${zh.useInstead} ${nodeLabel(props.fallback!.name)}`}
-            trailing={props.fallback!.latency === null ? undefined : `${props.fallback!.latency} ms`}
+            trailing={typeof props.fallback!.latency === "number" ? `${props.fallback!.latency} ms` : undefined}
             onPress={() => home.select(props.fallback!)} />
         </View>
       </If>
