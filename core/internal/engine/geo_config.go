@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"fmt"
+	"net/netip"
 	"os"
 	"regexp"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	"github.com/metacubex/mihomo/component/mmdb"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/dns"
 
 	"github.com/openweir/app-native/core/internal/geodata"
 )
@@ -49,8 +52,6 @@ func (files geoFiles) need(kind string, dat bool) bool {
 	return file.modified.IsZero()
 }
 
-// The bundled DNS policy and fake-IP filter can start without their GeoSite
-// matchers. Publish the validated matchers without replacing live resolvers.
 type geoDomains struct {
 	matchers atomic.Pointer[[]C.DomainMatcher]
 }
@@ -66,35 +67,134 @@ func (d *geoDomains) MatchDomain(domain string) bool {
 	return false
 }
 
+type geoIPFilter struct {
+	matcher atomic.Pointer[C.IpMatcher]
+}
+
+func (f *geoIPFilter) MatchIp(ip netip.Addr) bool {
+	m := f.matcher.Load()
+	return m != nil && (*m).MatchIp(ip)
+}
+
+type geoFakeRule struct {
+	C.Rule
+	active atomic.Pointer[C.Rule]
+}
+
+func (r *geoFakeRule) Match(m *C.Metadata, helper C.RuleMatchHelper) (bool, string) {
+	if rule := r.active.Load(); rule != nil {
+		return (*rule).Match(m, helper)
+	}
+	return false, ""
+}
+
+type geoPolicies map[int]*geoDomains
+
+func (slots geoPolicies) bind(policies []dns.Policy) {
+	for i, slot := range slots {
+		policies[i].Domain = ""
+		policies[i].Matcher = slot
+	}
+}
+
+func (slots geoPolicies) publish(policies []dns.Policy) {
+	for i, slot := range slots {
+		slot.matchers.Store(&[]C.DomainMatcher{policies[i].Matcher})
+	}
+}
+
 type geoActivation struct {
-	full, rules    bool
-	policy, filter *geoDomains
+	full, rules, sniffer    bool
+	policy, proxyPolicy     geoPolicies
+	filter, fallbackDomains *geoDomains
+	fallbackIP              *geoIPFilter
+	fakeRules               map[int]*geoFakeRule
 }
 
 func (a geoActivation) bind(dns *config.DNS) {
-	if a.policy != nil {
-		dns.NameServerPolicy[0].Domain = ""
-		dns.NameServerPolicy[0].Matcher = a.policy
+	a.policy.bind(dns.NameServerPolicy)
+	a.proxyPolicy.bind(dns.ProxyServerPolicy)
+	for i, slot := range a.fakeRules {
+		slot.Rule = dns.FakeIPSkipper.Rules[i]
+		dns.FakeIPSkipper.Rules[i] = slot
 	}
 	if a.filter != nil {
 		host := dns.FakeIPSkipper.Host
 		a.filter.matchers.Store(&host)
 		dns.FakeIPSkipper.Host = []C.DomainMatcher{a.filter}
 	}
+	if a.fallbackIP != nil {
+		dns.FallbackIPFilter = slices.Insert(dns.FallbackIPFilter, 0, C.IpMatcher(a.fallbackIP))
+	}
+	if a.fallbackDomains != nil {
+		domains := dns.FallbackDomainFilter
+		a.fallbackDomains.matchers.Store(&domains)
+		dns.FallbackDomainFilter = []C.DomainMatcher{a.fallbackDomains}
+	}
 }
 
-func (a geoActivation) publish(dns *config.DNS) {
-	if a.policy != nil {
-		var matchers []C.DomainMatcher
-		for _, p := range dns.NameServerPolicy {
-			matchers = append(matchers, p.Matcher)
-		}
-		a.policy.matchers.Store(&matchers)
+func (a geoActivation) publish(dns *config.DNS) bool {
+	if a.filter == nil && a.fallbackIP == nil && a.fallbackDomains == nil && len(a.policy)+len(a.proxyPolicy)+len(a.fakeRules) == 0 {
+		return false
+	}
+	a.policy.publish(dns.NameServerPolicy)
+	a.proxyPolicy.publish(dns.ProxyServerPolicy)
+	for i, slot := range a.fakeRules {
+		slot.active.Store(&dns.FakeIPSkipper.Rules[i])
 	}
 	if a.filter != nil {
 		host := dns.FakeIPSkipper.Host
 		a.filter.matchers.Store(&host)
 	}
+	if a.fallbackIP != nil {
+		a.fallbackIP.matcher.Store(&dns.FallbackIPFilter[0])
+	}
+	if a.fallbackDomains != nil {
+		domains := dns.FallbackDomainFilter
+		a.fallbackDomains.matchers.Store(&domains)
+	}
+	return true
+}
+
+func (a *geoActivation) deferPolicies(policy *orderedmap.OrderedMap[string, any], missing func(string) bool) geoPolicies {
+	if policy == nil {
+		return nil
+	}
+	slots := make(geoPolicies)
+	index := 0
+	for pair := policy.Oldest(); pair != nil; {
+		next := pair.Next()
+		key := strings.ToLower(pair.Key)
+		site := strings.HasPrefix(key, "geosite:")
+		ruleSet := strings.HasPrefix(key, "rule-set:")
+		if a.rules && ruleSet {
+			a.full = true
+		}
+		// Mirror parseNameServerPolicy's expansion of comma-separated categories.
+		if site || ruleSet {
+			key = strings.Split(key, ":")[1]
+		}
+		count := 1 + strings.Count(key, ",")
+		if site && missing("GEOSITE") {
+			for i := range count {
+				slot := index + i
+				slots[slot] = &geoDomains{}
+				name := fmt.Sprintf("pending-%d.invalid", slot)
+				for {
+					if _, exists := policy.Get(name); !exists {
+						break
+					}
+					name = "x." + name
+				}
+				policy.Set(name, pair.Value)
+				policy.MoveBefore(name, pair.Key)
+			}
+			policy.Delete(pair.Key)
+		}
+		index += count
+		pair = next
+	}
+	return slots
 }
 
 func (files geoFiles) deferGeo(raw *config.RawConfig) geoActivation {
@@ -130,66 +230,62 @@ func (files geoFiles) deferGeo(raw *config.RawConfig) geoActivation {
 		raw.SubRules[name] = slices.DeleteFunc(lines, deferRoute)
 	}
 	deferRuntime := func(line string) bool {
-		skip := deferRule(line)
 		// DNS and sniffer rule sets read the live provider map outside the routing lock.
-		activation.full = activation.full || skip || (activation.rules && strings.Contains(strings.ToLower(line), "rule-set"))
-		return skip
+		if activation.rules && strings.Contains(strings.ToLower(line), "rule-set") {
+			activation.full = true
+		}
+		return deferRule(line)
 	}
 	for _, provider := range raw.RuleProvider {
 		if provider["behavior"] == "classical" {
 			if lines, ok := provider["payload"].([]any); ok {
-				provider["payload"] = slices.DeleteFunc(lines, func(value any) bool { line, _ := value.(string); return deferRuntime(line) })
+				provider["payload"] = slices.DeleteFunc(lines, func(value any) bool {
+					line, _ := value.(string)
+					skip := deferRuntime(line)
+					activation.full = activation.full || skip
+					return skip
+				})
 			}
 		}
 	}
 	dns := &raw.DNS
 	if dns.EnhancedMode == C.DNSFakeIP {
-		dns.FakeIPFilter = slices.DeleteFunc(dns.FakeIPFilter, func(line string) bool {
-			if dns.FakeIPFilterMode != C.FilterRule && strings.HasPrefix(strings.ToLower(line), "geosite:") && missing("GEOSITE") {
-				activation.filter = &geoDomains{}
-				return true
-			}
-			return deferRuntime(line)
-		})
-	}
-	for _, policy := range []*orderedmap.OrderedMap[string, any]{dns.NameServerPolicy, dns.ProxyServerNameserverPolicy} {
-		if policy == nil {
-			continue
-		}
-		single := policy == dns.NameServerPolicy && policy.Len() == 1
-		for pair := policy.Oldest(); pair != nil; {
-			next := pair.Next()
-			key := strings.ToLower(pair.Key)
-			if activation.rules && strings.HasPrefix(key, "rule-set:") {
-				activation.full = true
-			}
-			if strings.HasPrefix(key, "geosite:") && missing("GEOSITE") {
-				policy.Delete(pair.Key)
-				if single {
-					// Let the normal DNS parser validate the servers. bind replaces the key before use.
-					policy.Set("pending.invalid", pair.Value)
-					activation.policy = &geoDomains{}
-				} else {
-					activation.full = true
+		if dns.FakeIPFilterMode == C.FilterRule {
+			for i, line := range dns.FakeIPFilter {
+				if deferRuntime(line) {
+					if activation.fakeRules == nil {
+						activation.fakeRules = make(map[int]*geoFakeRule)
+					}
+					activation.fakeRules[i] = &geoFakeRule{}
+					dns.FakeIPFilter[i] = "MATCH,fake-ip"
 				}
 			}
-			pair = next
+		} else {
+			before := len(dns.FakeIPFilter)
+			dns.FakeIPFilter = slices.DeleteFunc(dns.FakeIPFilter, deferRuntime)
+			if len(dns.FakeIPFilter) != before {
+				activation.filter = &geoDomains{}
+			}
 		}
 	}
+	activation.policy = activation.deferPolicies(dns.NameServerPolicy, missing)
+	activation.proxyPolicy = activation.deferPolicies(dns.ProxyServerNameserverPolicy, missing)
 	if len(dns.Fallback) > 0 {
 		filter := &dns.FallbackFilter
 		if filter.GeoIP && !strings.EqualFold(filter.GeoIPCode, "lan") && missing("GEOIP") {
-			activation.full = true
+			activation.fallbackIP = &geoIPFilter{}
 			filter.GeoIP = false
 		}
 		if len(filter.GeoSite) > 0 && missing("GEOSITE") {
-			activation.full = true
+			activation.fallbackDomains = &geoDomains{}
 			filter.GeoSite = nil
 		}
 	}
 	sniff := &raw.Sniffer
 	for _, list := range []*[]string{&sniff.ForceDomain, &sniff.SkipDomain, &sniff.SkipSrcAddress, &sniff.SkipDstAddress} {
+		before := len(*list)
 		*list = slices.DeleteFunc(*list, deferRuntime)
+		activation.sniffer = activation.sniffer || len(*list) != before
 	}
 	return activation
 }
