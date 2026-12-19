@@ -24,7 +24,7 @@ import kotlin.concurrent.thread
 
 private const val VPN_PERMISSION = 2
 
-open class MainActivity : Activity() {
+class MainActivity : Activity() {
     private lateinit var update: AppUpdate
     private lateinit var nsh: NshView
     private val channel get() = Business.channel
@@ -45,7 +45,7 @@ open class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        tileStart = this is TileConsentActivity && state == null
+        tileStart = state == null && intent.isTileStart()
         permissionPending = state?.getBoolean("permissionPending") == true
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
@@ -158,7 +158,15 @@ open class MainActivity : Activity() {
         if (!firstStatus) return
         firstStatus = false
         reportPermission(VpnService.prepare(this) == null)
-        if (tileStart) thread {
+        if (tileStart) connectFromTile()
+    }
+
+    private fun Intent.isTileStart() =
+        component?.className == "org.openweir.app.TileConnect" &&
+            (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+
+    private fun connectFromTile() {
+        thread {
             runCatching { Business.setConnected(true) }.onFailure { failure ->
                 runOnUiThread { Toast.makeText(this, failure.message, Toast.LENGTH_LONG).show() }
             }
@@ -240,6 +248,9 @@ open class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.isTileStart()) {
+            if (firstStatus) tileStart = true else connectFromTile()
+        }
         if (intent.action == Intent.ACTION_VIEW) nsh.handleUrlSchemeIntent(intent)
     }
 
@@ -260,5 +271,3 @@ open class MainActivity : Activity() {
     override fun onBackPressed() { if (!nsh.handleBack()) super.onBackPressed() }
     override fun onDestroy() { update.cancel(); nsh.destroy(); super.onDestroy() }
 }
-
-class TileConsentActivity : MainActivity()
