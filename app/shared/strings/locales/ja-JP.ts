@@ -696,7 +696,6 @@ export default {
   "Unrecognized file or node links": "ファイルまたはノードリンクを認識できません",
   "Imported nodes": "インポートしたノード",
   "Paste at least one node link, one per line": "ノードリンクを1行に1つずつ、1つ以上貼り付けてください",
-  "Edit Subscription": "サブスクリプションを編集",
   "Subscription address": "サブスクリプションのアドレス",
   "Edit Override for “{name}”": "「{name}」のオーバーライドを編集",
   "Edit Global Override": "グローバルオーバーライドを編集",

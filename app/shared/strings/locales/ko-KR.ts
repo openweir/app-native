@@ -696,7 +696,6 @@ export default {
   "Unrecognized file or node links": "인식할 수 없는 파일 또는 노드 링크입니다",
   "Imported nodes": "가져온 노드",
   "Paste at least one node link, one per line": "노드 링크를 한 줄에 하나씩, 하나 이상 붙여 넣으세요",
-  "Edit Subscription": "구독 편집",
   "Subscription address": "구독 주소",
   "Edit Override for “{name}”": "“{name}” 오버라이드 편집",
   "Edit Global Override": "전역 오버라이드 편집",

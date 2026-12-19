@@ -696,7 +696,6 @@ export default {
   "Unrecognized file or node links": "Arquivo ou links de nó não reconhecidos",
   "Imported nodes": "Nós importados",
   "Paste at least one node link, one per line": "Cole pelo menos um link de nó, um por linha",
-  "Edit Subscription": "Editar assinatura",
   "Subscription address": "Endereço da assinatura",
   "Edit Override for “{name}”": "Editar substituição de “{name}”",
   "Edit Global Override": "Editar substituição global",

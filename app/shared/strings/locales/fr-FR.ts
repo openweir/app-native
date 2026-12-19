@@ -696,7 +696,6 @@ export default {
   "Unrecognized file or node links": "Fichier ou liens de nœuds non reconnus",
   "Imported nodes": "Nœuds importés",
   "Paste at least one node link, one per line": "Collez au moins un lien de nœud, un par ligne",
-  "Edit Subscription": "Modifier l’abonnement",
   "Subscription address": "Adresse de l’abonnement",
   "Edit Override for “{name}”": "Modifier le remplacement de « {name} »",
   "Edit Global Override": "Modifier le remplacement global",
