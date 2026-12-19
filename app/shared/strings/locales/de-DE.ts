@@ -696,7 +696,6 @@ export default {
   "Unrecognized file or node links": "Datei oder Knoten-Links nicht erkannt",
   "Imported nodes": "Importierte Knoten",
   "Paste at least one node link, one per line": "Mindestens einen Knoten-Link einfügen, einen pro Zeile",
-  "Edit Subscription": "Abo bearbeiten",
   "Subscription address": "Abo-Adresse",
   "Edit Override for “{name}”": "Override für „{name}“ bearbeiten",
   "Edit Global Override": "Globales Override bearbeiten",

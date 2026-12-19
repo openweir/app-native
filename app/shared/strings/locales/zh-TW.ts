@@ -696,7 +696,6 @@ export default {
   "Unrecognized file or node links": "無法辨識內容，請檢查檔案或節點連結",
   "Imported nodes": "匯入的節點",
   "Paste at least one node link, one per line": "請至少貼上一個節點連結，每行一個",
-  "Edit Subscription": "編輯訂閱資訊",
   "Subscription address": "訂閱網址",
   "Edit Override for “{name}”": "編輯「{name}」的覆寫",
   "Edit Global Override": "編輯全域覆寫",

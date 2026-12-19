@@ -696,7 +696,6 @@ export default {
   "Unrecognized file or node links": "File o link dei nodi non riconosciuti",
   "Imported nodes": "Nodi importati",
   "Paste at least one node link, one per line": "Incolla almeno un link di nodo, uno per riga",
-  "Edit Subscription": "Modifica abbonamento",
   "Subscription address": "Indirizzo dell’abbonamento",
   "Edit Override for “{name}”": "Modifica override per “{name}”",
   "Edit Global Override": "Modifica override globale",
