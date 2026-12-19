@@ -1,0 +1,102 @@
+{
+  "metrics": {
+    "handshake_bytes": {
+      "*": {"<=": 8192},
+      "why": "Bytes on the wire to open the first connection and echo one byte: a TLS 1.3 handshake with a small certificate chain is 3 to 5 KiB; 8 KiB keeps cold starts on slow mobile links under a few round trips."
+    },
+    "wire_overhead_down_pct": {
+      "rtt0": {"<=": 10},
+      "why": "Framing, AEAD tags and record headers on bulk data; 10% caps what users lose of a metered or capped plan."
+    },
+    "wire_overhead_up_pct": {
+      "rtt0": {"<=": 10},
+      "why": "As wire_overhead_down_pct."
+    },
+    "goroutines_leak": {
+      "*": {"<=": 10},
+      "why": "Goroutines after a second round of 20 connections compared with the first, each after a 2 s settle; growth means connections or timers are not released."
+    },
+    "udp_loss_pct": {
+      "rtt0": {"<=": 1},
+      "why": "Quick mode sends 20 Mbps of datagrams, which a working UDP path on loopback carries without loss on any runner; loss here means the path drops datagrams. Loss at 200 Mbps, rates and resources depend on the machine and are judged locally against qualify/baseline.json."
+    }
+  },
+  "classes": {
+    "obfuscating": {
+      "protocols": [
+        "sudoku"
+      ],
+      "metrics": {
+        "wire_overhead_down_pct": {
+          "rtt0": {"<=": 600},
+          "why": "Sudoku encodes every byte as four hints plus 10-30% padding by design: about 5x on the wire."
+        },
+        "wire_overhead_up_pct": {
+          "rtt0": {"<=": 600},
+          "why": "As above."
+        }
+      }
+    },
+    "quic": {
+      "protocols": [
+        "hy2",
+        "hy2-obfs",
+        "tuic",
+        "tuic-cubic",
+        "tuic-newreno",
+        "trusttunnel-quic",
+        "shadowquic"
+      ],
+      "metrics": {
+        "wire_overhead_down_pct": {
+          "rtt0": {"<=": 12},
+          "why": "QUIC short headers, packet protection tags and ACK frames on 1200-1350-byte packets."
+        },
+        "wire_overhead_up_pct": {
+          "rtt0": {"<=": 12},
+          "why": "As above."
+        },
+        "handshake_bytes": {
+          "*": {"<=": 12288},
+          "why": "QUIC pads client Initial packets to 1200 bytes and carries the certificate in the handshake; with a post-quantum key share about 10 KiB."
+        }
+      }
+    },
+    "padding": {
+      "protocols": [
+        "anytls",
+        "anytls-reality",
+        "vless-vision",
+        "vless-reality",
+        "mieru",
+        "mieru-udp"
+      ],
+      "metrics": {
+        "wire_overhead_down_pct": {
+          "rtt0": {"<=": 15},
+          "why": "These protocols pad records to hide lengths, mostly at the start of a connection."
+        },
+        "wire_overhead_up_pct": {
+          "rtt0": {"<=": 15},
+          "why": "As above."
+        }
+      }
+    }
+  },
+  "tolerance": {
+    "higher": 0.15,
+    "lower": 0.2,
+    "floor": {
+      "_ms": 0.5,
+      "_us": 200,
+      "_mib": 2,
+      "_kib": 16,
+      "_pct": 2,
+      "_mbps": 5,
+      "_bytes": 64,
+      "_rtts": 0.5,
+      "threads": 2,
+      "goroutines_leak": 5
+    }
+  }
+}

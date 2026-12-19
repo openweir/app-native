@@ -97,6 +97,8 @@ jobs:
           else
             go build -tags with_gvisor -o "$RUNNER_TEMP/core" ./service
           fi
+      - if: matrix.app == 'linux'
+        run: core/qualify/run.sh -quick
       - if: matrix.app == 'windows'
         name: Link the bindings into one Windows library
         run: cargo build -p nsh-bindings --example native --locked

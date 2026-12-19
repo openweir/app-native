@@ -1,0 +1,252 @@
+{
+  "metrics": {
+    "down_mbps": {
+      "rtt0": {">=": 1000},
+      "rtt50": {">=": 300},
+      "rtt200": {">=": 100},
+      "why": "Loopback on an M4: the kernel must not be what limits a gigabit line, and must leave about 3x headroom for slower desktop and router CPUs. 300 Mbps at 50 ms is what the user measured on the same nodes in other mihomo clients (CN to HK/JP); 100 Mbps at 200 ms covers CN to US west coast links. TUN conditions: the mips stack in front of a loopback VLESS node, the desktop default; the TUN path must not limit a gigabit line either.",
+      "tun-mips-9000": {">=": 1000},
+      "tun-mips-1500": {">=": 1000}
+    },
+    "up_mbps": {
+      "rtt0": {">=": 1000},
+      "rtt50": {">=": 300},
+      "rtt200": {">=": 100},
+      "why": "Same as down_mbps: uploads (backups, video calls, file sync) use the same paths.",
+      "tun-mips-9000": {">=": 1000},
+      "tun-mips-1500": {">=": 1000}
+    },
+    "down4_mbps": {
+      "rtt0": {">=": 1000},
+      "rtt50": {">=": 300},
+      "rtt200": {">=": 100},
+      "why": "Browsers and download managers open several connections; four streams must never do worse than one."
+    },
+    "up4_mbps": {
+      "rtt0": {">=": 1000},
+      "rtt50": {">=": 300},
+      "rtt200": {">=": 100},
+      "why": "As down4_mbps."
+    },
+    "udp_loss_pct": {
+      "rtt0": {"<=": 1},
+      "rtt50": {"<=": 1},
+      "rtt200": {"<=": 1},
+      "rtt0-loss1": {"<=": 3},
+      "rtt50-loss1": {"<=": 3},
+      "rtt200-loss1": {"<=": 3},
+      "why": "200 Mbps of 1200-byte datagrams is well under what the kernel and a gigabit line carry; the kernel itself may drop at most 1% (games and calls notice more). With 1% loss on the path, total loss may be at most 3%."
+    },
+    "udp_mbps": {
+      "rtt0": {">=": 190},
+      "rtt50": {">=": 190},
+      "rtt200": {">=": 190},
+      "why": "At 200 Mbps offered, 190 delivered is the 5% loss ceiling of a usable video call or game stream."
+    },
+    "setup_ms_p50": {
+      "rtt0": {"<=": 5},
+      "why": "Local handshake cost (key exchange, AEAD setup) must stay invisible next to a page load; 5 ms is below the 10 ms a browser spends on one DNS hit."
+    },
+    "setup_ms_p99": {
+      "rtt0": {"<=": 20},
+      "why": "Tail of new connections on loopback; 20 ms keeps a 50-request page under 1 s of added setup at worst."
+    },
+    "handshake_rtts": {
+      "rtt200": {"<=": 2.5},
+      "why": "Round trips before the first byte of a new connection, as the relay emulates them (the TCP SYN to the relay is not delayed, so a TLS 1.3 protocol needs 1 for TLS and 1 for the request). 2 plus half a round trip of slack."
+    },
+    "added_latency_us_p50": {
+      "rtt0": {"<=": 300},
+      "rtt50": {"<=": 2000},
+      "rtt200": {"<=": 2000},
+      "why": "Latency the kernel adds per round trip on an open connection: under 0.3 ms locally (games and SSH sessions need well under 1 ms), and under 2 ms of timer or pacing slack on real paths."
+    },
+    "rtt_us_p99": {
+      "rtt0": {"<=": 2000},
+      "why": "Tail of the round trip on an open connection on loopback; 2 ms keeps interactive traffic smooth."
+    },
+    "cpu_pct_per_100mbps": {
+      "*": {"<=": 10},
+      "why": "On an M4, 100 Mbps may cost at most 10% of one core, so a gigabit line fits in one core and a router or older laptop at a third of the speed still carries 300 Mbps."
+    },
+    "rss_idle_mib": {
+      "*": {"<=": 80},
+      "why": "Desktop and Android service at rest, without geodata loaded; leaves room for the 50,000-rule reload budget inside a 256 MiB working set."
+    },
+    "rss_load_mib": {
+      "*": {"<=": 160},
+      "why": "Under full load on one node the service stays below 160 MiB, half of what a 1 GB router can spare."
+    },
+    "rss_per_conn_kib": {
+      "*": {"<=": 128},
+      "why": "A browser keeps 200 to 500 connections open; at 128 KiB each that is under 64 MiB."
+    },
+    "leak_rss_mib": {
+      "*": {"<=": 4},
+      "why": "Ten rounds of identical work after warm-up must not keep growing; 4 MiB covers allocator and GC noise."
+    },
+    "leak_threads": {
+      "*": {"<=": 2},
+      "why": "Threads after ten identical rounds must come back to where they were."
+    },
+    "threads_load": {
+      "*": {"<=": 64},
+      "why": "OS threads under load; Go parks goroutines on a few threads, so more means blocking syscalls piling up."
+    },
+    "wire_overhead_down_pct": {
+      "rtt0": {"<=": 10},
+      "why": "Framing, AEAD tags and record headers on bulk data; 10% caps what users lose of a metered or capped plan."
+    },
+    "wire_overhead_up_pct": {
+      "rtt0": {"<=": 10},
+      "why": "As wire_overhead_down_pct."
+    },
+    "handshake_bytes": {
+      "*": {"<=": 8192},
+      "why": "Bytes on the wire to open the first connection and echo one byte: a TLS 1.3 handshake with a small certificate chain is 3 to 5 KiB; 8 KiB keeps cold starts on slow mobile links under a few round trips."
+    },
+    "goroutines_leak": {
+      "*": {"<=": 10},
+      "why": "Goroutines after a second round of 20 connections compared with the first, each after a 2 s settle; growth means connections or timers are not released."
+    }
+  },
+  "classes": {
+    "obfuscating": {
+      "protocols": [
+        "sudoku"
+      ],
+      "metrics": {
+        "wire_overhead_down_pct": {
+          "rtt0": {"<=": 600},
+          "why": "Sudoku encodes every byte as four hints plus 10-30% padding by design: about 5x on the wire."
+        },
+        "wire_overhead_up_pct": {
+          "rtt0": {"<=": 600},
+          "why": "As above."
+        },
+        "down_mbps": {
+          "rtt0": {">=": 500},
+          "rtt50": {">=": 300},
+          "rtt200": {">=": 100},
+          "why": "Five times the bytes to encode and send; 500 Mbps on loopback still leaves the 300 Mbps link target reachable."
+        },
+        "up_mbps": {
+          "rtt0": {">=": 500},
+          "rtt50": {">=": 300},
+          "rtt200": {">=": 100},
+          "why": "As above."
+        },
+        "cpu_pct_per_100mbps": {
+          "*": {"<=": 25},
+          "why": "Encoding plus 5x the syscalls and AEAD work."
+        }
+      }
+    },
+    "loss-based-congestion": {
+      "protocols": [
+        "tuic-cubic",
+        "tuic-newreno"
+      ],
+      "metrics": {
+        "down_mbps": {
+          "rtt200": {">=": 50},
+          "rtt0-loss1": {">=": 100},
+          "rtt50-loss1": {">=": 20},
+          "rtt200-loss1": {">=": 5},
+          "why": "CUBIC and NewReno halve their window on every loss by design (Mathis: about 1.2 x MSS / (RTT x sqrt(p))); users pick them knowingly, BBR is the default."
+        },
+        "up_mbps": {
+          "rtt200": {">=": 50},
+          "rtt0-loss1": {">=": 100},
+          "rtt50-loss1": {">=": 20},
+          "rtt200-loss1": {">=": 5},
+          "why": "As above."
+        }
+      }
+    },
+    "upgrade-handshake": {
+      "protocols": [
+        "vmess-ws",
+        "vless-ws",
+        "trojan-ws",
+        "vmess-grpc",
+        "vless-grpc",
+        "trojan-grpc",
+        "vless-reality-grpc",
+        "vless-xhttp",
+        "ss-stls"
+      ],
+      "metrics": {
+        "handshake_rtts": {
+          "rtt200": {"<=": 3.5},
+          "why": "One more round trip than plain TLS by design: the WebSocket upgrade, the HTTP/2 or gRPC stream open, or ShadowTLS's handshake with the cover server."
+        }
+      }
+    },
+    "quic": {
+      "protocols": [
+        "hy2",
+        "hy2-obfs",
+        "tuic",
+        "tuic-cubic",
+        "tuic-newreno",
+        "trusttunnel-quic",
+        "shadowquic"
+      ],
+      "metrics": {
+        "cpu_pct_per_100mbps": {
+          "*": {"<=": 15},
+          "why": "QUIC does per-packet encryption and syscalls in user space; about 1.5x a TCP protocol."
+        },
+        "wire_overhead_down_pct": {
+          "rtt0": {"<=": 12},
+          "why": "QUIC short headers, packet protection tags and ACK frames on 1200-1350-byte packets."
+        },
+        "wire_overhead_up_pct": {
+          "rtt0": {"<=": 12},
+          "why": "As above."
+        },
+        "handshake_bytes": {
+          "*": {"<=": 12288},
+          "why": "QUIC pads client Initial packets to 1200 bytes and carries the certificate in the handshake; with a post-quantum key share about 10 KiB."
+        }
+      }
+    },
+    "padding": {
+      "protocols": [
+        "anytls",
+        "anytls-reality",
+        "vless-vision",
+        "vless-reality",
+        "mieru",
+        "mieru-udp"
+      ],
+      "metrics": {
+        "wire_overhead_down_pct": {
+          "rtt0": {"<=": 15},
+          "why": "These protocols pad records to hide lengths, mostly at the start of a connection."
+        },
+        "wire_overhead_up_pct": {
+          "rtt0": {"<=": 15},
+          "why": "As above."
+        }
+      }
+    }
+  },
+  "tolerance": {
+    "higher": 0.15,
+    "lower": 0.2,
+    "floor": {
+      "_ms": 0.5,
+      "_us": 200,
+      "_mib": 2,
+      "_kib": 16,
+      "_pct": 2,
+      "_mbps": 5,
+      "_bytes": 64,
+      "_rtts": 0.5,
+      "threads": 2,
+      "goroutines_leak": 5
+    }
+  }
+}
