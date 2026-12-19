@@ -1,8 +1,15 @@
+const DEGREE = 3.398;
+const mercator = (latitude: number) => Math.log(Math.tan(Math.PI / 4 + latitude * Math.PI / 360)) * 180 / Math.PI;
+
+export const WORLD = 360 * DEGREE;
+
 export function mapPoint(longitude: number, latitude: number): [number, number] {
-  const mercator = (degrees: number) => Math.log(Math.tan(Math.PI / 4 + degrees * Math.PI / 360));
   const east = longitude < -17 ? longitude + 360 : longitude;
-  return [252.2 + (east - 114.17) * 3.398, 388.8 - (mercator(latitude) - mercator(22.32)) * 194.7];
+  return [252.2 + (east - 114.17) * DEGREE, 388.8 - (mercator(latitude) - mercator(22.32)) * DEGREE];
 }
+
+export const wrap = (offset: number, size = WORLD) => offset - Math.round(offset / size) * size;
+export const nearest = (point: readonly number[], center: readonly number[]): number[] => [center[0] + wrap(point[0] - center[0]), point[1]];
 
 export const placed = (point: readonly number[]): boolean => point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]);
 
@@ -76,7 +83,9 @@ export function gathered(points: readonly (readonly number[])[], wrap: number): 
   for (let index = 1; index < sorted.length; index++) {
     if (sorted[index] - sorted[index - 1] > gap) { gap = sorted[index] - sorted[index - 1]; start = sorted[index]; }
   }
-  return points.map((point, index) => [xs[index] < start ? xs[index] + wrap : xs[index], point[1]]);
+  const spots = points.map((point, index) => [xs[index] < start ? xs[index] + wrap : xs[index], point[1]]);
+  const shift = points.length ? points[0][0] - spots[0][0] : 0;
+  return spots.map(spot => [spot[0] + shift, spot[1]]);
 }
 
 const spanOf = (points: readonly (readonly number[])[]): Box => ({

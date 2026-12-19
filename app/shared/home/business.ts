@@ -71,7 +71,7 @@ export function createBusinessHome() {
           }
           return cityOf(code) ?? land;
         },
-        index: known.size, code, landIndex: null,
+        index: known.size, code,
       };
       known.set(code, region);
     }

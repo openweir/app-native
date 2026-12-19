@@ -1,4 +1,4 @@
-import { placed } from "../geo";
+import { placed, WORLD } from "../geo";
 import { type AnimatedNode, type AnimatedValue, Canvas, Path2D, token } from "nsh";
 import type { Region } from "../fixtures/home";
 import { land } from "../fixtures/land";
@@ -6,12 +6,8 @@ import { zh } from "../zh";
 
 export const strip = { height: 360, zoom: 2.65, right: 53.8, y: 58.5 };
 
-export const world = { width: 960, height: 740 };
+export const world = { width: WORLD, height: 740 };
 export const tile = { width: world.width * strip.zoom, height: world.height * strip.zoom };
-
-export function wrap(offset: number, size: number) {
-  return offset - Math.round(offset / size) * size;
-}
 
 const shapes = land.map(data => new Path2D(data));
 

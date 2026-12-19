@@ -11,9 +11,9 @@ import type { Node, Region } from "../fixtures/home";
 import { knownPoint, localPoint } from "../state/place";
 import type { HomeState, Mode } from "../state";
 import { zh } from "../zh";
-import { fitExits, mapFocus, placed, placeTags, standing, type Fit } from "../geo";
+import { fitExits, mapFocus, nearest, placed, placeTags, standing, wrap, type Fit } from "../geo";
 import { currentFirst, exitTag, FIT_FLOOR, FRAMING_MS, IDLE_MS, latencyText, latencyTone, PINCH, pinchRest, pinchScale, sameFit } from "../Map";
-import { strip, StripMap, tile, world, wrap } from "./StripMap";
+import { strip, StripMap, tile, world } from "./StripMap";
 import { contentEdges, firstRow } from "../../ui/span";
 import { nodeLabel } from "./label";
 
@@ -146,13 +146,12 @@ export function MobileHome(props: MobileHomeProps) {
     .sort((a, b) => a.latency! - b.latency!)[0]?.region ?? home.nodes()[0]?.region;
   const named = (): Region[] => (lit().length ? lit() : [labelled()]).filter(region => region?.point.length);
   const widths = signal<Record<number, number>>({});
-  const nearest = (point: readonly number[], target: Fit) => [target.center[0] + wrap(point[0] - target.center[0], world.width), point[1]];
   const tagged = computed(() => {
     const shown = named(), exits = lit(), target = view(), middle = focus(), free = area();
     const resting = strip.zoom * target.scale;
     const drawn = [...shown, ...home.regions().filter(region => !shown.includes(region) && placed(region.point))];
     const dots = drawn.map(region => {
-      const point = nearest(region.point, target);
+      const point = nearest(region.point, target.center);
       return { x: middle.x + (point[0] - target.center[0]) * resting, y: middle.y + (point[1] - target.center[1]) * resting, radius: exits.includes(region) ? 8 : 5 };
     });
     const room = { left: free.left + 8, top: free.top, right: free.right - 8, bottom: free.bottom };
@@ -217,7 +216,7 @@ export function MobileHome(props: MobileHomeProps) {
         const spot = () => tagged().get(region().index);
         const box = () => spot()?.box ?? null;
         const follow = (): [AnimatedNode, AnimatedNode] => {
-          const at = spot()?.dot, point = nearest(region().point, view());
+          const at = spot()?.dot, point = nearest(region().point, view().center);
           if (!at) return [pan.x, pan.y];
           return [centre.x.mul(-1).add(point[0]).mul(scale).mul(strip.zoom).add(aim.x).add(pan.x).sub(at.x),
             centre.y.mul(-1).add(point[1]).mul(scale).mul(strip.zoom).add(aim.y).add(pan.y).sub(at.y)];

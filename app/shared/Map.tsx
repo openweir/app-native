@@ -2,7 +2,7 @@ import { AnimatedValue, Canvas, cleanup, computed, effect, Path2D, reduceMotion,
 import { glide } from "../ui/feel";
 import type { Skin } from "../ui/skin";
 import type { Region } from "./fixtures/home";
-import { fitExits, mapFocus, placed, placeTags, standing, type Box, type Dot, type Fit } from "./geo";
+import { fitExits, mapFocus, nearest, placed, placeTags, standing, WORLD, type Box, type Dot, type Fit } from "./geo";
 import { land } from "./fixtures/land";
 import { nodeLabel } from "./home/label";
 import { knownPlace, localPoint } from "./state/place";
@@ -107,7 +107,7 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
     const area = free();
     const size = room() ? { width: area.right - area.left, height: area.bottom - area.top }
       : { width: area.right - area.left, height: canvas().height - (props.top ?? 0) - 190 };
-    return fitExits(points, size, { zoom, floor: FIT_FLOOR, pad: { x: 64, y: 36 } });
+    return fitExits(points, size, { zoom, floor: FIT_FLOOR, pad: { x: 64, y: 36 }, wrap: WORLD });
   }, { equals: sameFit });
   let framed = false;
   effect(() => {
@@ -138,37 +138,43 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
       context.scale(scale, scale);
       context.translate(focusX.mul(-1), focusY.mul(-1));
       const base = token("land");
-      context.strokeStyle = token("boundary");
-      context.lineWidth = fixed(0.8);
-      for (let index = 0; index < shapes.length; index++) {
-        context.fillStyle = base;
-        context.fill(shapes[index]);
-        context.stroke(shapes[index]);
-      }
+      const here = localPoint().point;
       function dot(point: readonly number[], radius: number, color: string) {
         context.beginPath();
         context.arc(point[0], point[1], fixed(radius), 0, Math.PI * 2);
         context.fillStyle = color;
         context.fill();
       }
-      for (const region of drawn.slice(exits.length)) dot(region.point, 3.5, token("node-dot"));
-      for (const region of exits) {
-        dot(region.point, 14, props.tone + "30");
-        dot(region.point, 6.5, token("primary-foreground"));
-        dot(region.point, 4.5, props.tone);
-      }
-      const here = localPoint().point;
-      if (!carrying() && placed(here)) {
-        dot(here, 12, token("primary") + "30");
-        dot(here, 6, token("primary-foreground"));
-        dot(here, 4, token("primary"));
+      for (const dx of [-WORLD, 0, WORLD]) {
+        context.save();
+        context.translate(dx, 0);
+        context.strokeStyle = token("boundary");
+        context.lineWidth = fixed(0.8);
+        for (let index = 0; index < shapes.length; index++) {
+          context.fillStyle = base;
+          context.fill(shapes[index]);
+          context.stroke(shapes[index]);
+        }
+        for (const region of drawn.slice(exits.length)) dot(region.point, 3.5, token("node-dot"));
+        for (const region of exits) {
+          dot(region.point, 14, props.tone + "30");
+          dot(region.point, 6.5, token("primary-foreground"));
+          dot(region.point, 4.5, props.tone);
+        }
+        if (!carrying() && placed(here)) {
+          dot(here, 12, token("primary") + "30");
+          dot(here, 6, token("primary-foreground"));
+          dot(here, 4, token("primary"));
+        }
+        context.restore();
       }
       context.restore();
       const [shiftX, shiftY] = shift();
       const resting = zoom * target.scale;
-      const dots: Dot[] = drawn.map((region, index) => ({
-        x: centre.x + (region.point[0] - target.center[0]) * resting + shiftX,
-        y: centre.y + (region.point[1] - target.center[1]) * resting + shiftY,
+      const spots = drawn.map(region => nearest(region.point, target.center));
+      const dots: Dot[] = spots.map((point, index) => ({
+        x: centre.x + (point[0] - target.center[0]) * resting + shiftX,
+        y: centre.y + (point[1] - target.center[1]) * resting + shiftY,
         radius: index < exits.length ? 7 : 4,
       }));
       const fontSize = skin.header ? 12 : 11, height = skin.header ? 22 : 20, pad = 7;
@@ -192,7 +198,7 @@ export function ExitMap(props: { home: HomeState; skin: Skin; tone: string; wait
         at.interpolate({ inputRange: [low - FADE, low, high, high + FADE], outputRange: [0, 1, 1, 0] });
       boxes.forEach((box, index) => {
         if (!box) return;
-        const tag = tags[index], point = exits[index].point;
+        const tag = tags[index], point = spots[index];
         const atX = focusX.mul(-1).add(point[0]).mul(scale).add(centre.x).add(horizontal);
         const atY = focusY.mul(-1).add(point[1]).mul(scale).add(centre.y).add(vertical);
         const left = box.left - dots[index].x, top = box.top - dots[index].y, middle = top + height / 2;
