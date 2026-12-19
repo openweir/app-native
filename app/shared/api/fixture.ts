@@ -414,3 +414,26 @@ export function withRegionGroups(api: Api.OpenWeir, applyAfterMs = 1500) {
   api.Home.panel = async () => panel;
   api.Home.selectProxy = (group, proxy) => new Promise(resolve => setTimeout(() => { now.update(previous => ({ ...previous, [group]: proxy })); resolve(); }, applyAfterMs));
 }
+
+export async function withGlobalAuto(api: Api.OpenWeir) {
+  const tunnel = await api.Tunnel.state();
+  const now = signal<Record<string, string>>({ GLOBAL: "DIRECT", Proxy: "Auto", Auto: "Tokyo 01", "JP-Auto": "Tokyo 01", "SG-Auto": "Singapore 01" });
+  const testedAt = Date.now() - 2 * 60_000;
+  const tokyo = { code: "JP", nodes: [{ name: "Tokyo 01", kind: "Vless", selected: false, delayMs: 147, testedAt }] };
+  const singapore = { code: "SG", nodes: [{ name: "Singapore 01", kind: "Trojan", selected: false, delayMs: 64, testedAt },
+    { name: "Singapore 02", kind: "Trojan", selected: false, delayMs: 88, testedAt }] };
+  const automatic = (name: string, regions: Api.Region[]): Api.Group =>
+    ({ name, kind: "URLTest", now: now()[name], selectable: false, regions, others: [], follow: null, applying: false });
+  const panel = computed<Api.HomePanel>(() => {
+    const { mode, phase } = tunnel();
+    const groups = mode === "direct" ? [] : [
+      mode === "global"
+        ? { name: "GLOBAL", kind: "Selector", now: now().GLOBAL, selectable: true, autoMember: "Auto", regions: [tokyo, singapore], others: ["DIRECT", "Proxy", "JP-Auto", "SG-Auto"], follow: null, applying: false }
+        : { name: "Proxy", kind: "Selector", now: now().Proxy, selectable: true, autoMember: "Auto", regions: [tokyo, singapore], others: ["JP-Auto", "SG-Auto", "DIRECT"], follow: null, applying: false },
+      automatic("Auto", [tokyo, singapore]), automatic("JP-Auto", [tokyo]), automatic("SG-Auto", [singapore]),
+    ];
+    return { source: phase === "connected" ? "kernel" : "configuration", mode, groups };
+  });
+  api.Home.panel = async () => panel;
+  api.Home.selectProxy = async (group, proxy) => { now.update(previous => ({ ...previous, [group]: proxy })); };
+}
