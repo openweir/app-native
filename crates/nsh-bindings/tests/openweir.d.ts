@@ -877,6 +877,8 @@ export interface ProfilesModule {
   importFile(path: string): Promise<void>;
   /** Import pasted node links. */
   importLinks(text: string, name: string): Promise<void>;
+  /** The download link of a link subscription, read when the person edits or copies it. */
+  link(id: string): Promise<string | null>;
   /** Apply supplied profile fields. */
   edit(id: string, edit: ProfileEdit): Promise<void>;
   /** Refresh one profile. */
