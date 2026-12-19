@@ -13,6 +13,7 @@ import (
 	geo "github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/mmdb"
 	"github.com/metacubex/mihomo/component/resolver"
+	"github.com/metacubex/mihomo/component/sniffer"
 	"github.com/metacubex/mihomo/tunnel"
 
 	"github.com/openweir/app-native/core/internal/admission"
@@ -154,8 +155,14 @@ func (e *Engine) activateGeo(prepared *admission.Prepared, activation geoActivat
 			tunnel.UpdateRules(cfg.Rules, cfg.SubRules, tunnel.RuleProviders())
 			e.setEntries(admitted.entries, admitted.ipStack)
 		}
-		if (activation.filter != nil || activation.policy != nil) && !admitted.files["GEOSITE"].modified.IsZero() {
-			activation.publish(cfg.DNS)
+		if activation.sniffer {
+			dispatcher, err := sniffer.NewDispatcher(cfg.Sniffer)
+			if err != nil {
+				return err
+			}
+			tunnel.UpdateSniffer(dispatcher)
+		}
+		if activation.publish(cfg.DNS) {
 			resolver.ClearCache()
 		}
 		return nil
