@@ -69,7 +69,7 @@ type Engine struct {
 	lastError  error
 	closed     bool
 	entries    *ruleEntries
-	ipStack    int
+	builtIn    int
 	// regionTable is the region table the last admitted composition's plan carried.
 	regionTable json.RawMessage
 	// groupIDs are the IDs of the running composition's groups by their names.

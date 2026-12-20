@@ -160,7 +160,7 @@ func (e *Engine) activateGeo(prepared *admission.Prepared, activation geoActivat
 				}
 			}
 			tunnel.UpdateRules(cfg.Rules, cfg.SubRules, tunnel.RuleProviders())
-			e.setEntries(admitted.entries, admitted.ipStack)
+			e.setEntries(admitted.entries, admitted.builtIn)
 		}
 		if activation.sniffer {
 			dispatcher, err := sniffer.NewDispatcher(cfg.Sniffer)

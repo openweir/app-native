@@ -113,6 +113,23 @@ func TestRulesLeaveTheIPStackToItsSetting(t *testing.T) {
 	}
 }
 
+func TestMatchRuleHidesBuiltInUDPRules(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	draft := &admission.Profile{
+		Composition: composition(matchPlan),
+		Overrides: [][]byte{[]byte("openweir-ip-version: ipv4-prefer\nopenweir-udp-rules: 1\n" +
+			"prepend-rules: ['AND,((NETWORK,UDP),(DST-PORT,443)),REJECT', 'DOMAIN,blocked.example,REJECT']\n")},
+	}
+	user, err := engine.MatchRule(MatchRequest{Draft: draft, Host: "blocked.example", Port: 443})
+	if err != nil || !user.GetMatched() || user.GetIndex() != 0 || user.GetRule().GetType() != "DOMAIN" {
+		t.Errorf("the first user rule after the built-in ones: %v, %v", user, err)
+	}
+	quic, err := engine.MatchRule(MatchRequest{Draft: draft, Host: "other.example", Port: 443, UDP: true})
+	if err != nil || quic.GetMatched() || !slices.Equal(quic.GetChain(), []string{"REJECT"}) {
+		t.Errorf("QUIC stopped by a built-in rule: %v, %v", quic, err)
+	}
+}
+
 func TestMatchRuleAgreesWithConnections(t *testing.T) {
 	engine := openEngine(t, admission.TunNone)
 	server, release := slowTarget(t)

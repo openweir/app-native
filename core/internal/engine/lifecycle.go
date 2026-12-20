@@ -61,7 +61,7 @@ func (e *Engine) applyRuntime(admitted *admittedConfig, selections map[string]st
 		}
 	}
 	e.settleTUN()
-	e.setEntries(admitted.entries, admitted.ipStack)
+	e.setEntries(admitted.entries, admitted.builtIn)
 	e.clearProbeResults()
 	e.groupURLs.Clear()
 	e.runMesh(mesh)

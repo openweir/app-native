@@ -516,15 +516,15 @@ func (e *Engine) ListRules() ([]*controlpb.Rule, error) {
 		return nil, nil
 	}
 	rules := T.Rules()
-	entries, ipStack := e.ruleEntries()
-	ipStack = min(ipStack, len(rules))
-	out := make([]*controlpb.Rule, 0, len(rules)-ipStack)
-	for i, rule := range rules[ipStack:] {
+	entries, builtIn := e.ruleEntries()
+	builtIn = min(builtIn, len(rules))
+	out := make([]*controlpb.Rule, 0, len(rules)-builtIn)
+	for i, rule := range rules[builtIn:] {
 		out = append(out, &controlpb.Rule{
 			Type:    ruleKeyword(rule.RuleType().String()),
 			Payload: rule.Payload(),
 			Proxy:   rule.Adapter(),
-			EntryId: entries.index(ipStack + i),
+			EntryId: entries.index(builtIn + i),
 		})
 	}
 	return out, nil
