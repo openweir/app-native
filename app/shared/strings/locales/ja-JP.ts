@@ -338,6 +338,8 @@ export default {
   "Show in the menu bar": "メニューバーに表示",
   "Show icon in the notification area": "通知領域にアイコンを表示",
   "Show a tray icon in the top bar": "トップバーにトレイアイコンを表示",
+  "Open OpenWeir": "OpenWeirを開く",
+  "Show network speed in the tray icon": "トレイアイコンに通信速度を表示",
   "Show network speed in the menu bar": "メニューバーに通信速度を表示",
   "Show network speed beside the tray icon": "トレイアイコンの横に通信速度を表示",
   "Notifications": "通知",

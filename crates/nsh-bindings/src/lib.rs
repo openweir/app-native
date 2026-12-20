@@ -2095,6 +2095,27 @@ impl Desktop {
         }
     }
 
+    /// Format the macOS status button's live rates as two compact lines.
+    pub fn stack_tray_rates(tooltip: String, upload: String, download: String) {
+        #[cfg(target_os = "macos")]
+        {
+            use std::ffi::{CString, c_char};
+            unsafe extern "C" {
+                fn openweir_stack_rates(tip: *const c_char, up: *const c_char, down: *const c_char);
+            }
+            if let (Ok(tip), Ok(up), Ok(down)) = (
+                CString::new(tooltip),
+                CString::new(upload),
+                CString::new(download),
+            ) {
+                // SAFETY: AppKit copies all three UTF-8 strings before returning.
+                unsafe { openweir_stack_rates(tip.as_ptr(), up.as_ptr(), down.as_ptr()) }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (tooltip, upload, download);
+    }
+
     /// Resolve window close policy.
     pub fn close_requested() -> CloseAction {
         match live::app().map(|app| app.desktop.close_requested()) {

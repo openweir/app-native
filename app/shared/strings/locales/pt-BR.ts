@@ -338,6 +338,8 @@ export default {
   "Show in the menu bar": "Mostrar na barra de menus",
   "Show icon in the notification area": "Mostrar ícone na área de notificação",
   "Show a tray icon in the top bar": "Mostrar um ícone de bandeja na barra superior",
+  "Open OpenWeir": "Abrir o OpenWeir",
+  "Show network speed in the tray icon": "Mostrar a velocidade da rede no ícone da bandeja",
   "Show network speed in the menu bar": "Mostrar a velocidade da rede na barra de menus",
   "Show network speed beside the tray icon": "Mostrar a velocidade da rede ao lado do ícone de bandeja",
   "Notifications": "Notificações",

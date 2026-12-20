@@ -22,6 +22,9 @@ tokio = { workspace = true, features = ["rt", "fs", "io-util", "macros"] }
 [target.'cfg(target_os = "android")'.dependencies]
 rusqlite = { workspace = true, features = ["bundled"] }
 
+[build-dependencies]
+cc = "1"
+
 [dev-dependencies]
 testkit.workspace = true
 tempfile = "3"

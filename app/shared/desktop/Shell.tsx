@@ -1,5 +1,5 @@
 import { cleanup, computed, effect, host, keymap, Notifications, setColorScheme, untracked, View } from "nsh";
-import { Application, currentWindow, Menu, Tray, type MenuItem } from "nsh/desktop";
+import { Application, currentWindow, Menu, Tray, type MenuItem, type TrayOptions } from "nsh/desktop";
 import { markPath } from "../../ui/Controls";
 import { os, setSwitchWords } from "../../ui/Desktop";
 import type { Skin } from "../../ui/skin";
@@ -20,7 +20,9 @@ import { SettingsTab } from "./settings";
 import { shell } from "./strings";
 import { desktopName } from "../../ui/look";
 import { flyoutOpen, openTrayFlyout } from "./TrayFlyout";
-import { shortRate } from "../traffic";
+import { nodeChoices, stackedRates, trayMenu } from "./trayMenu";
+import { traySpeedDisplay } from "./traySpeedDisplay";
+import { businessHome } from "../home/business";
 import { SubscriptionsTab } from "./subscriptions";
 import { nodeLabel } from "../home/label";
 import { appUpdate } from "../state/appUpdate";
@@ -40,12 +42,15 @@ export function Content(props: { app: DesktopApp; skin: Skin }) {
   </View>;
 }
 
-const svg = (body: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${body}</svg>`)}`;
 function trayIcon(phase: string, waiting: boolean) {
   const ink = os === "macos" ? "black" : phase === "on" && !waiting ? "#365FF5" : "#8E8E93";
   const faint = phase !== "on" || waiting;
   const dot = waiting ? "#8E8E93" : phase === "failed" ? "#E7000B" : phase === "connecting" || phase === "disconnecting" ? "#00A6F4" : "";
-  return svg(`<path d="${markPath}" fill="${ink}" opacity="${faint && !dot ? 0.5 : 1}"/>${dot ? `<circle cx="84" cy="84" r="14" fill="${os === "macos" ? "black" : dot}"/>` : ""}`);
+  // The brand mark spans 15.56…84.44. Fit it in a 78-unit square and
+  // keep the status dot inside the same bounds even on low-DPI displays.
+  const badge = dot ? `<circle cx="78" cy="78" r="9" fill="${os === "macos" ? "black" : dot}"/>` : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="11 11 78 78"><path d="${markPath}" fill="${ink}" opacity="${faint && !dot ? 0.65 : 1}"/>${badge}</svg>`;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
 
 export function useSystem(app: DesktopApp) {
@@ -71,13 +76,7 @@ export function useSystem(app: DesktopApp) {
   const toggleLabel = computed(() => home.phase() === "on" ? shell.disconnect : home.phase() === "connecting" ? shell.cancel : home.phase() === "failed" ? shell.retry : shell.connect);
   const detail = computed(() => home.mode() === "smart" ? shell.byRules : home.mode() === "direct" ? shell.direct : [home.node().region.name, nodeLabel(home.node().name)].filter(Boolean).join(" · "));
   const status = computed(() => home.phase() === "on" && home.mode() === "direct" ? zh.modes.direct : zh.title[home.phase()]);
-  const ratesShown = computed(() => os !== "windows" && app.settings.prefs().tray && app.settings.prefs().trayRates);
-  const rates = computed(() => {
-    if (!ratesShown() || home.phase() !== "on") return "";
-    const { down, up } = home.traffic().bytesPerSecond;
-    const pad = (text: string) => text.padStart(5, "\u2007");
-    return `↓${pad(shortRate(down))} ↑${pad(shortRate(up))}`;
-  });
+  const ratesShown = computed(() => app.settings.prefs().tray && app.settings.prefs().trayRates);
   const modes = (): MenuItem[] => (Object.keys(zh.modes) as (keyof typeof zh.modes)[]).map(mode => ({
     label: zh.modes[mode], checked: home.mode() === mode, onSelect: () => home.mode.set(mode),
   }));
@@ -113,26 +112,41 @@ export function useSystem(app: DesktopApp) {
   }
 
   setSwitchWords(() => shell.switchWords);
-  effect(() => Tray.set(!app.settings.prefs().tray ? null : {
-    icon: trayIcon(home.phase(), app.authorizing() || app.offline()),
-    tooltip: shell.trayTitle(status(), home.phase() === "on" || home.phase() === "connecting" ? detail() : zh.unprotected),
-    title: rates() ? [{ text: rates() }] : undefined,
-    menu: [
-      { label: shell.trayTitle(status(), home.phase() === "on" || home.phase() === "connecting" ? detail() : zh.unprotected), disabled: true },
-      { label: toggleLabel(), disabled: home.phase() === "disconnecting", onSelect: home.activate },
-      { type: "separator" },
-      ...modes(),
-      { type: "separator" },
-      { label: shell.showWindow, onSelect: show },
-      { label: shell.quit, shortcut: os === "macos" ? "mod+q" : undefined, onSelect: () => void quit() },
-    ],
-    onClick: os === "macos" ? undefined : os === "windows" ? ({ bounds }) => openTrayFlyout(app, bounds, show) : show,
-  }));
+  const nodes = computed(() => nodeChoices(home, () => { app.go(0); show(); }));
+  const desktop = () => (business() as DesktopBusiness | null)?.Desktop;
+  const speed = () => home.traffic().bytesPerSecond;
+  const tray = computed<TrayOptions | null>(() => {
+    if (!app.settings.prefs().tray) return null;
+    const visible = ratesShown() && home.phase() === "on";
+    // AppKit updates the two lines independently of the menu. Keep a plain
+    // title for hosts without the native formatter.
+    const mac = os === "macos";
+    const rates = !visible || mac && desktop()?.stackTrayRates ? untracked(speed) : speed();
+    const display = traySpeedDisplay(os, rates, visible);
+    const tooltip = shell.trayTitle(status(), home.phase() === "on" || home.phase() === "connecting" ? detail() : zh.unprotected);
+    return {
+      icon: display.icon ?? trayIcon(home.phase(), app.authorizing() || app.offline()),
+      tooltip: tooltip + display.tooltipSuffix,
+      title: mac && visible ? [{ text: stackedRates(rates).join(" ") }] : display.title,
+      menu: trayMenu(os, home, {
+        show, quit, toggle: toggleLabel(), modes: modes(), nodes: nodes(),
+        test: name => void businessHome().testNames([name]),
+        showRates: ratesShown(), toggleRates: () => app.settings.save({ trayRates: !ratesShown() }),
+      }),
+      onClick: mac ? undefined : os === "windows" ? ({ bounds }) => openTrayFlyout(app, bounds, show) : show,
+    };
+  });
+  effect(() => Tray.set(tray()));
+  if (os === "macos") effect(() => {
+    const options = tray();
+    if (options?.title && options.tooltip) desktop()?.stackTrayRates?.(options.tooltip, ...stackedRates(speed()));
+  });
   cleanup(() => Tray.set(null));
   const pageOf = { 0: "home", 1: "home", 2: "activity", 4: "profiles", 5: "settings" } as const;
   effect(() => business()?.App.setPage(pageOf[home.tab() as Entry] ?? "home"));
-  effect(() => (business() as DesktopBusiness | null)?.Desktop?.setTrayAvailable(app.settings.prefs().tray));
-  effect(() => (business() as DesktopBusiness | null)?.Desktop?.setTrayRates(ratesShown() || flyoutOpen()));
+  effect(() => desktop()?.setTrayAvailable(app.settings.prefs().tray));
+  // The open menu still shows both rates when the icon shows only the mark.
+  effect(() => desktop()?.setTrayRates(app.settings.prefs().tray || flyoutOpen()));
 
   const background = () => app.settings.prefs().background;
   effect(() => {

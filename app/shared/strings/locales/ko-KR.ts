@@ -338,6 +338,8 @@ export default {
   "Show in the menu bar": "메뉴 막대에 표시",
   "Show icon in the notification area": "알림 영역에 아이콘 표시",
   "Show a tray icon in the top bar": "상단 막대에 트레이 아이콘 표시",
+  "Open OpenWeir": "OpenWeir 열기",
+  "Show network speed in the tray icon": "트레이 아이콘에 네트워크 속도 표시",
   "Show network speed in the menu bar": "메뉴 막대에 네트워크 속도 표시",
   "Show network speed beside the tray icon": "트레이 아이콘 옆에 네트워크 속도 표시",
   "Notifications": "알림",

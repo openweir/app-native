@@ -735,6 +735,8 @@ export interface DesktopModule {
   setTrayAvailable(available: boolean): void;
   /** Report whether the tray shows the live rates: traffic is then sampled while the window is hidden. */
   setTrayRates(shown: boolean): void;
+  /** Format the macOS status button's live rates as two compact lines. */
+  stackTrayRates(tooltip: string, upload: string, download: string): void;
   /** Resolve window close policy. */
   closeRequested(): CloseAction;
   /** Whether this process was started at login. */

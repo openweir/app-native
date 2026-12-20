@@ -338,6 +338,8 @@ export default {
   "Show in the menu bar": "在選單列顯示",
   "Show icon in the notification area": "在通知區域顯示圖示",
   "Show a tray icon in the top bar": "在頂端列顯示系統匣圖示",
+  "Open OpenWeir": "打開 OpenWeir",
+  "Show network speed in the tray icon": "在系統匣圖示中顯示網速",
   "Show network speed in the menu bar": "在選單列顯示網速",
   "Show network speed beside the tray icon": "在系統匣圖示旁顯示網速",
   "Notifications": "通知",
