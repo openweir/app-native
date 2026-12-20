@@ -122,6 +122,18 @@ final class TunnelController {
   }
 
   private func configured(includeAllNetworks: Bool, before deadline: Deadline) throws -> NETunnelProviderManager {
+    // Another VPN can disable our profile between load and save. Retry a stale
+    // write once from fresh preferences, without extending the connect deadline.
+    do {
+      return try enableOwned(includeAllNetworks: includeAllNetworks, before: deadline)
+    } catch let error as NSError where error.domain == NEVPNErrorDomain
+      && error.code == NEVPNError.configurationStale.rawValue
+    {
+      return try enableOwned(includeAllNetworks: includeAllNetworks, before: deadline)
+    }
+  }
+
+  private func enableOwned(includeAllNetworks: Bool, before deadline: Deadline) throws -> NETunnelProviderManager {
     let manager = try load(before: deadline) ?? NETunnelProviderManager()
     let current = manager.protocolConfiguration as? NETunnelProviderProtocol
     let down = [.disconnected, .invalid].contains(manager.connection.status)
@@ -131,7 +143,7 @@ final class TunnelController {
     {
       return manager
     }
-    let tunnelProtocol = NETunnelProviderProtocol()
+    let tunnelProtocol = current ?? NETunnelProviderProtocol()
     tunnelProtocol.providerBundleIdentifier = tunnelBundleIdentifier
     tunnelProtocol.serverAddress = configurationName
     tunnelProtocol.includeAllNetworks = includeAllNetworks

@@ -24,7 +24,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       completionHandler(error)
       return
     }
-    setTunnelNetworkSettings(network.settings()) { error in
+    setTunnelNetworkSettings(network.settings(profileProxy: protocolConfiguration.proxySettings)) { error in
       self.lifecycle.async {
         completionHandler(self.attach(after: error))
       }
