@@ -78,10 +78,9 @@ type Engine struct {
 	probeMu      sync.Mutex
 	probeResults map[probeKey]probeResult
 
-	meshMu     sync.Mutex
-	mesh       map[string]*meshOutbound
-	meshOrder  []string
-	meshStarts sync.WaitGroup
+	meshMu    sync.Mutex
+	mesh      map[string]*meshOutbound
+	meshOrder []string
 }
 
 var (

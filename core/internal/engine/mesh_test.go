@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outbound"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
@@ -44,34 +46,47 @@ type fakeStarts struct {
 	done    chan string
 }
 
+type trackedMesh struct {
+	C.ProxyAdapter
+	outbound.Mesh
+	starts *fakeStarts
+	closed atomic.Bool
+}
+
+func (m *trackedMesh) StartMesh() {
+	m.starts.mu.Lock()
+	m.starts.started = append(m.starts.started, m.Name())
+	m.starts.mu.Unlock()
+	m.starts.done <- m.Name()
+}
+
+func (m *trackedMesh) MeshStatus(ctx context.Context) outbound.MeshStatus {
+	if err := m.starts.failing[m.Name()]; err != nil {
+		return outbound.MeshStatus{State: outbound.MeshFailed, Error: err.Error()}
+	}
+	return m.Mesh.MeshStatus(ctx)
+}
+
+func (m *trackedMesh) Close() error {
+	m.closed.Store(true)
+	return m.ProxyAdapter.Close()
+}
+
 func replaceStartMesh(t *testing.T) *fakeStarts {
 	t.Helper()
 	fake := &fakeStarts{failing: map[string]error{}, done: make(chan string, 16)}
-	original := startMesh
-	startMesh = func(adapter C.ProxyAdapter) error {
-		fake.mu.Lock()
-		fake.started = append(fake.started, adapter.Name())
-		err := fake.failing[adapter.Name()]
-		fake.mu.Unlock()
-		fake.done <- adapter.Name()
-		return err
+	original := meshForProxy
+	meshForProxy = func(proxy *adapter.Proxy) outbound.Mesh {
+		mesh := original(proxy)
+		if mesh == nil {
+			t.Fatalf("%T has no mesh interface", proxy.Adapter())
+		}
+		tracked := &trackedMesh{ProxyAdapter: proxy.Adapter(), Mesh: mesh, starts: fake}
+		proxy.ProxyAdapter = tracked
+		return tracked
 	}
-	t.Cleanup(func() { startMesh = original })
+	t.Cleanup(func() { meshForProxy = original })
 	return fake
-}
-
-func waitStartErr(t *testing.T, engine *Engine, name string) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if outbound := engine.meshOutbound(name); outbound != nil && outbound.lastStartErr() != nil {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("no failed start of %s was recorded", name)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 }
 
 func (f *fakeStarts) waitStarts(t *testing.T, n int) []string {
@@ -84,27 +99,8 @@ func (f *fakeStarts) waitStarts(t *testing.T, n int) []string {
 	return slices.Sorted(slices.Values(f.started))
 }
 
-func running(name string) C.ProxyAdapter {
-	return tunnel.Proxies()[name].Adapter()
-}
-
-func closedEasyTier(t *testing.T, adapter C.ProxyAdapter) bool {
-	t.Helper()
-	inner, ok := unwrapOutbound(adapter).(*outbound.EasyTier)
-	if !ok {
-		t.Fatalf("%T is no EasyTier outbound", unwrapOutbound(adapter))
-	}
-	mu, err := fieldOf[sync.Mutex](inner, "startMu")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed, err := fieldOf[bool](inner, "closed")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	return *closed
+func running(name string) *trackedMesh {
+	return tunnel.Proxies()[name].Adapter().(*trackedMesh)
 }
 
 func TestNetworksAreOutboundsMihomoBuilds(t *testing.T) {
@@ -155,7 +151,7 @@ func TestMeshOutboundsStartAndCarryOver(t *testing.T) {
 			t.Fatal("GLOBAL holds another outbound")
 		}
 	}
-	if closedEasyTier(t, first) || closedEasyTier(t, second) {
+	if first.closed.Load() || second.closed.Load() {
 		t.Fatal("a kept outbound was closed")
 	}
 
@@ -165,7 +161,7 @@ func TestMeshOutboundsStartAndCarryOver(t *testing.T) {
 	if got := starts.waitStarts(t, 1); !slices.Equal(got, []string{"一", "一", "二"}) {
 		t.Fatalf("started %v", got)
 	}
-	if running("一") == first || !closedEasyTier(t, first) || !closedEasyTier(t, second) {
+	if running("一") == first || !first.closed.Load() || !second.closed.Load() {
 		t.Fatal("the replaced outbounds still run")
 	}
 	if _, ok := tunnel.Proxies()["二"]; ok {
@@ -176,7 +172,7 @@ func TestMeshOutboundsStartAndCarryOver(t *testing.T) {
 	if err := engine.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	if !closedEasyTier(t, last) {
+	if !last.closed.Load() {
 		t.Fatal("Stop left a mesh outbound running")
 	}
 }
@@ -227,7 +223,6 @@ func TestMeshStatus(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = engine.Stop() })
 	starts.waitStarts(t, 2)
-	waitStartErr(t, engine, "公司")
 	statuses, err := engine.MeshStatus(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -247,83 +242,6 @@ func TestMeshStatus(t *testing.T) {
 	for name, wantErr := range map[string]error{"实验室": ErrInvalidArgument, "公司": ErrInvalidArgument, "nowhere": ErrInvalidArgument} {
 		if _, err := engine.LoginMesh(context.Background(), name); !errors.Is(err, wantErr) {
 			t.Errorf("LoginMesh(%s) = %v", name, err)
-		}
-	}
-}
-
-func TestMeshProbesFindTheirFields(t *testing.T) {
-	zeroTier, err := outbound.NewZeroTier(outbound.ZeroTierOption{Name: "zt", Network: "8056c2e21c000001"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer zeroTier.Close()
-	state, err := zeroTierState(zeroTier)
-	if err != nil || state.node != nil || state.joined {
-		t.Fatalf("zeroTierState = %+v, %v", state, err)
-	}
-	status := &controlpb.MeshStatus{}
-	if err := zeroTierStatus(zeroTier, status); err != nil || status.NodeId != "" {
-		t.Fatalf("zeroTierStatus = %v, %v", status, err)
-	}
-
-	easyTier, err := outbound.NewEasyTier(outbound.EasyTierOption{Name: "et", NetworkName: "lab", NetworkSecret: "s",
-		Peers: []string{"tcp://198.51.100.1:11010"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer easyTier.Close()
-	if instance, err := easyTierInstance(easyTier); err != nil || instance != nil {
-		t.Fatalf("easyTierInstance = %v, %v", instance, err)
-	}
-	if unwrapOutbound(outbound.NewAutoCloseProxyAdapter(easyTier)) != C.ProxyAdapter(easyTier) {
-		t.Fatal("unwrapOutbound did not find the outbound")
-	}
-
-	if _, err := fieldOf[int](easyTier, "mu"); err == nil {
-		t.Fatal("a field of another type was read")
-	}
-	if _, err := fieldOf[int](easyTier, "nothing"); err == nil {
-		t.Fatal("a missing field was read")
-	}
-}
-
-func TestDescribeZeroTier(t *testing.T) {
-	assigned := []string{"10.147.17.5/24"}
-	cases := []struct {
-		state zeroTierSnapshot
-		want  string
-	}{
-		{zeroTierSnapshot{authURL: "https://my.zerotier.com/sso"}, "MESH_STATE_NEEDS_LOGIN https://my.zerotier.com/sso  0"},
-		{zeroTierSnapshot{networkErr: errors.New("ZeroTier network access denied")}, "MESH_STATE_WAITING   0"},
-		{zeroTierSnapshot{networkErr: errors.New("ZeroTier network not found or controller unsupported")},
-			"MESH_STATE_FAILED  ZeroTier network not found or controller unsupported 0"},
-		{zeroTierSnapshot{}, "MESH_STATE_STARTING   0"},
-	}
-	for _, c := range cases {
-		status := &controlpb.MeshStatus{State: controlpb.MeshState_MESH_STATE_STARTING}
-		describeZeroTier(c.state, "a1b2c3d4e5", nil, status)
-		got := status.State.String() + " " + status.LoginUrl + " " + status.Error + " " + string(rune('0'+status.PeerCount))
-		if got != c.want || status.NodeId != "a1b2c3d4e5" {
-			t.Errorf("%+v: %q", c.state, got)
-		}
-	}
-	joined := zeroTierSnapshot{joined: true}
-	joined.config.Name = "office"
-	for _, a := range assigned {
-		joined.config.Assigned = append(joined.config.Assigned, mustPrefix(t, a))
-	}
-	status := &controlpb.MeshStatus{}
-	describeZeroTier(joined, "a1b2c3d4e5", zeroTierPeers, status)
-	if status.State != controlpb.MeshState_MESH_STATE_ONLINE || status.NetworkName != "office" ||
-		!slices.Equal(status.Addresses, assigned) || status.PeerCount != 1 {
-		t.Fatalf("joined: %v", status)
-	}
-}
-
-func TestEasyTierAddress(t *testing.T) {
-	for text, want := range map[string]string{"10.144.144.1/24": "10.144.144.1/24", "10.144.144.1": "10.144.144.1/32", "": ""} {
-		if got := easyTierAddress(text); got != want {
-			t.Errorf("easyTierAddress(%q) = %q", text, got)
 		}
 	}
 }

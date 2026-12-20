@@ -1,15 +1,15 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 
 	"github.com/metacubex/mihomo/adapter"
+	"github.com/metacubex/mihomo/adapter/outbound"
+	"github.com/metacubex/mihomo/component/proxydialer"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
 
@@ -20,49 +20,15 @@ var meshKinds = []string{"tailscale", "zerotier", "easytier"}
 
 type meshOutbound struct {
 	name        string
+	id          string
 	adapter     C.ProxyAdapter
+	mesh        outbound.Mesh
 	fingerprint string
-
-	mu       sync.Mutex
-	id       string
-	startErr error
 }
 
-func (m *meshOutbound) setID(id string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.id = id
-}
-
-func (m *meshOutbound) meshID() string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.id
-}
-
-func (m *meshOutbound) setStartErr(err error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.startErr = err
-}
-
-func (m *meshOutbound) lastStartErr() error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.startErr
-}
-
-var startMesh = func(outbound C.ProxyAdapter) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	conn, err := outbound.DialContext(ctx, &C.Metadata{NetWork: C.TCP, Host: "mesh.invalid", DstPort: 9})
-	if conn != nil {
-		_ = conn.Close()
-	}
-	if err == nil || errors.Is(err, context.Canceled) {
-		return nil
-	}
-	return err
+var meshForProxy = func(proxy *adapter.Proxy) outbound.Mesh {
+	mesh, _ := proxydialer.UnwrapAdapter(proxy.Adapter()).(outbound.Mesh)
+	return mesh
 }
 
 func meshFingerprints(doc map[string]any) (names []string, fingerprints map[string]string) {
@@ -112,21 +78,25 @@ func (e *Engine) adoptMesh(admitted *admittedConfig) *meshRun {
 		if !ok {
 			continue
 		}
-		run.order = append(run.order, name)
-		if old := running[name]; old != nil && old.fingerprint == fingerprints[name] {
+		network := &meshOutbound{name: name, id: ids[name], fingerprint: fingerprints[name]}
+		if old := running[name]; old != nil && old.fingerprint == network.fingerprint {
 			parsed := proxy.ProxyAdapter
 			proxy.ProxyAdapter = old.adapter
 			_ = parsed.Close()
-			old.setID(ids[name])
-			run.next[name] = old
+			network.mesh = old.mesh
 			kept[name] = true
-			continue
+		} else {
+			network.mesh = meshForProxy(proxy)
+			if network.mesh == nil {
+				continue
+			}
+			if _, configured := ids[name]; configured {
+				run.fresh = append(run.fresh, network)
+			}
 		}
-		outbound := &meshOutbound{name: name, adapter: proxy.ProxyAdapter, fingerprint: fingerprints[name], id: ids[name]}
-		run.next[name] = outbound
-		if _, network := ids[name]; network {
-			run.fresh = append(run.fresh, outbound)
-		}
+		network.adapter = proxy.ProxyAdapter
+		run.order = append(run.order, name)
+		run.next[name] = network
 	}
 	for name, old := range running {
 		if !kept[name] {
@@ -149,14 +119,8 @@ func (e *Engine) runMesh(run *meshRun) {
 	if run.networks != nil {
 		pruneMeshState(e.home, run.networks)
 	}
-	start := startMesh
-	for _, outbound := range run.fresh {
-		e.meshStarts.Go(func() {
-			if err := start(outbound.adapter); err != nil {
-				log.Warnln("[engine] mesh outbound %s did not start: %s", outbound.name, err)
-				outbound.setStartErr(err)
-			}
-		})
+	for _, network := range run.fresh {
+		network.mesh.StartMesh()
 	}
 }
 
@@ -168,7 +132,6 @@ func (e *Engine) closeMesh() {
 	for _, outbound := range running {
 		_ = outbound.adapter.Close()
 	}
-	e.meshStarts.Wait()
 }
 
 func (e *Engine) meshOutbounds() []*meshOutbound {
