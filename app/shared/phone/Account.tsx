@@ -151,7 +151,7 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
       <If when={!failed()}>
         <View class="mx-4 mb-4 mt-2 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
           <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-          <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={w.search} placeholder={w.search}
+          <Input class="flex-1 h-9 caret-ring text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={w.search} placeholder={w.search}
             value={query()} onChange={({ value }) => query.set(value)} />
         </View>
         <Group title={list() ? t.builtin(list()!.length) : w.loading} note={t.listNote}>
@@ -187,7 +187,7 @@ export function Directory(props: { root?: boolean; bottom: number; push: (route:
           <Cell title={t.manual} tile={<IconTile path={glyphs.pencil} />} chevron onPress={() => manual.set(true)} />
         }>
           <View class="px-4 py-3 gap-2.5">
-            <Input class="h-11 rounded-xl bg-field px-3 text-foreground text-[15px] font-mono" style={{ placeholderColor: token("faint") }} accessibilityLabel={t.address}
+            <Input class="h-11 rounded-xl bg-field px-3 caret-ring text-foreground text-[15px] font-mono" style={{ placeholderColor: token("faint") }} accessibilityLabel={t.address}
               placeholder="https://panel.example.com" keyboardType="url" autoCapitalize="none" value={address()} onChange={({ value }) => address.set(value)} />
             <If when={!!error()}><Text class="text-destructive text-[13px]">{error()}</Text></If>
             <CardAction variant="primary" label={checking() ? t.verifying : t.validate} busy={checking()} disabled={!address().trim() || checking()} onPress={() => void verify()} />
@@ -287,7 +287,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
       <View class="mt-4 rounded-2xl overflow-hidden bg-list" classList={{ "border border-destructive": !!emailError() }}>
         <View class="flex-row items-center px-4 min-h-[52px] gap-3">
           <Text class="text-muted-foreground text-[15px] line-clamp-1" style={{ minWidth: labelWidth() }} onLayout={measureLabel}>{w.email}</Text>
-          <Input class="flex-1 h-[52px] text-foreground text-[17px]" style={{ placeholderColor: token("faint"), textAlign: "right" }} accessibilityLabel={w.email} placeholder="name@example.com"
+          <Input class="flex-1 self-stretch caret-ring text-foreground text-[17px]" style={{ placeholderColor: token("faint"), textAlign: "right" }} accessibilityLabel={w.email} placeholder="name@example.com"
             keyboardType="email-address" autoCapitalize="none" autoComplete="email" value={email()} onChange={({ value }) => email.set(value)} />
           <If when={!!emailError()}><Glyph path={glyphs.alert} size={18} weight={2.2} color={token("destructive")} /></If>
         </View>
@@ -296,7 +296,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
           <Text class="text-muted-foreground text-[15px] line-clamp-1" style={{ minWidth: labelWidth() }} onLayout={measureLabel}>
             {method() === "password" ? w.password : w.code}
           </Text>
-          <Input class="flex-1 h-[52px] text-foreground text-[17px]" style={{ textAlign: "right" }} accessibilityLabel={method() === "password" ? w.password : w.code}
+          <Input class="flex-1 self-stretch caret-ring text-foreground text-[17px]" style={{ textAlign: "right" }} accessibilityLabel={method() === "password" ? w.password : w.code}
             masked={method() === "password" && !reveal()} keyboardType={method() === "password" ? "default" : "number-pad"}
             autoComplete={method() === "password" ? "current-password" : "one-time-code"} value={secret()} onChange={({ value }) => secret.set(value)} />
           <If when={method() === "password"} else={
@@ -374,7 +374,7 @@ export function TwoFactor(props: { back: () => void; push: (route: AccountRoute)
             autoFocus value={value()} onChange={({ value: next }) => value.set(next.replace(/\D/g, "").slice(0, 6))} />
         </View>
       }>
-        <Input class="h-[52px] rounded-xl bg-field px-4 text-foreground text-[17px] font-mono" accessibilityLabel={w.recover}
+        <Input class="h-[52px] rounded-xl bg-field px-4 caret-ring text-foreground text-[17px] font-mono" accessibilityLabel={w.recover}
           autoCapitalize="none" value={value()} onChange={({ value: next }) => value.set(next)} />
       </If>
       <Button accessibilityLabel={recovery() ? t.authenticator : t.recovery} onPress={() => { recovery.update(on => !on); value.set(""); error.set(""); }}

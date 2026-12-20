@@ -855,7 +855,7 @@ export function FieldCell(props: {
   return <View class="min-h-11 flex-row items-center gap-4 px-4">
     <If when={props.divider}><View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" /></If>
     <FieldLabel text={props.label} class="text-foreground text-[17px]" />
-    <Input class={`flex-1 h-11 text-foreground text-[17px] ${props.mono ? "font-mono" : ""}`} style={{ placeholderColor: token("faint"), textAlign: "right" }} accessibilityLabel={props.label}
+    <Input class={`flex-1 self-stretch caret-ring text-foreground text-[17px] ${props.mono ? "font-mono" : ""}`} style={{ placeholderColor: token("faint"), textAlign: "right" }} accessibilityLabel={props.label}
       value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
       masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)}
       onBlur={() => props.onCommit?.()} onSubmit={() => props.onCommit?.()} />

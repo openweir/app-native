@@ -128,7 +128,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
 function SearchField(props: { value: string; onChange: (value: string) => void }) {
   return <View class="mx-4 mb-3 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
     <Glyph path={glyphs.search} size={17} weight={2.2} color={muted()} />
-    <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
+    <Input class="flex-1 h-9 caret-ring text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
       value={props.value} onChange={({ value }) => props.onChange(value)} />
   </View>;
 }

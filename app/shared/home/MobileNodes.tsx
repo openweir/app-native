@@ -140,7 +140,7 @@ function GlobalNodes(props: { home: HomeState }) {
   return <>
     <View class="mx-4 mb-3 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
       <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-      <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
+      <Input class="flex-1 h-9 caret-ring text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
         value={home.query()} onChange={({ value }) => home.query.set(value)} />
     </View>
     <If when={shown().length > 0} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
@@ -180,7 +180,7 @@ export function NodeGroupPage(props: { home: HomeState; group: number; back: () 
     <CollapsingPage title={global ? "GLOBAL" : zh.groups[props.group]} back={props.back} bottom={props.bottom}>
       <View class="mx-4 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
         <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-        <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
+        <Input class="flex-1 h-9 caret-ring text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={zh.search} placeholder={zh.search}
           value={home.query()} onChange={({ value }) => home.query.set(value)} />
       </View>
       <Scroll horizontal class="mt-2.5 mb-4 grow-0" contentClass="px-4 gap-1.5 flex-row">

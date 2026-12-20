@@ -207,9 +207,9 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
             onChange={value => { method.set(value); secret.set(""); error.set(""); }} /></View>
         </Field>
         <Field label={w.email} error={error() === "badEmail" ? w.badEmail : undefined} help={method() === "emailCode" && countdown() ? w.sent : undefined}>
-          <View class="flex-row items-center gap-2">
-            <View class="flex-1"><TextField id="sign-in-email" label={w.email} placeholder="name@example.com" value={email()} invalid={error() === "badEmail"}
-              onChange={value => { email.set(value); if (error() === "badEmail") error.set(""); }} onSubmit={() => void submit()} /></View>
+          <View class="flex-row flex-1 min-w-0 items-center gap-2">
+            <TextField id="sign-in-email" label={w.email} placeholder="name@example.com" value={email()} invalid={error() === "badEmail"}
+              onChange={value => { email.set(value); if (error() === "badEmail") error.set(""); }} onSubmit={() => void submit()} />
             <If when={method() === "emailCode"}>
               <Button id="send-code" label={countdown() ? w.resend : pa.send} caption={countdown() ? s.resendIn(countdown()) : pa.send} disabled={countdown() > 0 || sending() || busy() || captcha.blocked("send_code")} busy={sending()}
                 onPress={() => void send()} />
@@ -217,9 +217,9 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
           </View>
         </Field>
         <Field label={method() === "password" ? w.password : w.code} error={message() || undefined}>
-          <View class="flex-row items-center gap-2">
-            <View class="flex-1"><TextField id="sign-in-secret" label={method() === "password" ? w.password : w.code} value={secret()} masked={method() === "password" && !reveal()}
-              invalid={!!message()} mono={method() === "emailCode"} onChange={value => { secret.set(value); if (message()) error.set(""); }} onSubmit={() => void submit()} /></View>
+          <View class="flex-row flex-1 min-w-0 items-center gap-2">
+            <TextField id="sign-in-secret" label={method() === "password" ? w.password : w.code} value={secret()} masked={method() === "password" && !reveal()}
+              invalid={!!message()} mono={method() === "emailCode"} onChange={value => { secret.set(value); if (message()) error.set(""); }} onSubmit={() => void submit()} />
             <If when={method() === "password"}>
               <IconButton id="reveal" label={reveal() ? w.hide : w.show} icon={reveal() ? "eyeOff" : "eye"} selected={reveal()} onPress={() => reveal.update(on => !on)} />
             </If>

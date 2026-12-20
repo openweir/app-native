@@ -225,6 +225,16 @@ export function phoneTests(platform: "ios" | "android") {
     await app.waitFor("id:expand-source:manual", { state: "gone" });
   });
 
+  test("single-line subscription inputs fill their row while editing", async () => {
+    const app = await launch("zh-CN", { tab: 4 });
+    await app.press("id:add-subscription");
+    await app.waitFor("id:link-url");
+    expect(app.layout("id:link-url")!.height).toBe(52);
+    await app.type("id:link-url", "https://example.org/s/example");
+    expect(app.layout("id:link-url")!.height).toBe(52);
+    expect(app.layout("id:link-name")!.height).toBe(52);
+  });
+
   test("Tailscale, ZeroTier and EasyTier are not offered as new nodes (D205)", async () => {
     const app = await launch("zh-CN", { tab: 4 });
     await app.press("id:add-subscription");

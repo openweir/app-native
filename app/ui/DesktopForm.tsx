@@ -51,16 +51,16 @@ export function NumberField(props: { label: string; value: number | null; onChan
   };
   const size = props.step ?? 1;
   const box = props.inline ? "" : os === "windows" ? "bg-foreground/5 border border-foreground/10 border-b-2"
-    : os === "linux" ? "hover:bg-foreground/5 focus-within:bg-foreground/10" : "bg-card border border-foreground/15";
+    : os === "linux" ? "hover:bg-foreground/5" : "bg-card border border-foreground/15";
   const width = () => props.width ?? (os === "macos" ? 80 : os === "windows" ? 150 : 76);
-  return <View class="flex-row items-center gap-2">
+  return <View class="flex-row items-center gap-2" classList={{ "self-stretch flex-1 min-w-0 justify-end": !!props.inline }}>
     <NumberInput testID={props.id} accessibilityLabel={props.label} value={props.value} step={size} disabled={props.disabled}
       onChange={({ value }) => props.onChange(value)} onSubmit={() => props.onCommit()} onBlur={() => props.onCommit()}
       decrementButtonClass="hidden" incrementButtonClass="hidden"
-      class={`flex-row items-center focus-within:ring-2 focus-within:ring-ring ${box}`}
-      classList={{ "border-destructive": !!props.invalid && os !== "linux" && !props.inline, "opacity-60": !!props.disabled }}
-      style={{ height: os === "linux" ? 34 : metrics.control, width: width(), borderRadius: metrics.round }}
-      inputClass={`flex-1 ${props.inline && props.invalid ? "text-destructive" : "text-foreground"}`}
+      class={`flex-row items-center ${box}`}
+      classList={{ "self-stretch": !!props.inline, "flex-1 min-w-0": !!props.inline && props.width === undefined, "border-destructive": !!props.invalid && os !== "linux" && !props.inline, "opacity-60": !!props.disabled }}
+      style={{ height: props.inline ? undefined : metrics.control, width: props.inline ? props.width : width(), borderRadius: metrics.round }}
+      inputClass={`flex-1 self-stretch caret-ring ${props.inline && props.invalid ? "text-destructive" : "text-foreground"}`}
       inputStyle={{ fontSize: metrics.body, textAlign: os === "windows" && !props.inline ? "left" : "right", paddingHorizontal: props.inline ? 0 : os === "macos" ? 8 : os === "linux" ? 6 : 11 }}
       suffix={os === "windows" ? <View class="pr-1" style={{ gap: 0 }}>
         <Pressable accessibilityLabel={`${props.label} +${size}`} disabled={props.disabled} onPress={() => step(size)} class={`items-center justify-center rounded-sm ${wash}`} style={{ width: 20, height: 13 }}>
@@ -83,7 +83,7 @@ export function NumberField(props: { label: string; value: number | null; onChan
 
 export function NumberRow(props: { title: string; subtitle?: string; icon?: IconName; value: number | null; onChange: (value: number | null) => void;
   onCommit: () => void; error?: string; min?: number; max?: number; step?: number; id?: string; width?: number; disabled?: boolean; unit?: string }) {
-  return <Row title={props.title} subtitle={props.error ?? props.subtitle} subtitleTone={props.error ? "destructive" : undefined} icon={props.icon} disabled={props.disabled}>
+  return <Row title={props.title} subtitle={props.error ?? props.subtitle} subtitleTone={props.error ? "destructive" : undefined} icon={props.icon} disabled={props.disabled} fill>
     <NumberField id={props.id} label={props.title} value={props.value} onChange={props.onChange} onCommit={props.onCommit} min={props.min} max={props.max}
       step={props.step} invalid={!!props.error} disabled={props.disabled} width={props.width} inline />
     <If when={props.unit}><Label tone="muted" class="min-w-5">{props.unit!}</Label></If>

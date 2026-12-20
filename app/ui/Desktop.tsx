@@ -299,18 +299,20 @@ function RowBody(props: { icon?: IconName; title: string; subtitle?: string; sub
     <If when={props.leading}>{props.leading}</If>
     <If when={props.icon && os !== "macos"}><View class="items-center" style={{ width: os === "windows" ? 20 : 16 }}><Icon name={props.icon!} size={os === "windows" ? 18 : 16} /></View></If>
     <View class={props.fill ? "min-w-0" : "flex-1 min-w-0"} onLayout={column ? ({ bounds }) => column.report(bounds.size.width) : undefined}
-      style={{ gap: os === "macos" ? 1 : 2, opacity: props.disabled ? 0.5 : 1, minWidth: column?.width() || undefined, maxWidth: props.fill ? 220 : undefined }}>
+      style={{ paddingVertical: props.fill ? rowInsetY : undefined, gap: os === "macos" ? 1 : 2, opacity: props.disabled ? 0.5 : 1, minWidth: column?.width() || undefined, maxWidth: props.fill ? 220 : undefined }}>
       <Text class={props.tone === "destructive" ? "text-destructive" : props.tone === "accent" ? "text-accent-foreground font-medium" : "text-foreground"}
         style={{ fontSize: scale.body, numberOfLines: props.lines }}>{props.title}</Text>
       <If when={props.subtitle}><Text class={props.subtitleTone === "warning" ? "text-warning" : props.subtitleTone === "destructive" ? "text-destructive" : "text-muted-foreground"}
         style={{ fontSize: scale.small }}>{props.subtitle}</Text></If>
     </View>
-    <If when={props.trailing}><View class={`flex-row items-center gap-2 ${props.fill ? "flex-1 min-w-0" : "shrink-0"}`}>{props.trailing}</View></If>
+    <If when={props.trailing}><View class={`flex-row items-center gap-2 ${props.fill ? "flex-1 min-w-0 self-stretch" : "shrink-0"}`}>{props.trailing}</View></If>
   </>;
 }
 
 const rowClass = () => os === "windows" ? "bg-card border border-foreground/10 rounded" : "";
-const rowPad = (tall: boolean) => ({ paddingLeft: scale.inset, paddingRight: os === "macos" ? 10 : scale.inset, paddingVertical: os === "macos" ? 7 : 8,
+// Input rows put the vertical inset on the label, leaving the entire row editable.
+const rowInsetY = os === "macos" ? 7 : 8;
+const rowPad = (tall: boolean, input = false) => ({ paddingLeft: scale.inset, paddingRight: os === "macos" ? 10 : scale.inset, paddingVertical: input ? 0 : rowInsetY,
   minHeight: tall ? scale.tall : scale.row, gap: os === "windows" ? 16 : 12 });
 
 export function Row(props: {
@@ -327,14 +329,14 @@ export function Row(props: {
   </>;
   return <If when={props.onPress} else={
     <View testID={props.id} class={`flex-row items-center ${rowClass()}`} classList={{ "bg-foreground/5": !!props.nested && os !== "windows" }}
-      style={rowPad(tall())} onContextMenu={props.onContextMenu}>
+      style={rowPad(tall(), props.fill)} onContextMenu={props.onContextMenu}>
       <Frame nested={props.nested}><RowBody icon={props.icon} title={props.title} subtitle={props.subtitle} subtitleTone={props.subtitleTone} disabled={props.disabled}
         tone={props.tone} leading={props.leading} trailing={trailing()} fill={props.fill} /></Frame>
     </View>
   }>
     <Pressable testID={props.id} accessibilityLabel={props.describe ?? [props.title, props.subtitle, props.value].filter(Boolean).join("，")} disabled={props.disabled}
       selected={props.selected} onPress={() => props.onPress?.()} onContextMenu={props.onContextMenu}
-      class={`flex-row items-center ${rowClass()} ${wash}`} classList={{ "bg-accent hover:bg-accent": !!props.selected }} style={rowPad(tall())}>
+      class={`flex-row items-center ${rowClass()} ${wash}`} classList={{ "bg-accent hover:bg-accent": !!props.selected }} style={rowPad(tall(), props.fill)}>
       <Frame nested={props.nested}><RowBody icon={props.icon} title={props.title} subtitle={props.subtitle} subtitleTone={props.subtitleTone} disabled={props.disabled}
         tone={props.tone} leading={props.leading} trailing={trailing()} fill={props.fill} /></Frame>
     </Pressable>
@@ -420,10 +422,10 @@ export function TextField(props: { label: string; value: string; onChange: (valu
   return <Input testID={props.id ?? `field-${props.label}`} accessibilityLabel={props.label} value={props.value} placeholder={props.placeholder} masked={props.masked}
     autoCapitalize="none" multiline={props.multiline} readonly={props.disabled} onSubmit={props.onSubmit} onBlur={props.onBlur}
     onChange={({ value }) => props.onChange(value)}
-    class={`text-foreground focus-visible:ring-2 focus-visible:ring-ring ${inline ? props.inline ? "flex-1 min-w-0" : "min-w-0" : os === "windows" ? "bg-foreground/5 border border-foreground/10 border-b-2 focus:border-b-primary" : os === "linux" ? "bg-foreground/10" : "bg-card border border-foreground/15"} ${props.mono ? "font-mono" : ""}`}
+    class={`text-foreground ${props.multiline ? "focus-visible:ring-2 focus-visible:ring-ring" : "caret-ring"} ${inline ? "flex-1 min-w-0 self-stretch" : os === "windows" ? "bg-foreground/5 border border-foreground/10" : os === "linux" ? "bg-foreground/10" : "bg-card border border-foreground/15"} ${props.mono ? "font-mono" : ""}`}
     classList={inline ? { "text-destructive": !!props.invalid, "opacity-60": !!props.disabled }
       : { "border-destructive": !!props.invalid, "ring-1 ring-destructive": !!props.invalid && os === "linux", "opacity-60": !!props.disabled }}
-    style={{ height: props.multiline ? props.height ?? 120 : os === "linux" ? 34 : scale.control, borderRadius: scale.round, paddingHorizontal: inline ? 0 : os === "macos" ? 8 : 11,
+    style={{ height: props.multiline ? props.height ?? 120 : inline ? undefined : scale.control, borderRadius: scale.round, paddingHorizontal: inline ? 0 : os === "macos" ? 8 : 11,
       paddingVertical: props.multiline ? 8 : 0, fontSize: props.mono ? scale.body - 1 : scale.body, width: props.width, textAlign: props.align ?? (inline ? "right" : undefined) }} />;
 }
 
@@ -447,10 +449,10 @@ export function Field(props: { label: string; help?: string; error?: string; chi
   return <InField.Provider value={() => inline.set(true)}>
     <View class="gap-1.5">
       <View class="flex-row gap-3" classList={{ "items-center bg-card border border-foreground/10": inline(), "items-start": !inline(), "border-destructive": inline() && !!props.error }}
-        style={inline() ? { ...rowPad(false), borderRadius: os === "windows" ? 4 : scale.radius } : undefined}>
+        style={inline() ? { ...rowPad(false, true), borderRadius: os === "windows" ? 4 : scale.radius } : undefined}>
         <FieldLabel text={props.label} class="text-foreground" size={scale.body} end={os === "macos" && !inline()}
           top={inline() ? 0 : Math.max(0, Math.round((control - scale.body * 1.3) / 2))} />
-        <View class="flex-1 gap-1.5">
+        <View class="flex-1 min-w-0 gap-1.5" classList={{ "self-stretch": inline() }}>
           {props.children}
           <If when={!inline()}>{note()}</If>
         </View>

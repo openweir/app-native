@@ -121,7 +121,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
             <View class="flex-row items-center gap-2 px-3 bg-foreground/5 border border-foreground/10"
               style={{ height: skin.header ? 34 : skin.fluent ? 32 : 30, borderRadius: skin.fluent ? 4 : 999 }}>
               <Icon name="search" size={13} tone="muted" />
-              <Input class="flex-1 text-foreground h-full" style={{ fontSize: skin.header ? 14 : 13 }} accessibilityLabel={zh.search}
+              <Input class="flex-1 caret-ring text-foreground h-full" style={{ fontSize: skin.header ? 14 : 13 }} accessibilityLabel={zh.search}
                 placeholder={zh.search} value={home.query()} onChange={({ value }) => home.query.set(value)} />
             </View>
           </View>

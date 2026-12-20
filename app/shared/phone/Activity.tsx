@@ -83,7 +83,7 @@ export function PhoneActivity(props: {
         </View>
         <View class="mx-4 mb-2.5 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
           <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-          <Input class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={state.text("search")} placeholder={t.filter}
+          <Input class="flex-1 h-9 caret-ring text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={state.text("search")} placeholder={t.filter}
             value={state.query()} onChange={({ value }) => state.query.set(value)} />
         </View>
         <View class="mx-4 mb-3 flex-row items-center gap-2">
@@ -177,7 +177,7 @@ function Logs(props: { state: ReturnType<typeof createActivity>; choose: (reques
       </Button>
       <View class="flex-1 h-8 rounded-full bg-field flex-row items-center pl-3 gap-2">
         <Glyph path={glyphs.search} size={15} weight={2.2} color={token("muted-foreground")} />
-        <Input class="flex-1 h-8 text-foreground text-[15px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={state.text("searchLogs")} placeholder={state.text("searchLogs")}
+        <Input class="flex-1 h-8 caret-ring text-foreground text-[15px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={state.text("searchLogs")} placeholder={state.text("searchLogs")}
           value={state.logQuery()} onChange={({ value }) => state.logQuery.set(value)} />
       </View>
     </View>

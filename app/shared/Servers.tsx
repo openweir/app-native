@@ -106,7 +106,7 @@ export function Servers(props: { home: HomeState; skin: Skin; app?: DesktopApp; 
           <View class="flex-row items-center gap-2 px-2.5 bg-foreground/5 border border-foreground/10"
             style={{ height: skin.header ? 34 : skin.fluent ? 32 : 28, borderRadius: skin.header ? 6 : skin.fluent ? 4 : 999 }}>
             <Icon name="search" size={13} tone="muted" />
-            <Input class="flex-1 text-foreground h-full" style={{ fontSize: skin.header ? 14 : 13 }} accessibilityLabel={zh.search}
+            <Input class="flex-1 caret-ring text-foreground h-full" style={{ fontSize: skin.header ? 14 : 13 }} accessibilityLabel={zh.search}
               placeholder={zh.search} value={home.query()} onChange={({ value }) => home.query.set(value)} />
           </View>
           <If when={!global()}><View class="flex-row flex-wrap gap-1.5">

@@ -247,16 +247,15 @@ export function MaterialField(props: {
   keyboardType?: "default" | "url" | "number-pad"; mono?: boolean; masked?: boolean; unit?: string; onCommit?: () => void;
 }) {
   const shown = signal(false);
-  const focused = signal(false);
   return <View class="min-h-14 pl-4 pr-2 flex-row items-center gap-4">
     <If when={props.divider}><Gap /></If>
-    <FieldLabel text={props.label} class={`text-[16px] ${focused() ? "text-accent-foreground" : "text-foreground"}`} />
-    <View class="flex-1 flex-row items-center gap-1">
-      <Input class={`flex-1 h-12 text-foreground text-[16px] ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
+    <FieldLabel text={props.label} class="text-[16px] text-foreground" />
+    <View class="flex-1 flex-row items-center self-stretch gap-1">
+      <Input class={`flex-1 self-stretch caret-ring text-foreground text-[16px] ${props.mono ? "font-mono" : ""}`} accessibilityLabel={props.label}
         style={{ placeholderColor: token("faint"), textAlign: "right" }}
         value={props.value} placeholder={props.placeholder} keyboardType={props.keyboardType ?? "default"} autoCapitalize="none"
         masked={!!props.masked && !shown()} onChange={({ value }) => props.onChange(value)}
-        onFocus={() => focused.set(true)} onBlur={() => { focused.set(false); props.onCommit?.(); }} onSubmit={() => props.onCommit?.()} />
+        onBlur={() => props.onCommit?.()} onSubmit={() => props.onCommit?.()} />
       <If when={props.unit}><Text class="text-muted-foreground text-[16px] pr-2">{props.unit!}</Text></If>
       <If when={props.masked}>
         <Button accessibilityLabel={shown() ? say(words.hide) : say(words.show)} onPress={() => shown.update(on => !on)} android={roundRipple}
@@ -265,8 +264,6 @@ export function MaterialField(props: {
         </Button>
       </If>
     </View>
-    <View class="absolute left-0 right-0 bottom-0 h-0.5 bg-primary" style={{ opacity: focused() ? 1 : 0,
-      transitionProperty: "opacity", transitionDuration: reduceMotion() ? 0 : motion.effect }} />
   </View>;
 }
 

@@ -415,7 +415,7 @@ function TextField(props: { testID: string; label: string; value: string; placeh
   return <View class="min-h-[52px] flex-row items-center pl-4 pr-2.5 gap-4">
     <If when={props.divider}>{android ? <Gap /> : <View class="absolute top-0 left-4 right-4 h-[0.5px] bg-separator" />}</If>
     <FieldLabel text={props.label} class={android ? "text-foreground text-[16px]" : "text-foreground text-[17px]"} />
-    <Input testID={props.testID} class={`flex-1 h-[52px] text-foreground ${android ? "text-[16px]" : "text-[17px]"}`} style={{ placeholderColor: token("faint"), textAlign: "right" }} accessibilityLabel={props.label}
+    <Input testID={props.testID} class={`flex-1 self-stretch caret-ring text-foreground ${android ? "text-[16px]" : "text-[17px]"}`} style={{ placeholderColor: token("faint"), textAlign: "right" }} accessibilityLabel={props.label}
       placeholder={props.placeholder} keyboardType={props.url ? "url" : "default"} autoCapitalize="none" value={props.value}
       onChange={({ value }) => props.onChange(value)} onSubmit={props.onSubmit} />
     <If when={props.paste}>

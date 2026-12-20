@@ -126,7 +126,7 @@ export function RulesList(props: { openRule: (index: number) => void; ruleFor: (
   return <>
     <View class="mx-4 mb-4 h-9 rounded-full bg-field flex-row items-center pl-3 gap-2">
       <Glyph path={glyphs.search} size={17} weight={2.2} color={token("muted-foreground")} />
-      <Input testID="rule-search" class="flex-1 h-9 text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={t.search}
+      <Input testID="rule-search" class="flex-1 h-9 caret-ring text-foreground text-[17px]" style={{ placeholderColor: token("faint") }} accessibilityLabel={t.search}
         placeholder={t.search} keyboardType="url" autoCapitalize="none"
         value={query()} onChange={({ value }) => query.set(value)} />
     </View>

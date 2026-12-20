@@ -12,6 +12,8 @@ async function show(app: App) {
 const name = (app: App, selector: string) => app.accessibility(selector)?.name ?? "";
 
 export function subscriptionsTests(platform: Platform) {
+  // The single-line editor fills the row between its two one-point borders.
+  const inputHeight = platform === "macos" ? 34 : 50;
   const keys = platform === "macos" ? { link: "mod+n", text: "mod+shift+v" } : { link: "ctrl+l", text: "ctrl+shift+v" };
 
   test("subscriptions: the page opens from the sidebar", async () => {
@@ -45,8 +47,11 @@ export function subscriptionsTests(platform: Platform) {
     await show(app);
     await app.keyboard.press(keys.link);
     await app.waitFor("id:add-page");
+    expect(app.layout("id:link-url")!.height).toBe(inputHeight);
     await app.clear("id:link-url");
     await app.type("id:link-url", "not a link");
+    expect(app.layout("id:link-url")!.height).toBe(inputHeight);
+    expect(app.layout("id:link-name")!.height).toBe(inputHeight);
     await app.press("id:import-link");
     await app.waitFor("text:请输入有效的订阅链接，以 https:// 开头");
     await app.clear("id:link-url");
@@ -394,6 +399,8 @@ export function subscriptionsTests(platform: Platform) {
     await app.waitFor("id:directory-north.example.org");
     await app.press("id:directory-north.example.org");
     await app.type("id:sign-in-email", "user@example.com");
+    expect(app.layout("id:sign-in-email")!.height).toBe(inputHeight);
+    expect(app.layout("id:sign-in-secret")!.height).toBe(inputHeight);
     await app.type("id:sign-in-secret", "wrong");
     await app.press("id:sign-in-submit");
     await app.waitFor("text:邮箱或密码不正确，还可以再试 4 次");

@@ -25,6 +25,7 @@ export function settingsTests(platform: Platform) {
     await app.waitFor("id:settings-interface");
     await app.press("label:连接");
     await app.waitFor("id:settings-port");
+    expect(app.layout("id:settings-port")!.height).toBe(platform === "macos" ? 36 : platform === "windows" ? 66 : 52);
     expect(app.shows("id:settings-interface")).toBe(false);
     await app.press("label:高级");
     await app.waitFor("id:settings-backup");
