@@ -54,9 +54,13 @@
 
 五个原生端从 `GET /api/v1/app/captcha` 获取场景和展示方式。密码登录使用 `sign_in`，登录邮件发码使用 `send_code`。未启用的场景直接提交。输入已收到的邮件验证码和两步验证无需重复验证。
 
+以 Rust API 的 `openapi/app.json`、`openapi/auth.json` 和 `openapi/captcha.json` 为准。关闭所有场景时服务端返回空的 `scenes` 数组和有效的 `presentation`。配置缺失、格式异常或服务不可用时，客户端提示错误。原生端无需下载脚本或 WebAssembly。
+
 `invisible` 在登录表单准备好时开始一次后台验证。`widget` 在用户点击后计算。请求挑战和兑换凭证只访问当前服务商，最多并行执行四项计算。退出登录页或更换服务商时取消未完成的工作。凭证只保存在登录流程的内存中，随一次请求发送，失败后也不复用。
 
 `crates/api-pow/src/lib.rs` 与 API 仓库的 `crates/pow/src/lib.rs` 同步。更新时比对两个文件，并用 `cargo test --locked -p api-pow -p accounts` 验证协议。已支持的三档难度可由服务端直接切换。变更算法、参数范围或协议时，需要同步客户端并安排兼容期。
+
+会话只使用 `Set-Auth-Token` 返回的签名凭证。两步验证要求服务端明确提供 `totp`，校验时只带本次登录的两步验证 Cookie。账户订阅按 `subscriptionAccess` 选择下载方式，重置时间取自服务端的 `nextResetAt`。
 
 ## 4. 宿主层（core/）
 

@@ -25,6 +25,7 @@ impl Core {
             let mirrors = std::mem::take(&mut sub.urls);
             let blocked = sync::blocked(&sub, self.deps.clock.now());
             let link_only = sub.access == "link";
+            let allow_mirrors = sub.access == "both";
             {
                 let refresh = self.lock.lock().await;
                 current(&refresh, profile, source)?;
@@ -46,7 +47,7 @@ impl Core {
             if !link_only {
                 match api.config(&origin, &token, key).await {
                     Ok(response) => return Ok(read_download(&response)),
-                    Err(error) if error.code == ProviderCode::AppDisabled => (),
+                    Err(error) if allow_mirrors && error.code == ProviderCode::AppDisabled => (),
                     Err(error) => return Err(error.into()),
                 }
             }

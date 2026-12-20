@@ -48,6 +48,18 @@ struct Failure {
     code: String,
 }
 
+// A banned sign-in is the one 403 whose entire body is a localized message.
+pub(super) fn disabled_sign_in(reply: &Response) -> bool {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Message {
+        message: String,
+    }
+    !reply.truncated
+        && reply.body.len() <= 64 * 1024
+        && read::<Message>(reply, BadResponse).is_ok_and(|body| !body.message.trim().is_empty())
+}
+
 pub(super) fn error_code(reply: &Response) -> String {
     if reply.truncated || reply.body.len() > 64 * 1024 {
         return String::new();
@@ -122,8 +134,15 @@ struct AuthProvider {
 
 #[derive(Deserialize)]
 pub(super) struct Captcha {
-    pub scenes: Option<Vec<String>>,
-    pub presentation: Option<String>,
+    pub scenes: Vec<String>,
+    pub presentation: Presentation,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Presentation {
+    Invisible,
+    Widget,
 }
 
 pub(super) fn options(reply: &Response) -> Result<SignInOptions, ProviderError> {
@@ -157,7 +176,6 @@ pub(super) fn options(reply: &Response) -> Result<SignInOptions, ProviderError> 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Answer {
-    pub token: Option<String>,
     pub user: Option<User>,
     pub two_factor_redirect: Option<bool>,
     pub two_factor_methods: Option<Vec<String>>,
@@ -209,7 +227,6 @@ fn time(object: &mut Object, name: &str) -> Result<Option<f64>, ProviderError> {
         .map(|value| {
             value
                 .parse::<jiff::Timestamp>()
-                .or_else(|_| format!("{value}Z").parse())
                 .map(|stamp| stamp.as_nanosecond() as f64 / 1e9)
                 .map_err(|_| error(BadResponse, format!("invalid {name}")))
         })
@@ -230,6 +247,7 @@ pub(super) fn subscription(mut item: Object) -> Result<RemoteSubscription, Provi
         start_at: time(&mut item, "startAt")?.unwrap_or_default(),
         expire_at: time(&mut item, "expireAt")?,
         period_start: time(&mut item, "periodStart")?.unwrap_or_default(),
+        next_reset_at: time(&mut item, "nextResetAt")?,
         traffic_limit: field(&mut item, "trafficLimit")?,
         extra_bytes: field(&mut item, "extraBytes")?.unwrap_or_default(),
         upload: field(&mut item, "upload")?.unwrap_or_default(),
@@ -239,7 +257,13 @@ pub(super) fn subscription(mut item: Object) -> Result<RemoteSubscription, Provi
         device_limit: field(&mut item, "deviceLimit")?.unwrap_or_default(),
         online_devices: field(&mut item, "onlineDevices")?.unwrap_or_default(),
         reset_mode: field(&mut item, "resetMode")?.unwrap_or_else(|| "purchase_day".into()),
-        access: field(&mut item, "subscriptionAccess")?.unwrap_or_default(),
+        access: {
+            let access = text(&mut item, "subscriptionAccess")?;
+            if !matches!(access.as_str(), "app" | "link" | "both") {
+                return Err(error(BadResponse, "invalid subscriptionAccess"));
+            }
+            access
+        },
         created_at: time(&mut item, "createdAt")?.unwrap_or_default(),
         updated_at: time(&mut item, "updatedAt")?.unwrap_or_default(),
         url: field::<String>(&mut item, "url")?

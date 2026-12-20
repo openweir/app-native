@@ -22,7 +22,7 @@ fn billing_record(mut value: Value) -> Option<Value> {
         "plan_name" | "user_id" | "reset_mode" | "access" => field.is_string(),
         "trial" | "auto_renew" => field.is_boolean(),
         "start_at" | "period_start" | "created_at" | "updated_at" => field.is_number(),
-        "expire_at" => field.is_null() || field.is_number(),
+        "expire_at" | "next_reset_at" => field.is_null() || field.is_number(),
         "traffic_limit" | "total" => field.is_null() || field.is_u64(),
         "extra_bytes" | "upload" | "download" | "speed_limit" | "device_limit"
         | "online_devices" => field.is_u64(),

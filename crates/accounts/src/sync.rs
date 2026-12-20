@@ -1,5 +1,4 @@
 use super::*;
-use jiff::{Span, Timestamp, tz::TimeZone};
 use std::collections::BTreeSet;
 use store::ProfileKind;
 use uuid::Uuid;
@@ -217,42 +216,4 @@ pub fn reconcile_with_stored(
     }
     result.profiles.profiles.splice(insert_at..insert_at, added);
     result
-}
-
-fn date(seconds: f64) -> Option<Timestamp> {
-    if !seconds.is_finite() || seconds <= 0.0 {
-        return None;
-    }
-    Timestamp::from_microsecond((seconds * 1_000_000.0).round() as i64).ok()
-}
-
-pub fn next_reset(subscription: &RemoteSubscription, zone: TimeZone) -> Option<f64> {
-    let period = date(subscription.period_start)?;
-    match subscription.reset_mode.as_str() {
-        "purchase_day" => {
-            let start = date(subscription.start_at)?.to_zoned(TimeZone::UTC);
-            let period = period.to_zoned(TimeZone::UTC);
-            let months = i32::from(period.year() - start.year()) * 12
-                + i32::from(period.month() - start.month());
-            let count = months.max(1);
-            let anniversary =
-                |months: i32| start.checked_add(Span::new().try_months(months).ok()?).ok();
-            let mut next = anniversary(count)?;
-            if next <= period {
-                next = anniversary(count + 1)?;
-            }
-            Some(next.timestamp().as_microsecond() as f64 / 1_000_000.0)
-        }
-        "month_start" => {
-            let local = period.to_zoned(zone.clone());
-            let first = local
-                .date()
-                .first_of_month()
-                .checked_add(Span::new().months(1))
-                .ok()?;
-            let next = first.at(0, 0, 0, 0).to_zoned(zone).ok()?;
-            Some(next.timestamp().as_second() as f64)
-        }
-        _ => None,
-    }
 }

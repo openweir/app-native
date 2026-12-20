@@ -80,6 +80,16 @@ async fn a_config_comes_the_way_billing_says() {
 }
 
 #[tokio::test]
+async fn app_only_does_not_replay_a_link_if_the_server_disables_downloads() {
+    let fixture = Fixture::new();
+    fixture.api.change(|sub| sub.access = "app".into());
+    fixture.api.fail("config", ProviderCode::AppDisabled);
+    fixture.sync().await;
+    assert_eq!(fixture.api.count("config"), 1);
+    assert_eq!(fixture.api.count("link"), 0);
+}
+
+#[tokio::test]
 async fn the_link_serves_when_the_app_may_not() {
     let fixture = Fixture::new();
     fixture.api.fail("config", ProviderCode::AppDisabled);

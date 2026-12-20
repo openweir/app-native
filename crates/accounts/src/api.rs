@@ -37,7 +37,6 @@ pub struct HttpProviderApi {
 enum Endpoint<'a> {
     Site,
     Public,
-    Captcha,
     Challenge,
     Redeem,
     Auth(ProviderCode, Option<&'a CaptchaProof>),
@@ -83,13 +82,13 @@ fn rejected(status: u16, code: &str, fallback: ProviderCode) -> ProviderCode {
         | "PASSWORD_TOO_LONG"
         | "USER_NOT_FOUND" => SignInFailed,
         "EMAIL_NOT_VERIFIED" => EmailUnverified,
-        "INVALID_OTP" | "OTP_EXPIRED" | "TOO_MANY_ATTEMPTS" => CodeInvalid,
+        "INVALID_OTP" | "TOO_MANY_ATTEMPTS" => CodeInvalid,
         "INVALID_CODE" | "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE" => TwoFactorInvalid,
         "INVALID_TWO_FACTOR_COOKIE" => TwoFactorExpired,
         "MISSING_RESPONSE" | "VERIFICATION_FAILED" => CaptchaRequired,
         "EMAIL_PASSWORD_DISABLED" => SignInUnsupported,
         "VALIDATION_ERROR" => fallback,
-        "" | "FORBIDDEN" if status == 403 => AccountDisabled,
+        "ACCOUNT_BANNED" if status == 403 => AccountDisabled,
         _ if status == 401 => fallback,
         _ if status == 404 => SignInUnsupported,
         _ => BadResponse,
@@ -125,6 +124,11 @@ impl Endpoint<'_> {
             _ => match self {
                 Self::Site => NotOpenweir,
                 Self::Challenge | Self::Redeem => CaptchaRequired,
+                Self::Auth(_, _) | Self::Verify(_)
+                    if status == 403 && wire::disabled_sign_in(reply) =>
+                {
+                    AccountDisabled
+                }
                 Self::Auth(fallback, _) => rejected(status, &code, fallback),
                 Self::Verify(_) => rejected(status, &code, TwoFactorInvalid),
                 Self::Link
@@ -132,13 +136,13 @@ impl Endpoint<'_> {
                 {
                     LinkUnavailable
                 }
-                Self::Public | Self::Captcha | Self::Link => BadResponse,
+                Self::Public | Self::Link => BadResponse,
                 Self::Config(_) if status == 403 && code == "SUBSCRIPTION_APP_DISABLED" => {
                     AppDisabled
                 }
                 Self::Subscription(_) | Self::Config(_) if status == 404 => SubscriptionMissing,
                 _ if status == 401 => SignInRequired,
-                _ if status == 403 && matches!(code.as_str(), "" | "FORBIDDEN") => AccountDisabled,
+                _ if status == 403 && code == "ACCOUNT_BANNED" => AccountDisabled,
                 _ => BadResponse,
             },
         };
@@ -151,11 +155,10 @@ fn valid_token(token: &str) -> bool {
 }
 
 fn valid_cookie(name: &str, value: &str) -> bool {
-    (1..=256).contains(&name.len())
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
-        && (1..=4096).contains(&value.len())
+    matches!(
+        name,
+        "better-auth.two_factor" | "__Secure-better-auth.two_factor"
+    ) && (1..=4096).contains(&value.len())
         && value
             .bytes()
             .all(|byte| byte.is_ascii_graphic() && !b"\",;\\".contains(&byte))
@@ -305,7 +308,7 @@ impl HttpProviderApi {
         }
         .map_err(|failure| error(Unreachable, failure.code()))?;
         match (endpoint, reply.status) {
-            (Endpoint::Captcha, 404) | (Endpoint::SignOut(_), 401) => Ok(reply),
+            (Endpoint::SignOut(_), 401) => Ok(reply),
             (_, 200) if reply.truncated => Err(error(
                 if matches!(endpoint, Endpoint::Site) {
                     NotOpenweir
@@ -337,10 +340,7 @@ impl HttpProviderApi {
                 identifier: identifier.into(),
                 cookies,
                 expires_at: now + 600.,
-                methods: answer
-                    .two_factor_methods
-                    .filter(|methods| !methods.is_empty())
-                    .unwrap_or_else(|| vec!["totp".into()]),
+                methods: answer.two_factor_methods.unwrap_or_default(),
             }));
         }
         self.session(origin, &reply.headers, answer)
@@ -354,15 +354,12 @@ impl HttpProviderApi {
         headers: &HeaderMap,
         answer: wire::Answer,
     ) -> Result<Session, ProviderError> {
-        let token = match headers
+        // The JSON token is a raw session identifier. Only this header is a bearer.
+        let token = headers
             .get("set-auth-token")
-            .filter(|header| !header.is_empty())
-        {
-            Some(header) => header.to_str().ok(),
-            None => answer.token.as_deref(),
-        }
-        .filter(|token| valid_token(token))
-        .ok_or_else(|| error(BadResponse, "invalid session token"))?;
+            .and_then(|header| header.to_str().ok())
+            .filter(|token| valid_token(token))
+            .ok_or_else(|| error(BadResponse, "invalid session token"))?;
         let token = Secret::new(token.into());
         let account = match answer.user {
             Some(user) => user.account()?,
@@ -402,13 +399,11 @@ impl ProviderApi for HttpProviderApi {
             .await?;
         let mut options = wire::options(&providers)?;
         let captcha = self
-            .send(origin.page("/api/v1/app/captcha"), Endpoint::Captcha, None)
+            .send(origin.page("/api/v1/app/captcha"), Endpoint::Public, None)
             .await?;
-        if captcha.status == 200 {
-            let settings = wire::read::<wire::Captcha>(&captcha, BadResponse)?;
-            options.captcha = settings.scenes.unwrap_or_default();
-            options.captcha_widget = settings.presentation.as_deref() == Some("widget");
-        }
+        let settings = wire::read::<wire::Captcha>(&captcha, BadResponse)?;
+        options.captcha = settings.scenes;
+        options.captcha_widget = matches!(settings.presentation, wire::Presentation::Widget);
         Ok(options)
     }
 

@@ -187,6 +187,7 @@ pub struct RemoteSubscription {
     pub expire_at: Option<f64>,
     #[serde(default)]
     pub period_start: f64,
+    pub next_reset_at: Option<f64>,
     pub traffic_limit: Option<u64>,
     #[serde(default)]
     pub extra_bytes: u64,

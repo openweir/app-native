@@ -147,7 +147,11 @@ async fn every_api_call_names_the_client() {
     let _ = api.subscription(&base, &token, 7).await;
     let _ = api.config(&base, &token, 7).await;
     let _ = api.sign_out(&base, &token).await;
-    let (other, mut options) = script(["[]".into_response(), "{}".into_response()]).await;
+    let (other, mut options) = script([
+        "[]".into_response(),
+        r#"{"scenes":[],"presentation":"invisible"}"#.into_response(),
+    ])
+    .await;
     api.sign_in_options(&other).await.unwrap();
     assert_eq!((requests.len(), options.len()), (11, 2));
     for (index, (parts, bytes)) in std::iter::from_fn(|| requests.try_recv().ok())
@@ -249,21 +253,34 @@ async fn sign_in_options() {
 
 #[tokio::test]
 async fn sign_in_options_with_a_captcha() {
-    let (base, _) = script([r#"[{"type":"username"},{"type":"username"},{"type":"email_otp","options":{"otpLength":8}}]"#.into_response(),r#"{"scenes":["sign_in","send_code"]}"#.into_response()]).await;
+    let (base, _) = script([
+        r#"[{"type":"username"},{"type":"username"},{"type":"email_otp","options":{"otpLength":8}}]"#.into_response(),
+        r#"{"scenes":["sign_in","send_code"],"presentation":"invisible"}"#.into_response(),
+    ]).await;
     let options = client().sign_in_options(&base).await.unwrap();
     assert_eq!(options.methods, ["username", "email_otp"]);
     assert_eq!(options.captcha, ["sign_in", "send_code"]);
+    assert!(!options.captcha_widget);
     assert_eq!(options.code_length, 8);
     assert!(options.password() && options.email_code());
     assert_eq!(options.unavailable(), None);
 }
 
 #[tokio::test]
-async fn sign_in_options_without_the_captcha_module() {
-    let (base, _) = script(["[]".into_response(), refusal(404, "NOT_FOUND")]).await;
-    let options = client().sign_in_options(&base).await.unwrap();
-    assert!(options.captcha.is_empty());
-    assert_eq!(options.unavailable(), Some(SignInUnsupported));
+async fn missing_or_invalid_policy_never_disables_verification() {
+    for response in [
+        refusal(404, "NOT_FOUND"),
+        r#"{"presentation":"invisible"}"#.into_response(),
+        r#"{"scenes":null,"presentation":"widget"}"#.into_response(),
+        r#"{"scenes":["sign_in"]}"#.into_response(),
+        r#"{"scenes":[],"presentation":"unknown"}"#.into_response(),
+    ] {
+        let (base, _) = script([r#"[{"type":"email_password"}]"#.into_response(), response]).await;
+        assert_eq!(
+            failure(client().sign_in_options(&base).await).code,
+            BadResponse
+        );
+    }
 }
 
 #[tokio::test]
@@ -295,21 +312,38 @@ async fn password_sign_in_by_user_name() {
 }
 
 #[tokio::test]
-async fn the_token_falls_back_to_the_answers_body() {
-    let (base, mut requests) =
-        script([LOGIN.into_response(), r#"{"id":"user-1"}"#.into_response()]).await;
-    let api = client();
-    let session = login(&api, &base).await;
-    assert_eq!(session.token.expose(), "session-token");
-    assert_eq!(
-        api.account(&base, &session.token).await.unwrap().id,
-        "user-1"
-    );
-    requests.try_recv().unwrap();
-    assert_eq!(
-        requests.try_recv().unwrap().0.headers["authorization"],
-        "Bearer session-token"
-    );
+async fn raw_session_token_is_never_a_bearer() {
+    let (base, requests) = script([
+        LOGIN.into_response(),
+        ([("set-auth-token", "")], LOGIN).into_response(),
+    ])
+    .await;
+    for _ in 0..2 {
+        let err = failure(
+            client()
+                .sign_in_password(&base, EMAIL, PASSWORD, None)
+                .await,
+        );
+        assert_eq!(err.code, BadResponse);
+    }
+    assert_eq!(requests.len(), 2);
+}
+
+#[tokio::test]
+async fn empty_two_factor_methods_do_not_enable_totp() {
+    let (base, _) = script([(
+        axum::response::AppendHeaders([
+            ("set-cookie", "__Secure-better-auth.two_factor=challenge"),
+            ("set-cookie", "unrelated=unused"),
+        ]),
+        r#"{"twoFactorRedirect":true,"twoFactorMethods":[]}"#,
+    )
+        .into_response()])
+    .await;
+    let step = challenge(&client(), &base).await;
+    assert!(step.methods.is_empty());
+    assert_eq!(step.cookies.len(), 1);
+    assert_eq!(step.cookies[0].0, "__Secure-better-auth.two_factor");
 }
 
 #[tokio::test]
@@ -332,7 +366,11 @@ async fn wrong_credentials() {
 
 #[tokio::test]
 async fn a_disabled_or_unverified_account() {
-    let (base, _) = script([refusal(403, ""), refusal(403, "EMAIL_NOT_VERIFIED")]).await;
+    let (base, _) = script([
+        (StatusCode::FORBIDDEN, r#"{"message":"Access denied"}"#).into_response(),
+        refusal(403, "EMAIL_NOT_VERIFIED"),
+    ])
+    .await;
     for expected in [AccountDisabled, EmailUnverified] {
         assert_eq!(
             failure(
@@ -353,7 +391,9 @@ async fn sign_in_refusals() {
         (403, "VERIFICATION_FAILED", CaptchaRequired),
         (400, "EMAIL_PASSWORD_DISABLED", SignInUnsupported),
         (404, "NOT_FOUND", SignInUnsupported),
-        (403, "FORBIDDEN", AccountDisabled),
+        (403, "FORBIDDEN", BadResponse),
+        (403, "", BadResponse),
+        (403, "ACCOUNT_BANNED", AccountDisabled),
         (403, "INVALID_ORIGIN", BadResponse),
         (400, "VALIDATION_ERROR", SignInFailed),
         (401, "", SignInFailed),
@@ -441,7 +481,7 @@ async fn two_factor_sign_in() {
 #[tokio::test]
 async fn two_factor_without_the_user_reads_me() {
     let (base, mut requests) = script([
-        r#"{"token":"signed"}"#.into_response(),
+        ([("set-auth-token", "signed")], r#"{"token":"raw"}"#).into_response(),
         r#"{"id":"user-1","email":"user@example.com","name":"Example User"}"#.into_response(),
     ])
     .await;
@@ -481,12 +521,12 @@ async fn a_two_factor_answer_without_a_cookie() {
     let (base, _) = script([
         body.into_response(),
         (
-            [
-                ("set-cookie", "a=old"),
-                ("set-cookie", "a=gone; Max-Age=0"),
+            axum::response::AppendHeaders([
+                ("set-cookie", "better-auth.two_factor=old"),
+                ("set-cookie", "better-auth.two_factor=gone; Max-Age=0"),
                 ("set-cookie", "b=old; Expires=Sun, 06 Nov 1994 08:49:37 GMT"),
                 ("set-cookie", "c=bad,value"),
-            ],
+            ]),
             body,
         )
             .into_response(),
@@ -533,7 +573,7 @@ async fn email_code_sign_in() {
 async fn email_code_refusals() {
     let (base, _) = script([
         refusal(403, "TOO_MANY_ATTEMPTS"),
-        refusal(400, "OTP_EXPIRED"),
+        refusal(401, "INVALID_OTP"),
         refusal(400, "VALIDATION_ERROR"),
     ])
     .await;
@@ -606,6 +646,8 @@ async fn subscriptions() {
     assert_eq!(pro.expire_at, Some(NOW + 30. * 86400.));
     assert_eq!(pro.start_at, NOW - 30. * 86400.);
     assert_eq!(pro.period_start, NOW - 10. * 86400.);
+    assert_eq!(pro.next_reset_at, Some(NOW + 21. * 86400.));
+    assert_eq!(basic.next_reset_at, None);
     assert_eq!(pro.updated_at, NOW - 86400.);
     let gib = 1 << 30;
     assert_eq!(
@@ -631,7 +673,8 @@ async fn subscriptions_without_links_while_app_only() {
 
 #[tokio::test]
 async fn subscriptions_that_make_no_sense() {
-    let item = json!({"id":1,"planId":"pro","status":"active","usable":true});
+    let item =
+        json!({"id":1,"planId":"pro","subscriptionAccess":"both","status":"active","usable":true});
     let mut cases = vec![
         (json!({"items":[]}), "no list"),
         (json!([item, item]), "duplicate ids"),
@@ -641,6 +684,9 @@ async fn subscriptions_that_make_no_sense() {
         ("usable", Value::Null),
         ("id", json!("1")),
         ("expireAt", json!("soon")),
+        ("expireAt", json!("2026-12-01T12:00:00")),
+        ("subscriptionAccess", json!("unknown")),
+        ("subscriptionAccess", Value::Null),
         ("total", json!(true)),
     ] {
         let mut invalid = item.clone();
@@ -673,9 +719,11 @@ async fn one_subscription() {
         );
     }
     assert_eq!(server.requests().len(), 3);
-    let (base, _) =
-        script([r#"{"id":9,"planId":"pro","status":"active","usable":true}"#.into_response()])
-            .await;
+    let (base, _) = script([
+        r#"{"id":9,"planId":"pro","subscriptionAccess":"both","status":"active","usable":true}"#
+            .into_response(),
+    ])
+    .await;
     assert_eq!(
         failure(api.subscription(&base, &secret("token"), 7).await).code,
         BadResponse
@@ -700,7 +748,7 @@ async fn a_session_that_ended() {
 #[tokio::test]
 async fn a_disabled_account_on_billing() {
     let (base, _) = script([
-        refusal(403, "FORBIDDEN"),
+        refusal(403, "ACCOUNT_BANNED"),
         refusal(403, "CROSS_SITE_REQUEST"),
     ])
     .await;
@@ -911,10 +959,16 @@ async fn no_request_follows_a_redirect() {
 async fn the_token_goes_to_the_origin_only() {
     let (mirror, mut external) = script([refusal(404, "NOT_FOUND")]).await;
     let link = mirror.page("/mirror/token");
-    let item =
-        json!({"id":7,"planId":"pro","usable":true,"status":"active","urls":[link.as_str()]});
+    let item = json!({"id":7,"planId":"pro","subscriptionAccess":"both","usable":true,"status":"active","urls":[link.as_str()]});
     let (base, mut local) = script([
-        ([("set-cookie", "unused=secret")], LOGIN).into_response(),
+        (
+            [
+                ("set-cookie", "unused=secret"),
+                ("set-auth-token", "signed.session"),
+            ],
+            LOGIN,
+        )
+            .into_response(),
         json!([item]).to_string().into_response(),
         item.to_string().into_response(),
         "config".into_response(),
@@ -941,7 +995,7 @@ async fn the_token_goes_to_the_origin_only() {
             headers
                 .get("authorization")
                 .map(|value| value.to_str().unwrap()),
-            (index != 0).then_some("Bearer session-token")
+            (index != 0).then_some("Bearer signed.session")
         );
     }
 }
@@ -1095,7 +1149,11 @@ async fn errors_never_hold_a_secret() {
 
 #[tokio::test]
 async fn captcha_proofs_are_single_request_and_origin_bound() {
-    let (base, mut requests) = script(["{}".into_response(), LOGIN.into_response()]).await;
+    let (base, mut requests) = script([
+        "{}".into_response(),
+        ([("set-auth-token", "signed.session")], LOGIN).into_response(),
+    ])
+    .await;
     let api = client();
     let proof = |origin, expires_at| CaptchaProof {
         origin,
@@ -1169,7 +1227,7 @@ async fn exchange_with_the_shared_api_core() {
     let (base, mut requests) = script([
         challenge.to_string().into_response(),
         answer.to_string().into_response(),
-        LOGIN.into_response(),
+        ([("set-auth-token", "signed.session")], LOGIN).into_response(),
         refusal(429, "RATE_LIMITED"),
     ])
     .await;

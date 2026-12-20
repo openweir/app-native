@@ -1,5 +1,4 @@
 use super::*;
-use jiff::tz::TimeZone;
 
 fn profile(key: &str, remote_id: i64) -> Profile {
     Profile {
@@ -450,80 +449,6 @@ fn other_providers_and_other_kinds_are_untouched() {
     assert!(result.missing.is_empty());
     assert_eq!(result.profiles.profiles[0].name, "别家");
     assert_eq!(result.profiles.profiles[1].name, "本地");
-}
-
-fn at(text: &str) -> f64 {
-    text.parse::<jiff::Timestamp>().unwrap().as_second() as f64
-}
-
-#[test]
-fn the_next_reset_on_the_purchase_day() {
-    let january = "2026-01-31T23:30:00Z";
-    let february = "2026-02-28T23:30:00Z";
-    let march = "2026-03-31T23:30:00Z";
-    for (start, period, next) in [
-        (january, february, march),
-        (january, "2026-03-15T12:00:00Z", march),
-        (january, january, february),
-        (
-            "2027-12-15T08:00:00Z",
-            "2027-12-15T08:00:00Z",
-            "2028-01-15T08:00:00Z",
-        ),
-        (
-            "2028-01-30T00:00:00Z",
-            "2028-01-30T00:00:00Z",
-            "2028-02-29T00:00:00Z",
-        ),
-    ] {
-        let sub = RemoteSubscription {
-            start_at: at(start),
-            period_start: at(period),
-            ..subscription(7)
-        };
-        assert_eq!(
-            sync::next_reset(&sub, TimeZone::get("Asia/Shanghai").unwrap()),
-            Some(at(next))
-        );
-    }
-}
-
-#[test]
-fn the_next_reset_at_the_start_of_a_month() {
-    let mut sub = RemoteSubscription {
-        reset_mode: "month_start".into(),
-        period_start: at("2026-11-01T00:05:00+08:00"),
-        ..subscription(7)
-    };
-    assert_eq!(
-        sync::next_reset(&sub, TimeZone::get("Asia/Shanghai").unwrap()),
-        Some(at("2026-12-01T00:00:00+08:00"))
-    );
-    sub.period_start = at("2026-12-01T00:05:00+08:00");
-    assert_eq!(
-        sync::next_reset(&sub, TimeZone::get("Asia/Shanghai").unwrap()),
-        Some(at("2027-01-01T00:00:00+08:00"))
-    );
-    sub.period_start = at("2026-03-02T00:00:00-08:00");
-    assert_eq!(
-        sync::next_reset(&sub, TimeZone::get("America/Los_Angeles").unwrap()),
-        Some(at("2026-04-01T00:00:00-07:00"))
-    );
-}
-
-#[test]
-fn no_reset_without_one_or_without_dates() {
-    let mut sub = subscription(7);
-    sub.reset_mode = "none".into();
-    assert_eq!(sync::next_reset(&sub, TimeZone::UTC), None);
-    sub.reset_mode = "purchase_day".into();
-    sub.start_at = 0.0;
-    assert_eq!(sync::next_reset(&sub, TimeZone::UTC), None);
-    sub.reset_mode = "month_start".into();
-    for invalid in [0.0, f64::NAN, f64::MAX] {
-        sub.period_start = invalid;
-        assert_eq!(sync::next_reset(&sub, TimeZone::UTC), None);
-    }
 }
 
 #[test]

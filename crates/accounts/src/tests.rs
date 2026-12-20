@@ -22,6 +22,7 @@ fn subscription(id: i64) -> RemoteSubscription {
         start_at: NOW - 30.0 * DAY,
         expire_at: Some(NOW + 30.0 * DAY),
         period_start: NOW - 10.0 * DAY,
+        next_reset_at: Some(NOW + 20.0 * DAY),
         traffic_limit: Some(100 * GIB),
         extra_bytes: 0,
         upload: GIB,

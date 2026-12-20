@@ -183,7 +183,7 @@ async fn captcha_scenes_apply_to_all_clients() -> Result {
     assert_eq!(verify().await?.status(), 200);
     assert_eq!(
         verify().await?.json::<Value>().await?["code"],
-        "OTP_EXPIRED"
+        "INVALID_OTP"
     );
     Ok(())
 }

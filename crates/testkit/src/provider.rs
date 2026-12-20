@@ -364,11 +364,8 @@ async fn email_code(
     }
     let email = email_address(&body)?;
     let mut data = server.data();
-    if !data.codes.contains(&email) {
-        return Err(error(StatusCode::BAD_REQUEST, "OTP_EXPIRED", "OTP expired"));
-    }
-    let invalid = || error(StatusCode::BAD_REQUEST, "INVALID_OTP", "Invalid OTP");
-    if body["otp"] != "123456" {
+    let invalid = || error(StatusCode::UNAUTHORIZED, "INVALID_OTP", "Invalid OTP");
+    if !data.codes.contains(&email) || body["otp"] != "123456" {
         return Err(invalid());
     }
     data.codes.remove(&email);
@@ -462,6 +459,7 @@ impl Server {
             "startAt": "2026-12-16T08:00:00Z",
             "expireAt": if expired { "2027-01-13T08:00:00Z" } else { "2027-02-14T08:00:00Z" },
             "periodStart": "2027-01-05T08:00:00Z",
+            "nextResetAt": if expired { None } else { Some("2027-02-05T08:00:00Z") },
             "trafficLimit": 100 * GIB, "extraBytes": 0,
             "upload": GIB, "download": 9 * GIB, "total": 100 * GIB,
             "speedLimit": 0, "deviceLimit": 3, "onlineDevices": 2,
