@@ -25,6 +25,8 @@ core/qualify/run.sh -update-baseline openweir-v1.0.3
 
 路由、DNS、健康检查、重载、冷启动和崩溃恢复是普通测试，不需要对端：Go 侧在 `core/internal/engine/qualify_routing_test.go`，用例在 `core/qualify/routing-cases.json`，其他内核可以复用同一份用例。
 
+Go 测试中，冷启动、崩溃恢复、节点切换、重载和加载大型配置的时间预算按进程 CPU 时间（用户态与内核态之和）计算。等待节点切换的超时和网络读写超时仍按实际经过的时间计算。
+
 ### 并发传输时的内存占用
 
 启动对端和内核后，用 `qualify load` 测量内核进程空闲时、并发传输期间（每 100 ms 采样取峰值）和连接关闭 1 秒后的内存占用，同时记录线程数、成功连接数和总吞吐量。下例用 8 条连接各下载 5 秒，结果以 `load-down8` 追加到文件。改用 `-dir up` 可测上传。`-hosts` 中的域名按连接轮流使用，只影响内核选路。

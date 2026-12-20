@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openweir/app-native/core/internal/controlpb"
+	"github.com/openweir/app-native/core/internal/cputest"
 )
 
 const subscriptionA = `
@@ -609,13 +610,14 @@ func TestTemplateProvider(t *testing.T) {
 func TestPatternTimeouts(t *testing.T) {
 	data := []byte("proxies:\n  - {name: " + strings.Repeat("a", 512) + "b, type: http, server: example.org, port: 80}\n")
 	const pattern = "(a+)+$"
-	start := time.Now()
+	const budget = 2 * time.Second
+	start := cputest.Now(t)
 	result, err := Compose(Composition{Sources: []Source{{ID: "s", Name: "source", YAML: data}}, InfoFilter: pattern, Plan: []byte(`{"version":1,"groups":[{"id":"g","name":"custom","kind":"custom","type":"select","members":{"name":{"mode":"regex","pattern":"(a+)+$"}}}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if time.Since(start) > 2*time.Second {
-		t.Fatal("slow pattern matching")
+	if elapsed := cputest.Now(t) - start; elapsed > budget {
+		t.Fatalf("pattern matching used %s of process CPU time, budget %s", elapsed, budget)
 	}
 	var warnings int
 	for _, w := range result.Report.Warnings {

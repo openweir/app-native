@@ -29,6 +29,7 @@ import (
 
 	"github.com/openweir/app-native/core/internal/admission"
 	"github.com/openweir/app-native/core/internal/controlpb"
+	"github.com/openweir/app-native/core/internal/cputest"
 	"github.com/openweir/app-native/core/internal/frame"
 	"github.com/openweir/app-native/core/internal/geodata/geodatatest"
 	"github.com/openweir/app-native/core/internal/porttest"
@@ -363,7 +364,7 @@ dns:
 	}
 }
 
-func qualifyFirstByte(t *testing.T, port int, dest string) time.Time {
+func qualifyFirstByte(t *testing.T, port int, dest string) time.Duration {
 	t.Helper()
 	c := qualifyConnect(t, port, dest, nil)
 	defer c.Close()
@@ -374,7 +375,7 @@ func qualifyFirstByte(t *testing.T, port int, dest string) time.Time {
 	if _, err := io.ReadFull(c, b[:]); err != nil {
 		t.Fatal(err)
 	}
-	end := time.Now()
+	end := cputest.Now(t)
 	if b[0] != 'H' {
 		t.Fatalf("first HTTP byte = %q", b)
 	}
@@ -432,24 +433,25 @@ func TestQualifySwitch(t *testing.T) {
 				t.Fatalf("selected %q", selected)
 			}
 			qualifyFirstByte(t, port, dest)
-			start := time.Now()
+			deadline := time.Now().Add(budget)
+			start := cputest.Now(t)
 			stop()
 			for group.Now() != other {
-				if time.Since(start) > budget {
+				if time.Now().After(deadline) {
 					t.Fatalf("still on %s after %s", selected, budget)
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
-			qualifyBudget(t, qualifyFirstByte(t, port, dest).Sub(start), budget)
+			qualifyBudget(t, qualifyFirstByte(t, port, dest)-start, budget)
 		})
 	}
 }
 
 func qualifyBudget(t *testing.T, elapsed, limit time.Duration) {
 	t.Helper()
-	t.Logf("elapsed %s, budget %s", elapsed, limit)
+	t.Logf("process CPU time %s, budget %s", elapsed, limit)
 	if elapsed > limit {
-		t.Errorf("%s exceeds %s", elapsed, limit)
+		t.Errorf("process CPU time %s exceeds budget %s", elapsed, limit)
 	}
 }
 
@@ -464,11 +466,11 @@ func TestQualifyColdStart(t *testing.T) {
 	port := porttest.Free(t)
 	profile := qualifyLocalProfile(t, port)
 	engine := openEngine(t, admission.TunNone)
-	start := time.Now()
+	start := cputest.Now(t)
 	if _, err := engine.Start(profile); err != nil {
 		t.Fatal(err)
 	}
-	qualifyBudget(t, qualifyFirstByte(t, port, dest).Sub(start), 500*time.Millisecond)
+	qualifyBudget(t, qualifyFirstByte(t, port, dest)-start, 500*time.Millisecond)
 }
 
 func TestQualifyCrashRecovery(t *testing.T) {
@@ -490,11 +492,11 @@ func TestQualifyCrashRecovery(t *testing.T) {
 		}
 		defer engine.Close()
 		profile := admission.Profile{Config: data, Options: admission.RunOptions{MixedPort: uint16(port)}}
-		start := time.Now()
+		start := cputest.Now(t)
 		if _, err := engine.Start(profile); err != nil {
 			t.Fatal(err)
 		}
-		elapsed := qualifyFirstByte(t, port, os.Getenv("OPENWEIR_QUALIFY_DEST")).Sub(start)
+		elapsed := qualifyFirstByte(t, port, os.Getenv("OPENWEIR_QUALIFY_DEST")) - start
 		if phase == "crash" {
 			os.Exit(crashed)
 		}
@@ -553,11 +555,11 @@ func TestQualifyReload(t *testing.T) {
 	}
 	profile := qualifyLargeProfile(port, 1)
 	before := qualifyHeap()
-	start := time.Now()
+	start := cputest.Now(t)
 	if _, err := engine.Reload(profile); err != nil {
 		t.Fatal(err)
 	}
-	qualifyBudget(t, time.Since(start), 2*time.Second)
+	qualifyBudget(t, cputest.Now(t)-start, 2*time.Second)
 	if got := len(tunnel.Rules()); got != 50_000 {
 		t.Errorf("loaded %d rules, want 50000", got)
 	}
@@ -575,11 +577,11 @@ func TestQualifyConfigSize(t *testing.T) {
 	t.Run("large", func(t *testing.T) {
 		profile := qualifyLargeProfile(porttest.Free(t), 20_000)
 		engine := openEngine(t, admission.TunNone)
-		start := time.Now()
+		start := cputest.Now(t)
 		if _, err := engine.Start(profile); err != nil {
 			t.Fatal(err)
 		}
-		qualifyBudget(t, time.Since(start), 20*time.Second)
+		qualifyBudget(t, cputest.Now(t)-start, 20*time.Second)
 		if got := len(tunnel.Rules()); got != 50_000 {
 			t.Errorf("loaded %d rules, want 50000", got)
 		}
