@@ -62,6 +62,7 @@ export interface TunnelSettings {
   ipStack: IpStack;
   disconnectOnSleep: boolean;
   notifyDisconnect: boolean;
+  readSizeUpgraded: boolean;
   proxy: ProxySettings;
   tcp: TcpSettings;
   udp: UdpSettings;
@@ -86,6 +87,7 @@ export const tunnelDefaults: TunnelSettings = {
   ipStack: "auto",
   disconnectOnSleep: false,
   notifyDisconnect: true,
+  readSizeUpgraded: true,
   proxy: { compat: false, localType: "http", localPort: 1082, localAddress: "127.0.0.1",
     front: { enabled: false, type: "socks5", server: "", port: 1080, user: "", password: "" },
     share: false, httpPort: 7890, socksPort: 7891, user: "", password: "" },
@@ -112,6 +114,10 @@ export function tunnelFrom(stored: Record<string, unknown>): TunnelSettings {
     return out as T;
   };
   const merged = section(base, stored);
+  if (stored.readSizeUpgraded !== true) {
+    if (merged.tcp.readSize === 4096) merged.tcp.readSize = base.tcp.readSize;
+    merged.readSizeUpgraded = true;
+  }
   merged.rules = Array.isArray(stored.rules) ? (stored.rules as OnDemandRule[]).filter(rule => rule && typeof rule.id === "string") : base.rules;
   merged.ipStack = ipStacks.includes(stored.ipStack as IpStack) ? stored.ipStack as IpStack
     : typeof stored.ipv6 === "boolean" ? stored.ipv6 ? "auto" : "ipv4" : base.ipStack;

@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createPerApp } from "../shared/state/apps";
-import { createTunnel, tunnelFrom } from "../shared/state/tunnel";
+import { createTunnel, tunnelDefaults, tunnelFrom } from "../shared/state/tunnel";
 
 test("without a host, VPN permission uses the preview transition", async () => {
   const tunnel = createTunnel();
@@ -19,6 +19,28 @@ test("the IPv6 choice is read from ipStack, and the old switch maps on to automa
   expect(tunnelFrom({ ipv6: false, ipStack: "prefer-ipv6" }).ipStack).toBe("prefer-ipv6");
   expect(tunnelFrom({ ipStack: "ipv6-only" }).ipStack).toBe("auto");
   expect("ipv6" in tunnelFrom({ ipv6: true })).toBe(false);
+});
+
+test("the old TCP read size upgrades once and can be selected again", () => {
+  const upgraded = tunnelFrom({ tcp: { readSize: 4096 } });
+  expect(upgraded.tcp.readSize).toBe(tunnelDefaults.tcp.readSize);
+  expect(upgraded.readSizeUpgraded).toBe(true);
+  const saved = { ...upgraded, tcp: { ...upgraded.tcp, readSize: 4096 } };
+  expect(tunnelFrom(saved).tcp.readSize).toBe(4096);
+});
+
+test("other saved TCP read sizes survive the upgrade", () => {
+  for (const readSize of [2048, 16384]) {
+    const settings = tunnelFrom({ tcp: { readSize } });
+    expect(settings.tcp.readSize).toBe(readSize);
+    expect(settings.readSizeUpgraded).toBe(true);
+  }
+});
+
+test("fresh tunnel settings start with the platform TCP read size and the upgrade recorded", () => {
+  const settings = tunnelFrom({});
+  expect(settings.tcp.readSize).toBe(tunnelDefaults.tcp.readSize);
+  expect(settings.readSizeUpgraded).toBe(true);
 });
 
 test("without a host, sample apps respect the system filter and reset", () => {
