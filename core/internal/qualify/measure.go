@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -87,11 +88,16 @@ func scenarios(names string, quick bool) ([]scenario, error) {
 }
 
 func (m *measurement) reset() error {
-	return m.request("/counters/reset?protocol="+m.Protocol, struct{}{}, nil)
+	return m.request("/counters/reset?protocol="+url.QueryEscape(m.Protocol), struct{}{}, nil)
 }
+
+func (m *measurement) setCondition(c condition) error {
+	return m.request("/condition?protocol="+url.QueryEscape(m.Protocol), c, nil)
+}
+
 func (m *measurement) counts() (counters, error) {
 	var c counters
-	err := m.request("/counters?protocol="+m.Protocol, nil, &c)
+	err := m.request("/counters?protocol="+url.QueryEscape(m.Protocol), nil, &c)
 	return c, err
 }
 
@@ -195,7 +201,7 @@ func (m *measurement) run(r *Result, s scenario) {
 	if s.name == "rtt0" {
 		metrics = append(metrics, "wire_overhead_down_pct", "wire_overhead_up_pct")
 	}
-	if err := m.request("/condition", s.condition, nil); err != nil {
+	if err := m.setCondition(s.condition); err != nil {
 		if s.name == "rtt0" && !m.ConditionsOnly {
 			m.resources.fail(err, "rss_load_mib", "threads_load", "cpu_pct_per_100mbps")
 		}
@@ -247,7 +253,7 @@ func Measure(opts Options) (err error) {
 	}
 	defer f.Close()
 	write := json.NewEncoder(f).Encode
-	reset := func() error { return m.request("/condition", condition{}, nil) }
+	reset := func() error { return m.setCondition(condition{}) }
 	if err = reset(); err != nil {
 		return err
 	}

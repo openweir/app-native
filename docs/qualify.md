@@ -23,6 +23,8 @@ core/qualify/run.sh -update-baseline openweir-v1.0.3
 
 其他内核按同样步骤接入：启动 `qualify peer`；按 `proxies.yaml` 为每个协议的每种网络条件启动内核并开 SOCKS5 端口；调用 `qualify measure -kernel 名字 -pid 内核进程 -conditions 条件名`（同一协议从第二次起加 `-conditions-only`）；最后用自己的预算和基线运行 `qualify check`。
 
+`measure` 和 `load` 只设置和重置所测协议的中继。并行测试同一协议的不同内核或网络条件时，每个任务要单独启动 `qualify peer`，使用独立目录和结果文件。同一对端的同名协议共用一个中继和计数器。
+
 路由、DNS、健康检查、重载、冷启动和崩溃恢复是普通测试，不需要对端：Go 侧在 `core/internal/engine/qualify_routing_test.go`，用例在 `core/qualify/routing-cases.json`，其他内核可以复用同一份用例。
 
 Go 测试中，冷启动、崩溃恢复、节点切换、重载和加载大型配置的时间预算按进程 CPU 时间（用户态与内核态之和）计算。等待节点切换的超时和网络读写超时仍按实际经过的时间计算。
@@ -47,11 +49,15 @@ qualify load -peer ./peer -proxy 127.0.0.1:1080 -pid "$KERNEL_PID" -kernel go -p
 | 建连 | `setup_ms_p50` / `p99`、`handshake_rtts`（200 ms 下首字节所需往返数）、`handshake_bytes`（冷连接回显一字节的线上字节数）、`half_close`（仅记录） |
 | 资源与开销 | `rss_idle_mib`、`rss_load_mib`、`threads_idle` / `threads_load`、`cpu_pct_per_100mbps`、`rss_per_conn_kib`、`leak_rss_mib`、`leak_threads`、`wire_overhead_down_pct` / `up_pct`；Go 另有 `goroutines_idle`、`goroutines_leak` |
 
-吞吐按时长计：零延迟 3 s，有延迟时 5 s，`-quick` 为 1 s。UDP 以 200 Mbps 匀速发送；`-quick` 只发 20 Mbps，只检查通路是否丢包，不测容量。上传由目标端每 20 ms 回报已收字节，不依赖半关闭。`half_close` 记录关闭写方向后能否收到回复：QUIC 类协议在 mihomo 中不传递半关闭，这一项只记录，不设预算。
+吞吐测试在零延迟下发送 3 秒，有延迟时发送 5 秒，`-quick` 发送 1 秒。UDP 以 200 Mbps 匀速发送，`-quick` 只发 20 Mbps，用于检查通路丢包。
+
+上传时目标端每 20 毫秒回报累计收包字节数。发送端按已确认的平均速率限制每条连接的待确认数据，起始值为 32 KiB，上限为 64 MiB。首秒允许最多约 4 秒的数据在途，之后按约 1 秒控制。发送结束后仍须在原有的 10 秒宽限期内确认全部字节。吞吐按确认字节数和包含等待回执的总时长计算。确认数倒退、超过发送量或回执不完整都会报错。对比上传速度时，两侧应使用同一版本的测速工具。
+
+资源测试每条连接先交换一个字节，采样后再交换第二个字节，由目标端主动结束会话。这样上一轮连接无需等待代理的半关闭超时就能释放。探针出错仍会记录失败。`half_close` 单独测试关闭写方向后能否收到回复，只记录结果，不设预算。
 
 在 M4 上，UDP 中继大约能转发 2 Gbps，高于这里测到的所有 QUIC 结果。UDP 吞吐若超过这个量级，就是中继先饱和。
 
-QUIC 类协议的下载速度由对端服务端的拥塞控制决定。`hy2` 不声明带宽，服务端用 BBR：在 50 和 200 ms 下，5 s 内速度爬不上去，两个内核都只有几 Mbps，测到的是服务端的爬升速度，不是内核本身。`hy2-brutal` 声明上下行各 500 Mbps，服务端按固定速率发送，测到的是内核的收包路径和流控窗口。真实订阅里的 hy2 节点常带 `up` / `down`。
+QUIC 类协议的下载速度受服务端拥塞控制和客户端接收窗口影响。`hy2` 和 `hy2-obfs` 节点省略带宽，两端当前内核在这种情况下默认向服务端声明 100 Mbps 下载。`hy2-brutal` 显式声明上下行各 500 Mbps，适合对比长往返延迟下的流控窗口。
 
 ## 3. 预算与基线
 
@@ -68,7 +74,8 @@ Go 内核用 `core/qualify/`。
 以下结果取决于平台，回环测不出来。每台设备都用真实订阅里的一个 hy2 节点和一个 AnyTLS 节点。同时准备一个参照：同一节点在其他客户端里的速度，或不经代理时线路本身的速度。
 
 - **Windows（Go 内核）**
-  - 依次对比测速：仅开系统代理、只开 TUN；TUN 协议栈分别用 mips、gvisor、system；IPv6 设为「仅 IPv4」。
+  - 固定同一台设备、节点、下载地址和时间段，先测直连，再分别只开系统代理、只开 TUN。TUN 分别用 mips、gvisor、system，保持「仅 IPv4」。每组重复 3 次，记录 Mbps 中位数、MTU、内核版本和超时次数。
+  - 如果只有 TUN 慢，固定协议栈后单独对比 MTU。若系统代理也慢，用同一节点和参照客户端核对。内存模拟的 Wintun 测试覆盖数据路径，实际驱动、网卡和线路仍需在 Windows 上验证。
   - TUN 模式下载 60 s 期间，在任务管理器「详细信息」页记录 openweir-service 的 CPU % 和内存。
   - 开着 TUN 睡眠 10 分钟后唤醒，记录多久能打开网页。
 - **Android（Go 内核）**

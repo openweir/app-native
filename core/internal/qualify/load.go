@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"net"
-	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -91,12 +90,11 @@ func Load(flags *flag.FlagSet, args []string) (err error) {
 		return err
 	}
 	defer f.Close()
-	path := "/condition?protocol=" + url.QueryEscape(o.Protocol)
-	if err = m.request(path, o.condition, nil); err != nil {
+	if err = m.setCondition(o.condition); err != nil {
 		return err
 	}
 	defer func() {
-		err = errors.Join(err, m.request(path, condition{}, nil))
+		err = errors.Join(err, m.setCondition(condition{}))
 	}()
 	r := m.result("load-" + o.label)
 	if idle, e := process(o.PID); e != nil {

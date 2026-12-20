@@ -58,3 +58,31 @@ func TestLoadCondition(t *testing.T) {
 		t.Fatal("condition should change only for ss")
 	}
 }
+
+func TestMeasurementConditionIsolation(t *testing.T) {
+	p := &peer{relays: map[string]*relay{"a+b": {}, "other": {}}}
+	server := httptest.NewServer(p.control())
+	defer server.Close()
+	m := measurement{Options: Options{Protocol: "a+b"}}
+	m.info.Control = server.Listener.Addr().String()
+	p.relays["other"].current.Store(&condition{RTT: 50})
+	for _, c := range []condition{{RTT: 200, Loss: 1}, {}} {
+		if err := m.setCondition(c); err != nil {
+			t.Fatal(err)
+		}
+		if *p.relays["a+b"].current.Load() != c || p.relays["other"].current.Load().RTT != 50 {
+			t.Fatalf("conditions leaked while setting %+v", c)
+		}
+	}
+	p.relays["a+b"].up.bytes.Store(123)
+	p.relays["other"].up.bytes.Store(456)
+	if counts, err := m.counts(); err != nil || counts.Up != 123 {
+		t.Fatalf("read counters: %+v, %v", counts, err)
+	}
+	if err := m.reset(); err != nil {
+		t.Fatal(err)
+	}
+	if p.relays["a+b"].up.bytes.Load() != 0 || p.relays["other"].up.bytes.Load() != 456 {
+		t.Fatal("reset affected the wrong relay")
+	}
+}

@@ -67,11 +67,15 @@ func handshake(c io.ReadWriter, target string, cmd byte) (socks5.Addr, error) {
 }
 
 func (m *measurement) echo() (*net.TCPConn, error) {
+	return m.openEcho('E')
+}
+
+func (m *measurement) openEcho(mode byte) (*net.TCPConn, error) {
 	c, _, err := m.proxy.open(m.info.Target, socks5.CmdConnect)
 	if err != nil {
 		return nil, err
 	}
-	if err = roundTrip(c, []byte("Ex"), make([]byte, 1)); err != nil {
+	if err = roundTrip(c, []byte{mode, 'x'}, make([]byte, 1)); err != nil {
 		c.Close()
 		return nil, err
 	}

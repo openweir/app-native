@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"net"
 	"os"
 	"sync"
 	"time"
@@ -41,6 +42,49 @@ func (m *measurement) transfer(upload bool, span time.Duration) (t transfer) {
 	return m.transferTo(m.info.Target, upload, span)
 }
 
+// Bound queued data by roughly one second of delivered traffic. Unbounded
+// loopback writes can otherwise leave many seconds of data in the proxy after
+// the measurement ends, especially when multiple streams share a lossy link.
+func uploadBytes(c io.ReadWriter, start, stop time.Time) (int64, error) {
+	const minFlight, maxFlight = 32 << 10, 64 << 20
+	buf := make([]byte, 64<<10)
+	r := bufio.NewReader(c)
+	var sent, acked int64
+	flight := int64(minFlight)
+	for {
+		if room := flight - (sent - acked); room > 0 && time.Now().Before(stop) {
+			n, err := c.Write(buf[:min(room, int64(len(buf)))])
+			sent += int64(n)
+			if err != nil {
+				return 0, err
+			}
+			if n == 0 {
+				return 0, io.ErrNoProgress
+			}
+			continue
+		}
+		if acked == sent {
+			return acked, nil
+		}
+		var count uint64
+		if err := binary.Read(r, binary.BigEndian, &count); err != nil {
+			return 0, fmt.Errorf("upload confirmed %d/%d bytes: %w", acked, sent, err)
+		}
+		if count < uint64(acked) || count > uint64(sent) {
+			return 0, fmt.Errorf("invalid upload count %d (confirmed %d, sent %d)", count, acked, sent)
+		}
+		acked = int64(count)
+		elapsed := time.Since(start)
+		window := float64(acked) / elapsed.Seconds()
+		// The initial average includes connection setup and the first RTT.
+		// Allow faster growth during startup on high-bandwidth paths.
+		if elapsed < time.Second {
+			window *= 4
+		}
+		flight = min(maxFlight, max(minFlight, int64(window)))
+	}
+}
+
 func (m *measurement) transferTo(target string, upload bool, span time.Duration) (t transfer) {
 	c, _, err := m.proxy.open(target, socks5.CmdConnect)
 	if err != nil {
@@ -55,24 +99,8 @@ func (m *measurement) transferTo(target string, upload bool, span time.Duration)
 		if _, t.err = c.Write([]byte{'U'}); t.err != nil {
 			return
 		}
-		buf := make([]byte, 64<<10)
-		var sent int64
-		for time.Now().Before(stop) {
-			n, err := c.Write(buf)
-			sent += int64(n)
-			if err != nil {
-				t.err = err
-				return
-			}
-		}
-		r := bufio.NewReader(c)
-		var count uint64
-		for count < uint64(sent) {
-			if t.err = binary.Read(r, binary.BigEndian, &count); t.err != nil {
-				return
-			}
-		}
-		t.bytes, t.duration = int64(count), time.Since(start)
+		t.bytes, t.err = uploadBytes(c, start, stop)
+		t.duration = time.Since(start)
 	} else {
 		c.SetDeadline(stop)
 		var request [9]byte
@@ -202,7 +230,15 @@ func (m *measurement) throughput(r *Result, s scenario) {
 	}
 }
 
-func (m *measurement) memory() error {
+func finishProbe(c net.Conn, deadline time.Time) error {
+	defer c.Close()
+	if err := c.SetDeadline(deadline); err != nil {
+		return err
+	}
+	return roundTrip(c, []byte{'y'}, make([]byte, 1))
+}
+
+func (m *measurement) memory() (err error) {
 	n := 200
 	if m.Quick {
 		n = 50
@@ -212,12 +248,21 @@ func (m *measurement) memory() error {
 	if err != nil {
 		return err
 	}
+	conns := make([]net.Conn, 0, n)
+	defer func() {
+		deadline := time.Now().Add(10 * time.Second)
+		for _, c := range conns {
+			if e := finishProbe(c, deadline); err == nil {
+				err = e
+			}
+		}
+	}()
 	for range n {
-		c, err := m.echo()
+		c, err := m.openEcho('R')
 		if err != nil {
 			return err
 		}
-		defer c.Close()
+		conns = append(conns, c)
 	}
 	time.Sleep(time.Second)
 	after, err := process(m.PID)
@@ -230,15 +275,17 @@ func (m *measurement) memory() error {
 func (m *measurement) leak() error {
 	var first sample
 	for round := 1; round <= 10; round++ {
-		for range 20 {
-			c, err := m.echo()
-			if err != nil {
-				return err
+		for i := range 20 {
+			c, err := m.openEcho('R')
+			if err == nil {
+				err = finishProbe(c, time.Now().Add(10*time.Second))
 			}
-			c.Close()
+			if err != nil {
+				return fmt.Errorf("round %d probe %d: %w", round, i+1, err)
+			}
 		}
 		if t := m.transfer(false, 200*time.Millisecond); t.err != nil {
-			return t.err
+			return fmt.Errorf("round %d download: %w", round, t.err)
 		}
 		if round == 1 || round == 10 {
 			time.Sleep(2 * time.Second)

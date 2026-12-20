@@ -85,6 +85,10 @@ func target(c net.Conn) {
 		}
 	case 'U':
 		upload(c)
+	case 'R':
+		// Resource probes exchange two bytes. The second ends the session
+		// even on transports that cannot signal a TCP half-close.
+		io.CopyN(c, c, 2)
 	case 'E':
 		io.Copy(c, c)
 	}
