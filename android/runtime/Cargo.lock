@@ -2624,6 +2624,7 @@ dependencies = [
  "accounts",
  "app",
  "backup",
+ "cc",
  "client",
  "ffi",
  "nsh-core",
