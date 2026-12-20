@@ -15,6 +15,7 @@ import android.os.*
 import openweir.control.v1.Control.*
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 private fun rate(bytesPerSecond: Long): String {
@@ -44,11 +45,28 @@ internal object Core {
     external fun detach()
 }
 
+// Android may revoke a VPN on a Binder thread while a new connect is already
+// queued on our worker. Whichever worker task runs first must release the old
+// descriptor. A late cleanup must never close the new tunnel.
+internal class VpnHandoff(private val release: () -> Unit) {
+    private val revoked = AtomicBoolean()
+
+    fun revoke(post: (() -> Unit) -> Unit) {
+        revoked.set(true)
+        post(::drain)
+    }
+
+    fun drain() {
+        if (revoked.getAndSet(false)) release()
+    }
+}
+
 class TunnelService : VpnService() {
     private val thread = HandlerThread("tunnel").apply { start() }
     private val worker = Handler(thread.looper)
     private val settings by lazy { getSharedPreferences("vpn", MODE_PRIVATE) }
     private var tun: ParcelFileDescriptor? = null
+    private val handoff = VpnHandoff(::releaseRevokedTunnel)
     private var phone = Bundle.EMPTY
     private val messenger = Messenger(Handler(thread.looper) { message ->
         if (message.sendingUid == Process.myUid()) receive(message)
@@ -59,6 +77,12 @@ class TunnelService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_NOT_STICKY
 
     private fun receive(message: Message) {
+        handoff.drain()
+        if (message.what == PERMISSION) {
+            val reply = Message.obtain().apply { arg1 = if (settings.getBoolean("permission", false)) 1 else 0 }
+            try { message.replyTo?.send(reply) } catch (_: RemoteException) {}
+            return
+        }
         val data = message.data
         if (message.what == STATUS) {
             phone = data
@@ -153,7 +177,8 @@ class TunnelService : VpnService() {
     }
 
     private fun prepareTunnel(options: JSONObject) {
-        check(prepare(this) == null) { "VPN permission required" }
+        // The host already prepared the VPN for this user request. establish()
+        // atomically checks ownership without taking it back after a revocation.
         val all = options.getBoolean("includeAll") || settings.getBoolean("includeAll", false)
         val port = settings.getInt("localPort", 1082)
         val network = JSONObject(Core.network())
@@ -175,6 +200,7 @@ class TunnelService : VpnService() {
         startForeground(1, notification("Connecting"))
         val descriptor = checkNotNull(builder.establish()) { "VPN permission revoked" }
         tun = descriptor
+        settings.edit().putBoolean("permission", true).apply()
         Core.service = this
         Core.attach(descriptor.fd, File(filesDir, "core").path, all)?.let { error(it) }
     }
@@ -313,10 +339,16 @@ class TunnelService : VpnService() {
     }
 
     override fun onRevoke() {
-        worker.post {
+        handoff.revoke { worker.post(it) }
+    }
+
+    private fun releaseRevokedTunnel() {
+        settings.edit().putBoolean("permission", false).apply()
+        try {
             if (tun != null && settings.getBoolean("notifyDisconnect", true)) {
                 getSystemService(NotificationManager::class.java).notify(2, notification("VPN permission revoked", false))
             }
+        } finally {
             shutdown()
         }
     }

@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong
 internal const val CONTROL = "org.openweir.app.CONTROL"
 internal const val SETTINGS = 2
 internal const val STATUS = 3
+internal const val PERMISSION = 4
 internal const val VERSION = 1
 private val ids = AtomicLong()
 internal fun command(): Request.Builder = Request.newBuilder().setProtocolVersion(VERSION).setId(ids.incrementAndGet())
@@ -85,6 +86,13 @@ internal class ControlChannel(private val context: Context) : ServiceConnection 
 
     fun settings(options: Bundle) = send(Message.obtain().apply { what = SETTINGS; data = options })
     fun report(status: Bundle) = send(Message.obtain().apply { what = STATUS; data = status })
+    fun permission(callback: (Boolean) -> Unit) = send(Message.obtain().apply {
+        what = PERMISSION
+        replyTo = Messenger(Handler(Looper.getMainLooper()) { reply ->
+            callback(reply.arg1 == 1)
+            true
+        })
+    })
 
     fun exchange(operation: String, bytes: ByteArray, deadline: Long): ByteArray? {
         val (local, remote) = ParcelFileDescriptor.createSocketPair()
@@ -152,6 +160,7 @@ internal object Business {
     fun credential(operation: String, key: String, value: String) = vault.access(operation, key, value)
 
     fun permissionResult(granted: Boolean) {
+        channel.settings(Bundle().apply { putBoolean("permission", granted) })
         permission?.complete(granted)
         permission = null
     }

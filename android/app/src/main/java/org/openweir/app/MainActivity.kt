@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var nsh: NshView
     private val channel get() = Business.channel
     private var firstStatus = true
+    private var lastPhase: String? = null
     private var permissionPending = false
     private var tileStart = false
     private val sensors by lazy { getSystemService(SensorManager::class.java) }
@@ -155,9 +156,11 @@ class MainActivity : Activity() {
             putLong("since", (data["since"] as? Number)?.toLong() ?: 0L)
             putBoolean("live", data["live"] == true)
         })
+        val phase = data["phase"] as? String
+        if (firstStatus || lastPhase != phase) readPermission()
+        lastPhase = phase
         if (!firstStatus) return
         firstStatus = false
-        reportPermission(VpnService.prepare(this) == null)
         if (tileStart) connectFromTile()
     }
 
@@ -203,10 +206,18 @@ class MainActivity : Activity() {
         nsh.send("vpn-permission", mapOf("state" to if (allowed) "allowed" else "denied"))
     }
 
+    // prepare() can displace a previously selected VPN without showing a
+    // dialog. Only use the last observed result to paint the settings screen.
+    private fun readPermission() {
+        channel.permission { allowed ->
+            if (!isDestroyed && !permissionPending) reportPermission(allowed)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         update.resume()
-        reportPermission(VpnService.prepare(this) == null)
+        if (!firstStatus) readPermission()
         hinge?.let { sensors?.registerListener(hingeListener, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
