@@ -50,6 +50,7 @@ type store interface {
 	read(ctx context.Context, d desktops, user string) (map[string]string, bool, error)
 	apply(ctx context.Context, d desktops, user string, values map[string]string, restore bool) (bool, error)
 	ours(values map[string]string) (uint16, bool)
+	pause(values map[string]string) (map[string]string, bool)
 	encode(settings Settings) map[string]string
 	derive(values map[string]string) Settings
 	snapshot(desktop *Desktop) map[string]string
@@ -76,6 +77,9 @@ func (d desktops) read(user string) (Settings, error) {
 			if ours == nil {
 				settings := Core(port)
 				ours = &settings
+			} else if *ours != Core(port) && theirs == nil {
+				settings := store.derive(values)
+				theirs = &settings
 			}
 		} else if theirs == nil {
 			settings := store.derive(values)
@@ -105,8 +109,12 @@ func (d desktops) write(user string, settings Settings) error {
 		var err error
 		values := store.snapshot(settings.Desktop)
 		switch {
+		case values == nil && settings.Desktop != nil:
+			continue
 		case values == nil:
 			present, err = store.apply(ctx, d, user, store.encode(settings), false)
+		case settings.Desktop.patch:
+			present, err = store.apply(ctx, d, user, values, false)
 		case isOurs(store, values):
 			present, err = store.apply(ctx, d, user, store.encode(Settings{Flags: Direct}), false)
 		default:
@@ -236,7 +244,7 @@ func (gnome) read(ctx context.Context, d desktops, user string) (map[string]stri
 		} else if schema != gnomeSchema {
 			continue
 		}
-		if slices.Contains(gnomeKeys, name) {
+		if slices.Contains(gnomeKeys, name) || name == "ftp.host" {
 			values[name] = value
 		}
 	}
@@ -422,17 +430,18 @@ func (k kde) read(ctx context.Context, d desktops, user string) (map[string]stri
 	if !ok {
 		return nil, false, nil
 	}
-	argv := append([]string{d.tools.shell, "-c", kdeRead, "sh", tools[0], kdeAbsent}, kdeKeys...)
+	keys := append(slices.Clone(kdeKeys), "ftpProxy")
+	argv := append([]string{d.tools.shell, "-c", kdeRead, "sh", tools[0], kdeAbsent}, keys...)
 	out, err := d.run(ctx, user, argv)
 	if err != nil {
 		return nil, false, err
 	}
 	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(lines) != len(kdeKeys) {
-		return nil, false, fmt.Errorf("kreadconfig printed %d lines for %d keys", len(lines), len(kdeKeys))
+	if len(lines) != len(keys) {
+		return nil, false, fmt.Errorf("kreadconfig printed %d lines for %d keys", len(lines), len(keys))
 	}
 	values := map[string]string{}
-	for i, key := range kdeKeys {
+	for i, key := range keys {
 		if lines[i] != kdeAbsent {
 			values[key] = lines[i]
 		}

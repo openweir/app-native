@@ -107,6 +107,9 @@ func managed(gnome map[string]string) map[string]string {
 	for _, name := range gnomeKeys {
 		kept[name] = gnome[name]
 	}
+	if host, ok := gnome["ftp.host"]; ok {
+		kept["ftp.host"] = host
+	}
 	return kept
 }
 
@@ -430,5 +433,121 @@ if [ -n "$delete" ]; then rm -f "$STORE/kde/$key"; else printf '%s' "$value" > "
 	notified, err := os.ReadFile(filepath.Join(store, "notified"))
 	if err != nil || strings.Count(string(notified), "org.kde.KIO.Scheduler.reparseSlaveConfiguration") != 2 {
 		t.Fatalf("notified %q, %v", notified, err)
+	}
+}
+
+func TestTUNPausesOnlyConflictingDesktop(t *testing.T) {
+	desktop := newDesktop()
+	desktop.gnome = freshGNOME()
+	desktop.gnome["mode"], desktop.gnome["socks.host"], desktop.gnome["socks.port"] = "'manual'", "'::1'", "1080"
+	desktop.kde = map[string]string{"ProxyType": "2", "Proxy Config Script": "https://corp.example/proxy.pac"}
+	g, k := maps.Clone(desktop.gnome), maps.Clone(desktop.kde)
+	d := desktop.desktops()
+	original, err := d.read("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paused, ok := original.ForTunnel()
+	if !ok || paused.Desktop.KDE != nil || len(paused.Desktop.GNOME) != 1 {
+		t.Fatalf("expected only GNOME to change, got %+v", paused)
+	}
+	if err := d.write("alice", paused); err != nil {
+		t.Fatal(err)
+	}
+	if desktop.gnome["mode"] != "'none'" || desktop.notified != 0 || !maps.Equal(desktop.kde, k) {
+		t.Fatalf("paused GNOME %v KDE %v", desktop.gnome, desktop.kde)
+	}
+	now, err := d.read("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore, ok := (Backup{Settings: original, Paused: true}).Restore(now)
+	if !ok {
+		t.Fatal("no restore")
+	}
+	if err := d.write("alice", restore); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(desktop.gnome, g) || !maps.Equal(desktop.kde, k) || desktop.notified != 0 {
+		t.Fatalf("restored GNOME %v KDE %v", desktop.gnome, desktop.kde)
+	}
+
+	desktop.gnome["http.host"] = "'remote.example'"
+	desktop.kde = map[string]string{"ProxyType": "1", "httpProxy": "http://[::1] 7890", "socksProxy": "socks://127.0.0.1 1080"}
+	original, err = d.read("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paused, ok = original.ForTunnel()
+	if !ok || paused.Desktop.GNOME != nil || paused.Desktop.KDE["ProxyType"] != "0" || len(paused.Desktop.KDE) != 1 {
+		t.Fatalf("expected only KDE to change, got %+v", paused)
+	}
+	if err := d.write("alice", paused); err != nil {
+		t.Fatal(err)
+	}
+	desktop.kde["httpProxy"] = "http://user.example 8000"
+	now, err = d.read("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := (Backup{Settings: original, Paused: true}).Restore(now); ok {
+		t.Fatal("would undo a newer KDE edit")
+	}
+}
+
+func TestGiveBackOneDesktopAfterTheOtherChanged(t *testing.T) {
+	desktop := newDesktop()
+	desktop.gnome = freshGNOME()
+	desktop.kde = map[string]string{"ProxyType": "2", "Proxy Config Script": "http://localhost:8080/proxy.pac"}
+	d := desktop.desktops()
+	old, err := d.read("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.write("alice", Core(9347)); err != nil {
+		t.Fatal(err)
+	}
+	desktop.gnome["mode"] = "'auto'"
+	latest := maps.Clone(desktop.gnome)
+	current, err := d.read("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore, ok := (Backup{Settings: old, Port: 9347}).Restore(current)
+	if !ok || restore.Desktop.GNOME != nil {
+		t.Fatalf("restore %+v", restore)
+	}
+	if err := d.write("alice", restore); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(desktop.gnome, latest) || !maps.Equal(desktop.kde, old.Desktop.KDE) {
+		t.Fatalf("restored GNOME %v KDE %v", desktop.gnome, desktop.kde)
+	}
+}
+
+func TestLocalPACAndMixedFTPWhileTunneling(t *testing.T) {
+	d := newDesktop()
+	d.gnome = freshGNOME()
+	d.gnome["mode"], d.gnome["http.host"], d.gnome["ftp.host"] = "'manual'", "'127.0.0.1'", "'proxy.corp'"
+	d.kde = map[string]string{"ProxyType": "2", "Proxy Config Script": "http://localhost:7890/proxy.pac"}
+	desktop := d.desktops()
+	before, err := desktop.read("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paused, ok := before.ForTunnel()
+	if !ok || paused.Desktop.GNOME != nil || paused.Desktop.KDE["ProxyType"] != "0" {
+		t.Fatalf("unexpected pause %+v", paused)
+	}
+	if err := desktop.write("alice", paused); err != nil {
+		t.Fatal(err)
+	}
+	if d.kde["Proxy Config Script"] != "http://localhost:7890/proxy.pac" || d.gnome["mode"] != "'manual'" {
+		t.Fatalf("overwrote inactive values or mixed desktop %v %v", d.kde, d.gnome)
+	}
+	d.gnome, d.kde = gnomeOurs(9347), kdeOurs(7890)
+	mixed, err := desktop.read("alice")
+	if err != nil || Ours(mixed) {
+		t.Fatalf("treated two different listeners as one: %+v (%v)", mixed, err)
 	}
 }

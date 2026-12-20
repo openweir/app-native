@@ -89,22 +89,22 @@ func (k kept) setWasRunning(running bool) error {
 	return writeFile(k.path(stateFile), raw)
 }
 
-func (k kept) previousProxy() (sysproxy.Settings, bool, error) {
+func (k kept) previousProxy() (sysproxy.Backup, bool, error) {
 	raw, err := os.ReadFile(k.path(proxyFile))
 	if errors.Is(err, fs.ErrNotExist) {
-		return sysproxy.Settings{}, false, nil
+		return sysproxy.Backup{}, false, nil
 	}
 	if err != nil {
-		return sysproxy.Settings{}, false, err
+		return sysproxy.Backup{}, false, err
 	}
-	var settings sysproxy.Settings
+	var settings sysproxy.Backup
 	if err := json.Unmarshal(raw, &settings); err != nil {
-		return sysproxy.Settings{}, false, err
+		return sysproxy.Backup{}, false, err
 	}
 	return settings, true, nil
 }
 
-func (k kept) savePreviousProxy(settings sysproxy.Settings) error {
+func (k kept) savePreviousProxy(settings sysproxy.Backup) error {
 	raw, err := json.Marshal(settings)
 	if err != nil {
 		return err

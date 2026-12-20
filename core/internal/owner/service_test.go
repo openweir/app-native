@@ -587,7 +587,7 @@ func TestAStaleSystemProxyOfOursIsReplaced(t *testing.T) {
 		t.Fatalf("alice's proxy = %+v after connecting", m.proxies[alice])
 	}
 	unset := sysproxy.Settings{Flags: sysproxy.Direct}
-	if previous, saved, _ := (kept{home}).previousProxy(); !saved || previous != unset {
+	if previous, saved, _ := (kept{home}).previousProxy(); !saved || previous.Settings != unset {
 		t.Fatalf("kept %+v (%v) as alice's own", previous, saved)
 	}
 	if err := service.SetSystemProxy(false); err != nil {
@@ -597,7 +597,7 @@ func TestAStaleSystemProxyOfOursIsReplaced(t *testing.T) {
 		t.Fatalf("alice's proxy = %+v after turning it off", m.proxies[alice])
 	}
 
-	if err := (kept{home}).savePreviousProxy(sysproxy.Core(7890)); err != nil {
+	if err := (kept{home}).savePreviousProxy(sysproxy.Backup{Settings: sysproxy.Core(7890)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.SetSystemProxy(true); err != nil {
@@ -833,5 +833,100 @@ func TestTakeOverKeepsTheProxyForTheNextSignIn(t *testing.T) {
 	}
 	if _, saved, _ := (kept{home}).previousProxy(); saved {
 		t.Fatal("alice's settings are still kept")
+	}
+}
+
+func TestTunnelTemporarilyPausesLoopbackProxy(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		s, core, m, home := powered(t, false)
+		local := sysproxy.Settings{Flags: sysproxy.Direct | sysproxy.Proxy, Server: "127.0.0.1:7890", Bypass: "localhost"}
+		m.proxies[alice] = local
+		core.running.Store(true)
+		if err := s.Applied(profile(false), current); err != nil {
+			t.Fatal(err)
+		}
+		if m.proxies[alice].Flags != sysproxy.Direct || s.SystemProxyEnabled() {
+			t.Fatalf("TUN: %+v", m.proxies[alice])
+		}
+		if err := s.restoreLeftProxy(); err != nil || m.proxies[alice].Flags != sysproxy.Direct {
+			t.Fatal("repeated sign-in dropped a live claim", err)
+		}
+		expected := local
+		if replace {
+			expected = sysproxy.Settings{Flags: sysproxy.Direct | sysproxy.AutoProxyURL, AutoConfigURL: "http://localhost:9000/new.pac"}
+			m.proxies[alice] = expected
+		}
+		if err := s.Applied(profile(false), current); err != nil {
+			t.Fatal(err)
+		}
+		if replace && m.proxies[alice] != expected {
+			t.Fatal("profile refresh undid a newer selection")
+		}
+		if err := s.Stopped(); err != nil {
+			t.Fatal(err)
+		}
+		if m.proxies[alice] != expected {
+			t.Fatalf("restored %+v instead of %+v", m.proxies[alice], expected)
+		}
+		if _, saved, err := (kept{home}).previousProxy(); err != nil || saved {
+			t.Fatal("stale backup", err)
+		}
+	}
+}
+
+func TestExplicitProxyReclaimSavesNewOwnerAtSamePort(t *testing.T) {
+	s, core, m, _ := powered(t, false)
+	m.proxies[alice] = sysproxy.Settings{Flags: sysproxy.Direct | sysproxy.AutoDetect}
+	core.running.Store(true)
+	if err := s.Applied(profile(true), current); err != nil {
+		t.Fatal(err)
+	}
+	latest := sysproxy.Settings{Flags: sysproxy.Direct | sysproxy.Proxy, Server: "127.0.0.1:7890", Bypass: "localhost"}
+	m.proxies[alice] = latest
+	if err := s.Applied(profile(true), current); err != nil || m.proxies[alice] != latest {
+		t.Fatal("profile refresh took back the proxy", err)
+	}
+	for range 2 {
+		if err := s.SetSystemProxy(true); err != nil || m.proxies[alice] != sysproxy.Core(9347) {
+			t.Fatal("explicit reclaim failed", err)
+		}
+	}
+	if err := s.Stopped(); err != nil || m.proxies[alice] != latest {
+		t.Fatalf("gave back %+v, %v", m.proxies[alice], err)
+	}
+}
+
+func TestProxyStopAndStrayCleanupRespectNewSettings(t *testing.T) {
+	s, _, m, home := powered(t, true)
+	latest := sysproxy.Settings{Flags: sysproxy.Direct | sysproxy.Proxy, Server: "127.0.0.1:7890"}
+	m.proxies[alice] = latest
+	if err := s.Stopped(); err != nil || m.proxies[alice] != latest {
+		t.Fatal("stop undid the latest selection", err)
+	}
+	if err := (kept{home}).savePreviousProxy(sysproxy.Backup{Settings: sysproxy.Settings{Flags: sysproxy.Direct}, Port: 9347}); err != nil {
+		t.Fatal(err)
+	}
+	s.restoreStrayProxy(alice, 1)
+	if m.proxies[alice] != latest {
+		t.Fatal("stray cleanup undid the latest selection")
+	}
+	if _, saved, err := (kept{home}).previousProxy(); err != nil || saved {
+		t.Fatal("stale backup", err)
+	}
+}
+
+func TestTunnelBypassAndExplicitProxyShareOriginalSettings(t *testing.T) {
+	s, core, m, _ := powered(t, false)
+	local := sysproxy.Settings{Flags: sysproxy.Direct | sysproxy.AutoProxyURL, AutoConfigURL: "http://127.0.0.1:7890/pac"}
+	m.proxies[alice] = local
+	core.running.Store(true)
+	if err := s.Applied(profile(false), current); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSystemProxy(true); err != nil || m.proxies[alice] != sysproxy.Core(9347) {
+		t.Fatal("enable proxy", err)
+	}
+	if err := s.Stopped(); err != nil || m.proxies[alice] != local {
+		t.Fatalf("gave back %+v, %v", m.proxies[alice], err)
 	}
 }

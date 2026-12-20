@@ -46,8 +46,9 @@ type Service struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 
-	proxyMu sync.Mutex
-	keepMu  sync.Mutex
+	proxyMu      sync.Mutex
+	proxyClaimed bool
+	keepMu       sync.Mutex
 
 	mu                   sync.Mutex
 	closed               bool
@@ -304,6 +305,8 @@ func (s *Service) Applied(start *controlpb.StartRequest, current func() bool) er
 		s.mu.Unlock()
 		return context.Canceled
 	}
+	previous := s.profile.GetOptions()
+	connecting := !s.wantRunning || s.resumeBlocked || s.power.status == controlpb.RecoveryState_RECOVERY_STATE_CONNECTING
 	s.profile = start
 	s.wantRunning = true
 	s.loginVerified = true
@@ -315,10 +318,19 @@ func (s *Service) Applied(start *controlpb.StartRequest, current func() bool) er
 	s.saveRecordLocked()
 	s.mu.Unlock()
 	s.keep()
+	// Profile refreshes must not take the proxy back from a newer app.
+	options := start.GetOptions()
 	var applied error
-	if options := start.GetOptions(); options.GetSystemProxyEnabled() {
-		applied = s.proxyOn(uint16(options.GetMixedPort()))
-	} else {
+	switch {
+	case options.GetSystemProxyEnabled():
+		if connecting || !s.SystemProxyEnabled() || previous.GetMixedPort() != options.GetMixedPort() {
+			applied = s.proxyOn(uint16(options.GetMixedPort()))
+		}
+	case options.GetTunEnabled():
+		if connecting || !previous.GetTunEnabled() || previous.GetSystemProxyEnabled() {
+			applied = s.claimProxy(0)
+		}
+	default:
 		applied = s.proxyOff()
 	}
 	if applied != nil {
@@ -579,6 +591,11 @@ func (s *Service) proxyOn(port uint16) error {
 	if port == 0 {
 		return errors.New("the system proxy needs a mixed port")
 	}
+	return s.claimProxy(port)
+}
+
+// A zero port keeps the system proxy switch off and lets TUN handle traffic.
+func (s *Service) claimProxy(port uint16) error {
 	s.proxyMu.Lock()
 	defer s.proxyMu.Unlock()
 	s.mu.Lock()
@@ -586,58 +603,87 @@ func (s *Service) proxyOn(port uint16) error {
 		s.mu.Unlock()
 		return context.Canceled
 	}
-	if s.proxyPort == port {
-		s.mu.Unlock()
-		return nil
-	}
 	session, err := s.sessionLocked()
 	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	if _, saved, err := s.home.previousProxy(); err != nil {
+
+	backup, saved, err := s.home.previousProxy()
+	if err != nil {
 		return err
-	} else if !saved {
-		previous, err := s.platform.ReadProxy(session)
+	}
+	current, err := s.platform.ReadProxy(session)
+	if err != nil {
+		if !saved && port == 0 {
+			if !errors.Is(err, sysproxy.ErrUnsupportedDesktop) {
+				s.log.Warn("could not check for a local proxy before using TUN", "error", err)
+			}
+			return nil
+		}
+		return fmt.Errorf("read the owner's proxy settings: %w", err)
+	}
+	if saved {
+		if port != 0 && backup.Port == port && sysproxy.Ours(current) && current.Server == sysproxy.Core(port).Server {
+			s.markProxy(true, port)
+			return nil
+		}
+		if err := s.restoreProxy(s.home, session, backup, current); err != nil {
+			return err
+		}
+		s.markProxy(false, 0)
+		current, err = s.platform.ReadProxy(session)
 		if err != nil {
 			return fmt.Errorf("read the owner's proxy settings: %w", err)
 		}
-		if err := s.home.savePreviousProxy(sysproxy.Owned(previous)); err != nil {
-			return err
-		}
 	}
-	if err := s.platform.WriteProxy(session, sysproxy.Core(port)); err != nil {
+	var next sysproxy.Settings
+	if port != 0 {
+		next = sysproxy.Core(port)
+		backup = sysproxy.Backup{Settings: sysproxy.Owned(current), Port: port}
+	} else {
+		var ok bool
+		next, ok = current.ForTunnel()
+		if !ok {
+			return nil
+		}
+		backup = sysproxy.Backup{Settings: current, Paused: true}
+	}
+	if err := s.home.savePreviousProxy(backup); err != nil {
+		return err
+	}
+	if err := s.platform.WriteProxy(session, next); err != nil {
 		return fmt.Errorf("set the owner's system proxy: %w", err)
 	}
+	s.markProxy(true, port)
+	return nil
+}
+
+func (s *Service) markProxy(claimed bool, port uint16) {
+	s.proxyClaimed = claimed
 	s.mu.Lock()
 	s.proxyPort = port
 	s.mu.Unlock()
-	return nil
 }
 
 func (s *Service) proxyOff() error {
 	s.proxyMu.Lock()
 	defer s.proxyMu.Unlock()
-	return s.proxyOffLocked()
+	s.markProxy(false, 0)
+	return s.giveBackProxy()
 }
 
 func (s *Service) restoreLeftProxy() error {
 	s.proxyMu.Lock()
 	defer s.proxyMu.Unlock()
-	s.mu.Lock()
-	inPlace := s.proxyPort != 0
-	s.mu.Unlock()
-	if inPlace {
+	if s.proxyClaimed {
 		return nil
 	}
-	return s.proxyOffLocked()
+	return s.giveBackProxy()
 }
 
-func (s *Service) proxyOffLocked() error {
-	s.mu.Lock()
-	s.proxyPort = 0
-	s.mu.Unlock()
-	previous, saved, err := s.home.previousProxy()
+func (s *Service) giveBackProxy() error {
+	backup, saved, err := s.home.previousProxy()
 	if err != nil || !saved {
 		return err
 	}
@@ -647,26 +693,41 @@ func (s *Service) proxyOffLocked() error {
 	if err != nil {
 		return err
 	}
-	if err := s.platform.WriteProxy(session, sysproxy.Owned(previous)); err != nil {
-		return fmt.Errorf("restore the owner's proxy settings: %w", err)
+	current, err := s.platform.ReadProxy(session)
+	if err != nil {
+		return fmt.Errorf("read the owner's proxy settings: %w", err)
 	}
-	return s.home.dropPreviousProxy()
+	return s.restoreProxy(s.home, session, backup, current)
+}
+
+func (s *Service) restoreProxy(home kept, session uint32, backup sysproxy.Backup, current sysproxy.Settings) error {
+	if previous, ok := backup.Restore(current); ok {
+		if err := s.platform.WriteProxy(session, previous); err != nil {
+			return fmt.Errorf("restore the owner's proxy settings: %w", err)
+		}
+	}
+	return home.dropPreviousProxy()
 }
 
 func (s *Service) restoreStrayProxy(sid string, session uint32) {
 	if !validUserID(sid) {
 		return
 	}
+	s.proxyMu.Lock()
+	defer s.proxyMu.Unlock()
+	if user, err := s.platform.SessionUser(session); err != nil || user != sid {
+		return
+	}
 	home := kept{Home(s.root, sid)}
-	previous, saved, err := home.previousProxy()
+	backup, saved, err := home.previousProxy()
 	if err != nil || !saved {
 		return
 	}
-	if err := s.platform.WriteProxy(session, sysproxy.Owned(previous)); err != nil {
-		s.log.Warn("restore a former owner's proxy settings", "error", err)
-		return
+	current, err := s.platform.ReadProxy(session)
+	if err == nil {
+		err = s.restoreProxy(home, session, backup, current)
 	}
-	if err := home.dropPreviousProxy(); err != nil {
-		s.log.Warn("forget a former owner's proxy settings", "error", err)
+	if err != nil {
+		s.log.Warn("restore a former owner's proxy settings", "error", err)
 	}
 }

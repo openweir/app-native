@@ -26,6 +26,7 @@ type Settings struct {
 type Desktop struct {
 	GNOME map[string]string `json:"gnome"`
 	KDE   map[string]string `json:"kde"`
+	patch bool
 }
 
 const Bypass = "localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;" +
