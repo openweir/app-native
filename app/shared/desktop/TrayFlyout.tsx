@@ -10,7 +10,7 @@ import { shell } from "./strings";
 import { nodeLabel } from "../home/label";
 import { idleRate, longRate } from "../traffic";
 
-const size = { width: 320, height: 214 };
+const size = { width: 320, height: 226 };
 export const flyoutOpen = signal(false);
 
 export function openTrayFlyout(app: DesktopApp, at: { origin: { x: number; y: number }; size: { width: number; height: number } } | null, show: () => void) {
@@ -35,19 +35,21 @@ function Flyout(props: { app: DesktopApp; show: () => void }) {
   cleanup(() => flyoutOpen.set(false));
   return <View class="flex-1 bg-card/80 p-4 gap-3">
     <View class="flex-row items-center gap-2">
-      <Mark size={16} tile />
+      <Mark size={18} tile />
       <Text class="flex-1 text-foreground" style={{ fontSize: 12 }}>{zh.brand}</Text>
       <Label size="small" tone={on() ? "success" : "muted"}>{zh.title[phase()]}</Label>
     </View>
-    <View class="gap-0.5">
-      <Status label={on() && home.mode() === "direct" ? zh.modes.direct : zh.title[phase()]} tone={tone()} skin={skin} busy={busy()} protected={on()} failed={phase() === "failed"} />
-      <View class="flex-row items-center gap-2">
-        <Label size="small" tone="muted" lines={1} class="flex-1">{on() || phase() === "connecting" ? detail() : zh.unprotected}</Label>
-        <If when={on()}>
-          <Label size="small" tone={idleRate(rates().down) ? "muted" : "accent"} class="tabular-nums">{`↓ ${longRate(rates().down)}`}</Label>
-          <Label size="small" tone={idleRate(rates().up) ? "muted" : "warning"} class="tabular-nums">{`↑ ${longRate(rates().up)}`}</Label>
-        </If>
+    <View class="flex-row items-center gap-2">
+      <View class="flex-1 gap-0.5">
+        <Status label={on() && home.mode() === "direct" ? zh.modes.direct : zh.title[phase()]} tone={tone()} skin={skin} busy={busy()} protected={on()} failed={phase() === "failed"} />
+        <Label size="small" tone="muted" lines={1}>{on() || phase() === "connecting" ? detail() : zh.unprotected}</Label>
       </View>
+      <If when={on()}>
+        <View class="items-end gap-0.5">
+          <Label size="small" tone={idleRate(rates().up) ? "muted" : "warning"} class="tabular-nums">{`↑ ${longRate(rates().up)}`}</Label>
+          <Label size="small" tone={idleRate(rates().down) ? "muted" : "accent"} class="tabular-nums">{`↓ ${longRate(rates().down)}`}</Label>
+        </View>
+      </If>
     </View>
     <Segmented wide label={zh.mode} options={(Object.keys(zh.modes) as Mode[]).map(mode => ({ value: mode, label: zh.modes[mode] }))}
       value={home.mode()} onChange={mode => home.mode.set(mode)} />

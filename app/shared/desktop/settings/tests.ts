@@ -33,6 +33,20 @@ export function settingsTests(platform: Platform) {
     await app.waitFor("id:settings-interface");
   });
 
+  if (platform === "windows") test("settings: tray speed view follows the tray switch", async () => {
+    const app = await settings(platform);
+    const control = "id:settings-tray-rates";
+    await app.waitFor(control);
+    const initial = checked(app, control);
+    await app.press(control);
+    await app.waitUntil(() => checked(app, control) !== initial);
+    await app.press("id:settings-tray");
+    await app.waitUntil(() => !app.shows(control));
+    await app.press("id:settings-tray");
+    await app.waitFor(control);
+    expect(checked(app, control)).toBe(!initial);
+  });
+
   test("settings: a switch applies at once", async () => {
     const app = await settings(platform);
     expect(checked(app, "id:settings-login")).toBe(false);

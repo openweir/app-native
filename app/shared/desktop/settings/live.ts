@@ -15,7 +15,7 @@ export const liveKernel = () => versions()?.core.split("+")[0];
 
 type DesktopPreferences = Pick<Preferences, "tray" | "trayRates" | "auto" | "frequency" | "refresh">;
 const keys = ["tray", "trayRates", "auto", "frequency", "refresh"] as const;
-const desktopDefaults: DesktopPreferences = { tray: os !== "linux", trayRates: defaults.trayRates, auto: defaults.auto, frequency: defaults.frequency, refresh: defaults.refresh };
+const desktopDefaults: DesktopPreferences = { tray: os !== "linux", trayRates: os !== "windows" && defaults.trayRates, auto: defaults.auto, frequency: defaults.frequency, refresh: defaults.refresh };
 function restored(stored: Record<string, unknown>): DesktopPreferences {
   return {
     tray: typeof stored.tray === "boolean" ? stored.tray : desktopDefaults.tray,
