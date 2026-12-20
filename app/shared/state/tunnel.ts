@@ -97,6 +97,8 @@ export const tunnelDefaults: TunnelSettings = {
 
 // The fingerprints the Go core can imitate; the iOS kernel imitates every one in the settings.
 export const goFingerprints = ["", "safari16", "chrome120", "firefox120", "ios14", "random"];
+// The fingerprint the Go core uses for a saved one: any it can't imitate leaves Go's own TLS.
+export const goFingerprint = (id: string) => goFingerprints.includes(id) ? id : "";
 
 const copy = (value: TunnelSettings): TunnelSettings => JSON.parse(JSON.stringify(value)) as TunnelSettings;
 

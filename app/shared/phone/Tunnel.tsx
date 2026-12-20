@@ -291,12 +291,14 @@ export function TcpPage(props: { back: () => void; bottom: number; choose: (requ
             choose: id => store.setTcp({ readSize: Number(id) }),
           })} />
         </Group>
-        <Group title={t.connection}>
-          <Switch title={t.fastOpen} on={tcp().fastOpen} set={on => store.setTcp({ fastOpen: on })} />
-          <Seconds title={t.timeout} value={tcp().timeout} options={[5, 10, 20, 30]} set={value => store.setTcp({ timeout: value })} choose={props.choose} divider />
-          <Seconds title={t.keepAlive} value={tcp().keepAlive} options={[15, 30, 60, 120]} set={value => store.setTcp({ keepAlive: value })} choose={props.choose} divider />
-        </Group>
       </If>
+      <Group title={t.connection}>
+        <Switch title={t.fastOpen} on={tcp().fastOpen} set={on => store.setTcp({ fastOpen: on })} />
+        <If when={ios}>
+          <Seconds title={t.timeout} value={tcp().timeout} options={[5, 10, 20, 30]} set={value => store.setTcp({ timeout: value })} choose={props.choose} divider />
+        </If>
+        <Seconds title={t.keepAlive} value={tcp().keepAlive} options={[15, 30, 60, 120]} set={value => store.setTcp({ keepAlive: value })} choose={props.choose} divider />
+      </Group>
     </CollapsingPage>
   </View>;
 }

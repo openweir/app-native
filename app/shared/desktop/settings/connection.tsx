@@ -3,7 +3,7 @@ import { FieldRow, IconButton, os, Row, Section, SelectRow, SwitchRow, TextField
 import { Expander, NumberRow } from "../../../ui/DesktopForm";
 import { dnsStore } from "../../state/dns";
 import { latencyStore } from "../../state/latency";
-import { ipStacks, tunnelStore } from "../../state/tunnel";
+import { goFingerprint, ipStacks, tunnelStore } from "../../state/tunnel";
 import { say } from "../../strings/feedback";
 import { ipStackStrings } from "../../strings/settings";
 import type { DesktopApp } from "../app";
@@ -85,7 +85,7 @@ export function Connection(props: { app: DesktopApp }) {
 
     <Section title={t.protocols}>
       <Row id="settings-dns" title="DNS" icon={card("globe")} value={t.modes[dnsStore.value().mode]} chevron onPress={() => nav.push("dns")} />
-      <Row id="settings-tcp" title="TCP" icon={card("arrows")} value={t.fingerprints[tunnelStore.value().tcp.fingerprint || "none"]} chevron onPress={() => nav.push("tcp")} />
+      <Row id="settings-tcp" title="TCP" icon={card("arrows")} value={t.fingerprints[goFingerprint(tunnelStore.value().tcp.fingerprint) || "none"]} chevron onPress={() => nav.push("tcp")} />
       <Row id="settings-udp" title="UDP" icon={card("zap")} value={tunnelStore.value().udp.forward ? t.on : t.off} chevron onPress={() => nav.push("udp")} />
     </Section>
 

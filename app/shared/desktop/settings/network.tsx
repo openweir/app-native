@@ -5,7 +5,7 @@ import { NumberRow } from "../../../ui/DesktopForm";
 import { confirmAction } from "../../../ui/Feedback";
 import { dnsStore, validEntry, type DnsList, type DnsMode } from "../../state/dns";
 import { latencyLimits, latencyStore, validTestUrl, type LatencyMethod } from "../../state/latency";
-import { goFingerprints, tunnelDefaults, tunnelStore } from "../../state/tunnel";
+import { goFingerprint, goFingerprints, tunnelDefaults, tunnelStore } from "../../state/tunnel";
 import { common, say } from "../../strings/feedback";
 import type { DesktopApp } from "../app";
 import { SecretRow } from "./connection";
@@ -151,7 +151,7 @@ export function DnsPage(props: { app: DesktopApp }) {
 export function TcpPage(props: { app: DesktopApp }) {
   const tcp = () => tunnelStore.value().tcp;
   const fingerprints = goFingerprints.map(id => id || "none");
-  const fingerprint = () => goFingerprints.includes(tcp().fingerprint) ? tcp().fingerprint || "none" : "none";
+  const fingerprint = () => goFingerprint(tcp().fingerprint) || "none";
   return <Page title="TCP" parents={crumbs(props.app)} id="settings-tcp-page">
     <Section title="TLS">
       <Row title="TLS" value="Go TLS" />
