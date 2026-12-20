@@ -230,7 +230,9 @@ pub struct Tunnel {
     proxy_unavailable: watch::Sender<bool>,
 }
 
-pub use library::{GroupKeys, IpStack, ip_stack, run_options, saved_mode};
+pub use library::{
+    GroupKeys, IpStack, ip_stack, run_options, saved_mode, tunnel_preferences_changed,
+};
 
 pub mod subscription;
 

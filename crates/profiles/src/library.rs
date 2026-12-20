@@ -15,12 +15,14 @@ mod mesh_nodes;
 mod networks;
 mod nodes;
 mod placing;
+mod preferences;
 mod routing;
 #[cfg(test)]
 mod tests;
 mod tunnel;
 mod updates;
 
+pub use preferences::{IpStack, ip_stack, tunnel_preferences_changed};
 pub use tunnel::GroupKeys;
 
 const INFO_PATTERN: &str = "(?i)剩余|到期|过期|流量|官网|套餐|expire|traffic|website";
@@ -51,24 +53,6 @@ impl From<KernelError> for ProfileError {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum IpStack {
-    Auto,
-    Ipv4,
-    PreferIpv6,
-}
-
-pub fn ip_stack(document: &str) -> IpStack {
-    let value = serde_json::from_str::<serde_json::Value>(document).unwrap_or_default();
-    match value["ipStack"].as_str() {
-        Some("auto") => IpStack::Auto,
-        Some("ipv4") => IpStack::Ipv4,
-        Some("prefer-ipv6") => IpStack::PreferIpv6,
-        _ if value["ipv6"] == false => IpStack::Ipv4,
-        _ => IpStack::Auto,
-    }
-}
-
 fn url_test(s: &Settings) -> client::UrlTestSettings {
     client::UrlTestSettings {
         url: s.url_test_url.clone(),
@@ -76,20 +60,6 @@ fn url_test(s: &Settings) -> client::UrlTestSettings {
         timeout_ms: s.url_test_timeout * 1000,
         tolerance: s.url_test_tolerance,
     }
-}
-fn apply_ip_stack(config: &mut TunnelConfig, settings: &Settings) {
-    let stack = ip_stack(&settings.tunnel_settings);
-    let version = match stack {
-        IpStack::Auto => "ipv4-prefer",
-        IpStack::Ipv4 => "ipv4",
-        IpStack::PreferIpv6 => "ipv6-prefer",
-    };
-    let dual = stack != IpStack::Ipv4;
-    let mut patch = format!("ipv6: true\ndns:\n  ipv6: {dual}\nopenweir-ip-version: {version}");
-    if !dual {
-        patch.push_str("\nprepend-rules: ['IP-CIDR6,::/0,REJECT,no-resolve']");
-    }
-    config.overrides.push(patch);
 }
 
 pub fn saved_mode(settings: &Settings) -> Mode {
@@ -422,7 +392,7 @@ impl Core {
             return Ok(false);
         }
         let settings = self.deps.settings.current();
-        apply_ip_stack(config, &settings);
+        self.apply_tunnel_settings(config, &settings)?;
         if status.state == RunState::Running {
             config.options.tun_enabled = status.tun_enabled;
             config.options.system_proxy_enabled = status.system_proxy_enabled;

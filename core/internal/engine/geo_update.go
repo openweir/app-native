@@ -152,6 +152,13 @@ func (e *Engine) activateGeo(prepared *admission.Prepared, activation geoActivat
 	if !activation.full {
 		cfg := admitted.cfg
 		if activation.rules {
+			if prepared.RejectUnsupportedUDP {
+				for _, rule := range cfg.Rules {
+					if udp, ok := rule.(*udpRule); ok {
+						udp.proxies = tunnel.Proxies()
+					}
+				}
+			}
 			tunnel.UpdateRules(cfg.Rules, cfg.SubRules, tunnel.RuleProviders())
 			e.setEntries(admitted.entries, admitted.ipStack)
 		}

@@ -1539,6 +1539,8 @@ impl Settings {
             }
             if key.starts_with("settings.network.") {
                 host.library.tunnel.refresh_networks().await?;
+            } else if key == "settings.tunnel.front.password" {
+                host.library.tunnel.refresh_front_proxy().await?;
             }
             Ok(())
         })

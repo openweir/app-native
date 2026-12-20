@@ -44,13 +44,29 @@ func hasIPv6Route(dst netip.Addr) bool {
 
 type guardedProxy struct {
 	C.Proxy
-	rule   C.Rule
-	reject C.Proxy
+	rule              C.Rule
+	reject            C.Proxy
+	direct            C.Proxy
+	udpRules          []C.Rule
+	rejectUnsupported bool
 }
 
 func (p *guardedProxy) target(m *C.Metadata) C.Proxy {
 	if reject, _ := p.rule.Match(m, C.RuleMatchHelper{}); reject {
 		return p.reject
+	}
+	if m.NetWork == C.UDP {
+		for _, rule := range p.udpRules {
+			if match, target := rule.Match(m, C.RuleMatchHelper{}); match {
+				if target == "DIRECT" {
+					return p.direct
+				}
+				return p.reject
+			}
+		}
+		if p.rejectUnsupported && !p.Proxy.SupportUDP() {
+			return p.reject
+		}
 	}
 	return p.Proxy
 }
@@ -93,7 +109,7 @@ func configureIPStack(cfg *config.Config, version C.DNSPrefer) {
 		cfg.Rules = append([]C.Rule{&ipv6Rule{cidr, hasIPv6Route}}, cfg.Rules...)
 	}
 	for _, name := range []string{"DIRECT", "GLOBAL"} {
-		cfg.Proxies[name] = &guardedProxy{cfg.Proxies[name], cfg.Rules[0], cfg.Proxies["REJECT"]}
+		cfg.Proxies[name] = &guardedProxy{Proxy: cfg.Proxies[name], rule: cfg.Rules[0], reject: cfg.Proxies["REJECT"]}
 	}
 }
 

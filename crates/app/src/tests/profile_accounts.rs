@@ -907,3 +907,77 @@ async fn only_effective_ip_stack_changes_reload_the_tunnel() {
         );
     }
 }
+
+#[cfg(not(target_os = "ios"))]
+#[tokio::test]
+async fn only_effective_transport_changes_reload_the_tunnel() {
+    let scene = Scene::new();
+    scene.import("first").await;
+    scene.app.shared._library.tunnel.start().await.unwrap();
+    let reloads = || {
+        scene
+            .kernel
+            .recorder()
+            .calls()
+            .iter()
+            .filter(|call| *call == "reload")
+            .count()
+    };
+    let save = async |document: &str| {
+        scene
+            .app
+            .settings
+            .update(SettingsPatch {
+                tunnel_settings: Some(document.to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    };
+    for document in [
+        r#"{"udp":{"forward":true,"ports":"","timeout":30,"blockQuic":true,"blockStun":false,"unsupported":"direct"}}"#,
+        r#"{"tcp":{"tls":"network","fingerprint":"safari26","fastOpen":true,"keepAlive":30,"timeout":20,"readSize":4096}}"#,
+        r#"{"fakeIpRange":"198.18.0.0/16","proxy":{"front":{"enabled":false,"server":"front"}}}"#,
+        r#"{"onDemand":"always","tcp":{"fingerprint":"edge106"}}"#,
+    ] {
+        save(document).await;
+        assert_eq!(reloads(), 0, "{document}");
+    }
+    for document in [
+        r#"{"udp":{"forward":false}}"#,
+        r#"{"udp":{"blockQuic":false}}"#,
+        r#"{"udp":{"blockStun":true}}"#,
+        r#"{"udp":{"ports":"53,443,1000-2000"}}"#,
+        r#"{"udp":{"timeout":60}}"#,
+        r#"{"udp":{"unsupported":"reject"}}"#,
+        r#"{"tcp":{"keepAlive":60}}"#,
+        r#"{"tcp":{"fastOpen":false}}"#,
+        r#"{"tcp":{"fingerprint":"chrome120"}}"#,
+        r#"{"tcp":{"fingerprint":""}}"#,
+        r#"{"fakeIpRange":"28.0.0.0/8"}"#,
+        r#"{"proxy":{"front":{"enabled":true,"type":"http","server":"front","port":8080,"user":"a"}}}"#,
+    ] {
+        let before = reloads();
+        save(document).await;
+        assert_eq!(reloads(), before + 1, "{document}");
+        save(document).await;
+        assert_eq!(reloads(), before + 1, "{document}");
+        save("{}").await;
+        assert_eq!(reloads(), before + 2, "{document}");
+    }
+    let before = reloads();
+    for (index, front) in [
+        r#"{"enabled":true,"server":"first"}"#,
+        r#"{"enabled":true,"server":"second"}"#,
+        r#"{"enabled":true,"server":"second","type":"http"}"#,
+        r#"{"enabled":true,"server":"second","type":"http","port":8080}"#,
+        r#"{"enabled":true,"server":"second","type":"http","port":8080,"user":"alice"}"#,
+    ]
+    .iter()
+    .enumerate()
+    {
+        let document = format!(r#"{{"proxy":{{"front":{front}}}}}"#);
+        save(&document).await;
+        assert_eq!(reloads(), before + index + 1, "{document}");
+    }
+}

@@ -64,13 +64,15 @@ type Profile struct {
 }
 
 type Prepared struct {
-	Host      Host
-	Options   RunOptions
-	IPVersion C.DNSPrefer
-	Document  map[string]any
-	YAML      []byte
-	Composed  *compose.Result
-	Networks  []string
+	Host                 Host
+	Options              RunOptions
+	IPVersion            C.DNSPrefer
+	UDPRules             int
+	RejectUnsupportedUDP bool
+	Document             map[string]any
+	YAML                 []byte
+	Composed             *compose.Result
+	Networks             []string
 }
 
 func Prepare(profile Profile, host Host) (*Prepared, error) {
@@ -89,9 +91,20 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 	if composed != nil || base {
 		compose.SniffFor(doc, host.Tun == TunFD || host.Tun == TunOwned && profile.Options.TUN)
 	}
+	for _, key := range []string{"openweir-tfo", "openweir-client-fingerprint", "openweir-front-proxy",
+		"openweir-custom-fake-ip", "openweir-udp-rules", "openweir-reject-unsupported-udp"} {
+		delete(doc, key)
+	}
 	if err := compose.ApplyOverrides(doc, profile.Overrides); err != nil {
 		return nil, invalidConfig(err)
 	}
+	applyProxyPreferences(doc)
+	udpRules, _ := doc["openweir-udp-rules"].(int)
+	rejectUDP, _ := doc["openweir-reject-unsupported-udp"].(bool)
+	customFakeIP, _ := doc["openweir-custom-fake-ip"].(bool)
+	delete(doc, "openweir-udp-rules")
+	delete(doc, "openweir-reject-unsupported-udp")
+	delete(doc, "openweir-custom-fake-ip")
 	rawVersion, _ := doc["openweir-ip-version"].(string)
 	delete(doc, "openweir-ip-version")
 	var version C.DNSPrefer
@@ -118,7 +131,7 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 		err = patchOwnedTUN(doc, options, host.Pins)
 	case TunFD:
 		options.TUN = true
-		err = patchFDTUN(doc, options, host)
+		err = patchFDTUN(doc, options, host, customFakeIP)
 	default:
 		return nil, fmt.Errorf("%w: unknown TUN mode %v", ErrUnsupported, host.Tun)
 	}
@@ -136,7 +149,10 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 	if err != nil {
 		return nil, invalidConfig(err)
 	}
-	prepared := &Prepared{IPVersion: version, Host: host, Options: options, Document: doc, YAML: raw, Composed: composed}
+	prepared := &Prepared{
+		IPVersion: version, UDPRules: udpRules, RejectUnsupportedUDP: rejectUDP,
+		Host: host, Options: options, Document: doc, YAML: raw, Composed: composed,
+	}
 	if composed != nil {
 		prepared.Networks = []string{}
 		for _, network := range profile.Composition.Mesh {

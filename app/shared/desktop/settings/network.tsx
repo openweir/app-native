@@ -5,7 +5,7 @@ import { NumberRow } from "../../../ui/DesktopForm";
 import { confirmAction } from "../../../ui/Feedback";
 import { dnsStore, validEntry, type DnsList, type DnsMode } from "../../state/dns";
 import { latencyLimits, latencyStore, validTestUrl, type LatencyMethod } from "../../state/latency";
-import { tunnelDefaults, tunnelStore } from "../../state/tunnel";
+import { goFingerprints, tunnelDefaults, tunnelStore } from "../../state/tunnel";
 import { common, say } from "../../strings/feedback";
 import type { DesktopApp } from "../app";
 import { SecretRow } from "./connection";
@@ -150,20 +150,16 @@ export function DnsPage(props: { app: DesktopApp }) {
 
 export function TcpPage(props: { app: DesktopApp }) {
   const tcp = () => tunnelStore.value().tcp;
-  const fingerprints = ["none", "safari16", "safari26", "chrome120", "chrome131", "firefox120", "ios14", "edge106", "random"];
+  const fingerprints = goFingerprints.map(id => id || "none");
+  const fingerprint = () => goFingerprints.includes(tcp().fingerprint) ? tcp().fingerprint || "none" : "none";
   return <Page title="TCP" parents={crumbs(props.app)} id="settings-tcp-page">
     <Section title="TLS">
       <Row title="TLS" value="Go TLS" />
       <SelectRow id="settings-fingerprint" title={t.fingerprint} options={fingerprints.map(id => ({ value: id, label: t.fingerprints[id] }))}
-        value={tcp().fingerprint || "none"} onChange={id => tunnelStore.setTcp({ fingerprint: id === "none" ? "" : id })} />
-    </Section>
-    <Section>
-      <SelectRow title={t.readSize} options={[1024, 2048, 4096, 8192, 16384].map(size => ({ value: String(size), label: String(size) }))}
-        value={String(tcp().readSize)} onChange={size => tunnelStore.setTcp({ readSize: Number(size) })} />
+        value={fingerprint()} onChange={id => tunnelStore.setTcp({ fingerprint: id === "none" ? "" : id })} />
     </Section>
     <Section title={t.connectionGroup2}>
       <SwitchRow title={t.fastOpen} checked={tcp().fastOpen} onChange={fastOpen => tunnelStore.setTcp({ fastOpen })} />
-      <SelectRow title={t.connectTimeout} options={seconds([5, 10, 20, 30])} value={String(tcp().timeout)} onChange={value => tunnelStore.setTcp({ timeout: Number(value) })} />
       <SelectRow title={t.keepAlive} options={seconds([15, 30, 60, 120])} value={String(tcp().keepAlive)} onChange={value => tunnelStore.setTcp({ keepAlive: Number(value) })} />
     </Section>
   </Page>;

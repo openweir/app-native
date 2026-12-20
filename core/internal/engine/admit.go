@@ -72,6 +72,9 @@ func parsePrepared(prepared *admission.Prepared) (*admittedConfig, error) {
 	activation.bind(cfg.DNS)
 	if cfg.General.Tun.Enable {
 		tun := &cfg.General.Tun
+		if prepared.Host.Tun == admission.TunFD {
+			tun.Inet4Address = []netip.Prefix{admission.FDNetwork.Inet4}
+		}
 		tun.Inet6Address = []netip.Prefix{admission.FDNetwork.Inet6}
 		ipv6 := func(p netip.Prefix) bool { return p.Addr().Is6() }
 		tun.RouteAddress = slices.DeleteFunc(tun.RouteAddress, ipv6)
@@ -80,6 +83,9 @@ func parsePrepared(prepared *admission.Prepared) (*admittedConfig, error) {
 	}
 	if prepared.IPVersion != C.DualStack {
 		configureIPStack(cfg, prepared.IPVersion)
+		if err := configureUDP(cfg, prepared); err != nil {
+			return nil, invalidConfig(err)
+		}
 	}
 	if err := admission.Verify(cfg, prepared); err != nil {
 		return nil, err

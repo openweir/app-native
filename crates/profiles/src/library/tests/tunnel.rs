@@ -356,11 +356,12 @@ async fn ip_stack_follows_start_and_pending_settings() {
         assert_eq!(patch["ipv6"].as_bool(), Some(true));
         assert_eq!(patch["dns"]["ipv6"].as_bool(), Some(version != "ipv4"));
         assert_eq!(patch["openweir-ip-version"], version);
-        if version == "ipv4" {
-            assert_eq!(patch["prepend-rules"][0], "IP-CIDR6,::/0,REJECT,no-resolve");
-        } else {
-            assert!(patch.get("prepend-rules").is_none());
-        }
+        let rules = patch["prepend-rules"]
+            .as_sequence()
+            .cloned()
+            .unwrap_or_default();
+        let reject_ipv6 = serde_yaml_ng::Value::from("IP-CIDR6,::/0,REJECT,no-resolve");
+        assert_eq!(rules.first() == Some(&reject_ipv6), version == "ipv4");
     };
     check("ipv4-prefer");
     for (document, expected) in [
@@ -848,4 +849,68 @@ async fn permanent_proxy_failure_notifies_observers() {
         ProfileCode::SystemProxyUnavailable
     );
     assert!(*unavailable.borrow() && *tunnel.system_proxy_unavailable().borrow());
+}
+
+#[cfg(not(target_os = "ios"))]
+#[tokio::test]
+async fn tunnel_preferences_follow_user_overrides_and_read_front_credentials_at_reload() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let core = scene.core();
+    let tunnel = &scene.library.tunnel;
+    core.store()
+        .write_override(None, "prepend-rules: ['MATCH,REJECT']")
+        .unwrap();
+    let document = serde_json::json!({
+        "udp":{"blockQuic":true},
+        "proxy":{"front":{"enabled":true,"server":"front.example","type":"socks5",
+                          "port":1081,"user":"alice","password":"ignored"}}
+    });
+    core.deps
+        .settings
+        .update(SettingsPatch {
+            tunnel_settings: Some(document.to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+    let key = "settings.tunnel.front.password";
+    core.deps.credentials.write(key, "first").unwrap();
+    tunnel.start().await.unwrap();
+    let patch = || {
+        let config = host.config();
+        assert!(config.overrides[0].contains("MATCH,REJECT"));
+        serde_yaml_ng::from_str::<serde_json::Value>(config.overrides.last().unwrap()).unwrap()
+    };
+    let initial = patch();
+    assert_eq!(
+        initial["prepend-rules"][0],
+        "AND,((NETWORK,UDP),(DST-PORT,443)),REJECT"
+    );
+    assert_eq!(initial["openweir-front-proxy"], "OpenWeir Front");
+    assert_eq!(
+        initial["append-proxies"],
+        serde_json::json!([{
+            "name":"OpenWeir Front", "type":"socks5", "server":"front.example",
+            "port":1081, "username":"alice", "password":"first", "udp":true
+        }])
+    );
+    core.deps.credentials.write(key, "second").unwrap();
+    tunnel.refresh_front_proxy().await.unwrap();
+    assert_eq!(patch()["append-proxies"][0]["password"], "second");
+    core.deps.credentials.delete(key).unwrap();
+    let document = serde_json::json!({
+        "udp":{"blockQuic":false},
+        "proxy":{"front":{"enabled":true,"type":"http","server":"other","port":8080}}
+    });
+    tunnel
+        .apply_preferences(&Settings {
+            tunnel_settings: document.to_string(),
+            ..core.deps.settings.current()
+        })
+        .await
+        .unwrap();
+    let pending = patch();
+    assert_eq!(pending["append-proxies"][0]["type"], "http");
+    assert_eq!(pending["append-proxies"][0]["udp"], false);
+    assert!(pending["append-proxies"][0].get("password").is_none());
+    assert!(pending.get("prepend-rules").is_none());
 }

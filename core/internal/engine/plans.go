@@ -111,6 +111,13 @@ func (e *Engine) MatchRule(request MatchRequest) (*controlpb.MatchRuleResponse, 
 	return out, nil
 }
 
+type matchedRule struct {
+	C.Rule
+	target string
+}
+
+func (r matchedRule) Adapter() string { return r.target }
+
 func matchRules(rules []C.Rule, proxies map[string]C.Proxy, metadata *C.Metadata, out *controlpb.MatchRuleResponse) (int, C.Rule) {
 	resolved := false
 	if node, ok := resolver.DefaultHosts.Load().Search(metadata.Host, false); ok {
@@ -156,6 +163,9 @@ next:
 		}
 		if metadata.NetWork == C.UDP && !adapter.SupportUDP() {
 			continue
+		}
+		if name != rule.Adapter() {
+			return i, matchedRule{rule, name}
 		}
 		return i, rule
 	}

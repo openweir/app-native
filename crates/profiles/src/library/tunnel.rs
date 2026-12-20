@@ -318,7 +318,7 @@ impl Tunnel {
     async fn start_config(&self, state: LibraryState) -> Result<(), ProfileError> {
         let core = &self.core;
         let mut config = core.current_config(&state)?;
-        apply_ip_stack(&mut config, &core.deps.settings.current());
+        core.apply_tunnel_settings(&mut config, &core.deps.settings.current())?;
         let report = core.deps.backend.start(&config).await.map_err(|error| {
             self.switch_error(
                 error,
@@ -362,6 +362,13 @@ impl Tunnel {
         self.reload(None, Some(settings), None).await
     }
 
+    pub async fn refresh_front_proxy(&self) -> Result<(), ProfileError> {
+        if preferences::front_enabled(&self.core.deps.settings.current().tunnel_settings) {
+            self.reload(None, None, None).await?;
+        }
+        Ok(())
+    }
+
     pub async fn refresh_networks(&self) -> Result<(), ProfileError> {
         if self.core.state.borrow().routing.mode.as_deref() == Some("plan") {
             self.reload(None, None, None).await?;
@@ -387,7 +394,7 @@ impl Tunnel {
         if let ConfigSource::Composition(input) = &mut config.source {
             input.url_test = Some(url_test(settings));
         }
-        apply_ip_stack(&mut config, settings);
+        core.apply_tunnel_settings(&mut config, settings)?;
         config.options = RunOptions {
             mode: mode.unwrap_or(config.options.mode),
             selections: config.options.selections,
@@ -467,7 +474,7 @@ impl Tunnel {
                 ip_stack(&core.deps.settings.current().tunnel_settings),
             ));
         };
-        apply_ip_stack(&mut config, &core.deps.settings.current());
+        core.apply_tunnel_settings(&mut config, &core.deps.settings.current())?;
         Ok(routing.match_rule(&config, host, port, network).await?)
     }
 

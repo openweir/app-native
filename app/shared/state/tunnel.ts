@@ -90,8 +90,11 @@ export const tunnelDefaults: TunnelSettings = {
     front: { enabled: false, type: "socks5", server: "", port: 1080, user: "", password: "" },
     share: false, httpPort: 7890, socksPort: 7891, user: "", password: "" },
   tcp: { tls: "rustls", fingerprint: "safari26", readSize, fastOpen: true, timeout: 10, keepAlive: 30 },
-  udp: { forward: true, blockStun: false, ports: "", blockQuic: false, timeout: 30, unsupported: "direct" },
+  udp: { forward: true, blockStun: false, ports: "", blockQuic: true, timeout: 30, unsupported: "direct" },
 };
+
+// The fingerprints the Go core can imitate; the iOS kernel imitates every one in the settings.
+export const goFingerprints = ["", "safari16", "chrome120", "firefox120", "ios14", "random"];
 
 const copy = (value: TunnelSettings): TunnelSettings => JSON.parse(JSON.stringify(value)) as TunnelSettings;
 

@@ -1,7 +1,7 @@
 import { platform, signal, token, untracked, View } from "nsh";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, RadioMark, SwipeRow, Toggle } from "../../ui/Mobile";
 import { feel } from "../../ui/feel";
-import { type OnDemandAction, type OnDemandMode, type OnDemandNetwork, type OnDemandRule, tunnelStore } from "../state/tunnel";
+import { type OnDemandAction, type OnDemandMode, type OnDemandNetwork, type OnDemandRule, goFingerprints, tunnelStore } from "../state/tunnel";
 import { bilingual } from "../strings/feedback";
 import { business } from "../live";
 
@@ -261,7 +261,9 @@ export function FrontProxyPage(props: { back: () => void; bottom: number; choose
 export function TcpPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
   const store = tunnelStore;
   const tcp = () => store.value().tcp;
-  const fingerprints = ["", "safari16", "safari26", "chrome120", "chrome131", "firefox120", "ios14", "edge106", "random"];
+  const ios = platform.os === "ios";
+  const fingerprints = ios ? ["", "safari16", "safari26", "chrome120", "chrome131", "firefox120", "ios14", "edge106", "random"] : goFingerprints;
+  const fingerprint = () => fingerprints.includes(tcp().fingerprint) ? tcp().fingerprint : "";
   const libraries = ["rustls", "network"] as const;
   const shapes = () => tcp().tls === "rustls";
   return <View class="flex-1 bg-background">
@@ -274,25 +276,27 @@ export function TcpPage(props: { back: () => void; bottom: number; choose: (requ
             choose: id => store.setTcp({ tls: id as "rustls" | "network" }),
           })} />
         </If>
-        <Cell title={t.fingerprint} value={shapes() ? t.fingerprints[tcp().fingerprint] : t.notWithNetwork} chevron={shapes()} field divider
+        <Cell title={t.fingerprint} value={shapes() ? t.fingerprints[fingerprint()] : t.notWithNetwork} chevron={shapes()} field divider
           disabled={!shapes()} onPress={() => props.choose({
-            title: t.fingerprint, value: () => tcp().fingerprint,
+            title: t.fingerprint, value: fingerprint,
             options: fingerprints.map(id => ({ id, label: t.fingerprints[id], detail: t.fingerprintDetails[id] })),
             choose: id => store.setTcp({ fingerprint: id }),
           })} />
       </Group>
-      <Group title={t.readSize}>
-        <Cell title={t.readSize} value={String(tcp().readSize)} chevron field onPress={() => props.choose({
-          title: t.readSize, value: () => String(tcp().readSize),
-          options: [1024, 2048, 4096, 8192, 16384].map(size => ({ id: String(size), label: String(size) })),
-          choose: id => store.setTcp({ readSize: Number(id) }),
-        })} />
-      </Group>
-      <Group title={t.connection}>
-        <Switch title={t.fastOpen} on={tcp().fastOpen} set={on => store.setTcp({ fastOpen: on })} />
-        <Seconds title={t.timeout} value={tcp().timeout} options={[5, 10, 20, 30]} set={value => store.setTcp({ timeout: value })} choose={props.choose} divider />
-        <Seconds title={t.keepAlive} value={tcp().keepAlive} options={[15, 30, 60, 120]} set={value => store.setTcp({ keepAlive: value })} choose={props.choose} divider />
-      </Group>
+      <If when={ios}>
+        <Group title={t.readSize}>
+          <Cell title={t.readSize} value={String(tcp().readSize)} chevron field onPress={() => props.choose({
+            title: t.readSize, value: () => String(tcp().readSize),
+            options: [1024, 2048, 4096, 8192, 16384].map(size => ({ id: String(size), label: String(size) })),
+            choose: id => store.setTcp({ readSize: Number(id) }),
+          })} />
+        </Group>
+        <Group title={t.connection}>
+          <Switch title={t.fastOpen} on={tcp().fastOpen} set={on => store.setTcp({ fastOpen: on })} />
+          <Seconds title={t.timeout} value={tcp().timeout} options={[5, 10, 20, 30]} set={value => store.setTcp({ timeout: value })} choose={props.choose} divider />
+          <Seconds title={t.keepAlive} value={tcp().keepAlive} options={[15, 30, 60, 120]} set={value => store.setTcp({ keepAlive: value })} choose={props.choose} divider />
+        </Group>
+      </If>
     </CollapsingPage>
   </View>;
 }

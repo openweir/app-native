@@ -70,7 +70,7 @@ func patchOwnedTUN(doc map[string]any, options RunOptions, pins tunclean.Pins) e
 	return restrictToLoopback(doc)
 }
 
-func patchFDTUN(doc map[string]any, options RunOptions, host Host) error {
+func patchFDTUN(doc map[string]any, options RunOptions, host Host, customFakeIP bool) error {
 	doc["ipv6"] = true
 	tun := section(doc, "tun")
 	tun["enable"] = true
@@ -98,7 +98,9 @@ func patchFDTUN(doc map[string]any, options RunOptions, host Host) error {
 	}
 	dns := section(doc, "dns")
 	dns["enable"] = true
-	dns["fake-ip-range"] = fdFakeIPRange
+	if !customFakeIP {
+		dns["fake-ip-range"] = fdFakeIPRange
+	}
 	setMixedPort(doc, options)
 	if options.AllowLAN {
 		doc["allow-lan"] = true
