@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "VPN 接続と通信の振り分け";
+"NSSystemExtensionUsageDescription" = "OpenWeir はこの機能拡張を使用して VPN に接続し、設定したルールに従って通信を振り分けます。";

@@ -1,2 +1,2 @@
-"CFBundleDisplayName" = "OpenWeir for Mac";
-"NSSystemExtensionUsageDescription" = "OpenWeir uses this network extension to route traffic according to your connection settings.";
+"CFBundleDisplayName" = "VPN and Traffic Routing";
+"NSSystemExtensionUsageDescription" = "OpenWeir uses this extension to establish a VPN connection and route traffic according to your rules.";

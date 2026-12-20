@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "VPN 연결 및 트래픽 라우팅";
+"NSSystemExtensionUsageDescription" = "OpenWeir는 이 확장 프로그램을 사용하여 VPN에 연결하고 설정한 규칙에 따라 트래픽을 라우팅합니다.";

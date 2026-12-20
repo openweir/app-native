@@ -1,2 +1,2 @@
-"CFBundleDisplayName" = "OpenWeir for Mac";
-"NSSystemExtensionUsageDescription" = "OpenWeir 使用此网络扩展，按照你的连接设置处理网络流量。";
+"CFBundleDisplayName" = "VPN 连接与分流";
+"NSSystemExtensionUsageDescription" = "OpenWeir 使用此扩展建立 VPN 连接，并按你的规则分流网络流量。";

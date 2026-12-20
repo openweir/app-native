@@ -7,32 +7,44 @@ use std::{
     process::{Command, Stdio},
 };
 
+const USAGE: &str = "NSSystemExtensionUsageDescription";
+
 fn icon(work: &Path, source: &Path, dest: &Path) -> Result<()> {
-    let image = work.join("icon.png");
-    let mut data = b"icns\0\0\0\0".to_vec();
-    for (kind, size) in [
-        ("icp4", 16),
-        ("icp5", 32),
-        ("icp6", 64),
-        ("ic07", 128),
-        ("ic08", 256),
-        ("ic09", 512),
-        ("ic10", 1024),
-    ] {
-        run(Command::new("sips")
-            .args(["-Z", &size.to_string()])
-            .arg(source)
-            .arg("--out")
-            .arg(&image)
-            .stdout(Stdio::null()))?;
-        let png = fs::read(&image)?;
-        data.extend(kind.as_bytes());
-        data.extend(u32::try_from(png.len() + 8)?.to_be_bytes());
-        data.extend(png);
+    // Let iconutil encode the small representations used by System Settings.
+    let set = work.join("AppIcon.iconset");
+    fs::create_dir(&set)?;
+    for size in [16, 32, 128, 256, 512] {
+        for (scale, suffix) in [(1, ""), (2, "@2x")] {
+            run(Command::new("sips")
+                .args(["-Z", &(size * scale).to_string()])
+                .arg(source)
+                .arg("--out")
+                .arg(set.join(format!("icon_{size}x{size}{suffix}.png")))
+                .stdout(Stdio::null()))?;
+        }
     }
-    let len = u32::try_from(data.len())?;
-    data[4..8].copy_from_slice(&len.to_be_bytes());
-    fs::write(dest, data)?;
+    run(Command::new("iconutil")
+        .args(["-c", "icns", "-o"])
+        .arg(dest)
+        .arg(set))
+}
+
+fn localize_host(source: &Path, dest: &Path) -> Result<()> {
+    // Share the permission prompt without replacing the host's display name.
+    let strings = source.join("InfoPlist.strings");
+    let usage = Command::new("plutil")
+        .args(["-extract", USAGE, "raw", "-n", "-o", "-"])
+        .arg(&strings)
+        .output()?;
+    ensure!(
+        usage.status.success() && !usage.stdout.is_empty(),
+        "Missing {USAGE} in {}",
+        strings.display()
+    );
+    let mut dict = plist::Dictionary::new();
+    dict.insert(USAGE.into(), String::from_utf8(usage.stdout)?.into());
+    fs::create_dir_all(dest)?;
+    Value::Dictionary(dict).to_file_xml(dest.join("InfoPlist.strings"))?;
     Ok(())
 }
 
@@ -180,6 +192,7 @@ impl Package {
         ));
         let binary = extension.join("Contents/MacOS/OpenWeirTunnel");
         let resources = extension.join("Contents/Resources");
+        let host_resources = contents.join("Resources");
         fs::create_dir_all(binary.parent().unwrap())?;
         fs::create_dir(&resources)?;
         let tunnel = root.join("apple/Tunnel");
@@ -187,7 +200,10 @@ impl Package {
         for entry in fs::read_dir(&tunnel)? {
             let entry = entry?;
             match entry.path().extension().and_then(|ext| ext.to_str()) {
-                Some("lproj") => copy_tree(&entry.path(), &resources.join(entry.file_name()))?,
+                Some("lproj") => {
+                    copy_tree(&entry.path(), &resources.join(entry.file_name()))?;
+                    localize_host(&entry.path(), &host_resources.join(entry.file_name()))?;
+                }
                 Some("swift") => sources.push(entry.path()),
                 _ => (),
             }
@@ -230,20 +246,17 @@ impl Package {
             dict.insert(key.into(), product::MACOS_DISPLAY_NAME.into());
         }
         dict.insert("CFBundleIconFile".into(), "AppIcon.icns".into());
-        let usage = "NSSystemExtensionUsageDescription";
         dict.insert(
-            usage.into(),
+            USAGE.into(),
             info.as_dictionary()
-                .and_then(|dict| dict.get(usage))
-                .context(usage)?
+                .and_then(|dict| dict.get(USAGE))
+                .context(USAGE)?
                 .clone(),
         );
         properties.to_file_xml(host)?;
-        icon(
-            work,
-            &root.join("app/icons/macos.png"),
-            &contents.join("Resources/AppIcon.icns"),
-        )?;
+        let app_icon = host_resources.join("AppIcon.icns");
+        icon(work, &root.join("app/icons/macos.png"), &app_icon)?;
+        fs::copy(app_icon, resources.join("AppIcon.icns"))?;
         compile(root, work, &binary, &sources)?;
         let dylib = contents.join("Frameworks/OpenWeirManager.dylib");
         manager(root, work, &dylib)?;
@@ -473,4 +486,76 @@ fn development_entitlements(entitlements: &mut Value) -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icon_round_trips_all_sizes_and_scales() -> Result<()> {
+        let work = tempfile::tempdir()?;
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/icons/macos.png");
+        let icns = work.path().join("AppIcon.icns");
+        let decoded = work.path().join("decoded.iconset");
+        icon(work.path(), &source, &icns)?;
+        run(Command::new("iconutil")
+            .args(["-c", "iconset", "-o"])
+            .arg(&decoded)
+            .arg(&icns))?;
+        for points in [16_u32, 32, 128, 256, 512] {
+            for (scale, suffix) in [(1, ""), (2, "@2x")] {
+                let name = format!("icon_{points}x{points}{suffix}.png");
+                let png = fs::read(decoded.join(&name)).with_context(|| name.clone())?;
+                // PNG's IHDR stores width and height as big-endian u32 values.
+                let pixels = (points * scale).to_be_bytes();
+                assert_eq!(&png[16..20], &pixels, "{name}");
+                assert_eq!(&png[20..24], &pixels, "{name}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tunnel_and_host_share_only_the_localized_usage_prompt() -> Result<()> {
+        let tunnel = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apple/Tunnel");
+        let fallback = Value::from_file(tunnel.join("Info.plist"))?;
+        let fallback = fallback.as_dictionary().unwrap();
+        assert_eq!(
+            fallback["CFBundleIconFile"].as_string(),
+            Some("AppIcon.icns")
+        );
+        let work = tempfile::tempdir()?;
+        for language in [
+            "en", "zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "it", "pt-BR",
+        ] {
+            let dir = format!("{language}.lproj");
+            let source = tunnel.join(&dir);
+            let dest = work.path().join(&dir);
+            localize_host(&source, &dest)?;
+            let host = Value::from_file(dest.join("InfoPlist.strings"))?;
+            let host = host.as_dictionary().unwrap();
+            let xml = Command::new("plutil")
+                .args(["-convert", "xml1", "-o", "-"])
+                .arg(source.join("InfoPlist.strings"))
+                .output()?;
+            let extension = Value::from_reader_xml(xml.stdout.as_slice())?;
+            let extension = extension.as_dictionary().unwrap();
+            let title = extension["CFBundleDisplayName"].as_string().unwrap();
+            assert!(
+                !title.is_empty() && title != product::MACOS_DISPLAY_NAME,
+                "{dir}"
+            );
+            assert!(!host.contains_key("CFBundleDisplayName"), "{dir}");
+            assert_eq!(host[USAGE], extension[USAGE], "{dir}");
+            if language == "en" {
+                assert_eq!(
+                    extension["CFBundleDisplayName"],
+                    fallback["CFBundleDisplayName"]
+                );
+                assert_eq!(extension[USAGE], fallback[USAGE]);
+            }
+        }
+        Ok(())
+    }
 }
