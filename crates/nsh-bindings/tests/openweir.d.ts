@@ -306,6 +306,7 @@ export interface Probe {
   name: string;
   methods: (string)[];
   captcha: (string)[];
+  captchaWidget: boolean;
   codeLength: number;
   providerId: string | null;
 }
@@ -965,6 +966,8 @@ export declare class SignInFlow {
   constructor(address?: string | null);
   /** Resolve site policy and reset earlier credentials. */
   probe(address: string): Promise<Probe>;
+  /** Verify a visible captcha and return its expiry in Unix seconds. */
+  verifyCaptcha(scene: string): Promise<number>;
   /** Submit credentials and return only the next prompt. */
   signInPassword(identifier: string, pw: string): Promise<Step>;
   /** Request an email verification code. */

@@ -1232,6 +1232,8 @@ export default {
   "Provider Address": "プロバイダーのアドレス",
   "Enter Provider Address": "プロバイダーのアドレスを入力",
   "Verify Provider": "プロバイダーを確認",
+  "Verification complete": "確認済み",
+  "Verify you’re human": "人間であることを確認",
   "Verifying…": "確認中…",
   "Import Subscription from Link": "リンクからサブスクリプションをインポート",
   "No account? You can still import a link in Subscriptions.": "アカウントをお持ちでなくても、「サブスクリプション」からリンクをインポートできます。",

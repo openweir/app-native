@@ -114,16 +114,16 @@ async fn access_modes_ownership_and_session_lifetime() -> Result {
 }
 
 #[tokio::test]
-async fn captcha_scenes_exempt_only_native_password_requests() -> Result {
+async fn captcha_scenes_apply_to_all_clients() -> Result {
     let server = FakeProvider::start().await?;
     let client = client()?;
     let origin = server.address();
     let captcha = || client.get(format!("{origin}/api/v1/app/captcha")).send();
-    assert!(captcha().await?.json::<Value>().await?["type"].is_null());
+    assert_eq!(captcha().await?.json::<Value>().await?["scenes"], json!([]));
     server.set_captcha(vec!["sign_in".into(), "send_code".into()]);
     let settings = captcha().await?.json::<Value>().await?;
     assert_eq!(settings["scenes"], json!(["sign_in", "send_code"]));
-    assert_eq!(settings["type"], "turnstile");
+    assert_eq!(settings["presentation"], "widget");
     let login = || {
         client
             .post(format!("{origin}/api/auth/sign-in/username"))
@@ -136,6 +136,15 @@ async fn captcha_scenes_exempt_only_native_password_requests() -> Result {
     assert_eq!(
         login()
             .header("x-openweir-client", "test")
+            .send()
+            .await?
+            .status(),
+        400
+    );
+    assert_eq!(
+        login()
+            .header("x-openweir-client", "test")
+            .header("x-captcha-response", "ok")
             .send()
             .await?
             .status(),

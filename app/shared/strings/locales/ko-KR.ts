@@ -1232,6 +1232,8 @@ export default {
   "Provider Address": "제공업체 주소",
   "Enter Provider Address": "제공업체 주소 입력",
   "Verify Provider": "제공업체 확인",
+  "Verification complete": "인증 완료",
+  "Verify you’re human": "사람인지 확인",
   "Verifying…": "확인 중…",
   "Import Subscription from Link": "링크에서 구독 가져오기",
   "No account? You can still import a link in Subscriptions.": "계정이 없으신가요? 구독에서 링크로 가져올 수 있습니다.",

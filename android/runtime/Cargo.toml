@@ -33,6 +33,12 @@ nsh-core = { git = "https://github.com/longbridge/nsh", rev = "24aaed6cad66d4456
 [profile.release]
 opt-level = "s"
 
+[profile.release.package.api-pow]
+opt-level = 3
+
+[profile.release.package.sha2]
+opt-level = 3
+
 [profile.release.package.quickjs-jit-macro]
 strip = "none"
 

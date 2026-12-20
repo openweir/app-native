@@ -30,10 +30,16 @@ impl ProviderApi for Offline {
         _o: &Origin,
         _identifier: &str,
         _password: &str,
+        _proof: Option<accounts::CaptchaProof>,
     ) -> Result<SignInOutcome, ProviderError> {
         unreachable!()
     }
-    async fn send_email_code(&self, _o: &Origin, _email: &str) -> Result<(), ProviderError> {
+    async fn send_email_code(
+        &self,
+        _o: &Origin,
+        _email: &str,
+        _proof: Option<accounts::CaptchaProof>,
+    ) -> Result<(), ProviderError> {
         unreachable!()
     }
     async fn sign_in_email_code(

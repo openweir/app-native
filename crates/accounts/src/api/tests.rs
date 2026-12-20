@@ -41,8 +41,10 @@ fn failure<T>(result: Result<T, ProviderError>) -> ProviderError {
 }
 
 async fn login(api: &HttpProviderApi, base: &Origin) -> Session {
-    let SignInOutcome::Session(session) =
-        api.sign_in_password(base, EMAIL, PASSWORD).await.unwrap()
+    let SignInOutcome::Session(session) = api
+        .sign_in_password(base, EMAIL, PASSWORD, None)
+        .await
+        .unwrap()
     else {
         panic!("expected session")
     };
@@ -50,7 +52,10 @@ async fn login(api: &HttpProviderApi, base: &Origin) -> Session {
 }
 
 async fn challenge(api: &HttpProviderApi, base: &Origin) -> TwoFactorChallenge {
-    let SignInOutcome::TwoFactor(step) = api.sign_in_password(base, EMAIL, PASSWORD).await.unwrap()
+    let SignInOutcome::TwoFactor(step) = api
+        .sign_in_password(base, EMAIL, PASSWORD, None)
+        .await
+        .unwrap()
     else {
         panic!("expected challenge")
     };
@@ -132,9 +137,9 @@ async fn every_api_call_names_the_client() {
     let (base, mut requests) = script((0..13).map(|_| refusal(500, ""))).await;
     let token = secret("stored");
     let _ = api.site(&base).await;
-    let _ = api.send_email_code(&base, EMAIL).await;
-    let _ = api.sign_in_password(&base, EMAIL, PASSWORD).await;
-    let _ = api.sign_in_password(&base, "user1", PASSWORD).await;
+    let _ = api.send_email_code(&base, EMAIL, None).await;
+    let _ = api.sign_in_password(&base, EMAIL, PASSWORD, None).await;
+    let _ = api.sign_in_password(&base, "user1", PASSWORD, None).await;
     let _ = api.sign_in_email_code(&base, EMAIL, "123456").await;
     let _ = api.verify_totp(&step(&base), "246810").await;
     let _ = api.account(&base, &token).await;
@@ -279,7 +284,7 @@ async fn password_sign_in_by_email() {
 async fn password_sign_in_by_user_name() {
     let (api, server, base) = provider().await;
     let SignInOutcome::Session(session) = api
-        .sign_in_password(&base, " user1 ", PASSWORD)
+        .sign_in_password(&base, " user1 ", PASSWORD, None)
         .await
         .unwrap()
     else {
@@ -316,7 +321,10 @@ async fn wrong_credentials() {
         ("nobody", PASSWORD),
         ("@", PASSWORD),
     ] {
-        let err = failure(api.sign_in_password(&base, identifier, password).await);
+        let err = failure(
+            api.sign_in_password(&base, identifier, password, None)
+                .await,
+        );
         assert_eq!(err.code, SignInFailed);
         assert!(!err.message.contains(password));
     }
@@ -327,7 +335,12 @@ async fn a_disabled_or_unverified_account() {
     let (base, _) = script([refusal(403, ""), refusal(403, "EMAIL_NOT_VERIFIED")]).await;
     for expected in [AccountDisabled, EmailUnverified] {
         assert_eq!(
-            failure(client().sign_in_password(&base, EMAIL, PASSWORD).await).code,
+            failure(
+                client()
+                    .sign_in_password(&base, EMAIL, PASSWORD, None)
+                    .await
+            )
+            .code,
             expected
         );
     }
@@ -351,28 +364,44 @@ async fn sign_in_refusals() {
     let (base, _) = script(cases.map(|(status, code, _)| refusal(status, code))).await;
     let api = client();
     for (status, code, expected) in cases {
-        let err = failure(api.sign_in_password(&base, EMAIL, PASSWORD).await);
+        let err = failure(api.sign_in_password(&base, EMAIL, PASSWORD, None).await);
         assert_eq!(err.code, expected);
         assert_eq!(err.message, format!("HTTP {status} {code}").trim());
     }
 }
 
 #[tokio::test]
-async fn a_captcha_on_sign_in_lets_the_client_through() {
+async fn native_password_requests_require_a_proof_when_configured() {
     let (api, server, base) = provider().await;
     server.set_captcha(vec!["sign_in".into()]);
-    login(&api, &base).await;
-    assert!(matches!(
-        api.sign_in_password(&base, "user1", PASSWORD).await,
-        Ok(SignInOutcome::Session(_))
-    ));
+    assert!(api.sign_in_options(&base).await.unwrap().captcha_widget);
+    for id in [EMAIL, "user1"] {
+        assert_eq!(
+            failure(api.sign_in_password(&base, id, PASSWORD, None).await).code,
+            CaptchaRequired
+        );
+        let proof = CaptchaProof {
+            origin: base.clone(),
+            token: secret("ok"),
+            expires_at: NOW + 10.,
+        };
+        assert!(matches!(
+            api.sign_in_password(&base, id, PASSWORD, Some(proof)).await,
+            Ok(SignInOutcome::Session(_))
+        ));
+    }
 }
 
 #[tokio::test]
 async fn a_provider_that_asks_the_client_for_the_captcha_too() {
     let (base, _) = script([refusal(400, "MISSING_RESPONSE")]).await;
     assert_eq!(
-        failure(client().sign_in_password(&base, EMAIL, PASSWORD).await).code,
+        failure(
+            client()
+                .sign_in_password(&base, EMAIL, PASSWORD, None)
+                .await
+        )
+        .code,
         CaptchaRequired
     );
 }
@@ -465,7 +494,12 @@ async fn a_two_factor_answer_without_a_cookie() {
     .await;
     for _ in 0..2 {
         assert_eq!(
-            failure(client().sign_in_password(&base, EMAIL, PASSWORD).await).code,
+            failure(
+                client()
+                    .sign_in_password(&base, EMAIL, PASSWORD, None)
+                    .await
+            )
+            .code,
             BadResponse
         );
     }
@@ -474,7 +508,7 @@ async fn a_two_factor_answer_without_a_cookie() {
 #[tokio::test]
 async fn email_code_sign_in() {
     let (api, _server, base) = provider().await;
-    api.send_email_code(&base, &format!(" {EMAIL} "))
+    api.send_email_code(&base, &format!(" {EMAIL} "), None)
         .await
         .unwrap();
     assert_eq!(
@@ -517,13 +551,13 @@ async fn sending_a_code_behind_a_captcha() {
     server.set_captcha(vec!["send_code".into()]);
     for email in [EMAIL, "invalid"] {
         assert_eq!(
-            failure(api.send_email_code(&base, email).await).code,
+            failure(api.send_email_code(&base, email, None).await).code,
             CaptchaRequired
         );
     }
     server.set_captcha(vec![]);
     assert_eq!(
-        failure(api.send_email_code(&base, "invalid").await).code,
+        failure(api.send_email_code(&base, "invalid", None).await).code,
         SignInFailed
     );
 }
@@ -859,7 +893,7 @@ async fn no_request_follows_a_redirect() {
         BadResponse
     );
     assert_eq!(
-        failure(api.sign_in_password(&base, EMAIL, PASSWORD).await).code,
+        failure(api.sign_in_password(&base, EMAIL, PASSWORD, None).await).code,
         BadResponse
     );
     assert_eq!(
@@ -1057,4 +1091,116 @@ async fn errors_never_hold_a_secret() {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn captcha_proofs_are_single_request_and_origin_bound() {
+    let (base, mut requests) = script(["{}".into_response(), LOGIN.into_response()]).await;
+    let api = client();
+    let proof = |origin, expires_at| CaptchaProof {
+        origin,
+        expires_at,
+        token: secret("proof-only"),
+    };
+    for invalid in [
+        proof(origin("https://example.org").unwrap(), NOW + 120.),
+        proof(base.clone(), NOW),
+    ] {
+        let err = api
+            .send_email_code(&base, EMAIL, Some(invalid))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, CaptchaRequired);
+    }
+    api.send_email_code(&base, EMAIL, Some(proof(base.clone(), NOW + 120.)))
+        .await
+        .unwrap();
+    api.sign_in_email_code(&base, EMAIL, "123456")
+        .await
+        .unwrap();
+    let (send, body) = requests.try_recv().unwrap();
+    assert_eq!(send.headers["x-captcha-response"], "proof-only");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        json!({"email":EMAIL,"type":"sign-in"})
+    );
+    assert!(
+        !requests
+            .try_recv()
+            .unwrap()
+            .0
+            .headers
+            .contains_key("x-captcha-response")
+    );
+    assert!(requests.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn captcha_rejects_unknown_or_unbounded_work_before_redeeming() {
+    let expiry = jiff::Timestamp::from_second(NOW as i64 + 120).unwrap();
+    for (algorithm, count, bits) in [
+        ("other", 32, 16),
+        ("sha256", 999999, 16),
+        ("sha256", 32, 31),
+    ] {
+        let challenge = json!({"token":"invalid.test","algorithm":algorithm,"count":count,"bits":bits,"expiresAt":expiry});
+        let (base, mut requests) = script([challenge.to_string().into_response()]).await;
+        assert_eq!(
+            failure(client().verify_captcha(&base).await).code,
+            CaptchaRequired
+        );
+        assert_eq!(
+            requests.try_recv().unwrap().0.uri.path(),
+            "/api/v1/captcha/challenge"
+        );
+        assert!(requests.try_recv().is_err());
+    }
+}
+
+#[tokio::test]
+async fn exchange_with_the_shared_api_core() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    let expiry = |seconds: i64| jiff::Timestamp::from_second(NOW as i64 + seconds).unwrap();
+    let body = json!({"seed":"AAECAwQFBgcICQoLDA0ODw","bits":14,"count":32,"exp":expiry(120).as_millisecond()});
+    let token = format!("{}.signature", URL_SAFE_NO_PAD.encode(body.to_string()));
+    let challenge =
+        json!({"token":token,"algorithm":"sha256","count":32,"bits":14,"expiresAt":expiry(120)});
+    let answer = json!({"captchaToken":"one-use-proof","expiresAt":expiry(300)});
+    let (base, mut requests) = script([
+        challenge.to_string().into_response(),
+        answer.to_string().into_response(),
+        LOGIN.into_response(),
+        refusal(429, "RATE_LIMITED"),
+    ])
+    .await;
+    let api = client();
+    let proof = api.verify_captcha(&base).await.unwrap();
+    api.sign_in_password(&base, EMAIL, PASSWORD, Some(proof))
+        .await
+        .unwrap();
+    assert_eq!(failure(api.verify_captcha(&base).await).code, RateLimited);
+    let (issue, empty) = requests.try_recv().unwrap();
+    assert_eq!(issue.method, Method::POST);
+    assert!(empty.is_empty());
+    let (redeem, data) = requests.try_recv().unwrap();
+    assert_eq!(redeem.uri.path(), "/api/v1/captcha/redeem");
+    let json: Value = serde_json::from_slice(&data).unwrap();
+    assert_eq!(json["token"], token);
+    let nonces = json["nonces"].as_array().unwrap();
+    assert_eq!(nonces.len(), 32);
+    let seed = std::array::from_fn(|i| i as u8);
+    for (index, nonce) in nonces.iter().enumerate() {
+        assert!(api_pow::check(
+            &seed,
+            index as u32,
+            nonce.as_str().unwrap().parse().unwrap(),
+            14
+        ));
+    }
+    let (login, _) = requests.try_recv().unwrap();
+    assert_eq!(login.headers["x-captcha-response"], "one-use-proof");
+    assert_eq!(
+        requests.try_recv().unwrap().0.uri.path(),
+        "/api/v1/captcha/challenge"
+    );
 }

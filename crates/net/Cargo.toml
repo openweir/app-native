@@ -18,7 +18,7 @@ serde_json.workspace = true
 reqwest = { workspace = true, features = ["rustls-tls", "system-proxy"] }
 roxmltree = "0.21"
 tempfile = "3"
-tokio = { workspace = true, features = ["rt", "time", "net"] }
+tokio = { workspace = true, features = ["rt", "time", "net", "macros"] }
 bytes.workspace = true
 url.workspace = true
 

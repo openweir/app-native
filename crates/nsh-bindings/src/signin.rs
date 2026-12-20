@@ -23,6 +23,7 @@ impl From<app::Probe> for Probe {
             name: probe.name,
             methods: probe.methods,
             captcha: probe.captcha,
+            captcha_widget: probe.captcha_widget,
             code_length: probe.code_length.into(),
             provider_id: probe.provider_id,
         }

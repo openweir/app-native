@@ -121,6 +121,7 @@ impl ProviderApi for Api {
         origin: &Origin,
         identifier: &str,
         password: &str,
+        _proof: Option<accounts::CaptchaProof>,
     ) -> Result<SignInOutcome, ProviderError> {
         assert_eq!(password, "password");
         assert_eq!(identifier, identifier.trim());
@@ -142,7 +143,12 @@ impl ProviderApi for Api {
             identifier.starts_with("other"),
         )))
     }
-    async fn send_email_code(&self, _origin: &Origin, email: &str) -> Result<(), ProviderError> {
+    async fn send_email_code(
+        &self,
+        _origin: &Origin,
+        email: &str,
+        _proof: Option<accounts::CaptchaProof>,
+    ) -> Result<(), ProviderError> {
         assert_eq!(email, EMAIL);
         self.call("send")
     }
@@ -365,7 +371,7 @@ async fn signing_in_brings_the_subscriptions_in_as_profiles() {
         let probe = fixture.probe().await;
         let SignInOutcome::Session(session) = fixture
             .accounts()
-            .sign_in_password(&probe, name, "password")
+            .sign_in_password(&probe, name, "password", None)
             .await
             .unwrap()
         else {
@@ -410,7 +416,7 @@ async fn signing_in_with_an_email_code() {
     let fixture = Fixture::new();
     let probe = fixture.probe().await;
     let accounts = fixture.accounts();
-    accounts.send_email_code(&probe, EMAIL).await.unwrap();
+    accounts.send_email_code(&probe, EMAIL, None).await.unwrap();
     let SignInOutcome::Session(session) = accounts
         .sign_in_email_code(&probe, EMAIL, "123456")
         .await
@@ -436,7 +442,7 @@ async fn signing_in_with_two_factor() {
     let probe = fixture.probe().await;
     let accounts = fixture.accounts();
     let SignInOutcome::TwoFactor(mut challenge) = accounts
-        .sign_in_password(&probe, EMAIL, "password")
+        .sign_in_password(&probe, EMAIL, "password", None)
         .await
         .unwrap()
     else {
@@ -476,16 +482,39 @@ async fn signing_in_with_two_factor() {
 }
 
 #[tokio::test]
-async fn a_sign_in_captcha_leaves_password_sign_in_to_the_app() {
+async fn configured_scenes_require_proof_before_authentication() {
     let fixture = Fixture::new();
     let mut probe = fixture.probe().await;
+    let accounts = fixture.accounts();
     probe.options.captcha = vec!["sign_in".into(), "send_code".into()];
-    fixture
-        .accounts()
-        .sign_in_password(&probe, EMAIL, "password")
+    for widget in [true, false] {
+        probe.options.captcha_widget = widget;
+        assert_eq!(
+            accounts
+                .sign_in_password(&probe, EMAIL, "password", None)
+                .await
+                .err()
+                .unwrap()
+                .code,
+            ProviderCode::CaptchaRequired
+        );
+        assert_eq!(
+            accounts
+                .send_email_code(&probe, EMAIL, None)
+                .await
+                .unwrap_err()
+                .code,
+            ProviderCode::CaptchaRequired
+        );
+    }
+    assert_eq!(fixture.api.count("email"), 0);
+    assert_eq!(fixture.api.count("send"), 0);
+    probe.options.captcha = vec!["sign_up".into()];
+    accounts.send_email_code(&probe, EMAIL, None).await.unwrap();
+    accounts
+        .sign_in_password(&probe, EMAIL, "password", None)
         .await
         .unwrap();
-    assert_eq!(fixture.api.count("email"), 1);
 }
 
 #[tokio::test]
@@ -493,12 +522,11 @@ async fn methods_the_app_cannot_use_are_refused_before_any_request() {
     let fixture = Fixture::new();
     let mut probe = fixture.probe().await;
     let accounts = fixture.accounts();
-    probe.options.captcha = vec!["sign_in".into(), "send_code".into()];
-    accounts.send_email_code(&probe, EMAIL).await.unwrap();
+    accounts.send_email_code(&probe, EMAIL, None).await.unwrap();
     probe.options.methods.clear();
     assert_eq!(
         accounts
-            .send_email_code(&probe, EMAIL)
+            .send_email_code(&probe, EMAIL, None)
             .await
             .unwrap_err()
             .code,
@@ -515,7 +543,7 @@ async fn methods_the_app_cannot_use_are_refused_before_any_request() {
     );
     assert_eq!(
         accounts
-            .sign_in_password(&probe, EMAIL, "password")
+            .sign_in_password(&probe, EMAIL, "password", None)
             .await
             .err()
             .unwrap()
@@ -525,7 +553,7 @@ async fn methods_the_app_cannot_use_are_refused_before_any_request() {
     probe.options.methods.push("email_password".into());
     assert_eq!(
         accounts
-            .sign_in_password(&probe, "me", "password")
+            .sign_in_password(&probe, "me", "password", None)
             .await
             .err()
             .unwrap()

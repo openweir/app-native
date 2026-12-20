@@ -253,7 +253,8 @@ export function createFixture(): Api.OpenWeir {
     private check() {
       if (this.disposed) throw { code: "cancelled", message: "Sign-in cancelled", retryable: false };
     }
-    async probe() { this.check(); return { ...provider, methods: ["password", "email"], captcha: [], codeLength: 6 }; }
+    async probe() { this.check(); return { ...provider, methods: ["password", "email"], captcha: [], captchaWidget: false, codeLength: 6 }; }
+    async verifyCaptcha() { this.check(); return Date.now() / 1000 + 300; }
     async signInPassword(): Promise<Api.Step> { this.check(); return { kind: "twoFactor", methods: ["totp"] }; }
     async sendEmailCode() { this.check(); }
     async signInEmailCode(): Promise<Api.Step> { return this.verifyTwoFactor(); }

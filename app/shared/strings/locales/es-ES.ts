@@ -1232,6 +1232,8 @@ export default {
   "Provider Address": "Dirección del proveedor",
   "Enter Provider Address": "Introducir dirección del proveedor",
   "Verify Provider": "Verificar proveedor",
+  "Verification complete": "Verificación completada",
+  "Verify you’re human": "Verificar que eres una persona",
   "Verifying…": "Verificando…",
   "Import Subscription from Link": "Importar suscripción desde enlace",
   "No account? You can still import a link in Subscriptions.": "¿No tienes cuenta? Puedes importar un enlace en Suscripciones.",

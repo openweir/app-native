@@ -568,6 +568,7 @@ mirror! {
         name: String,
         methods: Vec<String>,
         captcha: Vec<String>,
+        captcha_widget: bool,
         code_length: f64,
         provider_id: Option<String>,
     }
@@ -1435,6 +1436,14 @@ impl SignInFlow {
             .probe(address)
             .await
             .map(Into::into)
+            .map_err(Failure::from)
+    }
+
+    /// Verify a visible captcha and return its expiry in Unix seconds.
+    pub async fn verify_captcha(this: Instance<Self>, scene: String) -> Result<f64, Failure> {
+        signin::service(&this)?
+            .verify_captcha(scene)
+            .await
             .map_err(Failure::from)
     }
 

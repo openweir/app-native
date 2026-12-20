@@ -1232,6 +1232,8 @@ export default {
   "Provider Address": "Anbieteradresse",
   "Enter Provider Address": "Anbieteradresse eingeben",
   "Verify Provider": "Anbieter verifizieren",
+  "Verification complete": "Prüfung abgeschlossen",
+  "Verify you’re human": "Bestätigen, dass Sie ein Mensch sind",
   "Verifying…": "Wird verifiziert …",
   "Import Subscription from Link": "Abo von Link importieren",
   "No account? You can still import a link in Subscriptions.": "Kein Konto? Unter „Abos“ können Sie trotzdem einen Link importieren.",

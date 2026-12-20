@@ -222,6 +222,7 @@ export interface Probe {
   name: string
   methods: string[]
   captcha: string[]
+  captchaWidget: boolean
   codeLength: number
   providerId?: string | null
 }
@@ -494,6 +495,7 @@ export interface Accounts {
 
 export interface SignInFlow {
   probe(address: string): Promise<Probe>
+  verifyCaptcha(scene: string): Promise<number>
   signInPassword(identifier: string, pw: string): Promise<Step>
   sendEmailCode(email: string): Promise<void>
   signInEmailCode(email: string, code: string): Promise<Step>

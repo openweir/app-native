@@ -127,7 +127,15 @@ pub struct Site {
 pub struct SignInOptions {
     pub methods: Vec<String>,
     pub captcha: Vec<String>,
+    pub captcha_widget: bool,
     pub code_length: u64,
+}
+
+/// Consumed by a single authentication attempt. Never cloned or exposed to the UI.
+pub struct CaptchaProof {
+    pub(crate) origin: Origin,
+    pub(crate) token: Secret,
+    pub expires_at: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -280,6 +288,7 @@ impl Default for SignInOptions {
         Self {
             methods: vec![],
             captcha: vec![],
+            captcha_widget: false,
             code_length: 6,
         }
     }
@@ -292,8 +301,6 @@ impl SignInOptions {
     pub fn password(&self) -> bool {
         self.username() || self.methods.iter().any(|method| method == "email_password")
     }
-    /// The service sends the app's own clients a sign-in code without a captcha, whatever its
-    /// captcha covers for the website.
     pub fn email_code(&self) -> bool {
         self.methods.iter().any(|method| method == "email_otp")
     }

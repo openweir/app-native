@@ -1232,6 +1232,8 @@ export default {
   "Provider Address": "服務商網址",
   "Enter Provider Address": "手動輸入服務商網址",
   "Verify Provider": "驗證服務商",
+  "Verification complete": "人機驗證已通過",
+  "Verify you’re human": "點擊完成人機驗證",
   "Verifying…": "正在驗證…",
   "Import Subscription from Link": "從連結匯入訂閱",
   "No account? You can still import a link in Subscriptions.": "沒有帳號也能用：在「訂閱」中從連結匯入",

@@ -1,6 +1,6 @@
 use super::*;
 use accounts::{ProviderCode, SignInOutcome, sync};
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::sync::{Mutex, OwnedMutexGuard, oneshot};
 
 pub struct SignInFlow {
     shared: Arc<Shared>,
@@ -13,6 +13,8 @@ pub struct SignInFlow {
 struct State {
     probe: Option<accounts::Probe>,
     answer: Option<SignInOutcome>,
+    proof: Option<(String, accounts::CaptchaProof)>,
+    warming: Option<oneshot::Receiver<Result<accounts::CaptchaProof, accounts::ProviderError>>>,
 }
 
 fn cancelled() -> AppError {
@@ -26,6 +28,23 @@ fn expired() -> AppError {
 }
 
 impl State {
+    async fn take_proof(
+        &mut self,
+        scene: &str,
+    ) -> Result<Option<accounts::CaptchaProof>, AppError> {
+        if !self.policy()?.options.captcha.iter().any(|s| s == scene) {
+            return Ok(None);
+        }
+        if let Some(task) = self.warming.take() {
+            return Ok(Some(task.await.map_err(|_| cancelled())??));
+        }
+        Ok(self
+            .proof
+            .take()
+            .filter(|(name, _)| name == scene)
+            .map(|(_, proof)| proof))
+    }
+
     fn policy(&self) -> Result<&accounts::Probe, AppError> {
         if self.answer.is_some() {
             return Err(invalid_step());
@@ -84,6 +103,8 @@ impl State {
                 }
             }
         };
+        self.proof = None;
+        self.warming = None;
         self.answer = Some(answer);
         Ok(step)
     }
@@ -149,22 +170,63 @@ impl SignInFlow {
                 name: probe.site.name.clone(),
                 methods: probe.options.methods.clone(),
                 captcha: probe.options.captcha.clone(),
+                captcha_widget: probe.options.captcha_widget,
                 code_length: probe.options.code_length.try_into().map_err(|_| {
                     AppError::new("provider_bad_response", "Invalid code length", false)
                 })?,
                 provider_id: probe.provider.as_ref().map(|provider| provider.id.clone()),
             };
+            // A v1 proof can be used once, on either configured action. Start
+            // one invisible verification while the user enters credentials.
+            let protected = public.captcha.iter().any(|scene| match scene.as_str() {
+                "sign_in" => probe.options.password(),
+                "send_code" => probe.options.email_code(),
+                _ => false,
+            });
+            if !public.captcha_widget && protected {
+                let (mut sender, receiver) = oneshot::channel();
+                state.warming = Some(receiver);
+                let selected = probe.clone();
+                tokio::spawn(async move {
+                    tokio::select! {
+                        biased;
+                        _ = sender.closed() => {},
+                        result = library.accounts.verify_captcha(&selected) => {
+                            drop(sender.send(result));
+                        }
+                    }
+                });
+            }
             state.probe = Some(probe);
             Ok(public)
         })
         .await
     }
 
+    pub async fn verify_captcha(&self, scene: String) -> Result<f64, AppError> {
+        self.request(move |library, mut state| async move {
+            state.proof = None;
+            let probe = state.policy()?;
+            if !matches!(scene.as_str(), "sign_in" | "send_code")
+                || !probe.options.captcha_widget
+                || !probe.options.captcha.contains(&scene)
+            {
+                return Err(invalid_step());
+            }
+            let proof = library.accounts.verify_captcha(probe).await?;
+            let expiry = proof.expires_at;
+            state.proof = Some((scene, proof));
+            Ok(expiry)
+        })
+        .await
+    }
+
     pub async fn sign_in_password(&self, identifier: String, pw: String) -> Result<Step, AppError> {
         self.request(move |library, mut state| async move {
+            let proof = state.take_proof("sign_in").await?;
             let answer = library
                 .accounts
-                .sign_in_password(state.policy()?, &identifier, &pw)
+                .sign_in_password(state.policy()?, &identifier, &pw, proof)
                 .await?;
             state.accept(answer)
         })
@@ -172,10 +234,11 @@ impl SignInFlow {
     }
 
     pub async fn send_email_code(&self, email: String) -> Result<(), AppError> {
-        self.request(move |library, state| async move {
+        self.request(move |library, mut state| async move {
+            let proof = state.take_proof("send_code").await?;
             library
                 .accounts
-                .send_email_code(state.policy()?, email.trim())
+                .send_email_code(state.policy()?, email.trim(), proof)
                 .await?;
             Ok(())
         })

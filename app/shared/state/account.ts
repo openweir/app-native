@@ -58,30 +58,84 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
   logosForAccounts(() => view().rows.map(row => hostOf(row.origin)));
   const idOf = (host: string) => view().rows.find(row => hostOf(row.origin) === host)?.id ?? "";
   let flow: Api.SignInFlow | null = null;
-  let probed = "";
-  async function flowFor(host: string) {
+  type Scene = "sign_in" | "send_code";
+  const policy = signal<Api.Probe | null>(null);
+  const verifying = signal(false);
+  const verified = signal<Scene | null>(null);
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  let pending: { host: string; request: Promise<Api.Probe> } | null = null;
+  function clearCaptcha() {
+    clearTimeout(expiry);
+    verified.set(null);
+  }
+  function resetFlow() {
+    flow?.dispose();
+    flow = null;
+    pending = null;
+    policy.set(null);
+    verifying.set(false);
+    clearCaptcha();
+  }
+  function prepare(provider: Provider) {
+    if (!business() || provider.mode === "web") return Promise.resolve();
+    return probeProvider(provider.host).then(() => {});
+  }
+  function probeProvider(host: string, address = `https://${host}`) {
+    if (pending?.host === host) return pending.request;
+    resetFlow();
     const api = business()!;
-    if (!flow || probed !== host) {
-      flow?.dispose();
-      flow = new api.Accounts.SignInFlow();
-      probed = "";
-      await call(() => flow!.probe(`https://${host}`));
-      probed = host;
-    }
+    const current = new api.Accounts.SignInFlow();
+    flow = current;
+    const request = call(() => current.probe(address)).then(probe => {
+      if (current !== flow) throw new Error("cancelled");
+      if (pending) pending.host = hostOf(probe.origin);
+      policy.set(probe);
+      return probe;
+    }).catch(error => {
+      if (current === flow) resetFlow();
+      throw error;
+    });
+    pending = { host, request };
+    return request;
+  }
+  async function flowFor(host: string) {
+    const probe = await probeProvider(host);
+    if (!flow || probe !== policy()) throw new Error("cancelled");
     return flow;
   }
+  function widget(scene: Scene) {
+    const probe = policy();
+    return !!probe?.captchaWidget && probe.captcha.includes(scene);
+  }
+  async function verifyCaptcha(scene: Scene) {
+    const current = flow;
+    if (!current || !widget(scene) || verifying()) return;
+    clearCaptcha();
+    verifying.set(true);
+    try {
+      const until = await call(() => current.verifyCaptcha(scene));
+      if (current !== flow) return;
+      const left = until * 1000 - Date.now() - 15000;
+      if (left > 0) {
+        verified.set(scene);
+        expiry = setTimeout(clearCaptcha, left);
+      }
+    } finally {
+      if (current === flow) verifying.set(false);
+    }
+  }
+  function blocked(scene: Scene) {
+    return verifying() || (widget(scene) && verified() !== scene);
+  }
+  const captcha = { widget, verify: verifyCaptcha, verifying, verified, blocked };
   async function afterStep(step: Api.Step, replace?: (old: string) => Promise<boolean>) {
     if (step.kind === "twoFactor") return null;
     if (step.kind === "replace" && replace && !await replace(step.account ?? "")) {
-      flow?.dispose();
-      flow = null;
-      probed = "";
+      resetFlow();
       throw new Error("replaceDeclined");
     }
     const signed = await call(() => flow!.complete(step.kind === "replace"));
-    flow?.dispose();
-    flow = null;
-    probed = "";
+    resetFlow();
     return accountOf(signed.provider, new Map(), signed.profiles.rows);
   }
   const remainingAttempts = signal<number | null>(null);
@@ -110,11 +164,8 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     if (api) {
       const host = hostOf(address.trim());
       if (accounts().some(account => account.provider.host === host.toLowerCase())) throw new Error("added");
-      flow?.dispose();
-      flow = new api.Accounts.SignInFlow();
-      const probe = await call(() => flow!.probe(address.trim().includes("://") ? address.trim() : `https://${host}`));
-      probed = hostOf(probe.origin);
-      return providerOf(probe.name, probed);
+      const probe = await probeProvider(host, address.trim().includes("://") ? address.trim() : `https://${host}`);
+      return providerOf(probe.name, hostOf(probe.origin));
     }
     await wait();
     const host = address.trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/$/, "");
@@ -132,6 +183,7 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     checkEmail(email);
     if (business()) {
       const current = await flowFor(provider.host);
+      clearCaptcha();
       await call(() => current.sendEmailCode(email));
       return 60;
     }
@@ -154,6 +206,7 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     checkEmail(email);
     if (business()) {
       const current = await flowFor(provider.host);
+      clearCaptcha();
       return afterStep(await call(() => method === "password" ? current.signInPassword(email, secret) : current.signInEmailCode(email, secret)), replace);
     }
     await wait();
@@ -284,8 +337,8 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     accounts.update(items => items.filter(account => account.provider.host !== host));
   }
 
-  return { listAccounts: () => accounts(), listProviders, verifyProvider, sendCode, signIn, verifyFactor, choose, sync, refresh, updatePlan, configurePlan, openProvider, signOut, editSource,
-    remainingAttempts, cancelChallenge: () => { challenge = undefined; recipient = ""; remainingAttempts.set(null); flow?.dispose(); flow = null; probed = ""; } };
+  return { listAccounts: () => accounts(), listProviders, verifyProvider, prepare, captcha, sendCode, signIn, verifyFactor, choose, sync, refresh, updatePlan, configurePlan, openProvider, signOut, editSource,
+    remainingAttempts, cancelChallenge: () => { challenge = undefined; recipient = ""; remainingAttempts.set(null); resetFlow(); } };
 }
 
 export const accountStore = createAccounts();

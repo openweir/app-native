@@ -418,11 +418,34 @@ impl Accounts {
         })
     }
 
+    pub async fn verify_captcha(&self, p: &Probe) -> Result<accounts::CaptchaProof, ProviderError> {
+        self.core.deps.provider_api.verify_captcha(&p.origin).await
+    }
+
+    async fn proof_for(
+        &self,
+        p: &Probe,
+        scene: &str,
+        proof: Option<accounts::CaptchaProof>,
+    ) -> Result<Option<accounts::CaptchaProof>, ProviderError> {
+        if !p.options.captcha.iter().any(|item| item == scene) {
+            return Ok(None);
+        }
+        if let Some(proof) = proof.filter(|p| p.expires_at > self.core.deps.clock.now() + 15.) {
+            return Ok(Some(proof));
+        }
+        if p.options.captcha_widget {
+            return Err(failure(ProviderCode::CaptchaRequired));
+        }
+        self.verify_captcha(p).await.map(Some)
+    }
+
     pub async fn sign_in_password(
         &self,
         p: &Probe,
         id: &str,
         pw: &str,
+        proof: Option<accounts::CaptchaProof>,
     ) -> Result<SignInOutcome, ProviderError> {
         if !p.options.password() {
             return Err(failure(ProviderCode::SignInUnsupported));
@@ -433,16 +456,30 @@ impl Accounts {
         self.core
             .deps
             .provider_api
-            .sign_in_password(&p.origin, id.trim(), pw)
+            .sign_in_password(
+                &p.origin,
+                id.trim(),
+                pw,
+                self.proof_for(p, "sign_in", proof).await?,
+            )
             .await
     }
 
-    pub async fn send_email_code(&self, p: &Probe, email: &str) -> Result<(), ProviderError> {
+    pub async fn send_email_code(
+        &self,
+        p: &Probe,
+        email: &str,
+        proof: Option<accounts::CaptchaProof>,
+    ) -> Result<(), ProviderError> {
         check_code(p)?;
         self.core
             .deps
             .provider_api
-            .send_email_code(&p.origin, email)
+            .send_email_code(
+                &p.origin,
+                email,
+                self.proof_for(p, "send_code", proof).await?,
+            )
             .await
     }
 

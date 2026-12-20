@@ -231,13 +231,30 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
   const busy = signal(false);
   const error = signal("");
   const sentFor = signal(0);
+  const selected = provider();
+  if (selected) void accountStore.prepare(selected).catch(failure => error.set(failure.message));
   const replacing = createReplaceQuestion();
   const emailError = () => error() === "badEmail" ? w.badEmail : "";
+  const captcha = accountStore.captcha;
+  const scene = () => method() === "password" ? "sign_in" : "send_code";
+  const verified = () => captcha.verified() === scene();
+  const captchaLabel = () => captcha.verifying() ? w.captchaBusy : verified() ? w.captchaDone : w.captcha;
+  async function verifyHuman() {
+    error.set("");
+    try { await captcha.verify(scene()); }
+    catch (failure) { error.set((failure as Error).message); }
+  }
+  const sending = signal(false);
   async function send() {
+    if (busy() || sending() || captcha.blocked("send_code")) return;
+    sending.set(true);
     error.set("");
     try { sentFor.set(await accountStore.sendCode(provider()!, email().trim())); } catch (failure) { error.set(refusal(failure, (failure as Error).message)); }
+    finally { sending.set(false); }
   }
+  const blocked = () => busy() || sending() || captcha.verifying() || (method() === "password" && captcha.blocked("sign_in"));
   async function submit() {
+    if (blocked()) return;
     busy.set(true);
     error.set("");
     try {
@@ -258,14 +275,14 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
     if (width > labelWidth()) labelWidth.set(width);
   };
   return <View class="flex-1 bg-background">
-    <Header back={props.back} />
+    <Header back={() => { accountStore.cancelChallenge(); props.back(); }} />
     <Scroll class="flex-1" contentClass="px-4" contentStyle={{ paddingBottom: props.bottom + 16, paddingLeft: 16 + insets.left(), paddingRight: 16 + insets.right() }}>
       <View class="items-center gap-1.5 mt-4 mb-6">
         <ProviderLogo provider={provider()!} size={56} />
         <Text class="text-foreground text-[24px] font-bold mt-2">{t.signInTo(provider()!.name)}</Text>
         <Text class="text-muted-foreground text-[13px]">{t.via(provider()!.host)}</Text>
       </View>
-      <ModeSwitch label={t.login} options={{ password: w.password, emailCode: t.emailCode }} value={method()} disabled={false}
+      <ModeSwitch label={t.login} options={{ password: w.password, emailCode: t.emailCode }} value={method()} disabled={busy() || sending() || captcha.verifying()}
         choose={value => { method.set(value); secret.set(""); error.set(""); }} />
       <View class="mt-4 rounded-2xl overflow-hidden bg-list" classList={{ "border border-destructive": !!emailError() }}>
         <View class="flex-row items-center px-4 min-h-[52px] gap-3">
@@ -283,7 +300,7 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
             masked={method() === "password" && !reveal()} keyboardType={method() === "password" ? "default" : "number-pad"}
             autoComplete={method() === "password" ? "current-password" : "one-time-code"} value={secret()} onChange={({ value }) => secret.set(value)} />
           <If when={method() === "password"} else={
-            <Button accessibilityLabel={sentFor() ? w.resend : t.send} onPress={() => void send()} class="h-8 px-2 justify-center active:opacity-60">
+            <Button accessibilityLabel={sentFor() ? w.resend : t.send} disabled={sending() || busy() || captcha.blocked("send_code")} onPress={() => void send()} class="h-8 px-2 justify-center active:opacity-60">
               <Text class="text-accent-foreground text-[15px]">{sentFor() ? w.resend : t.send}</Text>
             </Button>
           }>
@@ -302,8 +319,12 @@ export function SignIn(props: { back: () => void; push: (route: AccountRoute) =>
           </Button>
         </If>
       </View>
+      <If when={captcha.widget(scene())}>
+        <CardAction class="mt-3" variant="tinted" label={captchaLabel()} busy={captcha.verifying()}
+          disabled={verified() || captcha.verifying() || busy() || sending()} onPress={() => void verifyHuman()} />
+      </If>
       <CardAction class="mt-5" variant="primary" label={busy() ? t.busy : t.submit} busy={busy()}
-        disabled={!email().trim() || !secret() || busy()} onPress={() => void submit()} />
+        disabled={!email().trim() || !secret() || blocked()} onPress={() => void submit()} />
     </Scroll>
     {replacing.sheet(() => email().trim())}
   </View>;

@@ -17,6 +17,7 @@ fn accept_language(tag: String) -> String {
     }
 }
 
+mod captcha;
 #[cfg(test)]
 mod tests;
 mod wire;
@@ -37,7 +38,9 @@ enum Endpoint<'a> {
     Site,
     Public,
     Captcha,
-    Auth(ProviderCode),
+    Challenge,
+    Redeem,
+    Auth(ProviderCode, Option<&'a CaptchaProof>),
     Verify(&'a TwoFactorChallenge),
     Account(&'a Secret),
     SignOut(&'a Secret),
@@ -121,7 +124,8 @@ impl Endpoint<'_> {
             408 | 500.. => Unreachable,
             _ => match self {
                 Self::Site => NotOpenweir,
-                Self::Auth(fallback) => rejected(status, &code, fallback),
+                Self::Challenge | Self::Redeem => CaptchaRequired,
+                Self::Auth(fallback, _) => rejected(status, &code, fallback),
                 Self::Verify(_) => rejected(status, &code, TwoFactorInvalid),
                 Self::Link
                     if status == 404 || status == 403 && code == "SUBSCRIPTION_LINK_DISABLED" =>
@@ -234,6 +238,18 @@ impl HttpProviderApi {
                 headers.push((header::AUTHORIZATION, format!("Bearer {}", token.expose())));
                 scrub.push(token.expose().to_owned());
             }
+            Endpoint::Auth(_, Some(proof)) => {
+                if proof.origin.as_str() != url.origin().ascii_serialization()
+                    || proof.expires_at <= (self.now)()
+                {
+                    return Err(error(CaptchaRequired, "new verification required"));
+                }
+                headers.push((
+                    net::HeaderName::from_static("x-captcha-response"),
+                    proof.token.expose().to_owned(),
+                ));
+                scrub.push(proof.token.expose().to_owned());
+            }
             Endpoint::Verify(challenge) => {
                 let mut pairs = Vec::new();
                 for (name, value) in &challenge.cookies {
@@ -258,6 +274,9 @@ impl HttpProviderApi {
                     .into(),
             );
             request
+        } else if matches!(endpoint, Endpoint::Challenge) {
+            headers.push((header::ORIGIN, url.origin().ascii_serialization()));
+            Request::new(Method::POST, url)
         } else {
             Request::new(Method::GET, url)
         };
@@ -386,11 +405,15 @@ impl ProviderApi for HttpProviderApi {
             .send(origin.page("/api/v1/app/captcha"), Endpoint::Captcha, None)
             .await?;
         if captcha.status == 200 {
-            options.captcha = wire::read::<wire::Captcha>(&captcha, BadResponse)?
-                .scenes
-                .unwrap_or_default();
+            let settings = wire::read::<wire::Captcha>(&captcha, BadResponse)?;
+            options.captcha = settings.scenes.unwrap_or_default();
+            options.captcha_widget = settings.presentation.as_deref() == Some("widget");
         }
         Ok(options)
+    }
+
+    async fn verify_captcha(&self, origin: &Origin) -> Result<CaptchaProof, ProviderError> {
+        self.exchange_captcha(origin).await
     }
 
     async fn sign_in_password(
@@ -398,6 +421,7 @@ impl ProviderApi for HttpProviderApi {
         origin: &Origin,
         identifier: &str,
         password: &str,
+        proof: Option<CaptchaProof>,
     ) -> Result<SignInOutcome, ProviderError> {
         let identifier = identifier.trim();
         let (path, body) = if identifier.contains('@') {
@@ -418,15 +442,24 @@ impl ProviderApi for HttpProviderApi {
             )
         };
         let reply = self
-            .send(origin.page(path), Endpoint::Auth(SignInFailed), Some(body))
+            .send(
+                origin.page(path),
+                Endpoint::Auth(SignInFailed, proof.as_ref()),
+                Some(body),
+            )
             .await?;
         self.signed_in(origin, identifier, reply).await
     }
 
-    async fn send_email_code(&self, origin: &Origin, email: &str) -> Result<(), ProviderError> {
+    async fn send_email_code(
+        &self,
+        origin: &Origin,
+        email: &str,
+        proof: Option<CaptchaProof>,
+    ) -> Result<(), ProviderError> {
         self.send(
             origin.page("/api/auth/email-otp/send-verification-otp"),
-            Endpoint::Auth(SignInFailed),
+            Endpoint::Auth(SignInFailed, proof.as_ref()),
             Some(Body::Send {
                 email: email.trim(),
                 r#type: "sign-in",
@@ -446,7 +479,7 @@ impl ProviderApi for HttpProviderApi {
         let reply = self
             .send(
                 origin.page("/api/auth/sign-in/email-otp"),
-                Endpoint::Auth(CodeInvalid),
+                Endpoint::Auth(CodeInvalid, None),
                 Some(Body::Otp {
                     email,
                     otp: code.trim(),

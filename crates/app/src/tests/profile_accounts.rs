@@ -51,6 +51,9 @@ struct Offline {
     fail: AtomicBool,
     revoked: AtomicBool,
     totp: AtomicBool,
+    captcha_enabled: AtomicBool,
+    captcha_widget: AtomicBool,
+    captcha_requests: AtomicUsize,
     pause_password: AtomicBool,
     pause_complete: AtomicBool,
     entered: Notify,
@@ -122,8 +125,22 @@ impl api::ProviderApi for Offline {
     async fn sign_in_options(&self, _origin: &Origin) -> Result<api::SignInOptions, ProviderError> {
         Ok(api::SignInOptions {
             methods: vec!["email_password".into(), "email_otp".into()],
-            captcha: vec![],
+            captcha: if self.captcha_enabled.load(Ordering::SeqCst) {
+                vec!["sign_in".into()]
+            } else {
+                vec![]
+            },
+            captcha_widget: self.captcha_widget.load(Ordering::SeqCst),
             code_length: 6,
+        })
+    }
+    async fn verify_captcha(&self, _origin: &Origin) -> Result<api::CaptchaProof, ProviderError> {
+        self.captcha_requests.fetch_add(1, Ordering::SeqCst);
+        self.entered.notify_one();
+        Err(ProviderError {
+            code: api::ProviderCode::CaptchaRequired,
+            message: String::new(),
+            retry_after: None,
         })
     }
     async fn sign_in_password(
@@ -131,6 +148,7 @@ impl api::ProviderApi for Offline {
         origin: &Origin,
         email: &str,
         _password: &str,
+        _proof: Option<accounts::CaptchaProof>,
     ) -> Result<SignInOutcome, ProviderError> {
         self.pause(&self.pause_password).await;
         Ok(if self.totp.load(Ordering::SeqCst) {
@@ -145,7 +163,12 @@ impl api::ProviderApi for Offline {
             SignInOutcome::Session(session(origin, email))
         })
     }
-    async fn send_email_code(&self, _origin: &Origin, _email: &str) -> Result<(), ProviderError> {
+    async fn send_email_code(
+        &self,
+        _origin: &Origin,
+        _email: &str,
+        _proof: Option<accounts::CaptchaProof>,
+    ) -> Result<(), ProviderError> {
         Ok(())
     }
     async fn sign_in_email_code(
@@ -284,6 +307,43 @@ impl Scene {
 
 async fn password(flow: &SignInFlow) -> Result<Step, AppError> {
     flow.sign_in_password(EMAIL.into(), "pw".into()).await
+}
+
+#[tokio::test]
+async fn only_invisible_verification_starts_while_typing() {
+    let scene = Scene::new();
+    scene.api.captcha_enabled.store(true, Ordering::SeqCst);
+    let flow = scene.flow().await;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        scene.api.entered.notified(),
+    )
+    .await
+    .unwrap();
+    // A send outside the configured scene needs no proof and consumes none.
+    flow.send_email_code(EMAIL.into()).await.unwrap();
+    assert_eq!(
+        password(&flow).await.unwrap_err().code,
+        "provider_captcha_required"
+    );
+    assert_eq!(scene.api.captcha_requests.load(Ordering::SeqCst), 1);
+    scene.api.captcha_widget.store(true, Ordering::SeqCst);
+    let widget = scene.flow().await;
+    assert!(widget.verify_captcha("send_code".into()).await.is_err());
+    assert_eq!(
+        password(&widget).await.unwrap_err().code,
+        "provider_captcha_required"
+    );
+    assert_eq!(scene.api.captcha_requests.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        widget
+            .verify_captcha("sign_in".into())
+            .await
+            .unwrap_err()
+            .code,
+        "provider_captcha_required"
+    );
+    assert_eq!(scene.api.captcha_requests.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -749,6 +809,7 @@ async fn no_session_or_cookie_is_serializable_to_the_bindings() {
         name: _,
         methods: _,
         captcha: _,
+        captcha_widget: _,
         code_length: _,
         provider_id: _,
     } = probe;

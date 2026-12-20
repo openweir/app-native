@@ -40,16 +40,17 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
   const code = signal("");
   const account = signal<AccountData | null>(null);
   let timer: ReturnType<typeof setInterval> | undefined;
-  cleanup(() => clearInterval(timer));
+  cleanup(() => { clearInterval(timer); accountStore.cancelChallenge(); });
 
   const go = (next: Step) => { trail.update(list => [...list, step()]); step.set(next); error.set(""); };
   const back = () => {
-    if (step() === "two") accountStore.cancelChallenge();
+    if (step() === "two" || step() === "credentials") accountStore.cancelChallenge();
     const previous = trail()[trail().length - 1];
     if (!previous) return;
     trail.update(list => list.slice(0, -1));
     step.set(previous);
     error.set("");
+    if (previous === "credentials" && provider()) prepare(provider()!);
   };
   const cancel = () => { accountStore.cancelChallenge(); ui.nav.pop(); };
   function done(result: AccountData) {
@@ -70,10 +71,18 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
   }
   const added = (item: Provider) => accountStore.listAccounts().some(entry => entry.provider.host === item.host);
   const shown = () => (list() ?? []).filter(item => `${item.name}${item.host}`.toLowerCase().includes(query().trim().toLowerCase()));
+  function prepare(item: Provider) {
+    void accountStore.prepare(item).catch(failure => {
+      if (provider() === item && step() === "credentials") error.set(failure.message);
+    });
+  }
   function start(item: Provider) {
+    clearInterval(timer);
+    countdown.set(0);
     provider.set(item);
     method.set("password"); secret.set(""); reveal.set(false);
     go("credentials");
+    prepare(item);
   }
   async function verify() {
     if (checking()) return;
@@ -86,16 +95,30 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
   }
   if (untracked(() => address())) { step.set("manual"); void verify(); void load(); } else void load();
 
+  const captcha = accountStore.captcha;
+  const scene = () => method() === "password" ? "sign_in" : "send_code";
+  const verified = () => captcha.verified() === scene();
+  const captchaLabel = () => captcha.verifying() ? w.captchaBusy : verified() ? w.captchaDone : w.captcha;
+  async function verifyHuman() {
+    error.set("");
+    try { await captcha.verify(scene()); }
+    catch (failure) { error.set((failure as Error).message); }
+  }
+  const sending = signal(false);
   async function send() {
+    if (busy() || sending() || captcha.blocked("send_code")) return;
+    sending.set(true);
     error.set("");
     try {
       countdown.set(await accountStore.sendCode(provider()!, email().trim()));
       clearInterval(timer);
       timer = setInterval(() => { countdown.update(value => Math.max(0, value - 1)); if (!countdown()) clearInterval(timer); }, 1000);
     } catch (failure) { error.set((failure as Error).message); }
+    finally { sending.set(false); }
   }
+  const blocked = () => busy() || sending() || captcha.verifying() || (method() === "password" && captcha.blocked("sign_in"));
   async function submit() {
-    if (busy()) return;
+    if (blocked()) return;
     if (provider()?.mode === "web") { void ui.openLink(); return; }
     busy.set(true);
     error.set("");
@@ -127,7 +150,7 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
 
   const locked = () => method() === "password" && accountStore.remainingAttempts() === 0;
   const message = () => ({ badPassword: locked() ? s.tooMany : accountStore.remainingAttempts() !== null ? s.attemptsLeft(w.badPassword, w.attempts(accountStore.remainingAttempts()!)) : w.badPassword,
-    badCode: w.badCode, sendFailed: w.sendFailed } as Record<string, string>)[error()] ?? "";
+    badCode: w.badCode, sendFailed: w.sendFailed } as Record<string, string>)[error()] ?? (error() === "badEmail" ? "" : error());
   const title = () => ({ list: w.login, manual: pa.manual, credentials: provider() ? s.signInTitle(provider()!.name) : w.login, two: w.two,
     empty: s.emptyAccount })[step()];
   const number = () => ({ list: s.step(1), manual: s.step(1), credentials: s.step(2), two: s.step(3), empty: s.lastStep })[step()];
@@ -188,7 +211,7 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
             <View class="flex-1"><TextField id="sign-in-email" label={w.email} placeholder="name@example.com" value={email()} invalid={error() === "badEmail"}
               onChange={value => { email.set(value); if (error() === "badEmail") error.set(""); }} onSubmit={() => void submit()} /></View>
             <If when={method() === "emailCode"}>
-              <Button id="send-code" label={countdown() ? w.resend : pa.send} caption={countdown() ? s.resendIn(countdown()) : pa.send} disabled={countdown() > 0}
+              <Button id="send-code" label={countdown() ? w.resend : pa.send} caption={countdown() ? s.resendIn(countdown()) : pa.send} disabled={countdown() > 0 || sending() || busy() || captcha.blocked("send_code")} busy={sending()}
                 onPress={() => void send()} />
             </If>
           </View>
@@ -205,6 +228,10 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
         <If when={method() === "password"}>
           <View class="flex-row"><Button label={pa.forgot} variant="ghost" size="small" icon="external"
             onPress={() => void accountStore.openProvider(provider()!, "forgot").catch(() => ui.feedback.show({ message: w.openFailed, error: true }))} /></View>
+        </If>
+        <If when={captcha.widget(scene()) && (method() === "password" || !countdown())}>
+          <View class="flex-row"><Button id="captcha" label={captchaLabel()} busy={captcha.verifying()}
+            disabled={verified() || busy() || sending()} onPress={() => void verifyHuman()} /></View>
         </If>
         </FieldColumn>
       </If>
@@ -235,7 +262,7 @@ export function SignInPage(props: { ui: SubscriptionsUi; address?: string }) {
       </If>
       <If when={step() === "credentials"}>
         <Button id="sign-in-submit" label={provider()?.mode === "web" ? pa.link : pa.submit} caption={busy() ? pa.busy : provider()?.mode === "web" ? pa.link : pa.submit}
-          variant="primary" busy={busy()} disabled={locked()} onPress={() => void submit()} />
+          variant="primary" busy={busy()} disabled={locked() || blocked()} onPress={() => void submit()} />
       </If>
       <If when={step() === "two"}>
         <Button id="verify-factor" label={w.verify} variant="primary" busy={busy()} onPress={() => void verifyFactor()} />

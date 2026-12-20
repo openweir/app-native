@@ -42,6 +42,7 @@ impl ProviderApi for FakeProvider {
         Ok(SignInOptions {
             methods: vec![self.get(origin, "options").await?],
             captcha: vec![],
+            captcha_widget: false,
             code_length: 6,
         })
     }
@@ -50,6 +51,7 @@ impl ProviderApi for FakeProvider {
         origin: &Origin,
         identifier: &str,
         password: &str,
+        _proof: Option<accounts::CaptchaProof>,
     ) -> Result<SignInOutcome, ProviderError> {
         if (identifier, password) != ("user", "sample") {
             return Err(failed());
@@ -65,7 +67,12 @@ impl ProviderApi for FakeProvider {
             },
         }))
     }
-    async fn send_email_code(&self, _: &Origin, _: &str) -> Result<(), ProviderError> {
+    async fn send_email_code(
+        &self,
+        _: &Origin,
+        _: &str,
+        _proof: Option<accounts::CaptchaProof>,
+    ) -> Result<(), ProviderError> {
         Err(failed())
     }
     async fn sign_in_email_code(

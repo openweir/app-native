@@ -24,6 +24,10 @@ pub(super) enum Body<'a> {
     Verify {
         code: &'a str,
     },
+    Redeem {
+        token: &'a str,
+        nonces: &'a [String],
+    },
     SignOut {},
 }
 
@@ -31,6 +35,7 @@ impl<'a> Body<'a> {
     pub(super) fn secret(&self) -> Option<&'a str> {
         match self {
             Self::Email { password, .. } | Self::Username { password, .. } => Some(password),
+            Self::Redeem { token, .. } => Some(token),
             Self::Otp { otp, .. } => Some(otp),
             Self::Verify { code } => Some(code),
             _ => None,
@@ -118,6 +123,7 @@ struct AuthProvider {
 #[derive(Deserialize)]
 pub(super) struct Captcha {
     pub scenes: Option<Vec<String>>,
+    pub presentation: Option<String>,
 }
 
 pub(super) fn options(reply: &Response) -> Result<SignInOptions, ProviderError> {

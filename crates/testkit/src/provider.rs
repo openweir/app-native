@@ -197,13 +197,7 @@ async fn providers() -> Json<Value> {
 
 async fn captcha(State(server): State<Shared>) -> Json<Value> {
     let data = server.data();
-    let enabled = !data.scenes.is_empty();
-    Json(json!({
-        "type": enabled.then_some("turnstile"),
-        "siteKey": enabled.then_some("site-key"),
-        "scenes": data.scenes,
-        "recaptcha": null
-    }))
+    Json(json!({"scenes":data.scenes,"presentation":"widget"}))
 }
 
 fn error(status: StatusCode, code: &str, message: &str) -> Failure {
@@ -218,11 +212,7 @@ fn field<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
 }
 
 fn guard(server: &Server, headers: &HeaderMap, scene: &str) -> Result<(), Failure> {
-    let exempt = scene == "sign_in"
-        && !field(headers, "x-openweir-client").is_empty()
-        && field(headers, "sec-fetch-site").is_empty();
-    if !exempt
-        && field(headers, "x-captcha-response").is_empty()
+    if field(headers, "x-captcha-response").is_empty()
         && server.data().scenes.iter().any(|item| item == scene)
     {
         return Err(error(

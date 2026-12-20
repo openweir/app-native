@@ -13,7 +13,7 @@ store.workspace = true
 net.workspace = true
 async-trait.workspace = true
 url.workspace = true
-jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always", "serde"] }
 uuid = { version = "1", features = ["v5"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -22,6 +22,7 @@ protocol.workspace = true
 httpdate = "1"
 icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
 sha2 = "0.11"
+api-pow.workspace = true
 tempfile = "3"
 tokio = { workspace = true, features = ["rt"] }
 

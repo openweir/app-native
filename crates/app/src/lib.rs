@@ -364,6 +364,7 @@ pub struct Probe {
     pub name: String,
     pub methods: Vec<String>,
     pub captcha: Vec<String>,
+    pub captcha_widget: bool,
     pub code_length: u32,
     pub provider_id: Option<String>,
 }

@@ -1,0 +1,15 @@
+# Source and test vectors from openweir/api crates/pow at 567b624.
+# Keep src/lib.rs byte-identical to the core used by the API and its WebAssembly file.
+[package]
+name = "api-pow"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
+
+[dev-dependencies]
+hex = "0.4"

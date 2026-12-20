@@ -9,13 +9,26 @@ mod tests;
 pub trait ProviderApi: Send + Sync {
     async fn site(&self, o: &Origin) -> Result<Site, ProviderError>;
     async fn sign_in_options(&self, o: &Origin) -> Result<SignInOptions, ProviderError>;
+    async fn verify_captcha(&self, _origin: &Origin) -> Result<CaptchaProof, ProviderError> {
+        Err(ProviderError {
+            code: ProviderCode::CaptchaRequired,
+            message: String::new(),
+            retry_after: None,
+        })
+    }
     async fn sign_in_password(
         &self,
         o: &Origin,
         identifier: &str,
         password: &str,
+        proof: Option<CaptchaProof>,
     ) -> Result<SignInOutcome, ProviderError>;
-    async fn send_email_code(&self, o: &Origin, email: &str) -> Result<(), ProviderError>;
+    async fn send_email_code(
+        &self,
+        o: &Origin,
+        email: &str,
+        proof: Option<CaptchaProof>,
+    ) -> Result<(), ProviderError>;
     async fn sign_in_email_code(
         &self,
         o: &Origin,
