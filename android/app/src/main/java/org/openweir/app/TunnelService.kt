@@ -161,6 +161,8 @@ class TunnelService : VpnService() {
             .addAddress(network.getString("ipv4_address"), network.getInt("ipv4_prefix_length"))
             .addDnsServer(network.getString("dns_server"))
             .addAddress(network.getString("ipv6_address"), network.getInt("ipv6_prefix_length"))
+        // From Android 10 a VPN counts as metered unless it says otherwise, and apps then hold back large transfers.
+        if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
         val compat = settings.getBoolean("compat", false)
         if (compat) {
             check(Build.VERSION.SDK_INT >= 29 && port > 0 && !all) { "Proxy mode requires Android 10+, a local port and Include All off" }
