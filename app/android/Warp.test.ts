@@ -36,4 +36,6 @@ test("a rule names an exit or a network by the id the core knows, however it is 
   expect(networks.targets()).toEqual([`mesh:${id}`, "egress:warp"]);
   expect(networks.networkAt(`mesh:${id}`)).toBe("Home");
   expect(networks.networkAt("egress:warp")).toBe(undefined);
+  networks.remove(id);
+  expect(createNetworks().add({ ...blankNetwork("tailscale", "phone"), name: "Work" })).not.toBe(id);
 });

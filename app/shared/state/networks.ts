@@ -154,7 +154,6 @@ export function createNetworks() {
   const dropped = signal<DroppedNode[]>([]);
   const droppedShown = signal(false);
   let made = 0;
-  let ids = 0;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const later = (run: () => void, ms: number) => {
     const timer = setTimeout(() => { timers.delete(timer); run(); }, ms);
@@ -294,8 +293,8 @@ export function createNetworks() {
     networks: () => networks(),
     find: (id: string) => networks().find(item => item.id === id),
     add(draft: NetworkDraft) {
-      let id = `network-${++ids}`;
-      while (networks().some(item => item.id === id)) id = `network-${++ids}`;
+      // Rules left over from a deleted network must not find a new one under its id.
+      const id = `network-${Math.random().toString(36).slice(2, 12)}`;
       networks.update(list => [...list, { ...clean(draft), id, enabled: true, status: "connecting" }]);
       join(id);
       return id;
