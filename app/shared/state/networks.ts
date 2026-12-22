@@ -46,7 +46,8 @@ export const supports = {
   gate: () => platform.os !== "ios",
 };
 
-export const exitTargets = { warp: "WARP", gate: "VPN Gate" } as const;
+export const exitTargets = { warp: "egress:warp", gate: "egress:vpngate" } as const;
+export const meshTarget = (id: string) => `mesh:${id}`;
 export const gateCountries = ["JP", "KR", "US", "TH"];
 
 export function blankNetwork(kind: NetworkKind, device: string): NetworkDraft {
@@ -321,8 +322,9 @@ export function createNetworks() {
     resetIdentity(id: string) {
       patch(id, item => ({ ...item, secret: "", enabled: false, status: "off", address: undefined, devices: undefined }));
     },
-    targets: () => [...networks().filter(item => supports.network(item.kind)).map(item => item.name),
+    targets: () => [...networks().filter(item => supports.network(item.kind)).map(item => meshTarget(item.id)),
       ...(warp().enabled ? [exitTargets.warp] : []), ...(gate().enabled && supports.gate() ? [exitTargets.gate] : [])],
+    networkAt: (target: string) => networks().find(item => meshTarget(item.id) === target)?.name,
     dropped: () => dropped(),
     droppedSeen: () => droppedShown.set(true),
     warp: () => warp(),

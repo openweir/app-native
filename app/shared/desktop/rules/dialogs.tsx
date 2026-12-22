@@ -8,7 +8,7 @@ import { groupName } from "../../fixtures/rules";
 import { blankSource, copyName } from "../../state/planSources";
 import { outbounds, type Rule } from "../../state/plans";
 import { ruleFault } from "../../ruleMatch";
-import { exitTargets } from "../../state/networks";
+import { exitTargets, networkStore } from "../../state/networks";
 import type { DesktopGroup, RulesPage } from "./state";
 import { t } from "./strings";
 
@@ -26,7 +26,7 @@ function useDraft<R, D>(request: () => R | null, make: (request: R) => D) {
 export function targetName(target: string) {
   if (target === exitTargets.warp) return t.warp;
   if (target === exitTargets.gate) return t.gate;
-  return groupName(target);
+  return networkStore.networkAt(target) ?? groupName(target);
 }
 
 const problemText = { empty: t.valueEmpty, comma: t.valueComma, domain: t.valueDomain, cidr: t.valueCidr, country: t.valueCountry, port: t.valuePort };

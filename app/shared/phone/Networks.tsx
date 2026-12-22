@@ -122,7 +122,7 @@ export const networkSummary = {
 export function targetLabel(id: string) {
   if (id === exitTargets.warp) return t.warp;
   if (id === exitTargets.gate) return t.gate;
-  return groupName(id);
+  return networkStore.networkAt(id) ?? groupName(id);
 }
 
 const statusLabel = (network: Network) => network.status === "waiting" && network.kind === "tailscale" ? t.waitingSignIn : t.statuses[network.status];

@@ -184,3 +184,33 @@ fn restored_entries_preserve_raw_items_and_only_enabled_exits() {
         json!({"vpngate":{"countries":["HK"],"via":"proxy","count":10,"mode":"per-site"}})
     );
 }
+
+#[test]
+fn an_edited_rule_keeps_the_exit_or_network_it_goes_to() {
+    let targets = ["egress:warp", "egress:vpngate", "mesh:network-1"];
+    let rules: Vec<_> = targets
+        .iter()
+        .map(|target| json!({"kind":"DOMAIN","value":"a.example","target":target}))
+        .chain([json!({"kind":"MATCH","value":"","target":"egress:warp"})])
+        .collect();
+    let edited = |rules: &[Value]| {
+        from_view(
+            "p",
+            "edited",
+            &json!({"groups":[],"rules":rules}),
+            json!({}),
+            Default::default(),
+        )
+    };
+    let plan = edited(&rules).unwrap();
+    let kept: Vec<_> = plan.rules.iter().map(|rule| rule.target.as_str()).collect();
+    assert_eq!(kept, targets);
+    assert_eq!(plan.fallback, "egress:warp");
+    let shown = view(&plan)["rules"].clone();
+    for (index, target) in targets.iter().chain([&"egress:warp"]).enumerate() {
+        assert_eq!(shown[index]["target"], *target);
+    }
+    let mut unknown = rules;
+    unknown[0]["target"] = json!("WARP");
+    assert!(edited(&unknown).is_none());
+}
