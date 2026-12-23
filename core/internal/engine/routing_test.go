@@ -330,6 +330,9 @@ func TestGlobalModeSelectsComposedGroupsAndNodes(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("GLOBAL members = %v, want %v", got, want)
 	}
+	if got := groups[len(groups)-1].GetNow(); got != "自动选择" {
+		t.Fatalf("GLOBAL starts on %q", got)
+	}
 	for _, target := range []string{"自动选择", "香港 01 · B"} {
 		if err := engine.SelectProxy(globalGroup, target); err != nil {
 			t.Fatal(err)

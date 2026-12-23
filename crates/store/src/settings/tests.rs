@@ -478,7 +478,7 @@ fn latency_defaults_and_legacy_method() {
             s.url_test_timeout,
             s.url_test_tolerance
         ),
-        (600, 3, 0)
+        (600, 3, 50)
     );
     assert_eq!(s.url_test_url, "http://www.gstatic.com/generate_204");
     assert!(s.sort_by_latency);

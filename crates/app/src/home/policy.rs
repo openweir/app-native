@@ -140,7 +140,7 @@ impl PolicyPanel {
                 else {
                     continue;
                 };
-                let view = group_view(group, test, &snapshot.config.regions);
+                let view = group_view(group, test, &snapshot.config.members);
                 let best = view
                     .regions
                     .iter()
@@ -194,7 +194,7 @@ impl PolicyPanel {
             &snapshot.config.groups,
             test,
             source,
-            &snapshot.config.regions,
+            &snapshot.config.members,
         );
         if let Some(key) = &snapshot.key {
             let pending = self.library.tunnel.pending_choices(key);
@@ -296,11 +296,9 @@ impl PolicyPanel {
                 .await?;
         }
         let exits = self.library.profiles.node_exits();
-        let regions = self
-            .library
-            .state()
-            .borrow()
-            .report
+        let library = self.library.state().borrow().clone();
+        let report = library.report.as_ref();
+        let regions = report
             .iter()
             .flat_map(|report| &report.nodes)
             .map(|node| {
@@ -312,7 +310,7 @@ impl PolicyPanel {
         snapshot.config = Configuration {
             groups,
             endpoints,
-            regions,
+            members: Members::new(regions, report),
             keys: self.library.tunnel.group_keys(),
         };
         Ok(Some(snapshot))
@@ -560,6 +558,11 @@ impl PolicyPanel {
         let settings = deps.settings.current();
         let test = delay_test(&settings);
         let timeout_ms = settings.url_test_timeout * 1000;
+        let warp = {
+            let state = self.library.state();
+            let state = state.borrow();
+            state.report.as_ref().map(|report| report.warp.clone())
+        };
         let live = targets
             .iter()
             .any(|target| matches!(target, Target::Kernel(..)));
@@ -579,6 +582,12 @@ impl PolicyPanel {
             while pending.len() < 8 {
                 let Some(target) = targets.next() else {
                     break;
+                };
+                let timeout_ms = match &target {
+                    Target::Kernel(name, _) if warp.as_ref() == Some(name) => {
+                        timeout_ms.max(super::placing::WARP_TIMEOUT_MS)
+                    }
+                    _ => timeout_ms,
                 };
                 let backend = deps.backend.clone();
                 let url = settings.url_test_url.clone();

@@ -433,6 +433,7 @@ impl From<pb::CompositionReport> for CompositionReport {
             rules: value.rules.into_iter().map(Into::into).collect(),
             nodes: value.nodes.into_iter().map(Into::into).collect(),
             mesh: value.mesh.into_iter().map(Into::into).collect(),
+            warp: value.warp,
         }
     }
 }
@@ -517,6 +518,11 @@ impl From<pb::ComposedGroup> for ComposedGroup {
                 .as_str_name()
                 .trim_start_matches("GROUP_KIND_")
                 .to_ascii_lowercase(),
+            warp: match value.warp() {
+                pb::WarpMembership::Unspecified => WarpMembership::None,
+                pb::WarpMembership::Member => WarpMembership::Member,
+                pb::WarpMembership::Loop => WarpMembership::Loop,
+            },
             id: value.id,
             name: value.name,
             region: value.region,

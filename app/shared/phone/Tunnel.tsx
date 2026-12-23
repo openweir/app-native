@@ -318,10 +318,12 @@ export function UdpPage(props: { back: () => void; bottom: number; choose: (requ
         <FieldCell label={t.ports} value={udp().ports} placeholder={t.allPorts} keyboardType="url" mono
           onChange={text => store.setUdp({ ports: text.replace(/[^\d,\-\s]/g, "") })} />
       </Group>
-      <Group>
-        <FieldCell label={t.udpTimeout} value={String(udp().timeout)} keyboardType="number-pad"
-          onChange={text => store.setUdp({ timeout: Math.max(1, Number(text.replace(/\D/g, "")) || 30) })} />
-      </Group>
+      <If when={platform.os === "ios"}>
+        <Group>
+          <FieldCell label={t.udpTimeout} value={String(udp().timeout)} keyboardType="number-pad"
+            onChange={text => store.setUdp({ timeout: Math.max(1, Number(text.replace(/\D/g, "")) || 60) })} />
+        </Group>
+      </If>
       <Group>
         <Switch title={t.blockQuic} on={udp().blockQuic} set={on => store.setUdp({ blockQuic: on })} />
         <Cell title={t.unsupported} value={t.unsupportedOptions[udp().unsupported]} chevron field divider onPress={() => props.choose({

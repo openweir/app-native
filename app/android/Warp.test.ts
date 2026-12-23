@@ -33,7 +33,8 @@ test("a rule names an exit or a network by the id the core knows, however it is 
   const { via, protocol } = networks.warp();
   networks.setWarp({ enabled: true, via, protocol });
   const id = networks.add({ ...blankNetwork("tailscale", "phone"), name: "Home" });
-  expect(networks.targets()).toEqual([`mesh:${id}`, "egress:warp"]);
+  expect(networks.targets()).toEqual([`mesh:${id}`]);
+  expect(networks.targets("egress:warp")).toEqual([`mesh:${id}`, "egress:warp"]);
   expect(networks.networkAt(`mesh:${id}`)).toBe("Home");
   expect(networks.networkAt("egress:warp")).toBe(undefined);
   networks.remove(id);

@@ -1,5 +1,5 @@
 import { effect, host, lifecycle, platform, signal, untracked } from "nsh";
-import { business, codeOf, keepInSettings, secretKeeper, whenLive } from "../live";
+import { business, codeOf, keepInSettings, secretKeeper, settingsSaved, whenLive } from "../live";
 import type { MeshNetwork, NetworksModule } from "../api/types";
 import { businessHome } from "../home/business";
 import { samples } from "../samples";
@@ -34,7 +34,8 @@ export type NetworkDraft = Omit<Network, "id" | "enabled" | "status" | "address"
 export interface DroppedNode { kind: NetworkKind; name: string }
 
 export type WarpProtocol = "masque-h2" | "masque-h3" | "wireguard";
-export interface Warp { enabled: boolean; via: string; protocol: WarpProtocol; registered?: { date: string; device: string } }
+/** The account's own protocol differs from the one chosen until that one is registered. */
+export interface Warp { enabled: boolean; via: string; protocol: WarpProtocol; registered?: { date: string; device: string; protocol?: WarpProtocol } }
 export type GateAssign = "site" | "rotate";
 export interface VpnGate {
   enabled: boolean; via: string; count: number; countries: string[]; assign: GateAssign;
@@ -98,8 +99,18 @@ function pick(countries: string[], count: number) {
   return list.sort((a, b) => a.latency - b.latency).slice(0, count);
 }
 
-const warpOff: Warp = { enabled: false, via: "Proxy", protocol: "masque-h2" };
-const gateOff: VpnGate = { enabled: false, via: "Proxy", count: 3, countries: ["JP", "KR"], assign: "site", servers: [] };
+const warpOff: Warp = { enabled: false, via: "Auto", protocol: "masque-h2" };
+/** The main group's id. The clients before WARP was a member of the groups all saved "Proxy", so only the id is a choice of it. */
+export const mainVia = "proxy";
+const warpVia = (via: string) => ["", "Proxy", "🚀 Proxy"].includes(via) ? warpOff.via : via;
+
+export interface WarpCheck { ip: string; country: string; city: string | null; delayMs: number | null }
+const unchecked = { busy: false, result: null as WarpCheck | null, error: null as string | null };
+const gateOff: VpnGate = { enabled: false, via: "Proxy", count: 5, countries: ["JP"], assign: "site", servers: [] };
+
+// Kept before the defaults changed from three servers in two countries, and off since: it follows today's.
+const gateOf = (kept: VpnGate): VpnGate => !kept.enabled && kept.count === 3 && kept.countries.join() === "JP,KR"
+  ? { ...kept, count: gateOff.count, countries: gateOff.countries } : kept;
 
 type KeptNetwork = Omit<Network, "status" | "address" | "devices">;
 const kinds = Object.keys(networkLabels) as NetworkKind[];
@@ -226,15 +237,19 @@ export function createNetworks() {
   const secretOf = (id: string) => `network.${id}.secret`;
   const secrets = secretKeeper(() => Object.fromEntries(networks().map(item => [secretOf(item.id), item.secret])));
   keepInSettings("networkSettings",
-    () => ({ networks: networks().map(({ status, address, devices, secret, ...kept }) => kept), warp: warp(), gate: gate(),
+    () => ({ revision: 1, networks: networks().map(({ status, address, devices, secret, ...kept }) => kept), warp: warp(), gate: gate(),
       ...droppedShown() || !dropped().length ? {} : { dropped: dropped() } }),
     stored => {
       const kept = (Array.isArray(stored.networks) ? stored.networks : []).map(restoredNetwork).filter((item): item is KeptNetwork => item !== null);
       const left = restoredDropped(stored.dropped);
       if (left.length) { dropped.set(left); droppedShown.set(false); }
-      networks.set(kept.map(item => ({ ...item, status: item.enabled ? "connecting" : "off" })));
-      warp.set(restoredExit(warpOff, stored.warp));
-      gate.set(restoredExit(gateOff, stored.gate));
+      // The settings hold no secrets: one known here is kept until the credential store is read.
+      const secretsHeld = new Map(networks().map(item => [item.id, item.secret]));
+      networks.set(kept.map(item => ({ ...item, secret: secretsHeld.get(item.id) ?? item.secret, status: item.enabled ? "connecting" : "off" })));
+      const exit = restoredExit(warpOff, stored.warp);
+      warp.set({ ...exit, via: warpVia(exit.via) });
+      const gateKept = restoredExit(gateOff, stored.gate);
+      gate.set(stored.revision === 1 ? gateKept : gateOf(gateKept));
       restored.set(true);
       for (const item of kept) if (item.enabled) join(item.id);
       void secrets.read(kept.map(item => secretOf(item.id))).then(values => {
@@ -243,25 +258,56 @@ export function createNetworks() {
       });
     });
   let registration = 0;
+  let accounts = 0;
   let request = 0;
   const failures = signal<{ warp: string | null; gate: string | null }>({ warp: null, gate: null });
   const failed = (exit: "warp" | "gate", code: string | null) => failures.update(old => old[exit] === code ? old : { ...old, [exit]: code });
-  async function register(reset: boolean) {
+  const registering = signal(false);
+  const check = signal(unchecked);
+  let checking = 0;
+  const forgetCheck = () => { checking++; check.set(unchecked); };
+  async function register(reset: boolean, returning = false) {
     const current = ++registration;
+    const held = accounts;
     const api = business();
     const { via, protocol, enabled } = warp();
+    registering.set(false);
     if (!enabled) return;
+    forgetCheck();
     if (!api) {
-      warp.update(old => ({ ...old, registered: { date: new Date().toISOString().slice(0, 10), device: "7c1e08" } }));
+      warp.update(old => ({ ...old, registered: { date: new Date().toISOString().slice(0, 10), device: "7c1e08", protocol } }));
       return;
     }
+    registering.set(true);
     try {
       const { device, registeredAtMs } = await api.Networks.registerWarp(via, protocol, reset);
-      if (current === registration) warp.update(old => ({ ...old, registered: { date: new Date(registeredAtMs).toISOString().slice(0, 10), device } }));
-      if (current === registration) failed("warp", null);
+      // The account is the one in use even when a later change is already being registered.
+      if (held === accounts) warp.update(old => ({ ...old, registered: { date: new Date(registeredAtMs).toISOString().slice(0, 10), device, protocol } }));
+      if (current === registration && !returning) failed("warp", null);
     } catch (error) {
-      if (current === registration) failed("warp", codeOf(error));
+      if (current === registration && !returning) {
+        failed("warp", codeOf(error));
+        const before = warp().registered?.protocol;
+        if (connected && codeOf(error) !== "not_running" && before && before !== protocol) {
+          warp.update(old => ({ ...old, protocol: before }));
+          void register(false, true);
+        }
+      }
       if (codeOf(error) !== "unsupported_method") console.error(`WARP: ${codeOf(error)}`);
+    }
+    finally { if (current === registration) registering.set(false); }
+  }
+  async function checkWarp() {
+    const current = ++checking;
+    const api = business();
+    check.set({ ...unchecked, busy: true });
+    try {
+      if (!api) await new Promise(resolve => setTimeout(resolve, 800));
+      await settingsSaved();
+      const result = api ? await api.Networks.checkWarp() : { ip: "203.0.113.24", country: "JP", city: null, delayMs: 96 };
+      if (current === checking) check.set({ ...unchecked, result });
+    } catch (error) {
+      if (current === checking) check.set({ ...unchecked, error: codeOf(error) });
     }
   }
   async function refresh(countries: string[], count: number) {
@@ -284,6 +330,7 @@ export function createNetworks() {
     const online = restored() && tunnelConnected();
     if (online === connected) return;
     connected = online;
+    untracked(forgetCheck);
     if (online) untracked(() => {
       if (warp().enabled) void register(false);
       if (gate().enabled) void refresh(gate().countries, gate().count);
@@ -321,19 +368,24 @@ export function createNetworks() {
     resetIdentity(id: string) {
       patch(id, item => ({ ...item, secret: "", enabled: false, status: "off", address: undefined, devices: undefined }));
     },
-    targets: () => [...networks().filter(item => supports.network(item.kind)).map(item => meshTarget(item.id)),
-      ...(warp().enabled ? [exitTargets.warp] : []), ...(gate().enabled && supports.gate() ? [exitTargets.gate] : [])],
+    // WARP is chosen in the policy groups; only a rule that already goes to it still lists it.
+    targets: (current?: string) => [...networks().filter(item => supports.network(item.kind)).map(item => meshTarget(item.id)),
+      ...(current === exitTargets.warp ? [exitTargets.warp] : []), ...(gate().enabled && supports.gate() ? [exitTargets.gate] : [])],
     networkAt: (target: string) => networks().find(item => meshTarget(item.id) === target)?.name,
     dropped: () => dropped(),
     droppedSeen: () => droppedShown.set(true),
     warp: () => warp(),
     setWarp(next: Omit<Warp, "registered">) {
       const old = warp();
-      warp.set({ ...next, registered: old.protocol === next.protocol ? old.registered : undefined });
-      if (next.enabled && (!old.enabled || !warp().registered) && (!business() || connected)) void register(false);
-      if (!next.enabled) registration++;
+      warp.set({ ...next, registered: old.registered && { ...old.registered, protocol: old.registered.protocol ?? old.protocol } });
+      forgetCheck();
+      if (next.enabled && (!old.enabled || !old.registered || old.protocol !== next.protocol) && (!business() || connected)) void register(false);
+      if (!next.enabled) { registration++; registering.set(false); failed("warp", null); }
     },
     resetWarp: () => register(true),
+    registering: () => registering(),
+    check: () => check(),
+    checkWarp,
     gate: () => gate(),
     setGate(next: Omit<VpnGate, "servers">) {
       gate.set({ ...next, servers: next.enabled && !business() ? pick(next.countries, next.count) : gate().servers });
@@ -349,7 +401,7 @@ export function createNetworks() {
       return { enabled: !!first?.enabled, authKey: first?.login === "key" ? first.secret : "", controlUrl: first?.control ?? "", ...(first?.tailscale ?? tailscaleDefaults) };
     },
     erase() {
-      registration++; request++; refreshing.set(false);
+      registration++; accounts++; request++; refreshing.set(false); registering.set(false); forgetCheck();
       void business()?.Networks.forgetExits().catch(error => console.error(`exits: ${codeOf(error)}`));
       networks.set([]);
       dropped.set([]);

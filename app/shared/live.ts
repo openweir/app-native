@@ -32,6 +32,10 @@ export function whenLive(attach: (api: Api.OpenWeir) => void) {
 
 export const preferences = watched(api => api.Settings.settings(), null as Api.SettingsView | null);
 
+const saving = new Set<Promise<void>>();
+/** Resolves once the changes made so far are saved and the running configuration has them. */
+export const settingsSaved = () => Promise.all(saving);
+
 export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "desktopSettings", current: () => unknown, restore: (stored: Record<string, unknown>) => void) {
   let saved: string | null = null;
   let pending = 0;
@@ -51,7 +55,7 @@ export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "de
     const before = saved;
     saved = text;
     pending++;
-    api.Settings.update({ [field]: text })
+    const write: Promise<void> = api.Settings.update({ [field]: text })
       .catch(error => {
         console.error(`${field}: ${codeOf(error)}`);
         if (saved !== text) return;
@@ -64,7 +68,8 @@ export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "de
         finally { reverting = false; }
         saved = untracked(() => JSON.stringify(current()));
       })
-      .finally(() => { pending--; });
+      .finally(() => { pending--; saving.delete(write); });
+    saving.add(write);
   });
 }
 

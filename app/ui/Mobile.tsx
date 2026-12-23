@@ -705,6 +705,8 @@ export function CardRow(props: {
   title: string; detail?: string; leading?: JSX.Element;
   opened?: boolean; toggle?: () => void; chosen?: boolean; chosenLabel?: string;
   onPress?: () => void; disabled?: boolean; divider?: boolean; trailing?: JSX.Element;
+  /** Greyed: the row can't be chosen, and its detail says why. */
+  dim?: boolean;
   flat?: boolean;
   check?: boolean;
   label?: string;
@@ -726,10 +728,10 @@ export function CardRow(props: {
       </If>
     </View>
     <View class="flex-1 flex-row items-center" style={{ paddingLeft: props.flat ? 0 : cardLayout.text - cardLayout.front - cardLayout.column }}>
-      <If when={props.leading}><View class="w-[22px] mr-2.5 items-center justify-center">{props.leading}</View></If>
+      <If when={props.leading}><View class="w-[22px] mr-2.5 items-center justify-center" classList={{ "opacity-50": !!props.dim }}>{props.leading}</View></If>
       <View class="flex-1 gap-0.5">
         <View class="min-h-5 flex-row items-center gap-2">
-          <Text class="text-[16px] line-clamp-1 shrink text-foreground">{props.title}</Text>
+          <Text class="text-[16px] line-clamp-1 shrink text-foreground" classList={{ "opacity-50": !!props.dim }}>{props.title}</Text>
           <If when={props.chosen && props.chosenLabel && !props.check}><Chip label={props.chosenLabel!} tone="ok" small /></If>
         </View>
         <If when={props.detail}><Text class="line-clamp-1 text-muted-foreground" style={{ fontSize: android ? 12 : 10 }}>{props.detail!}</Text></If>

@@ -133,6 +133,7 @@ error-unknown_subscription = 找不到订阅
 error-too_many_subscriptions = 订阅数已达上限
 error-internal_error = 服务内部错误
 error-tunnel_failed = 隧道连接失败
+error-warp_unreachable = 经 WARP 连不上；换一个经由的策略组或协议再试
 error-unavailable = 系统服务不可用
 error-permission_denied = 权限不足
 provider-expiring = 即将到期

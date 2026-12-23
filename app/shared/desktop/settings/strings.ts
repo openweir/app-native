@@ -72,8 +72,8 @@ const zh = {
   readSize: "最大读取长度", connectionGroup2: "连接", fastOpen: "TCP 快速打开",
   connectTimeout: "连接超时", keepAlive: "保持连接间隔", forward: "启用转发", blockStun: "禁用 STUN",
   allowedPorts: "允许端口", allPorts: "全部端口", portsNote: "留空时允许所有端口；填 0 时不允许任何端口。多个端口或范围用逗号分开，例如 53,443,1000-2000。",
-  portsInvalid: "填端口或范围，用逗号分开，例如 53,443,1000-2000", udpTimeout: "UDP 会话超时",
-  timeoutInvalid: "请输入 1–3600 之间的秒数", blockQuic: "阻止 QUIC",
+  portsInvalid: "填端口或范围，用逗号分开，例如 53,443,1000-2000",
+  blockQuic: "阻止 QUIC",
   unsupported: "节点不支持 UDP 时", unsupportedOptions: { direct: "直连", reject: "拒绝" } as Record<string, string>,
   proxyType: "代理类型", server: "服务器", serverPort: "端口",
 
@@ -169,8 +169,8 @@ const en: typeof zh = {
   readSize: "Maximum read length", connectionGroup2: "Connection", fastOpen: "TCP Fast Open",
   connectTimeout: "Connection timeout", keepAlive: "Keep-alive interval", forward: "Forward UDP", blockStun: "Block STUN",
   allowedPorts: "Allowed ports", allPorts: "All ports", portsNote: "Empty allows every port; 0 allows none. Separate ports or ranges with commas, such as 53,443,1000-2000.",
-  portsInvalid: "Ports or ranges separated by commas, such as 53,443,1000-2000", udpTimeout: "UDP session timeout",
-  timeoutInvalid: "Enter a number of seconds from 1 to 3600", blockQuic: "Block QUIC",
+  portsInvalid: "Ports or ranges separated by commas, such as 53,443,1000-2000",
+  blockQuic: "Block QUIC",
   unsupported: "When a node has no UDP", unsupportedOptions: { direct: "Go direct", reject: "Refuse" },
   proxyType: "Proxy type", server: "Server", serverPort: "Port",
 
@@ -220,11 +220,12 @@ const networksZh = {
   protocol: "协议", warpProtocols: { "masque-h2": "MASQUE（HTTP/2）", "masque-h3": "MASQUE（HTTP/3）", wireguard: "WireGuard" } as Record<string, string>,
   account: "账户", registered: (date: string, device: string) => `已注册 · ${Number(date.slice(5, 7))} 月 ${Number(date.slice(8, 10))} 日 · 设备 ${device}`,
   notRegistered: "启用后自动注册一个免费账户",
+  usedBy: "正在使用", checkTitle: "检测连接", checkAction: "检测", registerAgain: "重新注册", retry: "重试",
   gateWarnTitle: "换一个 IP，不保护隐私", gateWarn: "服务器由志愿者提供，他们能看到你访问的网站并保留两周日志；请勿用于大流量下载和视频。",
   serverCount: "服务器数量", servers: (n: number) => `${n} 台`, countries: "国家",
   countriesEmpty: "至少选一个国家", countryNames: { JP: "日本", KR: "韩国", US: "美国", TH: "泰国" } as Record<string, string>, assign: "分配方式",
-  assigns: { site: "按网站分配", rotate: "按连接轮换" } as Record<string, string>,
-  serverList: (n: number) => `服务器 · 在用 ${n} 台`, refresh: "立即刷新", refreshing: "正在刷新…", noServers: "启用后列出在用的服务器",
+  assigns: { site: "按网站分配", rotate: "只用一台" } as Record<string, string>,
+  serverList: (n: number) => `服务器 · 在用 ${n} 台`, serverPool: (n: number) => `服务器 · ${n} 台`, refresh: "立即刷新", refreshing: "正在刷新…", noServers: "启用后列出在用的服务器",
 };
 
 const networksEn: typeof networksZh = {
@@ -250,11 +251,12 @@ const networksEn: typeof networksZh = {
   protocol: "Protocol", warpProtocols: { "masque-h2": "MASQUE (HTTP/2)", "masque-h3": "MASQUE (HTTP/3)", wireguard: "WireGuard" },
   account: "Account", registered: (date: string, device: string) => `Registered · ${monthDay(date)} · device ${device}`,
   notRegistered: "A free account is registered when you enable it",
+  usedBy: "Used by", checkTitle: "Check connection", checkAction: "Check", registerAgain: "Register again", retry: "Retry",
   gateWarnTitle: "Another IP, not privacy", gateWarn: "Volunteers run these servers; they see the websites you visit and keep logs for two weeks. Don’t use them for large downloads or video.",
   serverCount: "Servers", servers: (n: number) => n === 1 ? "1 server" : `${n} servers`, countries: "Countries",
   countriesEmpty: "Choose at least one country", countryNames: { JP: "Japan", KR: "South Korea", US: "United States", TH: "Thailand" }, assign: "Assignment",
-  assigns: { site: "By website", rotate: "Rotate per connection" },
-  serverList: (n: number) => `Servers · ${n} in use`, refresh: "Refresh now", refreshing: "Refreshing…", noServers: "Servers in use are listed once it’s enabled",
+  assigns: { site: "By website", rotate: "One server only" },
+  serverList: (n: number) => `Servers · ${n} in use`, serverPool: (n: number) => `Servers · ${n}`, refresh: "Refresh now", refreshing: "Refreshing…", noServers: "Servers in use are listed once it’s enabled",
 };
 
 export const networkWords = bilingual({ zh: networksZh, en: networksEn });

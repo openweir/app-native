@@ -8,7 +8,31 @@ mod placing;
 mod tests;
 use client::ProxyGroup;
 use profiles::regions::{self, region_of};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+/// What a composition says of the members of its groups that their names do not.
+#[derive(Default)]
+struct Members {
+    regions: HashMap<String, String>,
+    /// WARP's name, empty when no group offers it, and the groups it connects through.
+    warp: String,
+    warp_loops: HashSet<String>,
+}
+
+impl Members {
+    fn new(regions: HashMap<String, String>, report: Option<&client::CompositionReport>) -> Self {
+        Self {
+            regions,
+            warp: report.map(|report| report.warp.clone()).unwrap_or_default(),
+            warp_loops: report
+                .into_iter()
+                .flat_map(|report| &report.groups)
+                .filter(|group| group.warp == client::WarpMembership::Loop)
+                .map(|group| group.name.clone())
+                .collect(),
+        }
+    }
+}
 
 pub(super) fn delay_test(settings: &store::Settings) -> client::DelayTest {
     match settings.delay_test.as_str() {
@@ -56,16 +80,28 @@ fn in_global(groups: &[ProxyGroup]) -> Vec<&str> {
     kept
 }
 
-fn group_view(
-    group: &ProxyGroup,
-    test: client::DelayTest,
-    regions: &HashMap<String, String>,
-) -> Group {
+fn group_view(group: &ProxyGroup, test: client::DelayTest, members: &Members) -> Group {
     let now = current(group);
     let mut by_region: Vec<Region> = Vec::new();
     let mut others = Vec::new();
     let mut auto_member = None;
+    let mut warp = members
+        .warp_loops
+        .contains(&group.name)
+        .then(|| WarpMember {
+            name: members.warp.clone(),
+            delay_ms: None,
+            available: false,
+        });
     for proxy in &group.proxies {
+        if !members.warp.is_empty() && proxy.name == members.warp {
+            warp = Some(WarpMember {
+                name: proxy.name.clone(),
+                delay_ms: proxy.delay(test),
+                available: true,
+            });
+            continue;
+        }
         match proxy.kind.as_str() {
             "URLTest" | "Fallback" | "LoadBalance" if auto_member.is_none() => {
                 auto_member = Some(proxy.name.clone())
@@ -74,7 +110,8 @@ fn group_view(
                 others.push(proxy.name.clone())
             }
             _ => {
-                let code = regions
+                let code = members
+                    .regions
                     .get(&proxy.name)
                     .cloned()
                     .unwrap_or_else(|| region_of(&proxy.name));
@@ -107,6 +144,7 @@ fn group_view(
         follow: None,
         applying: false,
         auto_member,
+        warp,
         regions,
         others,
     }
@@ -122,7 +160,7 @@ fn sort_by_delay(panel: &mut HomePanel) {
 
 #[cfg(test)]
 fn panel(mode: Mode, groups: &[ProxyGroup], test: client::DelayTest) -> HomePanel {
-    let mut panel = project(mode, groups, test, PanelSource::Kernel, &HashMap::new());
+    let mut panel = project(mode, groups, test, PanelSource::Kernel, &Members::default());
     sort_by_delay(&mut panel);
     panel
 }
@@ -132,7 +170,7 @@ fn project(
     groups: &[ProxyGroup],
     test: client::DelayTest,
     source: PanelSource,
-    regions: &HashMap<String, String>,
+    members: &Members,
 ) -> HomePanel {
     let global = in_global(groups);
     let mut groups: Vec<_> = groups
@@ -142,7 +180,7 @@ fn project(
             Mode::Global => global.contains(&group.name.as_str()),
             Mode::Direct => false,
         })
-        .map(|group| group_view(group, test, regions))
+        .map(|group| group_view(group, test, members))
         .collect();
     groups.sort_by_key(|group| group.name != "GLOBAL");
     HomePanel {
@@ -182,8 +220,13 @@ impl HomePanel {
                 .auto_member
                 .take()
                 .filter(|name| region.is_empty() && matches(name));
+            group.warp = group
+                .warp
+                .take()
+                .filter(|warp| region.is_empty() && matches(&warp.name));
             !group.regions.is_empty()
                 || !group.others.is_empty()
+                || group.warp.is_some()
                 || group.auto_member.is_some()
                 || (all && region.is_empty())
         });
@@ -194,6 +237,10 @@ impl HomePanel {
 impl Group {
     fn contains(&self, name: &str) -> bool {
         self.auto_member.as_deref() == Some(name)
+            || self
+                .warp
+                .as_ref()
+                .is_some_and(|warp| warp.available && warp.name == name)
             || self.others.iter().any(|other| other == name)
             || self
                 .regions
@@ -288,6 +335,38 @@ impl HomeService {
         let session = self.tunnel.session.clone();
         shared
             .run(async move { session.panel.measure(group, names).await })
+            .await
+    }
+
+    /// Where traffic through the running WARP exit leaves, and how long a request takes.
+    pub async fn check_warp(&self) -> Result<WarpCheck, AppError> {
+        let shared = &self.tunnel._shared;
+        let library = shared._library.clone();
+        let placing = self.placing.clone();
+        shared
+            .run(async move {
+                let (warp, trace, place) = placing.check_warp().await.ok_or_else(|| {
+                    AppError::new("warp_unreachable", "No answer through WARP", true)
+                })?;
+                let deps = library.dependencies();
+                let delay_ms = deps
+                    .backend
+                    .test_delay(
+                        &warp,
+                        client::DelayTest::Connect,
+                        &deps.settings.current().url_test_url,
+                        placing::WARP_TIMEOUT_MS,
+                    )
+                    .await
+                    .ok()
+                    .filter(|ms| *ms > 0);
+                Ok(WarpCheck {
+                    ip: trace.ip.to_string(),
+                    country: trace.country,
+                    city: place.and_then(|place| place.city),
+                    delay_ms,
+                })
+            })
             .await
     }
 

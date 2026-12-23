@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import { createFixture, withGlobalAuto, withNestedAuto, withRegionGroups, withUntestedAndFailed } from "../api/fixture";
+import { createFixture, withGlobalAuto, withNestedAuto, withRegionGroups, withUntestedAndFailed, withWarp } from "../api/fixture";
 import type { DesktopBusiness, MeshNetwork } from "./business";
 
 export async function createDesktopFixture(params: Record<string, unknown> = {}): Promise<DesktopBusiness> {
@@ -82,6 +82,11 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   if (params.globalAuto === true) await withGlobalAuto(api);
   if (params.nestedAuto === true) await withNestedAuto(api);
   if (params.untestedAndFailed === true) await withUntestedAndFailed(api);
+  if (params.warp === true) await withWarp(api);
+  if (params.warpRefused === true) {
+    api.Networks.registerWarp = async (_via, _protocol, reset) => { if (reset) throw { code: "timeout", message: "timeout", retryable: true }; return { device: "4f2c91", registeredAtMs: Date.UTC(2026, 11, 3) }; };
+    api.Networks.checkWarp = async () => { throw { code: "warp_unreachable", message: "WARP can't be reached", retryable: true }; };
+  }
   if (params.connected === true) await api.Tunnel.connect();
   if (params.empty === true) await api.Accounts.signOut("example");
   return api;

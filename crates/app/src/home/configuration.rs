@@ -7,7 +7,7 @@ use std::collections::HashSet;
 pub(super) struct Configuration {
     pub groups: Vec<ProxyGroup>,
     pub endpoints: HashMap<String, profiles::NodeAddress>,
-    pub regions: HashMap<String, String>,
+    pub members: Members,
     pub keys: profiles::GroupKeys,
 }
 
@@ -122,7 +122,7 @@ async fn composed(
     config: &TunnelConfig,
     source: &Composition,
     exits: &regions::Exits,
-) -> (Value, profiles::GroupKeys) {
+) -> (Value, profiles::GroupKeys, Members) {
     let mut nodes = Vec::new();
     let plan: Value = serde_json::from_str(&source.plan_json).unwrap_or_default();
     let mut groups = Vec::new();
@@ -157,11 +157,13 @@ async fn composed(
         }
     }
     let keys;
+    let mut placed = Members::default();
     if backend.core_available()
         && let Ok(Some(report)) = backend.validate(config).await
         && !report.groups.is_empty()
     {
         keys = profiles::GroupKeys::of(Some(&report));
+        placed = Members::new(HashMap::new(), Some(&report));
         let raw_nodes = std::mem::take(&mut nodes);
         let mut known = HashSet::new();
         let mut pool_node = |node: &client::PoolNode| {
@@ -183,12 +185,6 @@ async fn composed(
             )
         };
         nodes.extend(report.nodes.iter().filter_map(&mut pool_node));
-        nodes.extend(
-            report
-                .mesh
-                .iter()
-                .map(|mesh| json!({"name":mesh.name,"type":mesh.kind})),
-        );
         let mut previews = vec![];
         for group in &report.groups {
             let kind = list(&plan["groups"])
@@ -223,9 +219,22 @@ async fn composed(
             if members.is_empty() {
                 members.push("DIRECT".into());
             }
+            if group.warp == client::WarpMembership::Member {
+                members.push(report.warp.clone());
+            }
             previews.push(json!({"name":group.name,"type":kind,"proxies":members}));
         }
         groups = previews;
+        // Of the groups only GLOBAL holds the networks, whatever nodes a group takes.
+        nodes.extend(
+            report
+                .mesh
+                .iter()
+                .map(|mesh| json!({"name":mesh.name,"type":mesh.kind})),
+        );
+        if !report.warp.is_empty() {
+            nodes.push(json!({"name":report.warp,"type":"masque"}));
+        }
     } else {
         keys = profiles::GroupKeys::new(
             list(&plan["groups"])
@@ -237,15 +246,19 @@ async fn composed(
         }
     }
     spread_regions(&mut groups, &nodes);
-    (json!({"proxies":nodes,"proxy-groups":groups}), keys)
+    (json!({"proxies":nodes,"proxy-groups":groups}), keys, placed)
 }
 
 pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, AppError> {
     let config = library.tunnel.preview_config()?;
     let backend = library.dependencies().backend.as_ref();
     let exits = library.profiles.node_exits();
-    let (document, keys) = match &config.source {
-        ConfigSource::Yaml(input) => (yaml(input), profiles::GroupKeys::default()),
+    let (document, keys, members) = match &config.source {
+        ConfigSource::Yaml(input) => (
+            yaml(input),
+            profiles::GroupKeys::default(),
+            Members::default(),
+        ),
         ConfigSource::Composition(source) => composed(backend, &config, source, &exits).await,
     };
     let mut nodes = list(&document["proxies"]).to_vec();
@@ -268,6 +281,7 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
     }
     let mut result = Configuration {
         keys,
+        members,
         ..Default::default()
     };
     for node in &nodes {
@@ -277,7 +291,7 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
             region => region.into(),
         };
         if regions::known(&region) {
-            result.regions.insert(name.into(), region);
+            result.members.regions.insert(name.into(), region);
         }
         if let Some(server) = node["server"].as_str()
             && let Some(port) = node["port"]
@@ -300,7 +314,10 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
         .chain(groups.iter().chain(&nodes).map(|item| text(&item["name"])))
         .collect();
     if !global.contains(&"GLOBAL") {
-        groups.push(json!({"name":"GLOBAL","type":"select","proxies":global}));
+        let auto = result.keys.name("auto");
+        groups.push(
+            json!({"name":"GLOBAL","type":"select","proxies":global,"default-selected":auto}),
+        );
     }
     let mut kinds: HashMap<_, _> = nodes
         .iter()
@@ -332,7 +349,9 @@ pub(super) async fn read(library: &profiles::Library) -> Result<Configuration, A
             name: text(&group["name"]).into(),
             kind: client::adapter(text(&group["type"])).into(),
             now: proxies
-                .first()
+                .iter()
+                .find(|proxy| group["default-selected"] == proxy.name.as_str())
+                .or(proxies.first())
                 .map(|proxy| proxy.name.clone())
                 .unwrap_or_default(),
             proxies,

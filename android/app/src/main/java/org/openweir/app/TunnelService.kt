@@ -150,7 +150,6 @@ class TunnelService : VpnService() {
         val patch = buildString {
             appendLine("log-level: $level")
             appendLine("keep-alive-interval: ${settings.getInt("keepAlive", 30)}")
-            appendLine("tun: {udp-timeout: ${settings.getInt("udpTimeout", 30)}}")
             val quic = settings.getBoolean("blockQuic", false)
             val direct = !settings.getBoolean("forward", true)
             val ports = settings.getString("udpPorts", "").orEmpty().replace(" ", "").replace(',', '/')

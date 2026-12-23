@@ -10,11 +10,13 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/metacubex/mihomo/component/profile/cachefile"
 	C "github.com/metacubex/mihomo/constant"
 
 	"github.com/openweir/app-native/core/internal/admission"
 	"github.com/openweir/app-native/core/internal/compose"
 	"github.com/openweir/app-native/core/internal/controlpb"
+	"github.com/openweir/app-native/core/internal/porttest"
 )
 
 func warpDevice(t *testing.T, protocol controlpb.WarpProtocol) *controlpb.WarpAccount {
@@ -94,7 +96,7 @@ func TestWarpExitIsAnOutboundMihomoBuilds(t *testing.T) {
 	if _, ok := admitted.cfg.Proxies["WARP 出口"]; ok {
 		t.Fatal("an exit without a device")
 	}
-	if rules := ruleTexts(admitted); rules[0] != "DOMAIN-SUFFIX,openai.com,REJECT" {
+	if rules := ruleTexts(admitted); !slices.Equal(rules, []string{"MATCH,,节点选择"}) {
 		t.Fatalf("rules = %v", rules)
 	}
 	if warnings := admitted.report.GetWarnings(); len(warnings) != 1 || warnings[0].GetReason() != compose.ReasonEgressUnavailable {
@@ -159,5 +161,90 @@ func TestMeshOutboundsInAComposition(t *testing.T) {
 	}
 	if mesh := admitted.report.GetMesh(); len(mesh) != 2 || mesh[1].GetId() != "mesh:et" || mesh[1].GetType() != "EasyTier" {
 		t.Fatalf("mesh = %v", mesh)
+	}
+}
+
+func TestAGroupNeverFallsOnToWarp(t *testing.T) {
+	const plan = `{"version": 1, "groups": [{"id": "g-nodes", "kind": "custom", "name": "Nodes", "members": {"all": true}}]}`
+	started := func(selections map[string]string) (*Engine, string) {
+		composed := composition(plan)
+		composed.Warp = warpDevice(t, controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2)
+		engine := openEngine(t, admission.TunNone)
+		profile := admission.Profile{Composition: composed, Options: admission.RunOptions{MixedPort: uint16(porttest.Free(t)), Selections: selections}}
+		if _, err := engine.Start(profile); err != nil {
+			t.Fatal(err)
+		}
+		return engine, mustQuery(engine.GetGroup("Nodes", 0)).GetNow()
+	}
+	engine, now := started(nil)
+	first := "🇯🇵 东京 01"
+	if now != first {
+		t.Fatalf("Nodes starts on %q", now)
+	}
+	engine.Close()
+	cachefile.Cache().SetSelected("Nodes", "已经下架的节点")
+	engine, now = started(nil)
+	if now != first {
+		t.Fatalf("Nodes is on %q once its saved node is gone", now)
+	}
+	engine.Close()
+	engine, now = started(map[string]string{"g-nodes": compose.EgressWarp})
+	defer cachefile.Cache().SetSelected("Nodes", "")
+	if now != "WARP 出口" {
+		t.Fatalf("Nodes is on %q with WARP chosen", now)
+	}
+	engine.Close()
+	if engine, now = started(nil); now != "WARP 出口" {
+		t.Fatalf("Nodes is on %q, the saved WARP was lost", now)
+	}
+	engine.Close()
+}
+
+func TestGlobalGoesBackToAutoWithoutWarp(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	defer engine.Close()
+	defer cachefile.Cache().SetSelected("GLOBAL", "")
+	profile := func(warp *controlpb.WarpAccount) admission.Profile {
+		composed := composition(`{"version": 1}`)
+		composed.Warp = warp
+		return admission.Profile{Composition: composed, Options: admission.RunOptions{MixedPort: uint16(porttest.Free(t)), Mode: "global",
+			Selections: map[string]string{"GLOBAL": compose.EgressWarp}}}
+	}
+	device := warpDevice(t, controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2)
+	if _, err := engine.Start(profile(device)); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		warp *controlpb.WarpAccount
+		now  string
+	}{{device, "WARP 出口"}, {nil, "自动选择"}, {device, "WARP 出口"}} {
+		if _, err := engine.Reload(profile(step.warp)); err != nil {
+			t.Fatal(err)
+		}
+		if now := mustQuery(engine.GetGroup("GLOBAL", 0)).GetNow(); now != step.now {
+			t.Fatalf("GLOBAL is on %q, not %q", now, step.now)
+		}
+	}
+}
+
+func TestOverridesThatReplaceListsKeepWarpWhole(t *testing.T) {
+	for name, test := range map[string]struct {
+		override string
+		offered  bool
+	}{
+		"proxies":      {"proxies: [{name: Home, type: direct}]\n", true},
+		"proxy-groups": {"proxy-groups: [{name: Mine, type: select, proxies: [DIRECT]}]\nrules: ['MATCH,Mine']\n", false},
+	} {
+		composed := composition(`{"version": 1}`)
+		composed.Warp = warpDevice(t, controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2)
+		engine := openEngine(t, admission.TunNone)
+		report, err := engine.Validate(admission.Profile{Composition: composed, Overrides: [][]byte{[]byte(test.override)}})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if offered := report.GetWarp() != ""; offered != test.offered {
+			t.Errorf("%s: WARP offered = %v", name, offered)
+		}
+		engine.Close()
 	}
 }

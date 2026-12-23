@@ -133,6 +133,7 @@ error-unknown_subscription = Abo nicht gefunden
 error-too_many_subscriptions = Abo-Limit erreicht
 error-internal_error = Interner Dienstfehler
 error-tunnel_failed = Tunnelverbindung fehlgeschlagen
+error-warp_unreachable = Keine Verbindung über WARP; andere Gruppe oder anderes Protokoll versuchen
 error-unavailable = Systemdienst nicht verfügbar
 error-permission_denied = Zugriff verweigert
 provider-expiring = Läuft bald ab

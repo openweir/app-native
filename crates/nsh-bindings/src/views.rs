@@ -28,6 +28,11 @@ impl From<&app::HomePanel> for HomePanel {
                     follow: group.follow.clone(),
                     applying: group.applying,
                     auto_member: group.auto_member.clone(),
+                    warp: group.warp.as_ref().map(|warp| WarpMember {
+                        name: warp.name.clone(),
+                        delay_ms: warp.delay_ms.map(f64::from),
+                        available: warp.available,
+                    }),
                     others: group.others.clone(),
                     regions: group
                         .regions

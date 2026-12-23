@@ -317,6 +317,7 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
             kind: "builtin".into(),
             region: String::new(),
             node_count: 0,
+            warp: WarpMembership::None,
         });
     }
     let mut read = vec![];
@@ -351,6 +352,7 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
             kind: "region".into(),
             region: code.into(),
             node_count: 0,
+            warp: WarpMembership::None,
         });
     }
     let mut nodes = vec![];
@@ -462,11 +464,31 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
                 kind: text(&entry["kind"]).into(),
                 region: String::new(),
                 node_count: (members.len() - others) as u32,
+                warp: WarpMembership::None,
             });
             if members.is_empty() {
                 members.push("DIRECT");
             }
             runtime.push(json!({"name":name,"type":entry["type"],"proxies":members}));
+        }
+    }
+    let warp = if source.egress.warp.is_none() {
+        String::new()
+    } else if english {
+        "WARP exit".into()
+    } else {
+        "WARP 出口".into()
+    };
+    let through = plan["egress"]["warp"]["via"].as_str().unwrap_or("auto");
+    for (group, live) in groups.iter_mut().zip(&mut runtime) {
+        if warp.is_empty() || live["type"] != "select" {
+            continue;
+        }
+        if group.id == through {
+            group.warp = WarpMembership::Loop;
+        } else {
+            group.warp = WarpMembership::Member;
+            live["proxies"].as_array_mut().unwrap().push(json!(warp));
         }
     }
     let mut warnings = vec![];
@@ -525,6 +547,7 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
     let proxies: Vec<_> = nodes
         .iter()
         .map(|node| json!({"name":node.name,"type":node.kind}))
+        .chain((!warp.is_empty()).then(|| json!({"name":warp,"type":"masque"})))
         .collect();
     let lines: Vec<_> = rules
         .iter()
@@ -543,6 +566,7 @@ fn compose(source: &Composition) -> Result<(CompositionReport, Value)> {
             rules,
             warnings,
             mesh: vec![],
+            warp,
         },
         json!({"proxies":proxies,"proxy-groups":runtime,"rules":lines}),
     ))
@@ -708,6 +732,11 @@ fn configured(config: &TunnelConfig) -> Result<(Option<CompositionReport>, Vec<P
             )));
         }
     }
+    let auto = report
+        .iter()
+        .flat_map(|report| &report.groups)
+        .find(|group| group.id == "auto")
+        .map_or("DIRECT", |group| group.name.as_str());
     let proxies = std::iter::once(proxy("DIRECT"))
         .chain(
             definitions
@@ -719,7 +748,7 @@ fn configured(config: &TunnelConfig) -> Result<(Option<CompositionReport>, Vec<P
     groups.push(ProxyGroup {
         name: "GLOBAL".into(),
         kind: "Selector".into(),
-        now: "DIRECT".into(),
+        now: auto.into(),
         proxies,
     });
     Ok((report, groups))
@@ -818,6 +847,7 @@ struct State {
     failures: HashMap<Op, VecDeque<KernelError>>,
     groups: Vec<ProxyGroup>,
     rule_sets: Vec<RuleSetSize>,
+    registrations: Vec<(String, Option<WarpProtocol>)>,
     connections: Vec<Connection>,
     logs: Vec<LogEntry>,
     log_level: Option<LogLevel>,
@@ -859,6 +889,7 @@ impl FakeKernel {
                 failures: HashMap::new(),
                 groups: vec![],
                 rule_sets: vec![],
+                registrations: vec![],
                 connections: vec![],
                 logs: vec![],
                 log_level: None,
@@ -896,6 +927,10 @@ impl FakeKernel {
     /// The rule sets the core holds while it runs.
     pub fn set_rule_set_sizes(&self, sizes: Vec<RuleSetSize>) {
         lock(&self.state).rule_sets = sizes;
+    }
+    /// The group each WARP registration went through, and the protocol of the account it was given.
+    pub fn registrations(&self) -> Vec<(String, Option<WarpProtocol>)> {
+        lock(&self.state).registrations.clone()
     }
     fn operation(&self, op: Op) -> Result<MutexGuard<'_, State>> {
         let mut state = lock(&self.state);
@@ -944,6 +979,12 @@ impl State {
             .iter()
             .flat_map(|report| &report.groups)
             .map(|group| (group.id.as_str(), group.name.as_str()))
+            .chain(
+                report
+                    .iter()
+                    .filter(|report| !report.warp.is_empty())
+                    .map(|report| ("egress:warp", report.warp.as_str())),
+            )
             .collect();
         let name = |key: &str| names.get(key).copied().unwrap_or(key).to_owned();
         let selections: HashMap<String, String> = config
@@ -1030,10 +1071,13 @@ impl State {
 impl ExitsBackend for FakeKernel {
     async fn register_warp(
         &self,
-        _via: &str,
+        via: &str,
         protocol: WarpProtocol,
         account: Option<&WarpAccount>,
     ) -> Result<WarpAccount> {
+        lock(&self.state)
+            .registrations
+            .push((via.into(), account.map(|old| old.protocol)));
         self.operation(Op::RegisterWarp)?.require_running()?;
         Ok(WarpAccount {
             device_id: account.map_or_else(|| "device".into(), |old| old.device_id.clone()),

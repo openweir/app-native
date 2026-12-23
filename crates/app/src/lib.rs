@@ -216,8 +216,26 @@ pub struct Group {
     pub follow: Option<String>,
     pub applying: bool,
     pub auto_member: Option<String>,
+    pub warp: Option<WarpMember>,
     pub regions: Vec<Region>,
     pub others: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WarpCheck {
+    pub ip: String,
+    pub country: String,
+    pub city: Option<String>,
+    pub delay_ms: Option<u32>,
+}
+
+/// The WARP exit in a group.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WarpMember {
+    pub name: String,
+    pub delay_ms: Option<u32>,
+    /// False when WARP connects through this group, which then cannot use it.
+    pub available: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

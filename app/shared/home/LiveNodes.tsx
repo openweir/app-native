@@ -16,6 +16,7 @@ import { bestDelay } from "./latency";
 import { groupLayout, isAutomatic, kindName, leadRegion, lone } from "./layout";
 import { hasProfile } from "./profiles";
 import { nodeSummary } from "./summary";
+import { findsWarp, warpDetail } from "./warp";
 
 function MeasureButton(props: { home: HomeState; available: boolean }) {
   const spin = createMotion();
@@ -70,6 +71,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
     const text = query().trim().toLowerCase();
     return globalNodes().filter(server => `${server.region.name}${server.name}${server.protocol}`.toLowerCase().includes(text));
   };
+  const warpShown = () => findsWarp(globalGroup(), query().trim().toLowerCase());
   const choose = (name: string) => {
     const group = globalGroup();
     if (!group?.selectable || group.now === name) return;
@@ -106,7 +108,7 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
                   trailing={autoNode() ? <Latency value={autoNode()!.latency} timeout={zh.timeout} size={12} /> : undefined} />
               </Group>
             </If>
-            <If when={shown().length > 0} else={<Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text>}>
+            <If when={shown().length > 0} else={<If when={!warpShown()}><Text class="text-muted-foreground text-[15px] px-8 py-2">{zh.empty}</Text></If>}>
               <Group card>
                 <Each of={shown()} key={server => server.name}>{(server, index) => {
                   const chosen = () => globalGroup()?.now === server().name;
@@ -118,11 +120,23 @@ export function LiveNodes(props: { home: HomeState; back: () => void; bottom: nu
                 }}</Each>
               </Group>
             </If>
+            <If when={warpShown()}><WarpRow home={home} group={globalGroup()!} choose={choose} /></If>
           </If>
         </If>
       </If>
     </CollapsingPage>
   </View>;
+}
+
+function WarpRow(props: { home: HomeState; group: LiveGroup; choose: (name: string) => void }) {
+  const node = () => props.group.warp!.node;
+  const available = () => props.group.warp!.available;
+  return <Group card>
+    <CardRow flat check title={nodeLabel(node().name)} dim={!available()}
+      detail={props.home.measuring(node().name) ? `${zh.measuring}…` : warpDetail(available())} leading={<Icon path={glyphs.link} />}
+      chosen={props.group.follow == null && props.group.now === node().name} disabled={!available() || !props.group.selectable}
+      onPress={() => props.choose(node().name)} trailing={<Latency value={node().latency} timeout={zh.timeout} size={12} />} />
+  </Group>;
 }
 
 function SearchField(props: { value: string; onChange: (value: string) => void }) {
@@ -198,7 +212,8 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
   };
   const regionDetail = (row: LiveRegion, count: number) => text() ? zh.results(count)
     : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : zh.count(count);
-  const nothing = () => (!text() ? layout().members.length + layout().exits.length : 0) + shown().length === 0;
+  const warpShown = () => findsWarp(group(), text());
+  const nothing = () => (!text() ? layout().members.length + layout().exits.length : 0) + shown().length === 0 && !warpShown();
   return <View class="flex-1" classList={{ "bg-background": Surface() !== "glass" }}>
     <CollapsingPage title={nodeLabel(props.name)} back={props.back} bottom={props.bottom}>
       <SearchField value={query()} onChange={query.set} />
@@ -232,6 +247,7 @@ export function LiveGroupPage(props: { home: HomeState; name: string; back: () =
             </If>
           </Group>
         }</Each>
+        <If when={warpShown()}><WarpRow home={home} group={group()!} choose={choose} /></If>
         <If when={!text()}>
           <Each of={layout().exits}>{name => {
             const chosen = () => settled() && group()?.now === name();

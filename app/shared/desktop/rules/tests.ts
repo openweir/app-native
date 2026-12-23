@@ -322,10 +322,9 @@ export function rulesTests(platform: Platform) {
     expect(label(app, "id:rule-1")).toBe("广告，128,405 条，家里");
     await app.press("id:rule-1");
     await app.waitFor("id:rule-pane");
-    await app.press("label:WARP 出口");
+    expect(app.count("label:WARP 出口")).toBe(0);
     await app.press("id:page-back");
     await app.clock!.runFor(300);
-    expect(label(app, "id:rule-1")).toBe("广告，128,405 条，WARP 出口");
     await app.press(groupsTab);
     await app.waitFor("text:基础");
     expect(app.count("id:add-network")).toBe(0);

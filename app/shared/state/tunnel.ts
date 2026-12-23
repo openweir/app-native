@@ -62,7 +62,7 @@ export interface TunnelSettings {
   ipStack: IpStack;
   disconnectOnSleep: boolean;
   notifyDisconnect: boolean;
-  readSizeUpgraded: boolean;
+  revision: number;
   proxy: ProxySettings;
   tcp: TcpSettings;
   udp: UdpSettings;
@@ -74,7 +74,6 @@ const readSize = platform.os === "ios" ? 8192 : 16384;
 export const tunnelDefaults: TunnelSettings = {
   onDemand: "off",
   rules: [
-    { id: "home", network: "wifi", ssids: ["Home"], action: "disconnect" },
     { id: "wifi", network: "wifi", ssids: [], action: "connect" },
     { id: "cellular", network: "cellular", ssids: [], action: "connect" },
   ],
@@ -87,12 +86,12 @@ export const tunnelDefaults: TunnelSettings = {
   ipStack: "auto",
   disconnectOnSleep: false,
   notifyDisconnect: true,
-  readSizeUpgraded: true,
+  revision: 2,
   proxy: { compat: false, localType: "http", localPort: 1082, localAddress: "127.0.0.1",
     front: { enabled: false, type: "socks5", server: "", port: 1080, user: "", password: "" },
     share: false, httpPort: 7890, socksPort: 7891, user: "", password: "" },
   tcp: { tls: "rustls", fingerprint: "safari26", readSize, fastOpen: true, timeout: 10, keepAlive: 30 },
-  udp: { forward: true, blockStun: false, ports: "", blockQuic: true, timeout: 30, unsupported: "direct" },
+  udp: { forward: true, blockStun: false, ports: "", blockQuic: true, timeout: 60, unsupported: "direct" },
 };
 
 // The fingerprints the Go core can imitate; the iOS kernel imitates every one in the settings.
@@ -116,11 +115,17 @@ export function tunnelFrom(stored: Record<string, unknown>): TunnelSettings {
     return out as T;
   };
   const merged = section(base, stored);
-  if (stored.readSizeUpgraded !== true) {
-    if (merged.tcp.readSize === 4096) merged.tcp.readSize = base.tcp.readSize;
-    merged.readSizeUpgraded = true;
-  }
   merged.rules = Array.isArray(stored.rules) ? (stored.rules as OnDemandRule[]).filter(rule => rule && typeof rule.id === "string") : base.rules;
+  // The document is saved whole, so a default that changed since is moved here, once.
+  const revision = typeof stored.revision === "number" ? stored.revision : stored.readSizeUpgraded === true ? 1 : 0;
+  if (revision < 1 && merged.tcp.readSize === 4096) merged.tcp.readSize = base.tcp.readSize;
+  if (revision < 2) {
+    if (merged.udp.timeout === 30) merged.udp.timeout = base.udp.timeout;
+    const [first, ...rest] = merged.rules;
+    if (merged.onDemand === "off" && first?.id === "home" && first.ssids?.length === 1 && first.ssids[0] === "Home"
+      && first.action === "disconnect" && JSON.stringify(rest) === JSON.stringify(base.rules)) merged.rules = base.rules;
+  }
+  merged.revision = base.revision;
   merged.ipStack = ipStacks.includes(stored.ipStack as IpStack) ? stored.ipStack as IpStack
     : typeof stored.ipv6 === "boolean" ? stored.ipv6 ? "auto" : "ipv4" : base.ipStack;
   return merged;

@@ -677,7 +677,7 @@ func TestGlobalGroupIncludesPoolProviders(t *testing.T) {
 		t.Fatalf("groups = %v, report = %v", groups, result.Report.Groups)
 	}
 	global := groups[len(groups)-1].(map[string]any)
-	if global["name"] != "GLOBAL" || global["type"] != "select" {
+	if global["name"] != "GLOBAL" || global["type"] != "select" || global["default-selected"] != "自动选择" {
 		t.Fatalf("last group = %v", global)
 	}
 	want := []any{"DIRECT", "REJECT"}

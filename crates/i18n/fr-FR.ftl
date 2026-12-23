@@ -133,6 +133,7 @@ error-unknown_subscription = Abonnement introuvable
 error-too_many_subscriptions = Nombre maximal d’abonnements atteint
 error-internal_error = Erreur interne du service
 error-tunnel_failed = Échec de la connexion du tunnel
+error-warp_unreachable = Aucune connexion via WARP ; essayez un autre groupe ou protocole
 error-unavailable = Service système indisponible
 error-permission_denied = Autorisation refusée
 provider-expiring = Expire bientôt

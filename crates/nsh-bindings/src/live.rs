@@ -733,6 +733,7 @@ mod tests {
                 now: "a".into(),
                 selectable: true,
                 auto_member: Some("auto".into()),
+                warp: None,
                 regions: vec![app::Region {
                     code: "JP".into(),
                     nodes: vec![app::Node {

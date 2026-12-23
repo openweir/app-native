@@ -122,12 +122,12 @@ func TestVpnGateExitWithOneServerAtATime(t *testing.T) {
 	}
 }
 
-func TestVpnGateExitWithoutServersRejects(t *testing.T) {
+func TestRulesToVpnGateWaitWhileItIsOff(t *testing.T) {
 	result, err := composeVpnGate(t, vpnGatePlanWith(`, "fallback": "egress:vpngate"`), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := composedRules(result); got[0] != "DOMAIN-SUFFIX,ifconfig.me,REJECT" || got[len(got)-1] != "MATCH,REJECT" {
+	if got := composedRules(result); strings.Contains(strings.Join(got, "\n"), "ifconfig.me") || got[len(got)-1] != "MATCH,节点选择" {
 		t.Fatalf("rules = %v", got)
 	}
 	want := []string{"ip egress_unavailable egress:vpngate", "fallback egress_unavailable egress:vpngate"}
@@ -136,6 +136,14 @@ func TestVpnGateExitWithoutServersRejects(t *testing.T) {
 	}
 	if result.Config["proxies"] != nil {
 		t.Fatalf("proxies = %v", result.Config["proxies"])
+	}
+
+	listing, err := composeVpnGate(t, vpnGatePlanWith(`, "fallback": "egress:vpngate", "egress": {"vpngate": {"via": "auto"}}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := composedRules(listing); got[0] != "DOMAIN-SUFFIX,ifconfig.me,REJECT" || got[len(got)-1] != "MATCH,REJECT" {
+		t.Fatalf("rules while its servers are being listed = %v", got)
 	}
 
 	unused, err := composeVpnGate(t, `{"version": 1}`, vpnGateServers())
@@ -214,5 +222,22 @@ func TestVpnGateNamesAreReserved(t *testing.T) {
 	_, err = composeVpnGate(t, `{"version": 1, "groups": [{"id": "g", "kind": "custom", "name": "VPN Gate exit"}], "locale": "en-US"}`, nil)
 	if err == nil || !strings.Contains(err.Error(), "taken") {
 		t.Fatalf("a group named as the exit: %v", err)
+	}
+}
+
+func TestVpnGateServersAreTestedOnTheirOwnTerms(t *testing.T) {
+	result, err := Compose(Composition{
+		Sources:    sources(),
+		InfoFilter: testInfoFilter,
+		Plan:       []byte(vpnGatePlanWith("")),
+		VpnGate:    vpnGateServers(),
+		UrlTest:    &controlpb.UrlTestSettings{Url: "https://saved.example", Interval: 600, TimeoutMs: 3000, Tolerance: 50},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := groupConfig(t, result, "VPN Gate 出口")
+	if group["url"] != "https://saved.example" || group["interval"] != vpnGateInterval || group["timeout"] != vpnGateTimeout {
+		t.Fatalf("tested at %v every %v s for %v ms", group["url"], group["interval"], group["timeout"])
 	}
 }

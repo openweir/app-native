@@ -1000,6 +1000,7 @@ async fn only_effective_transport_changes_reload_the_tunnel() {
         r#"{"tcp":{"tls":"network","fingerprint":"safari26","fastOpen":true,"keepAlive":30,"timeout":20,"readSize":4096}}"#,
         r#"{"fakeIpRange":"198.18.0.0/16","proxy":{"front":{"enabled":false,"server":"front"}}}"#,
         r#"{"onDemand":"always","tcp":{"fingerprint":"edge106"}}"#,
+        r#"{"udp":{"timeout":120}}"#,
     ] {
         save(document).await;
         assert_eq!(reloads(), 0, "{document}");
@@ -1009,7 +1010,6 @@ async fn only_effective_transport_changes_reload_the_tunnel() {
         r#"{"udp":{"blockQuic":false}}"#,
         r#"{"udp":{"blockStun":true}}"#,
         r#"{"udp":{"ports":"53,443,1000-2000"}}"#,
-        r#"{"udp":{"timeout":60}}"#,
         r#"{"udp":{"unsupported":"reject"}}"#,
         r#"{"tcp":{"keepAlive":60}}"#,
         r#"{"tcp":{"fastOpen":false}}"#,

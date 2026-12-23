@@ -3,6 +3,7 @@ import { ActionRow, Badge, Button, FieldRow, Label, os, Page, Row, Section, Sele
 import { Banner, BannerText, Checkbox } from "../../../ui/DesktopInputs";
 import { confirmAction } from "../../../ui/Feedback";
 import { groupName } from "../../fixtures/rules";
+import { noWarpUsers, warpCheck, warpCheckable, warpFailed, warpReachable, warpRegistration, warpUsers, warpVia, warpVias } from "../../home/warp";
 import { blankNetwork, gateCountries, networkLabels as kindLabels, networkProblems, networkStore, supports, type Network, type NetworkDraft, type NetworkKind,
   type NetworkStatus, type TailscaleOptions, type VpnGate, type Warp, type WarpProtocol } from "../../state/networks";
 import { planStore } from "../../state/plans";
@@ -179,18 +180,38 @@ export function WarpPage(props: { app: DesktopApp }) {
   const warp = () => networkStore.warp();
   const set = (patch: Partial<Omit<Warp, "registered">>) => networkStore.setWarp({ enabled: warp().enabled, via: warp().via, protocol: warp().protocol, ...patch });
   const account = () => warp().registered;
+  const checked = () => warpCheck();
+  const open = (name: string) => name === "GLOBAL" ? props.app.go(0) : props.app.go(1, "group", name);
   return <Page title="WARP" parents={crumbs(props.app)} id="settings-warp-page">
     <Section>
       <SwitchRow id="warp-enabled" title={t.enable} checked={warp().enabled} onChange={enabled => set({ enabled })} />
     </Section>
     <Section>
-      <SelectRow id="warp-via" title={t.via} value={warp().via} options={exitVias()} onChange={via => set({ via })} />
+      <SelectRow id="warp-via" title={t.via} value={warpVia().id} options={warpVias().map(({ id, label }) => ({ value: id, label }))} onChange={via => set({ via })} />
       <SelectRow id="warp-protocol" title={t.protocol} value={warp().protocol}
         options={protocols.map(protocol => ({ value: protocol, label: t.warpProtocols[protocol] }))} onChange={protocol => set({ protocol })} />
-      <Row id="warp-account" title={t.account} subtitle={account() ? t.registered(account()!.date, account()!.device) : t.notRegistered}>
+    </Section>
+    <Section>
+      <Row id="warp-account" title={t.account} subtitle={warpRegistration() ?? (account() ? t.registered(account()!.date, account()!.device) : t.notRegistered)}>
+        <If when={warpReachable() && (account() || warpFailed())}>
+          <Button id="warp-register" size={rowButton} label={account() ? t.registerAgain : t.retry} disabled={networkStore.registering()}
+            onPress={() => void networkStore.resetWarp()} />
+        </If>
         <If when={account()}><Badge label={t.ready} tone="ok" /></If>
       </Row>
+      <If when={warp().enabled}>
+        <ActionRow id="warp-check" title={t.checkTitle} subtitle={[checked().note, checked().latency === undefined ? "" : `${checked().latency} ms`].filter(Boolean).join(" · ") || undefined}
+          label={t.checkAction} disabled={!warpCheckable()} onPress={() => void networkStore.checkWarp()} />
+      </If>
     </Section>
+    <If when={warp().enabled}>
+      <Section title={t.usedBy}>
+        <Each of={warpUsers()} key={group => group.name}>{group =>
+          <Row id={`warp-used-${group().name}`} title={group().label} chevron onPress={() => open(group().name)} />
+        }</Each>
+        <If when={!warpUsers().length}><Row title={noWarpUsers()} /></If>
+      </Section>
+    </If>
   </Page>;
 }
 
@@ -226,7 +247,7 @@ export function GatePage(props: { app: DesktopApp }) {
         </View>
       </Row>
     </Section>
-    <Section title={t.serverList(servers().length)} list
+    <Section title={(gate().assign === "rotate" ? t.serverPool : t.serverList)(servers().length)} list
       actions={<Button id="gate-refresh" size="small" icon="refresh" label={networkStore.refreshing() ? t.refreshing : t.refresh} busy={networkStore.refreshing()}
         onPress={() => void networkStore.refresh(gate().countries, gate().count)} />}>
       <If when={servers().length} else={<Row title={t.noServers} />}>

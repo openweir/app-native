@@ -372,6 +372,15 @@ mirror! {
 }
 
 mirror! {
+    /// The WARP exit in a group; not available when WARP connects through that group.
+    WarpMember {
+        name: String,
+        delay_ms: Option<f64>,
+        available: bool,
+    }
+}
+
+mirror! {
     /// Active choice and available members of a proxy group.
     Group {
         name: String,
@@ -381,6 +390,7 @@ mirror! {
         follow: Option<String>,
         applying: bool,
         auto_member: Option<String>,
+        warp: Option<WarpMember>,
         regions: Vec<Region>,
         others: Vec<String>,
     }

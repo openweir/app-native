@@ -8,6 +8,9 @@ use serde_json::json;
 use store::secrets::CredentialError;
 
 const ACCOUNT: &str = "exits.warp.account";
+/// Kept from asking the service to give the account another key until its answer is saved: the
+/// service may have taken the key even if no answer came.
+const REKEYING: &str = "exits.warp.rekeying";
 
 #[derive(Default)]
 pub(super) struct Exits {
@@ -78,6 +81,23 @@ fn protocol(value: &str) -> Result<WarpProtocol, ProfileError> {
     }
 }
 
+/// The group WARP goes through, Auto when the plan no longer has it. The clients before WARP was a
+/// member of the groups all saved "Proxy", the main group; its ID is a choice.
+fn warp_via(plan: &Plan, name: &str) -> String {
+    match name {
+        "" | "🚀 Proxy" | "Proxy" => "auto".into(),
+        _ if name.starts_with("region:") && name != "region:*" => name.into(),
+        _ => group_id(plan, name).unwrap_or_else(|| "auto".into()),
+    }
+}
+
+fn group_id(plan: &Plan, name: &str) -> Option<String> {
+    let mut groups = plan.groups.iter();
+    let named = groups.clone().find(|group| group.name == name);
+    let group = named.or_else(|| groups.find(|group| group.id == name))?;
+    Some(group.id.clone())
+}
+
 /// The group an exit or network goes through: the plan's group of that name or id, a region's, or
 /// the proxy group when the plan no longer has it.
 fn via(plan: &Plan, name: &str) -> String {
@@ -85,11 +105,7 @@ fn via(plan: &Plan, name: &str) -> String {
         "" | "🚀 Proxy" | "Proxy" | "节点选择" => "proxy".into(),
         "♻️ Auto" | "Auto" | "自动选择" => "auto".into(),
         _ if name.starts_with("region:") && name != "region:*" => name.into(),
-        _ => plan
-            .groups
-            .iter()
-            .find(|group| group.name == name || group.id == name)
-            .map_or_else(|| "proxy".into(), |group| group.id.clone()),
+        _ => group_id(plan, name).unwrap_or_else(|| "proxy".into()),
     }
 }
 
@@ -128,13 +144,25 @@ impl Core {
             .transpose()
     }
 
-    fn running_group(&self, name: &str) -> Result<String, ProfileError> {
+    fn running_group(
+        &self,
+        name: &str,
+        via: fn(&Plan, &str) -> String,
+    ) -> Result<String, ProfileError> {
         let state = self.state.borrow();
         if state.routing.mode.as_deref() != Some("plan") {
             return Ok(name.into());
         }
         let plan = self.current_plan(&state.routing)?;
-        let id = via(&plan, name);
+        let mut id = via(&plan, name);
+        let keys = GroupKeys::of(state.report.as_ref());
+        // A region is a group only while it has nodes.
+        if id.starts_with("region:") && keys.name(&id) == id {
+            id = via(&plan, "");
+        }
+        if keys.name(&id) != id {
+            return Ok(keys.name(&id).into());
+        }
         let named = plan
             .groups
             .iter()
@@ -220,14 +248,15 @@ impl Core {
             vpngate: vec![],
         };
         if let Some(warp) = doc.warp {
-            plan.egress["warp"] = json!({"enabled":warp.enabled,"via":via(&plan,&warp.via)});
+            plan.egress["warp"] = json!({"enabled":warp.enabled,"via":warp_via(&plan,&warp.via)});
             if warp.enabled {
-                let wanted = protocol(&warp.protocol)?;
-                egress.warp = self.account()?.filter(|account| account.protocol == wanted);
+                protocol(&warp.protocol)?;
+                // An account for another protocol serves until this one's is registered.
+                egress.warp = self.account()?;
             }
         }
         if let Some(gate) = doc.gate {
-            let count = gate.count.unwrap_or(3).clamp(1, 10);
+            let count = gate.count.unwrap_or(5).clamp(1, 10);
             let enabled = gate.enabled && !cfg!(target_os = "ios");
             plan.egress["vpngate"] = json!({"enabled":enabled,"via":via(&plan,&gate.via),"count":count,"countries":gate.countries,"mode":if gate.assign=="rotate" {"single"} else {"per-site"}});
             if enabled {
@@ -249,39 +278,38 @@ impl Tunnel {
         let core = &self.core;
         let _guard = core.exits.registration.lock().await;
         let wanted = protocol(transport)?;
+        let vault = &core.deps.credentials;
         let old = core.account()?;
         if !reset
             && let Some(account) = &old
             && account.protocol == wanted
+            && vault.read(REKEYING).map_err(credentials)?.is_none()
         {
             return Ok((account.device_id.clone(), account.registered_at_unix_ms));
         }
+        let old = old.filter(|_| !reset);
         let backend = core.deps.backend.exits().ok_or_else(exits_unavailable)?;
-        let account = backend
-            .register_warp(
-                &core.running_group(via)?,
-                wanted,
-                if reset { None } else { old.as_ref() },
-            )
-            .await?;
-        core.deps
-            .credentials
+        let group = core.running_group(via, warp_via)?;
+        if old.is_some() {
+            vault.write(REKEYING, "1").map_err(credentials)?;
+        }
+        let account = backend.register_warp(&group, wanted, old.as_ref()).await?;
+        vault
             .write(
                 ACCOUNT,
                 &serde_json::to_string(&account).expect("serializable WARP account"),
             )
             .map_err(credentials)?;
+        vault.delete(REKEYING).map_err(credentials)?;
         Ok((account.device_id, account.registered_at_unix_ms))
     }
 
     pub async fn forget_exits(&self) -> Result<(), ProfileError> {
         let _guard = self.core.exits.registration.lock().await;
         self.core.exits.servers.write().unwrap().clear();
-        self.core
-            .deps
-            .credentials
-            .delete(ACCOUNT)
-            .map_err(credentials)
+        let vault = &self.core.deps.credentials;
+        vault.delete(REKEYING).map_err(credentials)?;
+        vault.delete(ACCOUNT).map_err(credentials)
     }
 
     pub async fn list_vpn_gate(
@@ -292,7 +320,8 @@ impl Tunnel {
     ) -> Result<Vec<(String, String, u32)>, ProfileError> {
         let core = &self.core;
         let backend = core.deps.backend.exits().ok_or_else(exits_unavailable)?;
-        let servers = backend.list_vpn_gate(&core.running_group(via)?).await?;
+        let group = core.running_group(via, self::via)?;
+        let servers = backend.list_vpn_gate(&group).await?;
         let list = selected(&servers, countries, count)
             .into_iter()
             .map(|server| (server.host_name, server.country, server.ping_ms))
@@ -311,8 +340,7 @@ mod tests {
     use super::*;
     use store::PlanGroup;
 
-    #[test]
-    fn an_exit_through_a_group_the_plan_lost_goes_through_the_proxy_group() {
+    fn plan() -> Plan {
         let group = |id: &str, name: &str| PlanGroup {
             id: id.into(),
             kind: "custom".into(),
@@ -322,7 +350,7 @@ mod tests {
             options: json!({}),
             hidden: false,
         };
-        let plan = Plan {
+        Plan {
             id: "default".into(),
             name: "Default".into(),
             fallback: "proxy".into(),
@@ -332,11 +360,43 @@ mod tests {
             source_id: None,
             rule_providers: Default::default(),
             icon: None,
-        };
+        }
+    }
+
+    #[test]
+    fn an_exit_through_a_group_the_plan_lost_goes_through_the_proxy_group() {
+        let plan = plan();
         assert_eq!(via(&plan, "AI Suite"), "ai");
         assert_eq!(via(&plan, "ai"), "ai");
         assert_eq!(via(&plan, "region:JP"), "region:JP");
         assert_eq!(via(&plan, "🤖 AI Suite"), "proxy");
         assert_eq!(via(&plan, "region:*"), "proxy");
+    }
+
+    #[test]
+    fn warp_goes_through_auto_unless_another_group_was_chosen() {
+        let plan = plan();
+        for (saved, expected) in [
+            ("", "auto"),
+            ("Proxy", "auto"),
+            ("🚀 Proxy", "auto"),
+            ("节点选择", "auto"),
+            ("Auto", "auto"),
+            ("proxy", "proxy"),
+            ("AI Suite", "ai"),
+            ("🤖 AI Suite", "auto"),
+            ("region:JP", "region:JP"),
+            ("region:*", "auto"),
+        ] {
+            assert_eq!(warp_via(&plan, saved), expected, "{saved}");
+        }
+        let mut named = plan;
+        named.groups[1].name = "节点选择".into();
+        assert_eq!(warp_via(&named, "节点选择"), "ai");
+        for (id, name) in [("custom:proxy", "proxy"), ("custom:auto", "auto")] {
+            named.groups[1].id = id.into();
+            named.groups[1].name = name.into();
+            assert_eq!(warp_via(&named, name), id);
+        }
     }
 }

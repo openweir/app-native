@@ -56,7 +56,8 @@ impl From<KernelError> for ProfileError {
 fn url_test(s: &Settings) -> client::UrlTestSettings {
     client::UrlTestSettings {
         url: s.url_test_url.clone(),
-        interval: s.url_test_interval,
+        // iOS drops a group tested more often than once a minute.
+        interval: s.url_test_interval.max(60),
         timeout_ms: s.url_test_timeout * 1000,
         tolerance: s.url_test_tolerance,
     }

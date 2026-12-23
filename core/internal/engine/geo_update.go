@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/metacubex/mihomo/component/dialer"
@@ -21,7 +22,15 @@ import (
 	"github.com/openweir/app-native/core/internal/geodata"
 )
 
-const geoRefresh = 24 * time.Hour
+var geoRefresh = geoRefreshOn(runtime.GOOS)
+
+// geoRefreshOn is how old the files may get: each refresh fetches both whole, over 20 MB, which a phone pays for in data.
+func geoRefreshOn(goos string) time.Duration {
+	if goos == "android" {
+		return 7 * 24 * time.Hour
+	}
+	return 24 * time.Hour
+}
 
 type geoStatus struct {
 	State    string `json:"state"`

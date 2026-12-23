@@ -936,7 +936,7 @@ fn a_region_lists_its_fastest_nodes_first_and_unmeasured_ones_last() {
         &[pick],
         DelayTest::Connect,
         PanelSource::Kernel,
-        &HashMap::new(),
+        &Members::default(),
     );
     assert_eq!(order(&listed), ["香港 01", "香港 02", "香港 03", "香港 04"]);
 }
@@ -1181,4 +1181,202 @@ async fn live_import_update_and_enable_each_probe_once() {
             .flat_map(|region| &region.nodes)
             .any(|node| node.name == composed && node.delay_ms == Some(tcp))
     );
+}
+
+/// An app with a pool whose WARP exit is registered and on, going through the group `via`.
+async fn with_warp(via: &str) -> (TempDir, Arc<Host>, Arc<App>) {
+    let dir = TempDir::new();
+    let host = Arc::new(Host::default());
+    let app = App::open(config(&dir, host.clone())).unwrap();
+    let path = dir.file(
+        "pool.yaml",
+        "proxies: [{name: Tokyo, type: ss}, {name: Hong Kong, type: vmess}]\n",
+    );
+    let library = &app.shared._library;
+    library.profiles.import_file(&path).await.unwrap();
+    app.set_foreground(true);
+    app.tunnel.connect().await.unwrap();
+    library
+        .tunnel
+        .register_warp(via, "masque-h2", false)
+        .await
+        .unwrap();
+    app.tunnel.disconnect().await.unwrap();
+    warp(&app, via, true).await;
+    (dir, host, app)
+}
+
+async fn warp(app: &App, via: &str, enabled: bool) {
+    let document = serde_json::json!({"warp":{"enabled":enabled,"via":via,"protocol":"masque-h2"}});
+    app.settings
+        .update(crate::SettingsPatch {
+            network_settings: Some(document.to_string()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+}
+
+async fn main_group(app: &App, test: impl Fn(&Group) -> bool) -> HomePanel {
+    let mut panel = app.home.panel();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        panel.wait_for(|panel| {
+            panel
+                .groups
+                .iter()
+                .find(|group| group.kind == "Selector")
+                .is_some_and(&test)
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .clone()
+}
+
+fn nodes(group: &Group) -> Vec<&str> {
+    group
+        .regions
+        .iter()
+        .flat_map(|region| &region.nodes)
+        .map(|node| node.name.as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn warp_stands_beside_the_nodes_of_the_groups_chosen_by_hand() {
+    let (_dir, _host, app) = with_warp("Auto").await;
+    let mut preview = main_group(&app, |group| group.warp.is_some()).await;
+    assert_eq!(preview.source, PanelSource::Configuration);
+    for group in &preview.groups {
+        let member = group.warp.as_ref().map(|warp| warp.available);
+        assert_eq!(member, group.selectable.then_some(true), "{}", group.name);
+        let warp = &preview.groups[0].warp.as_ref().unwrap().name;
+        assert!(!nodes(group).contains(&warp.as_str()));
+        assert!(!group.others.contains(warp));
+        assert_ne!(group.auto_member.as_ref(), Some(warp));
+        assert_ne!(&group.now, warp);
+    }
+    app.tunnel.connect().await.unwrap();
+    preview.source = PanelSource::Kernel;
+    assert_eq!(preview, *app.home.panel().borrow());
+}
+
+#[tokio::test]
+async fn the_group_warp_goes_through_shows_it_as_unavailable() {
+    let (_dir, _host, app) = with_warp("proxy").await;
+    let panel = main_group(&app, |group| group.warp.is_some()).await;
+    let group = &panel.groups[0];
+    let warp = group.warp.clone().unwrap();
+    assert!(!warp.available);
+    assert!(
+        app.home
+            .select_proxy(group.name.clone(), warp.name)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn a_choice_of_warp_gives_way_while_warp_is_off() {
+    let (_dir, _host, app) = with_warp("Auto").await;
+    let panel = main_group(&app, |group| group.warp.is_some()).await;
+    let (group, before) = (panel.groups[0].name.clone(), panel.groups[0].now.clone());
+    let name = panel.groups[0].warp.clone().unwrap().name;
+    app.tunnel.connect().await.unwrap();
+    app.home
+        .select_proxy(group.clone(), name.clone())
+        .await
+        .unwrap();
+    main_group(&app, |group| group.now == name).await;
+    warp(&app, "Auto", false).await;
+    let panel = main_group(&app, |group| group.warp.is_none()).await;
+    assert_eq!(panel.groups[0].now, before);
+    warp(&app, "Auto", true).await;
+    main_group(&app, |group| group.now == name).await;
+}
+
+#[tokio::test]
+async fn checking_warp_tells_where_it_leaves() {
+    let (_dir, host, app) = with_warp("Auto").await;
+    let panel = main_group(&app, |group| group.warp.is_some()).await;
+    let name = panel.groups[0].warp.clone().unwrap().name;
+    app.tunnel.connect().await.unwrap();
+    assert_eq!(
+        app.home.check_warp().await.unwrap_err().code,
+        "warp_unreachable"
+    );
+    host.inner.set_fetch(
+        &name,
+        net::trace::THROUGH_NODE[0],
+        client::Fetched {
+            status: 200,
+            body: b"ip=203.0.113.9\nloc=JP\nwarp=on\n".to_vec(),
+            ..Default::default()
+        },
+    );
+    let check = app.home.check_warp().await.unwrap();
+    assert_eq!(
+        (check.ip.as_str(), check.country.as_str()),
+        ("203.0.113.9", "JP")
+    );
+    let mut places = app.home.watch_exit_places();
+    let places = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        places.wait_for(|places| places.iter().any(|place| place.name == name)),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(places.len(), 1);
+}
+
+#[tokio::test]
+async fn where_warp_leaves_is_asked_again_when_what_it_goes_through_changes() {
+    let (_dir, host, app) = with_warp("Auto").await;
+    let panel = main_group(&app, |group| group.warp.is_some()).await;
+    let (group, name) = (
+        panel.groups[0].name.clone(),
+        panel.groups[0].warp.clone().unwrap().name,
+    );
+    let leaves = |country: &str| {
+        host.inner.set_fetch(
+            &name,
+            net::trace::THROUGH_NODE[0],
+            client::Fetched {
+                status: 200,
+                body: format!("ip=203.0.113.9\nloc={country}\nwarp=on\n").into_bytes(),
+                ..Default::default()
+            },
+        );
+    };
+    let placed = async |country: &str| {
+        let mut places = app.home.watch_exit_places();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            places.wait_for(|places| {
+                places
+                    .iter()
+                    .any(|place| place.name == name && place.country == country)
+            }),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("WARP is not shown in {country}"))
+        .unwrap();
+    };
+    let following = tokio::spawn(app.home.placing.clone().run());
+    leaves("JP");
+    app.tunnel.connect().await.unwrap();
+    app.home.select_proxy(group, name.clone()).await.unwrap();
+    placed("JP").await;
+    leaves("US");
+    warp(&app, "region:JP", true).await;
+    placed("US").await;
+    leaves("SG");
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(31 * 60)).await;
+    tokio::time::resume();
+    placed("SG").await;
+    following.abort();
 }

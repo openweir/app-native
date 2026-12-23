@@ -173,15 +173,8 @@ const portList = (text: string) => !text.trim() || text.split(",").every(part =>
 export function UdpPage(props: { app: DesktopApp }) {
   const udp = () => tunnelStore.value().udp;
   const ports = signal(untracked(() => tunnelStore.value().udp.ports));
-  const timeout = signal<number | null>(untracked(() => tunnelStore.value().udp.timeout));
-  const timeoutTried = signal(false);
-  const timeoutValid = () => timeout() !== null && timeout()! >= 1 && timeout()! <= 3600;
   function savePorts() {
     if (portList(ports())) tunnelStore.setUdp({ ports: ports().replace(/\s/g, "") });
-  }
-  function saveTimeout() {
-    timeoutTried.set(true);
-    if (timeoutValid()) tunnelStore.setUdp({ timeout: timeout()! });
   }
   return <Page title="UDP" parents={crumbs(props.app)} id="settings-udp-page">
     <Section>
@@ -193,8 +186,6 @@ export function UdpPage(props: { app: DesktopApp }) {
         invalid={!portList(ports())} error={portList(ports()) ? undefined : t.portsInvalid} />
     </Section>
     <Section>
-      <NumberRow title={t.udpTimeout} value={timeout()} min={1} max={3600} step={5} onChange={timeout.set} onCommit={saveTimeout}
-        error={timeoutTried() && !timeoutValid() ? t.timeoutInvalid : undefined} />
       <SwitchRow title={t.blockQuic} checked={udp().blockQuic} onChange={blockQuic => tunnelStore.setUdp({ blockQuic })} />
       <SelectRow title={t.unsupported} options={(["direct", "reject"] as const).map(id => ({ value: id, label: t.unsupportedOptions[id] }))} value={udp().unsupported}
         onChange={unsupported => tunnelStore.setUdp({ unsupported })} />

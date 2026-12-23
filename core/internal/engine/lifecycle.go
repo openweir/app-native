@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/component/profile/cachefile"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
@@ -18,6 +20,7 @@ import (
 	"github.com/metacubex/mihomo/tunnel/statistic"
 
 	"github.com/openweir/app-native/core/internal/admission"
+	"github.com/openweir/app-native/core/internal/compose"
 	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
@@ -54,6 +57,7 @@ func (e *Engine) applyRuntime(admitted *admittedConfig, selections map[string]st
 	e.mu.Lock()
 	e.groupIDs = ids
 	e.mu.Unlock()
+	settleGroups(admitted.report)
 	if len(selections) > 0 {
 		cached := cachefile.Cache().SelectedMap()
 		for group, member := range selections {
@@ -67,12 +71,50 @@ func (e *Engine) applyRuntime(admitted *admittedConfig, selections map[string]st
 	e.runMesh(mesh)
 }
 
-// composedGroups maps the IDs of a composition's groups to their names, and the names back. A
+// settleGroups moves the groups off what the core falls on to when the saved member is gone, their first
+// one: DIRECT in GLOBAL, and WARP in a group of a provider's nodes. The saved choice stays for its return.
+func settleGroups(report *controlpb.CompositionReport) {
+	saved, warp := cachefile.Cache().SelectedMap(), report.GetWarp()
+	for _, composed := range report.GetGroups() {
+		name := composed.GetName()
+		if chosen, ok := saved["GLOBAL"]; ok && composed.GetId() == compose.GroupAuto {
+			global, _, members := choices("GLOBAL")
+			if slices.Contains(members, name) && !slices.Contains(members, chosen) {
+				global.ForceSet(name)
+			}
+		}
+		if composed.GetWarp() != controlpb.WarpMembership_WARP_MEMBERSHIP_MEMBER || saved[name] == warp {
+			continue
+		}
+		group, now, members := choices(name)
+		if other := slices.IndexFunc(members, func(member string) bool { return member != warp }); now == warp && other >= 0 {
+			group.ForceSet(members[other])
+		}
+	}
+}
+
+// choices are a group chosen by hand, the member it is on and its members, or nothing.
+func choices(name string) (outboundgroup.SelectAble, string, []string) {
+	proxy, group, err := findGroup(name)
+	if err != nil || !selectable(proxy) {
+		return nil, "", nil
+	}
+	var members []string
+	for _, member := range group.Proxies() {
+		members = append(members, member.Name())
+	}
+	return proxy.Adapter().(outboundgroup.SelectAble), group.Now(), members
+}
+
+// composedGroups maps the IDs of a composition's groups and WARP to their names, and the names back. A
 // selection is kept by the group's ID, which holds when the groups are named in another language.
 func composedGroups(report *controlpb.CompositionReport) (names, ids map[string]string) {
 	names, ids = map[string]string{}, map[string]string{}
 	for _, group := range report.GetGroups() {
 		names[group.GetId()], ids[group.GetName()] = group.GetName(), group.GetId()
+	}
+	if warp := report.GetWarp(); warp != "" {
+		names[compose.EgressWarp], ids[warp] = warp, compose.EgressWarp
 	}
 	return names, ids
 }

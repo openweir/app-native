@@ -133,6 +133,7 @@ error-unknown_subscription = Subscription not found
 error-too_many_subscriptions = Subscription limit reached
 error-internal_error = Internal service error
 error-tunnel_failed = Tunnel connection failed
+error-warp_unreachable = No connection through WARP; try another group or protocol
 error-unavailable = System service unavailable
 error-permission_denied = Permission denied
 provider-expiring = Expiring soon

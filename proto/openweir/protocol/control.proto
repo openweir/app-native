@@ -241,6 +241,8 @@ message CompositionReport {
   repeated Rule rules = 3;
   repeated PoolNode nodes = 4;
   repeated MeshOutbound mesh = 5;
+  // The WARP exit's name, empty when there is none to choose.
+  string warp = 6;
 }
 message MeshOutbound {
   reserved 4;
@@ -266,6 +268,13 @@ message ComposedGroup {
   GroupKind kind = 3;
   string region = 4;
   uint32 node_count = 5;
+  WarpMembership warp = 6;
+}
+enum WarpMembership {
+  WARP_MEMBERSHIP_UNSPECIFIED = 0;
+  WARP_MEMBERSHIP_MEMBER = 1;
+  // WARP connects through this group, so the group cannot offer it.
+  WARP_MEMBERSHIP_LOOP = 2;
 }
 message PoolNode {
   string name = 1;

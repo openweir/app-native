@@ -12,7 +12,7 @@ const second = { ...nodes[1], name: "Seoul", latency: 22 };
 const region = { region: first.region, nodes: [first, second], own: true, via: null };
 const group: LiveGroup = {
   name: "GLOBAL", kind: "Selector", now: first.name, selectable: true, follow: null,
-  regions: [region], others: [], node: first,
+  regions: [region], others: [], warp: null, node: first,
 };
 function model(mode: Mode, groups: LiveGroup[] = [group], selected: string[] = []) {
   return {
@@ -26,6 +26,20 @@ const rows = (items: MenuItem[]) => items.filter((item): item is Exclude<MenuIte
 test("tray: macOS keeps aligned upload then download at zero, mixed and maximum rates", () => {
   expect(stackedRates(rates)).toEqual([" 3.5K/s↑", "  11K/s↓"]);
   expect(stackedRates({ up: 0, down: 10 ** 12 })).toEqual(["   0K/s↑", "9999M/s↓"]);
+});
+
+test("tray: WARP is offered ahead of the nodes, which the menu may cut short, and not in the group it connects through", () => {
+  const selected: string[] = [];
+  const warp = { node: { ...first, name: "WARP 出口", latency: 41 }, available: true };
+  const offered = rows(nodeChoices(model("global", [{ ...group, warp }], selected), () => {}));
+  const at = offered.findIndex(item => item.label?.startsWith("WARP 出口"));
+  expect(at).toBe(0);
+  offered[at].onSelect!();
+  expect(selected).toEqual(["GLOBAL", "WARP 出口"]);
+  const crowded = { ...group, warp, others: Array.from({ length: 30 }, (_, index) => `Group ${index}`) };
+  expect(rows(nodeChoices(model("global", [crowded]), () => {}))[0].label?.startsWith("WARP 出口")).toBe(true);
+  const looped = rows(nodeChoices(model("global", [{ ...group, warp: { ...warp, available: false } }]), () => {}));
+  expect(looped.some(item => item.label?.startsWith("WARP 出口"))).toBe(false);
 });
 
 test("tray: switch real members by raw name, never an indirect child or a read-only group", () => {

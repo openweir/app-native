@@ -98,6 +98,9 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 	if err := compose.ApplyOverrides(doc, profile.Overrides); err != nil {
 		return nil, invalidConfig(err)
 	}
+	if composed != nil {
+		composed.KeepWarp(doc)
+	}
 	applyProxyPreferences(doc)
 	udpRules, _ := doc["openweir-udp-rules"].(int)
 	rejectUDP, _ := doc["openweir-reject-unsupported-udp"].(bool)

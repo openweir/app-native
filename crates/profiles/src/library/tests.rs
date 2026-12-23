@@ -578,12 +578,96 @@ async fn network_document_composes_with_vault_and_exit_results() {
     let plan: serde_json::Value = serde_json::from_str(&config.plan_json).unwrap();
     assert_eq!(
         plan["egress"],
-        json!({"warp":{"via":"proxy"},"vpngate":{"via":"auto","countries":["JP","US"],"count":1,"mode":"single"}})
+        json!({"warp":{"via":"auto"},"vpngate":{"via":"auto","countries":["JP","US"],"count":1,"mode":"single"}})
     );
     assert_eq!(config.egress.warp.unwrap().private_key, "private");
     assert_eq!(config.egress.vpngate.len(), 1);
     assert_eq!(config.egress.vpngate[0].openvpn.key, "vpn-key");
     assert!(!deps.settings.current().network_settings.contains("private"));
+}
+
+#[tokio::test]
+async fn another_warp_protocol_waits_for_its_account_on_the_one_held() {
+    use client::WarpProtocol;
+    let scene = Scene::new(NODES, "en-US");
+    scene.import().await;
+    scene.kernel.start(&scene.plan_config()).await.unwrap();
+    let choose = |protocol: &str| {
+        let document = serde_json::json!({"warp":{"enabled":true,"protocol":protocol}});
+        let patch = store::SettingsPatch {
+            network_settings: Some(document.to_string()),
+            ..Default::default()
+        };
+        let settings = &scene.library.dependencies().settings;
+        settings.update(patch).unwrap();
+    };
+    let running = || {
+        let ConfigSource::Composition(config) = scene.plan_config().source else {
+            panic!()
+        };
+        config.egress.warp.map(|account| account.protocol)
+    };
+    let tunnel = &scene.library.tunnel;
+    choose("masque-h2");
+    assert_eq!(running(), None);
+    tunnel
+        .register_warp("Auto", "masque-h2", false)
+        .await
+        .unwrap();
+    choose("wireguard");
+    assert_eq!(running(), Some(WarpProtocol::MasqueH2));
+    scene.kernel.fail_next(
+        Op::RegisterWarp,
+        KernelError {
+            code: client::ErrorCode::Timeout,
+            message: String::new(),
+            retryable: true,
+            args: Default::default(),
+        },
+    );
+    assert!(
+        tunnel
+            .register_warp("Auto", "wireguard", false)
+            .await
+            .is_err()
+    );
+    // The service may have taken the new key, so the account held is given another one.
+    for _ in 0..2 {
+        tunnel
+            .register_warp("Auto", "masque-h2", false)
+            .await
+            .unwrap();
+    }
+    tunnel
+        .register_warp("Auto", "wireguard", false)
+        .await
+        .unwrap();
+    assert_eq!(running(), Some(WarpProtocol::Wireguard));
+    let held = scene.kernel.registrations();
+    let held: Vec<_> = held.iter().map(|(_, held)| *held).collect();
+    let h2 = Some(WarpProtocol::MasqueH2);
+    assert_eq!(held, [None, h2, h2, h2]);
+}
+
+#[tokio::test]
+async fn warp_registers_through_the_group_a_region_runs_as() {
+    let scene = Scene::new(NODES, "zh-CN");
+    scene.import().await;
+    scene.start().await;
+    // The fake core composes no groups for the regions.
+    scene.core().state.send_modify(|state| {
+        let groups = &mut state.report.as_mut().unwrap().groups;
+        let mut japan = groups[0].clone();
+        (japan.id, japan.name) = ("region:JP".into(), "日本".into());
+        groups.push(japan);
+    });
+    let tunnel = &scene.library.tunnel;
+    for via in ["region:JP", "region:BR", "Auto"] {
+        tunnel.register_warp(via, "masque-h2", true).await.unwrap();
+    }
+    let asked = scene.kernel.registrations();
+    let asked: Vec<_> = asked.iter().map(|(via, _)| via.as_str()).collect();
+    assert_eq!(asked, ["日本", "Auto", "Auto"]);
 }
 
 #[tokio::test]

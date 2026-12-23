@@ -50,12 +50,14 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
   const fresh = () => request()?.index === null;
   const index = () => request()?.index ?? 0;
   const draft = signal<Rule>({ kind: "DOMAIN-SUFFIX", value: "", target: "DIRECT" });
+  const original = signal("");
   const tried = signal(false);
   effect(() => {
     const next = request();
     if (!next) return;
     untracked(() => {
       tried.set(false);
+      original.set(next.index === null ? "" : store.plan().rules[next.index]?.target ?? "");
       draft.set({ kind: "DOMAIN-SUFFIX", value: "", target: store.plan().groups[0]?.name ?? "DIRECT", ...next.prefill } as Rule);
     });
   });
@@ -118,7 +120,7 @@ export function RulePane(props: { page: RulesPage; back: Crumb }) {
       <View class={column}>
         <Section title={t.route} list>
           <RadioList id="rule-targets" label={t.route} value={rule().target} onChange={route}
-            options={ruleTargets(page).map(id => ({ value: id, label: targetName(id), note: targetNote(id) }))} />
+            options={ruleTargets(page, original()).map(id => ({ value: id, label: targetName(id), note: targetNote(id) }))} />
         </Section>
       </View>
     </Columns>
@@ -148,7 +150,7 @@ export function GroupPane(props: { page: RulesPage; home: HomeState; skin: Skin;
       regions.set(item.region.code, row);
     }
     return { name: group, kind: groupKinds[found.type] ?? found.type, now, selectable: found.type === "select", regions: [...regions.values()],
-      others: found.options, node, follow: picked?.follow ?? null };
+      others: found.options, warp: null, node, follow: picked?.follow ?? null };
   }
   const member = (group: string) => live(group) ?? planned(group);
   const shown = computed(() => member(name()));

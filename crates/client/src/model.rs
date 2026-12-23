@@ -285,6 +285,24 @@ pub struct ComposedGroup {
     pub kind: String,
     pub region: String,
     pub node_count: u32,
+    pub warp: WarpMembership,
+}
+
+/// Whether a group offers the WARP exit as a choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "composition-json", derive(serde::Deserialize))]
+pub enum WarpMembership {
+    #[default]
+    #[cfg_attr(
+        feature = "composition-json",
+        serde(rename = "WARP_MEMBERSHIP_UNSPECIFIED")
+    )]
+    None,
+    #[cfg_attr(feature = "composition-json", serde(rename = "WARP_MEMBERSHIP_MEMBER"))]
+    Member,
+    /// WARP connects through this group.
+    #[cfg_attr(feature = "composition-json", serde(rename = "WARP_MEMBERSHIP_LOOP"))]
+    Loop,
 }
 
 #[derive(Clone)]
@@ -336,6 +354,8 @@ pub struct CompositionReport {
     pub rules: Vec<Rule>,
     pub nodes: Vec<PoolNode>,
     pub mesh: Vec<MeshOutbound>,
+    /// The WARP exit's name, empty when there is none to choose.
+    pub warp: String,
 }
 
 #[derive(Clone)]
@@ -433,6 +453,8 @@ pub fn adapter(kind: &str) -> &str {
         "tailscale" => "Tailscale",
         "zerotier" => "ZeroTier",
         "easytier" => "EasyTier",
+        "masque" => "Masque",
+        "wireguard" => "WireGuard",
         "select" => "Selector",
         "url-test" => "URLTest",
         "fallback" => "Fallback",

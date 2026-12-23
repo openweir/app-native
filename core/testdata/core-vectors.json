@@ -445,12 +445,6 @@
             "entry_id": "gone"
           },
           {
-            "type": "GEOSITE",
-            "payload": "openai",
-            "proxy": "REJECT",
-            "entry_id": "ai"
-          },
-          {
             "type": "MATCH",
             "proxy": "节点选择",
             "entry_id": "fallback"
@@ -542,7 +536,7 @@
       }
     },
     {
-      "name": "the WARP exit goes out through its via group, 节点选择 when that has no nodes",
+      "name": "the WARP exit goes out through its via group, 自动选择 when that has no nodes",
       "composition": {
         "sources": [
           {
@@ -575,6 +569,11 @@
       "report": {
         "warnings": [
           {
+            "entry_id": "egress:warp",
+            "reason": "via_empty",
+            "target": "region:KR"
+          },
+          {
             "entry_id": "ts",
             "reason": "mesh_missing",
             "target": "mesh:home/家里"
@@ -583,11 +582,6 @@
             "entry_id": "gone",
             "reason": "mesh_missing",
             "target": "mesh:home/旧的"
-          },
-          {
-            "entry_id": "egress:warp",
-            "reason": "via_empty",
-            "target": "region:KR"
           }
         ],
         "groups": [
@@ -595,7 +589,8 @@
             "id": "proxy",
             "name": "节点选择",
             "kind": "GROUP_KIND_BUILTIN",
-            "node_count": 9
+            "node_count": 9,
+            "warp": "WARP_MEMBERSHIP_MEMBER"
           },
           {
             "id": "auto",
@@ -739,7 +734,8 @@
             "server": "node8.example.net",
             "port": 443
           }
-        ]
+        ],
+        "warp": "WARP 出口"
       }
     },
     {

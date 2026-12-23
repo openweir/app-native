@@ -1,6 +1,7 @@
 import { Clipboard, platform, signal, token, untracked, View } from "nsh";
 import { BarAction, Cell, Chip, type ChipTone, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, RadioMark, Toggle } from "../../ui/Mobile";
 import { feel } from "../../ui/feel";
+import { noWarpUsers, warpCheck, warpCheckable, warpFailed, warpReachable, warpRegistration, warpUsers, warpVia, warpVias } from "../home/warp";
 import { groupName } from "../fixtures/rules";
 import { business, errorText } from "../live";
 import { planStore } from "../state/plans";
@@ -46,11 +47,10 @@ const t = bilingual({
     gate: "VPN Gate 出口", gateWarnTitle: "换一个 IP，不保护隐私", gateWarn: "服务器由志愿者提供，他们能看到你访问的网站并保留两周日志；请勿用于大流量下载和视频。",
     serverCount: "服务器数量", servers: (n: number) => `${n} 台`, countries: "国家",
     countriesEmpty: "至少选一个国家。", countryNames: { JP: "日本", KR: "韩国", US: "美国", TH: "泰国" } as Record<string, string>, assign: "分配方式",
-    assigns: { site: "按网站分配", rotate: "按连接轮换" } as Record<string, string>,
-    assignNotes: { site: "同一网站总走同一台，网站看到的 IP 不变", rotate: "每个连接换一台，网站看到的 IP 会变" } as Record<string, string>,
-    serverList: (n: number) => `服务器 · 在用 ${n} 台`, refresh: "立即刷新", refreshing: "正在刷新…", noServers: "启用后列出在用的服务器",
-    registering: "正在注册…", registerOnConnect: "连接后经所选的策略组注册一个免费账户。", warpUnsupported: "这台设备暂时不能注册 WARP。",
-    registerFailed: (why: string) => `注册未成功：${why}。下次连接时再试。`,
+    assigns: { site: "按网站分配", rotate: "只用一台" } as Record<string, string>,
+    assignNotes: { site: "同一网站总走同一台，网站看到的 IP 不变", rotate: "所有网站都走同一台，它断开后换下一台" } as Record<string, string>,
+    serverList: (n: number) => `服务器 · 在用 ${n} 台`, serverPool: (n: number) => `服务器 · ${n} 台`, refresh: "立即刷新", refreshing: "正在刷新…", noServers: "启用后列出在用的服务器",
+    usedBy: "正在使用", check: "检测连接", registerAgain: "重新注册", retry: "重试",
     gateOnConnect: "连接后列出在用的服务器", gateUnsupported: "这台设备暂时取不到 VPN Gate 的服务器", gateFailed: (why: string) => `未能取得服务器：${why}`,
   },
   en: {
@@ -90,11 +90,10 @@ const t = bilingual({
     gate: "VPN Gate Exit", gateWarnTitle: "Another IP, Not Privacy", gateWarn: "Volunteers run these servers; they see the websites you visit and keep logs for two weeks. Don't use them for large downloads or video.",
     serverCount: "Servers", servers: (n: number) => n === 1 ? "1 server" : `${n} servers`, countries: "Countries",
     countriesEmpty: "Choose at least one country.", countryNames: { JP: "Japan", KR: "South Korea", US: "United States", TH: "Thailand" }, assign: "Assignment",
-    assigns: { site: "By Website", rotate: "Rotate per Connection" },
-    assignNotes: { site: "A website always uses the same server and sees the same IP", rotate: "Each connection takes another server; websites see the IP change" },
-    serverList: (n: number) => `Servers · ${n} in use`, refresh: "Refresh Now", refreshing: "Refreshing…", noServers: "Servers in use are listed once it's on",
-    registering: "Registering…", registerOnConnect: "A free account is registered through the chosen group once connected.", warpUnsupported: "This device can't register WARP yet.",
-    registerFailed: (why: string) => `Registration didn't go through: ${why}. It's tried again on the next connection.`,
+    assigns: { site: "By Website", rotate: "One Server Only" },
+    assignNotes: { site: "A website always uses the same server and sees the same IP", rotate: "Every website uses the same server; the next one takes over when it goes down" },
+    serverList: (n: number) => `Servers · ${n} in use`, serverPool: (n: number) => `Servers · ${n}`, refresh: "Refresh Now", refreshing: "Refreshing…", noServers: "Servers in use are listed once it's on",
+    usedBy: "Used By", check: "Check Connection", registerAgain: "Register Again", retry: "Retry",
     gateOnConnect: "Servers in use are listed once connected", gateUnsupported: "This device can't get VPN Gate's servers yet", gateFailed: (why: string) => `Couldn't get the servers: ${why}`,
   },
 });
@@ -284,27 +283,24 @@ function NetworkForm(props: { id: string | null; kind: NetworkKind; back: () => 
 
 const exitVias = () => planStore.plan().groups.filter(group => group.nodes).map(group => ({ id: group.name, label: groupName(group.name) }));
 
-export function WarpPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void }) {
+export function WarpPage(props: { back: () => void; bottom: number; choose: (request: Choice) => void; openGroup: (name: string) => void }) {
   const warp = () => networkStore.warp();
   const set = (patch: Partial<Omit<Warp, "registered">>) => networkStore.setWarp({ enabled: warp().enabled, via: warp().via, protocol: warp().protocol, ...patch });
   const account = () => warp().registered;
   const accountNote = () => {
     const registered = account();
-    if (registered) return t.registered(registered.date, registered.device);
-    if (!warp().enabled || !business()) return t.notRegistered;
-    const failure = networkStore.failure("warp");
-    if (failure === "unsupported_method") return t.warpUnsupported;
-    if (failure) return t.registerFailed(errorText(failure));
-    return networkStore.online() ? t.registering : t.registerOnConnect;
+    return warpRegistration() ?? (registered ? t.registered(registered.date, registered.device) : t.notRegistered);
   };
+  const checked = () => warpCheck();
+  const busy = () => networkStore.registering();
   return <View class="flex-1 bg-background">
     <CollapsingPage title="WARP" back={props.back} bottom={props.bottom}>
       <Group>
         <Switch title={t.enable} on={warp().enabled} set={enabled => set({ enabled })} />
       </Group>
       <Group>
-        <Cell title={t.via} value={groupName(warp().via)} chevron field onPress={() => props.choose({
-          title: t.via, value: () => warp().via, options: exitVias(), choose: via => set({ via }),
+        <Cell title={t.via} value={warpVia().label} chevron field onPress={() => props.choose({
+          title: t.via, value: () => warpVia().id, options: warpVias(), choose: via => set({ via }),
         })} />
         <Cell title={t.protocol} value={t.warpProtocols[warp().protocol]} chevron field divider onPress={() => props.choose({
           title: t.protocol, value: () => warp().protocol,
@@ -313,9 +309,23 @@ export function WarpPage(props: { back: () => void; bottom: number; choose: (req
         })} />
       </Group>
       <Group>
-        <Cell title={t.account} value={account() ? t.registeredValue : t.unregistered}
-          note={accountNote()} />
+        <Cell title={t.account} value={account() ? t.registeredValue : t.unregistered} note={accountNote()} />
+        <If when={warpReachable() && (account() || warpFailed())}>
+          <Cell testID="warp-register" title={account() ? t.registerAgain : t.retry} accent divider disabled={busy()} onPress={() => void networkStore.resetWarp()} />
+        </If>
       </Group>
+      <If when={warp().enabled}>
+        <Group>
+          <Cell testID="warp-check" title={t.check} accent note={checked().note} value={checked().latency === undefined ? undefined : `${checked().latency} ms`}
+            disabled={!warpCheckable()} onPress={() => void networkStore.checkWarp()} />
+        </Group>
+        <Group title={t.usedBy}>
+          <Each of={warpUsers()} key={group => group.name}>{(group, index) =>
+            <Cell title={group().label} chevron divider={index() > 0} onPress={() => props.openGroup(group().name)} />
+          }</Each>
+          <If when={!warpUsers().length}><Cell title={noWarpUsers()} /></If>
+        </Group>
+      </If>
     </CollapsingPage>
   </View>;
 }
@@ -369,7 +379,7 @@ export function GatePage(props: { back: () => void; bottom: number; choose: (req
             mark={<RadioMark checked={on()} multiple={android} />} />;
         }}</Each>
       </Group>
-      <Group title={t.serverList(servers().length)}>
+      <Group title={(gate().assign === "rotate" ? t.serverPool : t.serverList)(servers().length)}>
         <Each of={servers()} key={server => server.name}>{(server, index) =>
           <Cell title={server().name} note={t.countryNames[server().country]} value={`${server().latency} ms`} divider={index() > 0} />
         }</Each>

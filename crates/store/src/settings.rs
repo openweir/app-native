@@ -95,7 +95,7 @@ preferences! {
     synced delay_test: String = "connect".into(), check |value: &str| matches!(value, "connect" | "tcp" | "icmp");
     synced url_test_interval: u32 = 600, check |value: &u32| (30..=86_400).contains(value);
     synced url_test_timeout: u32 = 3, check |value: &u32| (1..=30).contains(value);
-    synced url_test_tolerance: u32 = 0, check |value: &u32| *value <= 5000;
+    synced url_test_tolerance: u32 = 50, check |value: &u32| *value <= 5000;
     synced url_test_url: String = "http://www.gstatic.com/generate_204".into(), check |value: &str| url::Url::parse(value).is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host());
     synced sort_by_latency: bool = true;
     synced subscription_auto_update: bool = false;

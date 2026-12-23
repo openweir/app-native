@@ -10,6 +10,8 @@ use std::{
 };
 
 pub(crate) const KEY: &str = "node-exits";
+/// What WARP's exit is kept by, as nodes' are by [`key`].
+pub const WARP: &str = "egress:warp";
 /// How long an exit counts as fresh, in seconds; an older one still places its node until a new
 /// probe replaces it.
 pub const FRESH: i64 = 7 * 86_400;
@@ -142,9 +144,10 @@ impl Exits {
         self.cities.get(&ip).is_none_or(|city| city.lang != lang)
     }
 
-    /// Keeps only the exits of these nodes and the cities of their addresses.
+    /// Keeps only the exits of these nodes and WARP and the cities of their addresses.
     pub fn retain(&mut self, keys: &HashSet<String>) {
-        self.nodes.retain(|key, _| keys.contains(key));
+        self.nodes
+            .retain(|key, _| key == WARP || keys.contains(key));
         let ips: HashSet<IpAddr> = self.nodes.values().map(|exit| exit.ip).collect();
         self.cities.retain(|ip, _| ips.contains(ip));
     }

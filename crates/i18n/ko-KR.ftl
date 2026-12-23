@@ -133,6 +133,7 @@ error-unknown_subscription = 구독을 찾을 수 없습니다
 error-too_many_subscriptions = 구독 수 한도에 도달했습니다
 error-internal_error = 서비스 내부 오류
 error-tunnel_failed = 터널 연결에 실패했습니다
+error-warp_unreachable = WARP를 통해 연결할 수 없습니다. 다른 그룹이나 프로토콜로 시도하세요
 error-unavailable = 시스템 서비스를 사용할 수 없습니다
 error-permission_denied = 권한이 거부되었습니다
 provider-expiring = 곧 만료

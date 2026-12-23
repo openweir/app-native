@@ -61,7 +61,8 @@ export function RulePage(props: EditorProps & { index: number | null; prefill?: 
   const match = () => rule().kind === "MATCH";
   const tried = signal(false);
   const fault = () => fresh && tried() ? ruleFault(draft()) : "";
-  const targets = () => [...store.plan().groups.map(group => group.name), ...networkStore.targets(), ...outbounds];
+  const original = untracked(() => rule().target);
+  const targets = () => [...store.plan().groups.map(group => group.name), ...networkStore.targets(original), ...outbounds];
   const set = (patch: Partial<Rule>) => draft.update(item => ({ ...item, ...patch }));
   function route(target: string) {
     if (target === rule().target) return;

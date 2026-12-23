@@ -91,6 +91,8 @@ export interface Group {
   follow: string | null
   applying: boolean
   autoMember?: string | null
+  /** The WARP exit in a group; not available when WARP connects through that group. */
+  warp?: { name: string; delayMs: number | null; available: boolean } | null
   regions: Region[]
   others: string[]
 }
@@ -606,6 +608,7 @@ export interface NetworksModule {
 
 export interface ExitOperations {
   registerWarp(via: string, protocol: string, reset: boolean): Promise<{ device: string; registeredAtMs: number }>
+  checkWarp(): Promise<{ ip: string; country: string; city: string | null; delayMs: number | null }>
   listVpnGate(via: string, countries: string[], count: number): Promise<{ name: string; country: string; latency: number }[]>
   forgetExits(): Promise<void>
 }

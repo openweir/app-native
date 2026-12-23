@@ -259,8 +259,10 @@ fn composition_report_is_optional() {
     let composed = pb::CompositionReport {
         groups: vec![pb::ComposedGroup {
             kind: pb::GroupKind::Region as i32,
+            warp: pb::WarpMembership::Loop as i32,
             ..Default::default()
         }],
+        warp: "WARP exit".into(),
         rules: vec![pb::Rule {
             r#type: "MATCH".into(),
             ..Default::default()
@@ -285,6 +287,8 @@ fn composition_report_is_optional() {
         panic!("missing report")
     };
     assert_eq!(mapped.groups[0].kind, "region");
+    assert_eq!(mapped.groups[0].warp, WarpMembership::Loop);
+    assert_eq!(mapped.warp, "WARP exit");
     assert_eq!(mapped.rules[0].kind, "MATCH");
     assert_eq!(mapped.warnings[0].reason, "region_empty");
     assert_eq!(mapped.nodes[0].original_name, "original");

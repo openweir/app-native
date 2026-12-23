@@ -5,6 +5,8 @@ import (
 	"slices"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/openweir/app-native/core/internal/controlpb"
 )
 
 type listInsert struct {
@@ -28,6 +30,43 @@ func ApplyOverrides(doc map[string]any, overrides [][]byte) error {
 		}
 	}
 	return nil
+}
+
+// KeepWarp makes WARP hold together in a document overrides have changed: its outbound goes back
+// where they replaced the proxies, and without the group it connects through no group offers it.
+func (r *Result) KeepWarp(doc map[string]any) {
+	if r.warp == nil {
+		return
+	}
+	named := func(name any) func(any) bool {
+		return func(item any) bool {
+			entry, _ := item.(map[string]any)
+			return entry["name"] == name
+		}
+	}
+	proxies, _ := doc["proxies"].([]any)
+	groups, _ := doc["proxy-groups"].([]any)
+	warp := r.warp["name"]
+	if slices.ContainsFunc(groups, named(r.warp["dialer-proxy"])) {
+		if !slices.ContainsFunc(proxies, named(warp)) {
+			doc["proxies"] = append(slices.Clone(proxies), r.warp)
+		}
+		return
+	}
+	doc["proxies"] = slices.DeleteFunc(slices.Clone(proxies), named(warp))
+	for _, item := range groups {
+		group, _ := item.(map[string]any)
+		switch members := group["proxies"].(type) {
+		case []any:
+			group["proxies"] = slices.DeleteFunc(slices.Clone(members), func(member any) bool { return member == warp })
+		case []string:
+			group["proxies"] = slices.DeleteFunc(slices.Clone(members), func(member string) bool { return member == warp })
+		}
+	}
+	r.Report.Warp = ""
+	for _, group := range r.Report.Groups {
+		group.Warp = controlpb.WarpMembership_WARP_MEMBERSHIP_UNSPECIFIED
+	}
 }
 
 func applyOverride(doc map[string]any, source []byte) error {

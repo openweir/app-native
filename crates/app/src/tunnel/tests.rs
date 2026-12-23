@@ -63,6 +63,9 @@ impl KernelBackend for Host {
     fn core_available(&self) -> bool {
         self.inner.core_available()
     }
+    fn exits(&self) -> Option<&dyn client::ExitsBackend> {
+        self.inner.exits()
+    }
     async fn get_status(&self) -> Result<HostStatus, KernelError> {
         let mut status = self.inner.get_status().await?;
         if let Some(code) = self.failure.lock().unwrap().clone() {

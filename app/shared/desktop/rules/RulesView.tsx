@@ -16,7 +16,7 @@ import { t } from "./strings";
 const kindIcons: Record<string, IconName> = { "RULE-SET": "layers", DOMAIN: "globe", "DOMAIN-SUFFIX": "globe", "DOMAIN-KEYWORD": "search",
   "IP-CIDR": "network", "IP-CIDR6": "network", GEOIP: "globe", "DST-PORT": "server", "PROCESS-NAME": "monitor", MATCH: "lock" };
 
-export const ruleTargets = (page: RulesPage) => [...page.store.plan().groups.map(group => group.name), ...networkStore.targets(), ...outbounds];
+export const ruleTargets = (page: RulesPage, current: string) => [...page.store.plan().groups.map(group => group.name), ...networkStore.targets(current), ...outbounds];
 
 export function ruleItems(page: RulesPage, index: number, open: () => void): MenuItem[] {
   const rule = page.store.plan().rules[index];
@@ -24,7 +24,7 @@ export function ruleItems(page: RulesPage, index: number, open: () => void): Men
   const fixed = rule.kind === "MATCH";
   return [
     { label: t.edit, onSelect: open },
-    { label: t.routeTo, submenu: ruleTargets(page).map(id => ({ label: targetName(id), checked: rule.target === id,
+    { label: t.routeTo, submenu: ruleTargets(page, rule.target).map(id => ({ label: targetName(id), checked: rule.target === id,
       onSelect: () => page.routeRule(index, id) })) },
     !fixed && { type: "separator" },
     !fixed && { label: t.copyRule, onSelect: () => page.duplicateRule(index) },

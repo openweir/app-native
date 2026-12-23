@@ -39,6 +39,7 @@ function groupChoices(home: HomeState, group: LiveGroup, browse: MenuItem): Menu
       },
     });
   }
+  if (group.warp?.available) add(group.warp.node.name, group.warp.node.latency);
   for (const member of group.others) add(member);
   for (const row of group.regions) {
     // A nested region selector may be selected as a group, but its children

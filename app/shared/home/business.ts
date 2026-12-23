@@ -21,6 +21,8 @@ export interface LiveGroup {
   name: string; kind: string; now: string; selectable: boolean;
   regions: LiveRegion[];
   others: string[];
+  /** The WARP exit as a member of its own: never among the nodes, so nothing picks it by itself. */
+  warp: { node: Node; available: boolean } | null;
   node: Node | null;
   follow: string | null;
 }
@@ -98,15 +100,18 @@ export function createBusinessHome() {
         return { region, nodes, via: null as string | null, own: true };
       });
       const others = group.autoMember ? [group.autoMember, ...group.others] : group.others;
+      const exit = group.warp;
+      const warp = exit ? { available: exit.available, node: { region: regionOf(exitPlace(exit.name)?.country ?? OTHER_REGION), name: exit.name, protocol: "WARP",
+        latency: exit.delayMs == null ? undefined : exit.delayMs > 0 ? exit.delayMs : null } } : null;
       const pick = pending[group.name];
       return { name: group.name, kind: group.kind, now: pick?.member ?? group.now, selectable: group.selectable,
-        others, regions, node: null as Node | null, follow: pick ? "region" in pick ? pick.region : null : group.follow ?? null };
+        others, regions, warp, node: null as Node | null, follow: pick ? "region" in pick ? pick.region : null : group.follow ?? null };
     });
     for (const view of views) {
       let at: typeof view | undefined = view;
       for (let hop = 0; at && hop < 8; hop++) {
         const now: string = at.now;
-        const found = at.regions.flatMap(row => row.nodes).find(item => item.name === now);
+        const found = at.warp?.node.name === now ? at.warp.node : at.regions.flatMap(row => row.nodes).find(item => item.name === now);
         if (found) { view.node = found; break; }
         at = views.find(item => item.name === now);
       }
@@ -269,7 +274,7 @@ export function createBusinessHome() {
       const group = panel().groups.find(item => item.name === name);
       const done = !group ? true : "region" in pick
         ? group.follow === pick.region || !group.regions.some(row => row.code === pick.region)
-        : group.follow == null && group.now === pick.member || !(group.autoMember === pick.member || group.others.includes(pick.member)
+        : group.follow == null && group.now === pick.member || !(group.autoMember === pick.member || group.warp?.name === pick.member || group.others.includes(pick.member)
           || group.regions.some(row => row.nodes.some(item => item.name === pick.member)));
       if (done) untracked(() => settle(name, pick));
     }

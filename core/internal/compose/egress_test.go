@@ -75,7 +75,7 @@ func TestWarpExitOverMASQUE(t *testing.T) {
 		t.Fatalf("rules = %v", got)
 	}
 	got, _ := json.Marshal(outbound(result, "WARP 出口"))
-	want := `{"dialer-proxy":"节点选择","dns":["1.1.1.1","2606:4700:4700::1111"],"ip":"172.16.0.2",` +
+	want := `{"dialer-proxy":"自动选择","dns":["1.1.1.1","2606:4700:4700::1111"],"ip":"172.16.0.2",` +
 		`"ipv6":"2606:4700:110:8a36::2","mtu":1280,"name":"WARP 出口","network":"h2","port":443,` +
 		`"private-key":"cHJpdmF0ZQ==","public-key":"cGVlcg==","remote-dns-resolve":true,` +
 		`"server":"162.159.198.1","type":"masque","udp":true}`
@@ -88,7 +88,7 @@ func TestWarpExitOverMASQUE(t *testing.T) {
 		t.Fatal(err)
 	}
 	exit := outbound(h3, "WARP exit")
-	if exit == nil || exit["type"] != "masque" || exit["network"] != nil || exit["dialer-proxy"] != "Proxy" {
+	if exit == nil || exit["type"] != "masque" || exit["network"] != nil || exit["dialer-proxy"] != "Auto" {
 		t.Fatalf("HTTP/3 outbound = %v", exit)
 	}
 }
@@ -116,12 +116,12 @@ func TestWarpExitOverWireGuard(t *testing.T) {
 	}
 }
 
-func TestWarpExitWithoutADeviceRejects(t *testing.T) {
+func TestRulesToWarpWaitWhileItIsOff(t *testing.T) {
 	result, err := composeWith(t, strings.Replace(warpPlan, "%s", `, "fallback": "egress:warp"`, 1), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := composedRules(result); got[0] != "DOMAIN-SUFFIX,openai.com,REJECT" || got[len(got)-1] != "MATCH,REJECT" {
+	if got := composedRules(result); strings.Contains(strings.Join(got, "\n"), "openai.com") || got[len(got)-1] != "MATCH,节点选择" {
 		t.Fatalf("rules = %v", got)
 	}
 	want := []string{"ai egress_unavailable egress:warp", "fallback egress_unavailable egress:warp"}
@@ -132,21 +132,24 @@ func TestWarpExitWithoutADeviceRejects(t *testing.T) {
 		t.Fatalf("proxies = %v", result.Config["proxies"])
 	}
 
-	unused, err := composeWith(t, `{"version": 1}`, warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2))
-	if err != nil || unused.Config["proxies"] != nil {
-		t.Fatalf("no rule for the exit: %v, %v", unused.Config["proxies"], err)
-	}
 	broken := warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2)
 	broken.Endpoint = "162.159.198.1"
-	if _, err := composeWith(t, `{"version": 1}`, broken); err != nil {
+	unused, err := composeWith(t, `{"version": 1}`, broken)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if got := warnings(unused); !slices.Equal(got, []string{"egress:warp egress_unavailable "}) {
+		t.Fatalf("warnings = %v", got)
+	}
+	if unused.Config["proxies"] != nil || unused.Report.Warp != "" || len(offering(unused)) != 0 {
+		t.Fatalf("a broken account is offered: %v", unused.Report)
 	}
 	if _, err := composeWith(t, strings.Replace(warpPlan, "%s", "", 1), broken); err == nil {
 		t.Fatal("an endpoint without a port was accepted")
 	}
 }
 
-func TestWarpViaFallsBackToProxy(t *testing.T) {
+func TestWarpViaFallsBackToAuto(t *testing.T) {
 	account := warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2)
 	for via, want := range map[string]string{
 		"g-empty":   "egress:warp via_empty g-empty",
@@ -161,7 +164,7 @@ func TestWarpViaFallsBackToProxy(t *testing.T) {
 		if got := warnings(result); !slices.Equal(got, []string{want}) {
 			t.Errorf("via %s: warnings = %v", via, got)
 		}
-		if exit := outbound(result, "WARP 出口"); exit["dialer-proxy"] != "节点选择" {
+		if exit := outbound(result, "WARP 出口"); exit["dialer-proxy"] != "自动选择" {
 			t.Errorf("via %s: dialer-proxy = %v", via, exit["dialer-proxy"])
 		}
 	}
@@ -170,6 +173,109 @@ func TestWarpViaFallsBackToProxy(t *testing.T) {
 		if _, err := composeWith(t, plan, account); err == nil || !strings.Contains(err.Error(), "egress.warp.via") {
 			t.Errorf("via %s: %v", via, err)
 		}
+	}
+}
+
+func offering(result *Result) []string {
+	var out []string
+	for _, g := range result.Report.Groups {
+		switch g.Warp {
+		case controlpb.WarpMembership_WARP_MEMBERSHIP_MEMBER:
+			out = append(out, g.Id)
+		case controlpb.WarpMembership_WARP_MEMBERSHIP_LOOP:
+			out = append(out, g.Id+" loops")
+		}
+	}
+	return out
+}
+
+func TestWarpIsAMemberOfTheSelectGroups(t *testing.T) {
+	const groups = `{"version": 1, "locale": "zh-CN", "groups": [
+	  {"id": "region:HK", "kind": "region", "type": "select"},
+	  {"id": "g-ai", "kind": "custom", "name": "AI", "members": {"others": ["proxy", "DIRECT"]}},
+	  {"id": "g-nodes", "kind": "custom", "name": "Nodes", "members": {"all": true}},
+	  {"id": "g-order", "kind": "custom", "name": "Order", "members": {"regions": ["JP"], "others": ["DIRECT"],
+	    "node_order": [{"name": "日本 02", "after": 0}]}},
+	  {"id": "g-empty", "kind": "custom", "name": "Empty", "members": {"regions": ["KR"]}},
+	  {"id": "g-test", "kind": "custom", "name": "Test", "type": "url-test", "members": {"all": true}},
+	  {"id": "g-back", "kind": "custom", "name": "Back", "type": "fallback", "members": {"others": ["g-ai"]}},
+	  {"id": "g-spread", "kind": "custom", "name": "Spread", "type": "load-balance", "members": {"all": true}}]%s}`
+	for _, test := range []struct {
+		via  string
+		want []string
+	}{
+		{"", []string{"proxy", "g-ai", "g-nodes", "g-order"}},
+		{"region:JP", []string{"proxy", "g-ai", "g-nodes", "g-order"}},
+		{"proxy", []string{"proxy loops", "g-ai", "g-nodes", "g-order"}},
+		{"g-back", []string{"proxy loops", "g-ai loops", "g-nodes", "g-order"}},
+		{"g-nodes", []string{"proxy", "g-ai", "g-nodes loops", "g-order"}},
+	} {
+		egress := ""
+		if test.via != "" {
+			egress = `, "egress": {"warp": {"via": "` + test.via + `"}}`
+		}
+		plan := []byte(strings.Replace(groups, "%s", egress, 1))
+		for name, build := range map[string]func(Composition) (*Result, error){"core": Compose, "iOS": ComposeIOS} {
+			result, err := build(Composition{Sources: sources(), InfoFilter: testInfoFilter, Plan: plan,
+				Warp: warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := offering(result); !slices.Equal(got, test.want) || result.Report.Warp != "WARP 出口" {
+				t.Errorf("%s via %q: offered in %v as %q, want %v", name, test.via, got, result.Report.Warp, test.want)
+			}
+			for _, g := range result.Report.Groups {
+				config := groupConfig(t, result, g.Name)
+				members, _ := config["proxies"].([]string)
+				if offered := slices.Contains(test.want, g.Id); offered != slices.Contains(members, "WARP 出口") {
+					t.Errorf("%s via %q: %s holds %v", name, test.via, g.Id, members)
+				} else if first := config["default-selected"]; offered && members[0] == "WARP 出口" && (first == nil || first == "WARP 出口") {
+					t.Errorf("%s via %q: WARP is the default of %s", name, test.via, g.Id)
+				}
+			}
+			if result.Config["proxies"] == nil || outbound(result, "WARP 出口") == nil {
+				t.Errorf("%s via %q: the exit is missing", name, test.via)
+			}
+		}
+	}
+
+	result, err := Compose(Composition{Sources: sources(), Plan: []byte(strings.Replace(groups, "%s", "", 1)),
+		Warp: warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	configs := result.Config["proxy-groups"].([]any)
+	if global := configs[len(configs)-1].(map[string]any); !slices.Contains(global["proxies"].([]any), any("WARP 出口")) {
+		t.Fatalf("GLOBAL = %v", global)
+	}
+	off, err := Compose(Composition{Sources: sources(), Plan: []byte(strings.Replace(groups, "%s", "", 1))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(offering(off)) != 0 || off.Report.Warp != "" || strings.Contains(marshalled(t, off.Config), "WARP 出口") {
+		t.Fatal("WARP is offered while it is off")
+	}
+}
+
+func TestWarpIsNotOfferedWhereItsNodesDialThrough(t *testing.T) {
+	chained := Source{ID: "c", Name: "Chained", YAML: []byte(`
+proxies:
+  - {name: 日本 90, type: http, server: a.example, port: 8, dialer-proxy: Front}
+  - {name: 日本 91, type: http, server: b.example, port: 8, dialer-proxy: 日本 90}
+  - {name: 香港 90, type: http, server: c.example, port: 8}
+proxy-groups:
+  - {name: Front, type: select, proxies: [香港 90]}
+`)}
+	result, err := composeWith(t, `{"version": 1, "groups": [
+	  {"id": "g-front", "kind": "custom", "name": "Front", "members": {"regions": ["HK"], "others": ["DIRECT"]}},
+	  {"id": "g-ai", "kind": "custom", "name": "AI", "members": {"others": ["DIRECT"]}},
+	  {"id": "g-via", "kind": "custom", "name": "Via", "type": "url-test", "members": {"nodes": [{"source": "c", "name": "日本 91"}]}}],
+	  "egress": {"warp": {"via": "g-via"}}}`, warpAccount(controlpb.WarpProtocol_WARP_PROTOCOL_MASQUE_H2), chained)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := offering(result); !slices.Equal(got, []string{"proxy", "g-front loops", "g-ai"}) {
+		t.Fatalf("offered in %v", got)
 	}
 }
 
@@ -216,7 +322,7 @@ func TestIOSStaticOutbounds(t *testing.T) {
 	if result.Config["proxy-providers"] != nil || outbound(result, "香港 01") == nil || outbound(result, "家里") == nil {
 		t.Fatal("expected inline proxies and Tailscale")
 	}
-	if outbound(result, "WARP exit")["dialer-proxy"] != reportGroup(result, "proxy").Name {
+	if outbound(result, "WARP exit")["dialer-proxy"] != reportGroup(result, "auto").Name {
 		t.Fatal("missing WARP chain")
 	}
 	if outbound(result, "公司") != nil || outbound(result, "实验室") != nil || result.Report.Rules[0].Proxy != "REJECT" {

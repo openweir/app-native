@@ -178,6 +178,12 @@ export function PhoneShell(props: {
     nav.popToRoot();
     home.tab.set(tabs[index]);
   };
+  const openLive = (name: string) => {
+    if (panel()) select({ index: tabs.indexOf(0) });
+    if (name === "GLOBAL") nodes();
+    else if (panel()) panelGroup.set(name);
+    else { liveGroup.set(name); nav.push("node-group"); }
+  };
   const push = (next: AccountRoute) => nav.push(next);
   const done = () => nav.popToRoot();
   const fromHome = (next: string) => { if (panes() || (props.wide && props.wideHome)) select({ index: tabs.indexOf(4) }); nav.push(next); };
@@ -223,7 +229,7 @@ export function PhoneShell(props: {
       picked={() => nav.routes().length > 1 ? picked() : null} pick={title => picked.set(title)}>
     <NavStack class="flex-1" state={nav}>{route => {
       if (route === "nodes" && home.isLive()) return <NavPage headerVisible={false} title={zh.routing}>
-        <LiveNodes home={home} back={() => nav.pop()} bottom={bottom()} openGroup={name => { liveGroup.set(name); nav.push("node-group"); }} />
+        <LiveNodes home={home} back={() => nav.pop()} bottom={bottom()} openGroup={openLive} />
       </NavPage>;
       if (route === "node-group" && home.isLive()) return <NavPage headerVisible={false}><LiveGroupPage home={home} name={liveGroup()} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "nodes") return <NavPage headerVisible={false} title={zh.routing}>
@@ -241,7 +247,7 @@ export function PhoneShell(props: {
       if (route === "tunnel-udp") return <NavPage headerVisible={false}><UdpPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "network-tailscale" || route === "network-zerotier" || route === "network-easytier") return <NavPage headerVisible={false}>
         <NetworkPage kind={route.slice(8) as NetworkKind} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
-      if (route === "exit-warp") return <NavPage headerVisible={false}><WarpPage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
+      if (route === "exit-warp") return <NavPage headerVisible={false}><WarpPage back={() => nav.pop()} bottom={bottom()} choose={choose} openGroup={openLive} /></NavPage>;
       if (route === "exit-gate") return <NavPage headerVisible={false}><GatePage back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;
       if (route === "settings-reset") return <NavPage headerVisible={false}><ResetPage state={settingsState} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "settings-latency") return <NavPage headerVisible={false}><LatencyPage back={() => nav.pop()} bottom={bottom()} open={route => nav.push(route)} /></NavPage>;

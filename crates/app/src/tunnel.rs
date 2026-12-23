@@ -308,6 +308,9 @@ impl Session {
                         } else if previous.sort_by_latency != next.sort_by_latency {
                             self.panel.republish().await;
                         }
+                        if previous.network_settings != next.network_settings {
+                            library.mark_changed();
+                        }
                         previous.mode.clone_from(&next.mode);
                         if previous == next { continue; }
                         previous = next;

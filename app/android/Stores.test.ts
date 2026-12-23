@@ -24,7 +24,7 @@ test("the IPv6 choice is read from ipStack, and the old switch maps on to automa
 test("the old TCP read size upgrades once and can be selected again", () => {
   const upgraded = tunnelFrom({ tcp: { readSize: 4096 } });
   expect(upgraded.tcp.readSize).toBe(tunnelDefaults.tcp.readSize);
-  expect(upgraded.readSizeUpgraded).toBe(true);
+  expect(upgraded.revision).toBe(tunnelDefaults.revision);
   const saved = { ...upgraded, tcp: { ...upgraded.tcp, readSize: 4096 } };
   expect(tunnelFrom(saved).tcp.readSize).toBe(4096);
 });
@@ -33,14 +33,27 @@ test("other saved TCP read sizes survive the upgrade", () => {
   for (const readSize of [2048, 16384]) {
     const settings = tunnelFrom({ tcp: { readSize } });
     expect(settings.tcp.readSize).toBe(readSize);
-    expect(settings.readSizeUpgraded).toBe(true);
+    expect(settings.revision).toBe(tunnelDefaults.revision);
   }
 });
 
 test("fresh tunnel settings start with the platform TCP read size and the upgrade recorded", () => {
   const settings = tunnelFrom({});
   expect(settings.tcp.readSize).toBe(tunnelDefaults.tcp.readSize);
-  expect(settings.readSizeUpgraded).toBe(true);
+  expect(settings.revision).toBe(tunnelDefaults.revision);
+});
+
+test("defaults that changed reach settings saved before, once, and leave choices alone", () => {
+  const home = { id: "home", network: "wifi", ssids: ["Home"], action: "disconnect" };
+  const before = { readSizeUpgraded: true, onDemand: "off", rules: [home, ...tunnelDefaults.rules], tcp: { readSize: 4096 }, udp: { timeout: 30 } };
+  const moved = tunnelFrom(before);
+  expect(moved.udp.timeout).toBe(60);
+  expect(moved.tcp.readSize).toBe(4096);
+  expect(moved.rules).toEqual(tunnelDefaults.rules);
+  expect(tunnelFrom({ ...moved, udp: { ...moved.udp, timeout: 30 } }).udp.timeout).toBe(30);
+  expect(tunnelFrom({ ...before, udp: { timeout: 120 } }).udp.timeout).toBe(120);
+  expect(tunnelFrom({ ...before, onDemand: "rules" }).rules.length).toBe(3);
+  expect(tunnelFrom({ ...before, rules: [{ ...home, ssids: ["Office"] }, ...tunnelDefaults.rules] }).rules.length).toBe(3);
 });
 
 test("without a host, sample apps respect the system filter and reset", () => {

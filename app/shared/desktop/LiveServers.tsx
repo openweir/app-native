@@ -12,6 +12,7 @@ import { nodeLabel } from "../home/label";
 import { bestDelay } from "../home/latency";
 import { groupLayout, isAutomatic, kindName, leadRegion, lone } from "../home/layout";
 import { hasProfile } from "../home/profiles";
+import { findsWarp, warpDetail } from "../home/warp";
 import { codeOf } from "../live";
 import type { HomeState } from "../state";
 import { say } from "../strings/feedback";
@@ -39,6 +40,8 @@ function NodeMark(props: { code: string }) {
 function PanelRow(props: {
   skin: Skin; title: string; detail?: string; latency?: number | null; chosen?: boolean; disabled?: boolean;
   onPress?: () => void; lead: JSX.Element; inset: number; divider?: boolean; label?: string; expanded?: boolean; strong?: boolean;
+  /** Greyed: the row can't be chosen, and its detail says why. */
+  dim?: boolean;
 }) {
   const delay = () => props.latency === null ? zh.timeout : props.latency === undefined ? "" : `${props.latency} ms`;
   const tone = () => props.latency === null || (props.latency ?? 0) > 300 ? "text-destructive" : (props.latency ?? 0) >= 100 ? "text-warning" : "text-success";
@@ -47,9 +50,9 @@ function PanelRow(props: {
     selected={props.chosen} expanded={props.expanded} disabled={props.disabled || !props.onPress} onPress={() => props.onPress?.()} android={{ ripple: {} }}
     class={`flex-row items-center pr-3 ${feedback}`} style={{ minHeight: props.skin.row + 12, paddingLeft: props.inset, gap: GAP }}>
     <If when={props.divider}><View class="absolute top-0 right-3 h-px bg-foreground/10" style={{ left: props.inset }} /></If>
-    <View class="items-center justify-center" style={{ width: ICON }}>{props.lead}</View>
+    <View class="items-center justify-center" classList={{ "opacity-50": !!props.dim }} style={{ width: ICON }}>{props.lead}</View>
     <View class="flex-1 gap-0.5 py-1">
-      <Text class="shrink line-clamp-1 text-foreground" classList={{ "font-semibold": !!props.strong }} style={{ fontSize: size() }}>{props.title}</Text>
+      <Text class="shrink line-clamp-1 text-foreground" classList={{ "font-semibold": !!props.strong, "opacity-50": !!props.dim }} style={{ fontSize: size() }}>{props.title}</Text>
       <If when={props.detail}><Text class="text-muted-foreground line-clamp-1" style={{ fontSize: props.skin.header ? 12 : 11 }}>{props.detail!}</Text></If>
     </View>
     <Text class={`${tone()} font-medium`} style={{ fontSize: props.skin.header ? 13 : 12 }}>{delay()}</Text>
@@ -64,6 +67,15 @@ function Disclose(props: { open: boolean; name: string; onPress: () => void }) {
     class={`items-center justify-center rounded-md ${feedback}`} style={{ width: ICON + 8, height: ICON + 8, margin: -4 }}>
     <Turn open={props.open}><Mark path={paths.chevronRight} /></Turn>
   </Pressable>;
+}
+
+function WarpRow(props: { skin: Skin; home: HomeState; group: LiveGroup; inset: number; divider?: boolean; choose: (name: string) => void }) {
+  const node = () => props.group.warp!.node;
+  const available = () => props.group.warp!.available;
+  return <PanelRow skin={props.skin} inset={props.inset} divider={props.divider} title={nodeLabel(node().name)} lead={<Mark path={paths.chain} />} dim={!available()}
+    detail={nodeDetail(props.home, node().name, warpDetail(available()))} latency={node().latency}
+    chosen={props.group.follow == null && props.group.now === node().name} disabled={!available() || !props.group.selectable}
+    onPress={() => props.choose(node().name)} />;
 }
 
 function Box(props: { skin: Skin; children: JSX.Element }) {
@@ -135,7 +147,7 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                     onPress={() => choose(globalGroup()!, home.globalAuto()!)} />
                 </Box>
               </If>
-              <If when={globalNodes().some(named)} else={<Label tone="muted" class="p-3">{zh.empty}</Label>}>
+              <If when={globalNodes().some(named)} else={<If when={!findsWarp(globalGroup(), text())}><Label tone="muted" class="p-3">{zh.empty}</Label></If>}>
                 <Box skin={skin}>
                   <Each of={globalNodes().filter(named)} key={server => server.name}>{(server, index) => {
                     const chosen = () => globalGroup()?.now === server().name;
@@ -145,12 +157,15 @@ export function LiveServers(props: { home: HomeState; skin: Skin; app?: DesktopA
                   }}</Each>
                 </Box>
               </If>
+              <If when={findsWarp(globalGroup(), text())}>
+                <Box skin={skin}><WarpRow skin={skin} home={home} group={globalGroup()!} inset={FRONT} choose={name => choose(globalGroup()!, name)} /></Box>
+              </If>
             </>}>
             <Each of={listedGroups()} key={group => group.name}>{group => <GroupBox skin={skin} home={home} group={group()} text={text()}
               open={!!text() || !!open()[group().name]} toggle={() => open.update(previous => ({ ...previous, [group().name]: !previous[group().name] }))}
               matches={matches} choose={name => choose(group(), name)} chooseRegion={row => chooseRegion(group(), row)} chooseLone={row => chooseLone(group(), row)} />
             }</Each>
-            <If when={!!text() && !listedGroups().some(group => group.regions.some(row => row.nodes.some(server => matches(row, server))))}>
+            <If when={!!text() && !listedGroups().some(group => findsWarp(group, text()) || group.regions.some(row => row.nodes.some(server => matches(row, server))))}>
               <Label tone="muted" class="p-3">{zh.empty}</Label>
             </If>
             </If>
@@ -170,7 +185,7 @@ function GroupBox(props: {
   matches: (row: LiveRegion, server: Node) => boolean; choose: (name: string) => void; chooseRegion: (row: LiveRegion) => void;
   chooseLone: (row: LiveRegion) => void;
 }) {
-  const found = () => props.group.regions.some(row => row.nodes.some(server => props.matches(row, server)));
+  const found = () => findsWarp(props.group, props.text) || props.group.regions.some(row => row.nodes.some(server => props.matches(row, server)));
   return <If when={!props.text || found()}>
     <Box skin={props.skin}>
       <PanelRow skin={props.skin} inset={FRONT} strong title={nodeLabel(props.group.name)} detail={uses(props.group)} latency={props.group.node?.latency}
@@ -213,6 +228,7 @@ function GroupMembers(props: GroupMembersProps & {
   const nameOf = (name: string) => props.label ? props.label(name) : nodeLabel(name);
   const members = () => text() ? [] : layout().members;
   const exits = () => text() ? [] : layout().exits;
+  const warpShown = () => findsWarp(props.group, text());
   const ruled = (before: number, index: number) => !!props.divided || before + index > 0;
   const regionDetail = (row: LiveRegion, count: number) => text() ? zh.results(count)
     : row.nodes.some(server => home.measuring(server.name)) ? `${zh.measuring}…` : zh.count(count);
@@ -245,9 +261,12 @@ function GroupMembers(props: GroupMembersProps & {
         </If>
       </If>
     }</Each>
+    <If when={warpShown()}>
+      <WarpRow skin={skin} home={home} group={props.group} inset={props.inset} divider={ruled(members().length + shown().length, 0)} choose={props.choose} />
+    </If>
     <Each of={exits()}>{(name, index) => {
       const chosen = () => settled() && props.group.now === name();
-      return <PanelRow skin={skin} inset={props.inset} divider={ruled(members().length + shown().length, index())} title={nameOf(name())} detail={name()}
+      return <PanelRow skin={skin} inset={props.inset} divider={ruled(members().length + shown().length + Number(warpShown()), index())} title={nameOf(name())} detail={name()}
         lead={<Mark path={name() === "REJECT" ? paths.x : paths.arrows} />}
         chosen={chosen()} disabled={!props.group.selectable} onPress={() => props.choose(name())} />;
     }}</Each>

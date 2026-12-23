@@ -138,6 +138,7 @@ export interface Group {
   follow: string | null;
   applying: boolean;
   autoMember: string | null;
+  warp: WarpMember | null;
   regions: (Region)[];
   others: (string)[];
 }
@@ -584,6 +585,21 @@ export interface Versions {
   service: string;
 }
 
+/** Where traffic through WARP leaves. */
+export interface WarpCheck {
+  ip: string;
+  country: string;
+  city: string | null;
+  delayMs: number | null;
+}
+
+/** The WARP exit in a group; not available when WARP connects through that group. */
+export interface WarpMember {
+  name: string;
+  delayMs: number | null;
+  available: boolean;
+}
+
 /** Public details of this device's WARP registration. */
 export interface WarpRegistration {
   device: string;
@@ -805,6 +821,8 @@ export declare const I18n: I18nModule;
 export interface NetworksModule {
   /** Register or reuse this device through a running group. */
   registerWarp(via: string, protocol: string, reset: boolean): Promise<WarpRegistration>;
+  /** Reach the internet once through the running WARP exit. */
+  checkWarp(): Promise<WarpCheck>;
   /** Refresh the selected VPN Gate servers through a running group. */
   listVpnGate(via: string, countries: (string)[], count: number): Promise<(GateServer)[]>;
   /** Erase local exit credentials and server configurations. */

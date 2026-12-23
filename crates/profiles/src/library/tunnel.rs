@@ -94,7 +94,7 @@ impl Core {
     }
 }
 
-/// The keys choices are kept by: a composed group's ID, which holds when the groups are named in
+/// The keys choices are kept by: a composed group's ID or WARP's, which hold when they are named in
 /// another language, else the name. The core takes either.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct GroupKeys {
@@ -113,12 +113,14 @@ impl GroupKeys {
     }
 
     pub fn of(report: Option<&CompositionReport>) -> Self {
-        Self::new(
-            report
-                .into_iter()
-                .flat_map(|report| &report.groups)
-                .map(|group| (group.id.as_str(), group.name.as_str())),
-        )
+        Self::new(report.into_iter().flat_map(|report| {
+            let groups = report
+                .groups
+                .iter()
+                .map(|group| (group.id.as_str(), group.name.as_str()));
+            let warp = (!report.warp.is_empty()).then_some((regions::WARP, report.warp.as_str()));
+            groups.chain(warp)
+        }))
     }
 
     /// The key of a group or member by its name.

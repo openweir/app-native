@@ -544,3 +544,13 @@ rules: ['MATCH,DIRECT']
 		})
 	}
 }
+
+func TestAPhoneRefreshesTheGeoFilesWeekly(t *testing.T) {
+	for goos, want := range map[string]time.Duration{
+		"android": 7 * 24 * time.Hour, "darwin": 24 * time.Hour, "windows": 24 * time.Hour, "linux": 24 * time.Hour,
+	} {
+		if got := geoRefreshOn(goos); got != want {
+			t.Errorf("%s refreshes after %v, want %v", goos, got, want)
+		}
+	}
+}

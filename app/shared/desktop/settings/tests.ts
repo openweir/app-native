@@ -278,14 +278,13 @@ export function settingsTests(platform: Platform) {
     await app.press("id:settings-exit-gate");
     await app.waitFor("id:settings-gate-page");
     await app.press("label:日本");
-    await app.press("label:韩国");
     await app.waitFor("text:至少选一个国家");
-    expect(checked(app, "id:gate-KR")).toBe(true);
+    expect(checked(app, "id:gate-JP")).toBe(true);
     await app.press("label:美国");
     await app.press("id:gate-enabled");
     await app.clock!.runFor(400);
     expect(checked(app, "id:gate-enabled")).toBe(true);
-    await app.waitFor("text:服务器 · 在用 3 台");
+    await app.waitFor("text:服务器 · 在用 5 台");
     await app.press("id:settings-gate-page >> label:设置");
     await app.waitFor("id:settings-page");
     expect(label(app, "id:settings-exit-gate")).toBe("VPN Gate，已就绪");

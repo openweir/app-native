@@ -10,7 +10,7 @@ use net::{
     ipapi,
     trace::{self, Trace},
 };
-use profiles::regions::{City, Exit, RECENT, key, placeable};
+use profiles::regions::{City, Exit, ExitPlace, RECENT, WARP, key, placeable};
 use std::{
     collections::{BTreeMap, HashSet},
     net::IpAddr,
@@ -19,10 +19,16 @@ use std::{
 use tokio::{
     sync::{OnceCell, Semaphore},
     task::JoinSet,
+    time::{Duration, Instant, sleep_until},
 };
 
 #[cfg(test)]
 mod tests;
+
+/// How long after WARP did not say where it leaves it is asked again.
+const WARP_RETRY: Duration = Duration::from_secs(60);
+/// The first request through WARP also brings its own connection up.
+pub(super) const WARP_TIMEOUT_MS: u32 = 10_000;
 
 type Flight = Arc<OnceCell<Option<Trace>>>;
 
@@ -134,17 +140,42 @@ impl Placing {
             .collect()
     }
 
+    /// The pool and the running WARP exit, which is asked about only when it is in use or checked.
+    fn placed(&self) -> HashMap<String, Pooled> {
+        let mut pool = self.pool();
+        if let Some(name) = self.warp() {
+            let warp = Pooled {
+                name: name.clone(),
+                original: name.clone(),
+                key: WARP.into(),
+            };
+            pool.insert(name, warp);
+        }
+        pool
+    }
+
+    /// The name of the WARP exit in the composed config.
+    fn warp(&self) -> Option<String> {
+        let state = self.library.state();
+        let state = state.borrow();
+        let name = &state.report.as_ref()?.warp;
+        (!name.is_empty()).then(|| name.clone())
+    }
+
+    /// Asks where WARP leaves right now, whenever it was last learned.
+    pub async fn check_warp(&self) -> Option<(String, Trace, Option<ExitPlace>)> {
+        let name = self.warp()?;
+        let trace = self.trace(&name, WARP_TIMEOUT_MS).await?;
+        self.learned_all(vec![(WARP.into(), name.clone(), trace.clone())])
+            .await;
+        let place = self.library.profiles.node_exits().place(WARP);
+        Some((name, trace, place))
+    }
+
     /// The trace through `name`: the first endpoint, the second only if that fails. A country
     /// outside the region table counts as no answer, so it is never kept.
-    async fn trace(&self, name: &str) -> Option<Trace> {
+    async fn trace(&self, name: &str, timeout_ms: u32) -> Option<Trace> {
         let _slot = self.slots.acquire().await.ok()?;
-        let timeout_ms = self
-            .library
-            .dependencies()
-            .settings
-            .current()
-            .url_test_timeout
-            * 1000;
         let backend = self.library.dependencies().backend.clone();
         for url in trace::THROUGH_NODE {
             let request = Fetch {
@@ -174,7 +205,16 @@ impl Placing {
                 .unwrap_or_else(|error| error.into_inner());
             flights.entry(node.key.clone()).or_default().clone()
         };
-        let result = flight.get_or_init(|| self.trace(&node.name)).await.clone();
+        let timeout_ms = if node.key == WARP {
+            WARP_TIMEOUT_MS
+        } else {
+            let settings = self.library.dependencies().settings.current();
+            settings.url_test_timeout * 1000
+        };
+        let result = flight
+            .get_or_init(|| self.trace(&node.name, timeout_ms))
+            .await
+            .clone();
         let mut flights = self
             .flights
             .lock()
@@ -347,15 +387,17 @@ impl Placing {
 
     /// When connecting or switching: probes the nodes in use whose exits were not learned in the
     /// last [`RECENT`] seconds, whatever their names say, and asks for a new exit's city through
-    /// the node.
-    async fn follow(self: &Arc<Self>, names: Vec<String>) {
-        let pool = self.pool();
+    /// the node. WARP leaves near whatever it goes through, so it is probed each time. Returns the
+    /// nodes that answered.
+    async fn follow(self: &Arc<Self>, names: Vec<String>) -> Vec<String> {
+        let pool = self.placed();
         let exits = self.library.profiles.node_exits();
         let now = self.now();
         let mut pending = JoinSet::new();
         let mut keys = HashSet::new();
         for node in names.iter().filter_map(|name| pool.get(name)) {
-            if exits.within(&node.key, now, RECENT) || !keys.insert(node.key.clone()) {
+            let known = node.key != WARP && exits.within(&node.key, now, RECENT);
+            if known || !keys.insert(node.key.clone()) {
                 continue;
             }
             let (placing, node) = (self.clone(), node.clone());
@@ -366,7 +408,7 @@ impl Placing {
         }
         let learned: Vec<_> = pending.join_all().await.into_iter().flatten().collect();
         if learned.is_empty() {
-            return;
+            return vec![];
         }
         self.record(&learned).await;
         let lang = self.lang();
@@ -400,6 +442,7 @@ impl Placing {
             }
         }
         self.record_cities(cities, lang).await;
+        learned.into_iter().map(|(_, name, _)| name).collect()
     }
 
     /// Follows subscription fetches and the panel: after every fetch, manual, automatic or an
@@ -414,18 +457,43 @@ impl Placing {
         let mut constrained = platform::constrained::watch();
         let mut queued = false;
         let mut followed = HashSet::new();
+        let loads = self.library.tunnel.watch_loads();
+        let mut beneath = Default::default();
+        let mut again = None;
         loop {
             let (live, names) = {
                 let panel = panel.borrow_and_update();
                 (panel.source == PanelSource::Kernel, in_use(&panel))
             };
             if live {
+                let warp = self.warp().filter(|warp| names.contains(warp));
+                if let Some(warp) = &warp {
+                    // What WARP goes through may have changed with the configuration or a node in
+                    // use. Its connection may outlive that, so it is asked again later too.
+                    let others = names.iter().filter(|name| *name != warp).cloned();
+                    let now: (u64, Vec<String>) = (*loads.borrow(), others.collect());
+                    if beneath != now || again.is_none_or(|at| at <= Instant::now()) {
+                        beneath = now;
+                        followed.remove(warp);
+                    }
+                } else {
+                    again = None;
+                }
                 let fresh: Vec<_> = names
                     .into_iter()
                     .filter(|name| followed.insert(name.clone()))
                     .collect();
                 if !fresh.is_empty() {
-                    self.follow(fresh).await;
+                    let asked = warp.filter(|warp| fresh.contains(warp));
+                    let answered = self.follow(fresh).await;
+                    if let Some(warp) = asked {
+                        let wait = if answered.contains(&warp) {
+                            Duration::from_secs(RECENT as u64)
+                        } else {
+                            WARP_RETRY
+                        };
+                        again = Some(Instant::now() + wait);
+                    }
                 }
                 if queued {
                     platform::constrained::refresh();
@@ -436,6 +504,7 @@ impl Placing {
                 }
             } else {
                 followed.clear();
+                again = None;
             }
             tokio::select! {
                 changed = library.changed() => {
@@ -459,6 +528,7 @@ impl Placing {
                 changed = panel.changed() => if changed.is_err() {
                     return;
                 },
+                () = sleep_until(again.unwrap_or_else(Instant::now)), if again.is_some() => {}
             }
         }
     }
@@ -467,7 +537,7 @@ impl Placing {
     fn exit_places(&self) -> Vec<NodeExit> {
         let exits = self.library.profiles.node_exits();
         let mut places: Vec<NodeExit> = self
-            .pool()
+            .placed()
             .into_values()
             .filter_map(|node| {
                 let place = exits.place(&node.key)?;

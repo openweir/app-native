@@ -146,6 +146,16 @@ mirror! {
 }
 
 mirror! {
+    /// Where traffic through WARP leaves.
+    WarpCheck {
+        ip: String,
+        country: String,
+        city: Option<String>,
+        delay_ms: Option<f64>,
+    }
+}
+
+mirror! {
     /// A selected volunteer server, without its OpenVPN credentials.
     GateServer {
         name: String,
@@ -175,6 +185,18 @@ impl Networks {
             })
         })
         .await
+    }
+
+    /// Reach the internet once through the running WARP exit.
+    pub async fn check_warp() -> Result<WarpCheck, Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        let check = app.home.check_warp().await.map_err(Failure::from)?;
+        Ok(WarpCheck {
+            ip: check.ip,
+            country: check.country,
+            city: check.city,
+            delay_ms: check.delay_ms.map(f64::from),
+        })
     }
 
     /// Refresh the selected VPN Gate servers through a running group.

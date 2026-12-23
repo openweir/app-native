@@ -107,16 +107,10 @@ fn apply_udp(patch: &mut Value, rules: &mut Vec<String>, udp: &Value) {
     if udp["unsupported"] == "reject" {
         patch["openweir-reject-unsupported-udp"] = json!(true);
     }
-    if let Some(timeout) = udp["timeout"].as_u64()
-        && (1..=3600).contains(&timeout)
-        && timeout != 30
-    {
-        patch["tun"] = json!({"udp-timeout": timeout});
-    }
 }
 
 fn apply_tcp(patch: &mut Value, tcp: &Value) {
-    if let Some(seconds @ (15 | 60 | 120)) = tcp["keepAlive"].as_u64() {
+    if let seconds @ (15 | 30 | 60 | 120) = tcp["keepAlive"].as_u64().unwrap_or(30) {
         patch["keep-alive-idle"] = json!(seconds);
         patch["keep-alive-interval"] = json!(seconds);
         patch["disable-keep-alive"] = json!(false);
@@ -206,7 +200,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_only_set_the_ip_stack_and_block_quic() {
+    fn defaults_only_set_the_ip_stack_keep_alive_and_block_quic() {
         let defaults = json!({
             "ipStack": "auto", "fakeIpRange": "198.18.0.0/16",
             "tcp": {"tls":"rustls", "fingerprint":"safari26", "readSize":16384,
@@ -218,7 +212,8 @@ mod tests {
         });
         let base = json!({
             "ipv6":true, "dns":{"ipv6":true}, "openweir-ip-version":"ipv4-prefer",
-            "openweir-udp-rules":1, "prepend-rules":["AND,((NETWORK,UDP),(DST-PORT,443)),REJECT"]
+            "openweir-udp-rules":1, "prepend-rules":["AND,((NETWORK,UDP),(DST-PORT,443)),REJECT"],
+            "keep-alive-idle":30, "keep-alive-interval":30, "disable-keep-alive":false
         });
         assert_eq!(patch("{}"), base);
         assert_eq!(patch(&defaults.to_string()), base);
@@ -252,7 +247,6 @@ mod tests {
         );
         assert_eq!(patch["openweir-udp-rules"], 4);
         assert_eq!(patch["openweir-reject-unsupported-udp"], true);
-        assert_eq!(patch["tun"], json!({"udp-timeout":120}));
     }
 
     #[test]
@@ -271,15 +265,11 @@ mod tests {
         let rules = udp_rules(&json!({"ports": ports, "blockQuic": false}));
         assert_eq!(rules.len(), 1);
         assert!(rules[0].ends_with("/28))),(NOT,((DST-PORT,29)))),REJECT"));
-        for timeout in [0, 3601] {
-            let input = json!({"udp":{"timeout":timeout}});
-            assert_eq!(patch(&input.to_string()), patch("{}"));
-        }
     }
 
     #[test]
     fn tcp_preferences_target_supported_mihomo_options() {
-        for seconds in [15, 60, 120] {
+        for seconds in [15, 30, 60, 120] {
             let input = json!({"tcp":{"keepAlive":seconds, "fastOpen":false}});
             let patch = patch(&input.to_string());
             assert_eq!(patch["keep-alive-idle"], seconds);

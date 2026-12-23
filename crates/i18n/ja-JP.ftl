@@ -133,6 +133,7 @@ error-unknown_subscription = サブスクリプションが見つかりません
 error-too_many_subscriptions = サブスクリプションの上限に達しました
 error-internal_error = サービスの内部エラーです
 error-tunnel_failed = トンネルの接続に失敗しました
+error-warp_unreachable = WARP経由で接続できません。別のグループかプロトコルをお試しください
 error-unavailable = システムサービスを利用できません
 error-permission_denied = 権限がありません
 provider-expiring = まもなく期限切れ

@@ -20,6 +20,7 @@ import { createRulesPage, type RulesPage } from "./state";
 import { t } from "./strings";
 
 export const ruleRoute = "rule";
+const groupRoute = "group";
 
 function prefillOf(arg: string | undefined): Partial<Rule> {
   let parsed: { type?: string; value?: string } = {};
@@ -38,8 +39,16 @@ export function RulesTab(props: { app: DesktopApp; skin: Skin }) {
   routingHome.set(props.app.home);
   effect(page.sync);
   cleanup(() => store.view(null));
+  let routed = false;
   effect(() => {
     const top = nav.top();
+    if (top.id === groupRoute) untracked(() => {
+      page.setTab("groups");
+      page.rule.set(null);
+      page.groupShown.set(top.arg ?? null);
+    });
+    else if (routed) untracked(() => page.groupShown.set(null));
+    routed = top.id === groupRoute;
     if (top.id !== ruleRoute) return;
     untracked(() => {
       page.setTab("rules");
@@ -48,6 +57,7 @@ export function RulesTab(props: { app: DesktopApp; skin: Skin }) {
     });
   });
   effect(() => { if (!page.rule() && untracked(() => nav.top().id === ruleRoute)) nav.pop(); });
+  effect(() => { if (!page.groupShown() && untracked(() => nav.top().id === groupRoute)) nav.pop(); });
   const wide = signal(true);
   const back = (close: () => void) => ({ label: page.nameOf(store.current()), onPress: close });
   return <View class="flex-1 min-w-0 flex-row" onLayout={({ bounds }) => wide.set(bounds.size.width >= 760)}>

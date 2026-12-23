@@ -55,6 +55,7 @@ type Result struct {
 	Lines  []string
 	// RegionTable is the plan's region table, for [Inspect] to place nodes as the composition does.
 	RegionTable json.RawMessage
+	warp        map[string]any
 }
 
 const (
@@ -77,6 +78,7 @@ type group struct {
 	plan   *PlanGroup
 	nodes  []*node
 	others []string
+	warp   controlpb.WarpMembership
 }
 
 func (g *group) empty() bool { return len(g.nodes) == 0 && len(g.others) == 0 }
@@ -92,7 +94,8 @@ type composer struct {
 	mesh        []*node
 	meshByID    map[string]*node
 	warp        *controlpb.WarpAccount
-	warpUsed    bool
+	warpExit    map[string]any
+	warpErr     error
 	vpnGate     []*controlpb.VpnGateServer
 	vpnGateUsed bool
 	share       bool
@@ -149,6 +152,7 @@ func newComposer(composition Composition) (*composer, error) {
 		}
 	}
 	c.spreadRegions()
+	c.offerWarp()
 	return c, nil
 }
 
@@ -185,6 +189,11 @@ func assemble(composition Composition, static bool) (*Result, error) {
 	}
 	groups := c.groupConfigs(result.Report, static)
 	config["rules"] = c.rules(result)
+	if c.warpErr != nil && slices.ContainsFunc(result.Report.Rules, func(rule *controlpb.Rule) bool {
+		return rule.GetProxy() == c.plan.builtinName("warp")
+	}) {
+		return nil, fmt.Errorf("warp account: %w", c.warpErr)
+	}
 	if len(c.plan.Providers) > 0 {
 		config["rule-providers"] = c.plan.Providers
 	}
@@ -209,12 +218,9 @@ func assemble(composition Composition, static bool) (*Result, error) {
 		proxies = append(proxies, n.mapping)
 		result.Report.Mesh = append(result.Report.Mesh, &controlpb.MeshOutbound{Id: n.id, Name: n.name, Type: n.kind})
 	}
-	if c.warpUsed {
-		outbound, err := c.warpOutbound(result.Report)
-		if err != nil {
-			return nil, fmt.Errorf("warp account: %w", err)
-		}
-		proxies = append(proxies, outbound)
+	if c.warpExit != nil {
+		proxies = append(proxies, c.warpExit)
+		result.Report.Warp, result.warp = c.plan.builtinName("warp"), c.warpExit
 	}
 	if c.vpnGateUsed {
 		outbounds, group := c.vpnGateExit(result.Report)
@@ -237,7 +243,7 @@ func assemble(composition Composition, static bool) (*Result, error) {
 		for _, group := range groups {
 			members = append(members, group.(map[string]any)["name"])
 		}
-		global := map[string]any{"name": "GLOBAL", "type": "select", "proxies": members}
+		global := map[string]any{"name": "GLOBAL", "type": "select", "proxies": members, "default-selected": c.byID[GroupAuto].name}
 		if len(use) != 0 {
 			global["use"] = use
 		}
@@ -602,6 +608,14 @@ func (c *composer) groupConfigs(report *controlpb.CompositionReport, static bool
 		if g.empty() {
 			config["proxies"] = []any{compatible}
 		}
+		if g.warp == controlpb.WarpMembership_WARP_MEMBERSHIP_MEMBER {
+			members, _ := config["proxies"].([]string)
+			if len(members) == 0 {
+				// The core puts a provider's nodes after the members it is given.
+				config["default-selected"] = g.nodes[0].name
+			}
+			config["proxies"] = append(slices.Clone(members), c.plan.builtinName("warp"))
+		}
 		if g.plan.Hidden {
 			config["hidden"] = true
 		}
@@ -613,6 +627,7 @@ func (c *composer) groupConfigs(report *controlpb.CompositionReport, static bool
 			Kind:      g.kind,
 			Region:    g.region,
 			NodeCount: uint32(len(g.nodes)),
+			Warp:      g.warp,
 		}
 		report.Groups = append(report.Groups, composed)
 	}
@@ -653,33 +668,33 @@ func (c *composer) applyOptions(config map[string]any, planned *PlanGroup) {
 	}
 }
 
+// target is the outbound of a rule's target: REJECT for one that is missing, none for an exit that is off.
 func (c *composer) target(entryID, target string, report *controlpb.CompositionReport) string {
 	if slices.Contains(outbounds, target) {
 		return target
 	}
-	reject := func(reason string) string {
+	missing := func(reason, instead string) string {
 		report.Warnings = append(report.Warnings, &controlpb.CompositionWarning{
 			EntryId: entryID,
 			Reason:  reason,
 			Target:  target,
 		})
-		return "REJECT"
+		return instead
 	}
 	if target == EgressWarp {
-		switch {
-		case c.share:
-		case c.warp == nil:
-			return reject(ReasonEgressUnavailable)
-		default:
-			c.warpUsed = true
+		if !c.share && c.warp == nil {
+			return missing(ReasonEgressUnavailable, "")
 		}
 		return c.plan.builtinName("warp")
 	}
 	if target == EgressVpnGate {
 		switch {
 		case c.share:
+		case len(c.vpnGate) == 0 && c.plan.Egress.VpnGate.Via != "":
+			// It is on, and its servers are listed only once the tunnel is up.
+			return missing(ReasonEgressUnavailable, "REJECT")
 		case len(c.vpnGate) == 0:
-			return reject(ReasonEgressUnavailable)
+			return missing(ReasonEgressUnavailable, "")
 		default:
 			c.vpnGateUsed = true
 		}
@@ -688,7 +703,7 @@ func (c *composer) target(entryID, target string, report *controlpb.CompositionR
 	if strings.HasPrefix(target, meshPrefix) {
 		n, ok := c.meshByID[target]
 		if !ok {
-			return reject(ReasonMeshMissing)
+			return missing(ReasonMeshMissing, "REJECT")
 		}
 		return n.name
 	}
@@ -729,11 +744,17 @@ func (c *composer) rules(result *Result) []any {
 			continue
 		}
 		target := c.target(entry.ID, entry.Target, result.Report)
+		if target == "" {
+			continue
+		}
 		for _, item := range entry.Items {
 			add(entry.ID, item.Type, item.Value, target, item.line(target))
 		}
 	}
 	fallback := c.target(FallbackEntry, c.plan.Fallback, result.Report)
+	if fallback == "" {
+		fallback = c.target(FallbackEntry, GroupProxy, result.Report)
+	}
 	add(FallbackEntry, "MATCH", "", fallback, "MATCH,"+fallback)
 	return rules
 }

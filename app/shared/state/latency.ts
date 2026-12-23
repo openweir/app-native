@@ -12,12 +12,12 @@ export interface LatencySettings {
   url: string;
 }
 
-export const latencyDefaults: LatencySettings = { method: "connect", interval: 600, timeout: 3, tolerance: 0, url: "http://www.gstatic.com/generate_204" };
-export const latencyLimits = { interval: [30, 86400], timeout: [1, 30], tolerance: [0, 5000] } as const;
+export const latencyDefaults: LatencySettings = { method: "connect", interval: 600, timeout: 3, tolerance: 50, url: "http://www.gstatic.com/generate_204" };
+export const latencyLimits = { interval: [60, 86400], timeout: [1, 30], tolerance: [0, 5000] } as const;
 export const validTestUrl = (text: string) => /^https?:\/\/[^\s/?#]+\S*$/i.test(text.trim());
 
 const savedOf = (view: Api.SettingsView | null): LatencySettings => view
-  ? { method: view.delayTest, interval: view.urlTestInterval, timeout: view.urlTestTimeout, tolerance: view.urlTestTolerance, url: view.urlTestUrl }
+  ? { method: view.delayTest, interval: Math.max(latencyLimits.interval[0], view.urlTestInterval), timeout: view.urlTestTimeout, tolerance: view.urlTestTolerance, url: view.urlTestUrl }
   : latencyDefaults;
 
 export function createLatency() {

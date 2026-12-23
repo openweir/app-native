@@ -70,7 +70,6 @@ class MainActivity : Activity() {
                 putBoolean("forward", udp?.get("forward") != false)
                 putBoolean("blockQuic", udp?.get("blockQuic") == true)
                 putString("udpPorts", (udp?.get("ports") as? String).orEmpty().trim())
-                putInt("udpTimeout", (udp?.get("timeout") as? Number)?.toInt() ?: 30)
                 putInt("keepAlive", (tcp?.get("keepAlive") as? Number)?.toInt() ?: 30)
             })
         }

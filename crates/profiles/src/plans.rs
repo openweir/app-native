@@ -186,7 +186,7 @@ fn project_egress(stored: &Value) -> serde_json::Map<String, Value> {
         let via = exit["via"]
             .as_str()
             .filter(|via| !via.is_empty())
-            .unwrap_or("proxy");
+            .unwrap_or(if key == "warp" { "auto" } else { "proxy" });
         let mut projected = json!({"via": via});
         if key == "vpngate" {
             let countries = exit["countries"].as_array().map_or_else(

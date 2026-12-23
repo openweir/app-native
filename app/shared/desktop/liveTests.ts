@@ -377,6 +377,66 @@ export function liveTests(platform: Platform) {
     expect(app.texts().some(text => text.endsWith(" · Singapore 02"))).toBe(true);
   });
 
+  test("live: WARP stands under the nodes of a group chosen by hand, and its page leads back to the groups that use it", async () => {
+    const app = await launch(platform, { warp: true, connected: true });
+    await app.clock!.runFor(1200);
+    const row = "label:WARP 出口，经由 自动选择，41 ms";
+    expect(app.count(row)).toBeGreaterThan(0);
+    await app.press(`${row} >> nth=0`);
+    await app.clock!.runFor(600);
+    expect(app.accessibility(`${row} >> nth=0`)?.selected).toBe(true);
+    await app.press("label:设置 >> nth=0");
+    await app.clock!.runFor(400);
+    await app.press("label:连接");
+    await app.press("id:settings-exit-warp");
+    await app.waitFor("id:settings-warp-page");
+    expect(app.count("id:warp-used-Proxy")).toBe(1);
+    expect(app.count("id:warp-used-Netflix")).toBe(1);
+    await app.press("id:warp-check");
+    await app.waitFor("text:203.0.113.24 · Tokyo · 96 ms");
+    await app.press("id:warp-used-Netflix");
+    await app.waitFor("id:group-pane");
+    expect(app.shows("id:group-pane >> text:WARP 出口")).toBe(true);
+    await app.press("id:page-back");
+    await app.waitFor("id:rules-page");
+  });
+
+  test("live: the group WARP goes through shows it greyed with the reason; 全局 offers it below the nodes", async () => {
+    const app = await launch(platform, { warp: true, connected: true });
+    await app.clock!.runFor(1200);
+    await app.press("label:设置 >> nth=0");
+    await app.clock!.runFor(400);
+    await app.press("label:连接");
+    await app.press("id:settings-exit-warp");
+    await app.waitFor("id:settings-warp-page");
+    expect(app.texts()).toContain("在策略组或全局模式里选 WARP 后显示在这里");
+    await app.press("id:warp-via");
+    await app.press("label:节点选择");
+    await app.press("label:首页 >> nth=0");
+    await app.clock!.runFor(600);
+    expect(app.accessibility("label:WARP 出口，WARP 经由这个策略组连接，不能在这里选，41 ms")?.disabled).toBe(true);
+    await app.press("label:全局");
+    await app.clock!.runFor(1200);
+    await app.press("label:WARP 出口，经由 节点选择，41 ms");
+    await app.clock!.runFor(600);
+    expect(app.accessibility("label:WARP 出口，经由 节点选择，41 ms")?.selected).toBe(true);
+    expect(app.texts().some(text => text.endsWith(" · WARP 出口"))).toBe(true);
+  });
+
+  test("live: WARP's page says why registering again or reaching it failed", async () => {
+    const app = await launch(platform, { warp: true, warpRefused: true, connected: true });
+    await app.clock!.runFor(1200);
+    await app.press("label:设置 >> nth=0");
+    await app.clock!.runFor(400);
+    await app.press("label:连接");
+    await app.press("id:settings-exit-warp");
+    await app.waitFor("id:settings-warp-page");
+    await app.press("id:warp-register");
+    await app.waitUntil(() => app.texts().some(text => text.startsWith("重新注册未成功：") && text.endsWith("仍在用原来的账户。")));
+    await app.press("id:warp-check");
+    await app.waitUntil(() => app.texts().some(text => text.includes("warp_unreachable")));
+  });
+
   test("live: 全局 first tests and picks the fastest node, then keeps the node chosen; the list counts its groups and nodes", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);

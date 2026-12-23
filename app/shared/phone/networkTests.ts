@@ -218,13 +218,15 @@ export function networkTests(platform: "ios" | "android") {
     await app.press("label:启用");
     await choose(app, "服务器数量", "2 台");
     expect(app.texts()).toContain("服务器 · 在用 2 台");
-    await choose(app, "分配方式", "按连接轮换");
+    await choose(app, "分配方式", "只用一台");
     await choose(app, "经由", "节点选择");
-    await app.press("label:韩国");
-    expect(app.accessibility("label:韩国")?.selected).toBe(false);
     await app.press("label:日本");
     expect(app.texts()).toContain("至少选一个国家。");
     expect(app.accessibility("label:日本")?.selected).toBe(true);
+    for (const selected of [true, false]) {
+      await app.press("label:韩国");
+      expect(app.accessibility("label:韩国")?.selected).toBe(selected);
+    }
     await app.press("label:美国");
     expect(app.accessibility("label:美国")?.selected).toBe(true);
     await app.press("id:gate-refresh");
@@ -247,7 +249,8 @@ export function networkTests(platform: "ios" | "android") {
     await settle(app, 300);
     await app.press("id:rules-add");
     await settle(app);
-    for (const option of ["家里", "WARP 出口"]) expect(app.count(`label:${option}`)).toBe(1);
+    expect(app.count("label:家里")).toBe(1);
+    expect(app.count("label:WARP 出口")).toBe(0);
     expect(app.count("label:办公室")).toBe(ios ? 0 : 1);
     expect(app.count("label:VPN Gate 出口")).toBe(0);
     await app.type("label:匹配内容", "home.example");

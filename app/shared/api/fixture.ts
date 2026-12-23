@@ -23,7 +23,7 @@ export function createFixture(): Api.OpenWeir {
     language: "system", appearance: "system", closeAction: "hide", launchAtLogin: false,
     tun: false, systemProxy: true, mixedPort: 7890, allowLan: false, tunStack: "profile",
     includeAllNetworks: false, warpProtocol: "auto", delayTest: "connect",
-    urlTestInterval: 600, urlTestTimeout: 3, urlTestTolerance: 0,
+    urlTestInterval: 600, urlTestTimeout: 3, urlTestTolerance: 50,
     urlTestUrl: "http://www.gstatic.com/generate_204", sortByLatency: true, subscriptionAutoUpdate: false, subscriptionUpdateHours: 6, perAppMode: "off",
     perAppPackages: [], notifications: true, tunnelSettings: "{}", networkSettings: "{}", desktopSettings: "{}",
   });
@@ -376,6 +376,7 @@ export function createFixture(): Api.OpenWeir {
     Networks: {
       async status() { return []; }, async login() { return ""; },
       async registerWarp() { return { device: "7c1e08", registeredAtMs: Date.now() }; },
+      async checkWarp() { return { ip: "203.0.113.24", country: "JP", city: "Tokyo", delayMs: 96 }; },
       async listVpnGate(_via, countries, count) {
         return countries.slice(0, count).map(country => ({ name: `vpn-${country}`, country, latency: 42 }));
       },
@@ -491,4 +492,33 @@ export async function withNestedAuto(api: Api.OpenWeir) {
     now.update(previous => ({ ...previous, Auto: "Pick" }));
     return measure(group);
   };
+}
+
+/** WARP is on: a member of the groups chosen by hand, and of the global group. */
+export async function withWarp(api: Api.OpenWeir, saved: { via?: string; enabled?: boolean } = {}) {
+  await api.Settings.update({ networkSettings: JSON.stringify({ networks: [],
+    warp: { enabled: true, via: "Auto", protocol: "masque-h2", registered: { date: "2026-12-03", device: "4f2c91" }, ...saved } }) });
+  const [tunnel, settings] = [await api.Tunnel.state(), await api.Settings.settings()];
+  const warpExit = "WARP 出口";
+  const now = signal<Record<string, string>>({ GLOBAL: "Auto", Proxy: "Auto", Netflix: "Proxy", Auto: "Singapore 01" });
+  const testedAt = Date.now() - 2 * 60_000;
+  const tokyo = { code: "JP", nodes: [{ name: "Tokyo 01", kind: "Vless", selected: false, delayMs: 147, testedAt }] };
+  const singapore = { code: "SG", nodes: [{ name: "Singapore 01", kind: "Trojan", selected: false, delayMs: 64, testedAt }] };
+  const panel = computed<Api.HomePanel>(() => {
+    const { mode, phase } = tunnel();
+    const { enabled, via } = JSON.parse(settings().networkSettings).warp as { enabled: boolean; via: string };
+    const manual = (name: string, others: string[], autoMember: string | null = "Auto"): Api.Group => {
+      const kept = now()[name] === warpExit && !enabled ? autoMember ?? others[0] : now()[name];
+      return { name, kind: "Selector", now: kept, selectable: true, autoMember, regions: [tokyo, singapore], others, follow: null, applying: false,
+        warp: enabled ? { name: warpExit, delayMs: 41, available: name !== (via === "proxy" ? "Proxy" : via) } : null };
+    };
+    const groups = mode === "direct" ? [] : [
+      ...mode === "global" ? [manual("GLOBAL", ["DIRECT", "Proxy", "Netflix"])] : [],
+      manual("Proxy", ["DIRECT"]), manual("Netflix", ["Proxy", "DIRECT"]),
+      { name: "Auto", kind: "URLTest", now: now().Auto, selectable: false, regions: [tokyo, singapore], others: [], follow: null, applying: false },
+    ];
+    return { source: phase === "connected" ? "kernel" : "configuration", mode, groups };
+  });
+  api.Home.panel = async () => panel;
+  api.Home.selectProxy = async (group, proxy) => { now.update(previous => ({ ...previous, [group]: proxy })); };
 }
