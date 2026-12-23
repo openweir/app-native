@@ -859,10 +859,10 @@ async fn a_core_applying_a_configuration_stays_connected_and_takes_the_mode() {
 async fn a_mode_reaches_a_running_core_the_last_poll_missed() {
     let (_dir, host, app) = fixture().await;
     app.tunnel.connect().await.unwrap();
-    host.inner
-        .fail_next(Op::GetStatus, error(ErrorCode::ServiceUnavailable));
+    host.fail(Some(ErrorCode::ServiceUnavailable));
     app.tunnel.refresh().await.unwrap_err();
     assert_eq!(snapshot(&app).phase, Phase::Unavailable);
+    host.fail(None);
     app.tunnel.set_mode(Mode::Direct).await.unwrap();
     mode_settled(&app).await;
     assert_eq!(host.inner.get_status().await.unwrap().mode, Mode::Direct);
