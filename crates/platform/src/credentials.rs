@@ -83,6 +83,9 @@ impl CredentialStore for SystemCredentials {
     fn delete(&self, key: &str) -> Result<(), CredentialError> {
         access(key, Operation::Delete).map(drop)
     }
+    fn may_be_missing(&self) -> bool {
+        cfg!(target_os = "linux")
+    }
 }
 
 #[cfg(target_vendor = "apple")]

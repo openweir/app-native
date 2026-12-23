@@ -104,6 +104,7 @@ preferences! {
     local per_app_packages: Vec<String> = Vec::new(), check |packages: &[String]| packages.iter().all(|name| !name.trim().is_empty());
     local notifications: bool = true;
     local tunnel_settings: String = "{}".into(), check document;
+    local dns_settings: String = "{}".into(), check document;
     local network_settings: String = "{}".into(), check document;
     local desktop_settings: String = "{}".into(), check document;
 }

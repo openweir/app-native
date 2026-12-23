@@ -1,6 +1,7 @@
 package admission
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 )
@@ -24,6 +25,10 @@ func enforceSecurity(doc map[string]any) ([]meshRestriction, error) {
 	section(doc, "profile")["store-selected"] = true
 	doc["iptables"] = map[string]any{"enable": false}
 	section(doc, "ntp")["write-to-system"] = false
+	// mihomo's own refusal quotes the value, and a password with it.
+	if _, ok := doc["authentication"].([]any); !ok && doc["authentication"] != nil {
+		return nil, errors.New("authentication must be a list")
+	}
 	for _, key := range []string{"proxy-providers", "rule-providers"} {
 		if err := checkProviderPaths(doc, key); err != nil {
 			return nil, err

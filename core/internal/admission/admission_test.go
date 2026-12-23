@@ -15,6 +15,8 @@ import (
 	"github.com/openweir/app-native/core/internal/compose"
 )
 
+var noTUN = Host{Tun: TunNone}
+
 const minimal = "mixed-port: 7890\nproxies: []\nrules: ['MATCH,DIRECT']\n"
 
 func TestOverridesExtendLists(t *testing.T) {
@@ -201,6 +203,166 @@ func TestSniffingFollowsTheTUN(t *testing.T) {
 	}
 	if tls := prepared.Document["sniffer"].(map[string]any)["sniff"].(map[string]any)["TLS"].(map[string]any); tls["override-destination"] != true {
 		t.Errorf("an override's sniffing changed: %v", tls)
+	}
+}
+
+func TestSniffingFollowsTheModeTheOverridesLeave(t *testing.T) {
+	const redirHost, fakeIP = `{"dns": {"enhanced-mode": "redir-host"}}`, `{"dns": {"enhanced-mode": "fake-ip"}}`
+	for _, run := range []struct {
+		name      string
+		overrides []string
+		http, tls bool
+	}{
+		{"redir-host", []string{redirHost}, true, true},
+		{"redir-host, then fake-ip", []string{redirHost, fakeIP}, false, false},
+		{"own sniffing with redir-host", []string{"sniffer: {sniff: {TLS: {override-destination: false}}}", redirHost}, true, false},
+		{"own sniffing with fake-ip", []string{redirHost, "sniffer: {sniff: {TLS: {override-destination: true}}}", fakeIP}, false, true},
+	} {
+		for _, profile := range []Profile{
+			{Composition: &compose.Composition{Plan: []byte(`{"version": 1}`)}},
+			{Config: []byte("trojan://secret@t.example:443#SG\n")},
+		} {
+			for _, override := range run.overrides {
+				profile.Overrides = append(profile.Overrides, []byte(override))
+			}
+			profile.Options.TUN = true
+			for _, mode := range []TunMode{TunOwned, TunFD} {
+				prepared, err := Prepare(profile, Host{Tun: mode})
+				if err != nil {
+					t.Fatalf("%s: %v", run.name, err)
+				}
+				sniff := prepared.Document["sniffer"].(map[string]any)["sniff"].(map[string]any)
+				http, tls := sniff["HTTP"].(map[string]any)["override-destination"], sniff["TLS"].(map[string]any)["override-destination"]
+				if http != run.http || tls != run.tls {
+					t.Errorf("%s, %v, composed %v: override-destination = %v and %v, want %v and %v",
+						run.name, mode, profile.Composition != nil, http, tls, run.http, run.tls)
+				}
+			}
+		}
+	}
+}
+
+func TestSettingsReplaceOnlyWhatTheyName(t *testing.T) {
+	document := func(overrides ...string) map[string]any {
+		t.Helper()
+		profile := Profile{Composition: &compose.Composition{Plan: []byte(`{"version": 1}`)}}
+		for _, override := range overrides {
+			profile.Overrides = append(profile.Overrides, []byte(override))
+		}
+		prepared, err := Prepare(profile, noTUN)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return prepared.Document
+	}
+	want := document()
+	if got := document(`{}`); !reflect.DeepEqual(got, want) {
+		t.Fatalf("settings nobody changed left %v, want %v", got, want)
+	}
+	got := document(`{
+		"dns": {
+			"enhanced-mode": "redir-host",
+			"nameserver": ["https://1.1.1.1/dns-query"],
+			"nameserver-policy": {"geosite:cn,private": ["223.6.6.6"]},
+			"proxy-server-nameserver": ["223.6.6.6", "119.28.28.28"],
+			"default-nameserver": ["223.6.6.6"],
+			"fake-ip-filter": ["geosite:private", "+.corp.example"]
+		},
+		"authentication": ["user:password"],
+		"skip-auth-prefixes": ["127.0.0.0/8", "::1/128"],
+		"openweir-share-port": 7890
+	}`)
+	dns := want["dns"].(map[string]any)
+	for key, value := range map[string]any{
+		"enhanced-mode":           "redir-host",
+		"nameserver":              []any{"https://1.1.1.1/dns-query"},
+		"nameserver-policy":       map[string]any{"geosite:cn,private": []any{"223.6.6.6"}},
+		"proxy-server-nameserver": []any{"223.6.6.6", "119.28.28.28"},
+		"default-nameserver":      []any{"223.6.6.6"},
+		"fake-ip-filter":          []any{"geosite:private", "+.corp.example"},
+	} {
+		if _, ok := dns[key]; !ok {
+			t.Errorf("the base section has no dns.%s to replace", key)
+		}
+		dns[key] = value
+	}
+	want["authentication"] = []any{"user:password"}
+	want["skip-auth-prefixes"] = []any{"127.0.0.0/8", "::1/128"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("document = %v, want %v", got, want)
+	}
+}
+
+func TestSharePortOpensOneListener(t *testing.T) {
+	const listeners = "listeners:\n  - {name: tun-in, type: tun}\n  - {name: socks-in, type: socks, port: 7896, listen: 0.0.0.0}\n"
+	own := map[string]any{"name": "socks-in", "type": "socks", "port": 7896, "listen": "0.0.0.0"}
+	share := map[string]any{"name": "openweir-share", "type": "mixed", "listen": "0.0.0.0", "port": 7899, "udp": true}
+	for _, run := range []struct {
+		name      string
+		mode      TunMode
+		options   RunOptions
+		port      string
+		shared    bool
+		listeners []any
+	}{
+		{"fd mode", TunFD, RunOptions{AllowLAN: true}, "7899", true, []any{own, share}},
+		{"owned TUN", TunOwned, RunOptions{TUN: true, AllowLAN: true}, "7899", true, []any{own, share}},
+		{"system proxy only", TunOwned, RunOptions{AllowLAN: true}, "7899", true, []any{own, share}},
+		{"moved mixed port", TunFD, RunOptions{AllowLAN: true, MixedPort: 17890}, "7899", true, []any{own, share}},
+		{"the mixed port itself", TunFD, RunOptions{AllowLAN: true}, "7890", false, []any{own}},
+		{"the moved mixed port itself", TunFD, RunOptions{AllowLAN: true, MixedPort: 7899}, "7899", false, []any{own}},
+		{"no port", TunFD, RunOptions{AllowLAN: true}, "0", false, []any{own}},
+		{"past the last port", TunFD, RunOptions{AllowLAN: true}, "65536", false, []any{own}},
+		{"not a number", TunFD, RunOptions{AllowLAN: true}, `"7899"`, false, []any{own}},
+	} {
+		profile := Profile{Config: []byte(minimal + listeners), Options: run.options,
+			Overrides: [][]byte{[]byte(`{"openweir-share-port": ` + run.port + `}`)}}
+		prepared, err := Prepare(profile, Host{Tun: run.mode})
+		if err != nil {
+			t.Fatalf("%s: %v", run.name, err)
+		}
+		doc := prepared.Document
+		if doc["allow-lan"] != true || (doc["bind-address"] == "127.0.0.1") != run.shared {
+			t.Errorf("%s: allow-lan = %v, bind-address = %v", run.name, doc["allow-lan"], doc["bind-address"])
+		}
+		if !reflect.DeepEqual(doc["listeners"], run.listeners) {
+			t.Errorf("%s: listeners = %v, want %v", run.name, doc["listeners"], run.listeners)
+		}
+		if _, ok := doc["openweir-share-port"]; ok {
+			t.Errorf("%s: openweir-share-port reached the configuration", run.name)
+		}
+	}
+
+	loopbackOnly := map[string]any{"name": "socks-in", "type": "socks", "port": 7896, "listen": "127.0.0.1"}
+	for _, run := range []struct {
+		name    string
+		mode    TunMode
+		options RunOptions
+	}{
+		{"fd mode", TunFD, RunOptions{}},
+		{"owned TUN", TunOwned, RunOptions{TUN: true}},
+		{"a host without a TUN", TunNone, RunOptions{AllowLAN: true}},
+	} {
+		profile := Profile{Config: []byte(minimal + listeners), Options: run.options,
+			Overrides: [][]byte{[]byte(`{"openweir-share-port": 7899}`)}}
+		prepared, err := Prepare(profile, Host{Tun: run.mode})
+		if err != nil {
+			t.Fatalf("%s: %v", run.name, err)
+		}
+		doc := prepared.Document
+		if doc["allow-lan"] != false || doc["bind-address"] != "127.0.0.1" || !reflect.DeepEqual(doc["listeners"], []any{loopbackOnly}) {
+			t.Errorf("%s without sharing: allow-lan = %v, bind-address = %v, listeners = %v",
+				run.name, doc["allow-lan"], doc["bind-address"], doc["listeners"])
+		}
+	}
+
+	source := Profile{Config: []byte(minimal + "openweir-share-port: 7899\n"), Options: RunOptions{AllowLAN: true}}
+	prepared, err := Prepare(source, Host{Tun: TunFD})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc := prepared.Document; doc["listeners"] != nil || doc["bind-address"] != nil || doc["openweir-share-port"] != nil {
+		t.Errorf("a subscription opened a port: listeners = %v, bind-address = %v", doc["listeners"], doc["bind-address"])
 	}
 }
 

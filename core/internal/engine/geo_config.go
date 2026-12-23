@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/common/orderedmap"
+	geo "github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/mmdb"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
+	"github.com/metacubex/mihomo/log"
 
 	"github.com/openweir/app-native/core/internal/geodata"
 )
@@ -266,6 +268,7 @@ func (files geoFiles) deferGeo(raw *config.RawConfig) geoActivation {
 			if len(dns.FakeIPFilter) != before {
 				activation.filter = &geoDomains{}
 			}
+			dns.FakeIPFilter = knownSites(dns.FakeIPFilter)
 		}
 	}
 	activation.policy = activation.deferPolicies(dns.NameServerPolicy, missing)
@@ -288,6 +291,26 @@ func (files geoFiles) deferGeo(raw *config.RawConfig) geoActivation {
 		activation.sniffer = activation.sniffer || len(*list) != before
 	}
 	return activation
+}
+
+// knownSites leaves out of a fake-ip-filter the categories GeoSite.dat does not have, which would refuse
+// the whole configuration. A file without cn is broken, and that is for markInvalid to find.
+func knownSites(filter []string) []string {
+	var known []string
+	for _, entry := range filter {
+		if !strings.HasPrefix(strings.ToLower(entry), "geosite:") {
+			known = append(known, entry)
+			continue
+		}
+		for category := range strings.SplitSeq(strings.Split(entry, ":")[1], ",") {
+			if _, err := geo.LoadGeoSiteMatcher(category); err != nil && geo.Verify(C.GeositeName) == nil {
+				log.Warnln("[engine] GeoSite.dat has no category %q; leaving it out of fake-ip-filter", category)
+				continue
+			}
+			known = append(known, "geosite:"+category)
+		}
+	}
+	return known
 }
 
 func (files geoFiles) markInvalid() bool {

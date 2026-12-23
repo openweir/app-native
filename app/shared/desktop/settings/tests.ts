@@ -101,6 +101,27 @@ export function settingsTests(platform: Platform) {
     expect(app.value("id:settings-port")).toBe("8080");
   });
 
+  test("settings: the LAN login is saved when a field is left, and says why nothing is shared yet", async () => {
+    const app = await settings(platform);
+    const incomplete = "text:用户名和密码要一起填，补全前不共享";
+    await app.press("label:连接");
+    await app.waitFor("id:settings-lan");
+    if (!checked(app, "id:settings-lan")) await app.press("id:settings-lan");
+    await app.waitFor("id:settings-lan-user");
+    await app.type("id:settings-lan-user", "a:b");
+    expect(app.shows(incomplete)).toBe(false);
+    await app.submit("id:settings-lan-user");
+    await app.waitFor("text:用户名不能含冒号，两项都不能超过 255 字节");
+    await app.clear("id:settings-lan-user");
+    await app.type("id:settings-lan-user", "ann");
+    await app.submit("id:settings-lan-user");
+    await app.waitFor(incomplete);
+    await app.type("id:field-密码", "secret");
+    await app.submit("id:field-密码");
+    await app.waitFor(incomplete, { state: "gone" });
+    expect(app.value("id:settings-lan-user")).toBe("ann");
+  });
+
   test("settings: DNS opens as a page, edits an entry in a dialog, and its crumb leads back", async () => {
     const app = await settings(platform);
     await app.press("label:连接");
@@ -117,6 +138,15 @@ export function settingsTests(platform: Platform) {
     await app.press("id:dialog-submit");
     await app.waitFor("id:settings-dns-entry", { state: "gone" });
     await app.waitFor("text:1.1.1.1");
+    await app.press("label:添加到「境外域名」");
+    await app.waitFor("id:settings-dns-entry");
+    await app.type("label:服务器", "HTTPS://DNS.Google/dns-query");
+    await app.press("id:dialog-submit");
+    await app.waitFor("text:列表里已经有这一项");
+    await app.clear("label:服务器");
+    await app.type("label:服务器", "QUIC://DNS.AdGuard-DNS.com");
+    await app.press("id:dialog-submit");
+    await app.waitFor("text:quic://dns.adguard-dns.com");
     await app.press("id:settings-dns-page >> label:设置");
     await app.waitFor("id:settings-page");
     expect(app.shows("id:settings-port")).toBe(true);

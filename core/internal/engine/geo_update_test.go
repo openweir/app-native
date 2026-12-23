@@ -3,6 +3,7 @@ package engine
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/tunnel"
+	mdns "github.com/miekg/dns"
 
 	"github.com/openweir/app-native/core/internal/admission"
 	"github.com/openweir/app-native/core/internal/controlpb"
@@ -338,6 +341,115 @@ rules: ['MATCH,DIRECT']
 	}
 	if !matches.MatchDomain("baidu.com") || !private.MatchDomain("localhost.localdomain") || matches.MatchDomain("elsewhere.test") || !skip("localhost.localdomain") || !skip("router.lan") || skip("baidu.com") {
 		t.Fatal("DNS policy or fake-IP filter did not pick up the installed categories")
+	}
+}
+
+func TestUnknownFakeIPFilterCategoryIsLeftOut(t *testing.T) {
+	engine := openEngine(t, admission.TunNone)
+	var mu sync.Mutex
+	var warnings []string
+	stop := engine.WatchLogs(func(entry *controlpb.LogEntry) {
+		if entry.GetLevel() == controlpb.LogLevel_LOG_LEVEL_WARNING {
+			mu.Lock()
+			warnings = append(warnings, entry.GetMessage())
+			mu.Unlock()
+		}
+	})
+	defer stop()
+	filtered := func(settings string) admission.Profile {
+		return profileOf("dns: {enable: true, enhanced-mode: fake-ip, nameserver: [1.1.1.1], " + settings + "}\nrules: ['MATCH,DIRECT']\n")
+	}
+	for _, mode := range []string{"blacklist", "whitelist"} {
+		dns := admitted(t, admission.TunNone, filtered("fake-ip-filter-mode: "+mode+
+			", fake-ip-filter: ['geosite:nowhere', 'GeoSite:private,absent', '+.lan']")).DNS
+		for host, listed := range map[string]bool{"localhost.localdomain": true, "router.lan": true, "elsewhere.test": false} {
+			if skipped := dns.FakeIPSkipper.ShouldSkipped(host); skipped != (listed == (mode == "blacklist")) {
+				t.Errorf("%s: %s gets a real address: %v", mode, host, skipped)
+			}
+		}
+	}
+	for _, category := range []string{"nowhere", "absent"} {
+		want := fmt.Sprintf("[engine] GeoSite.dat has no category %q; leaving it out of fake-ip-filter", category)
+		if !eventually(func() bool { mu.Lock(); defer mu.Unlock(); return slices.Contains(warnings, want) }) {
+			t.Errorf("no warning about %s", category)
+		}
+	}
+	for name, profile := range map[string]admission.Profile{
+		"a filter rule":     filtered("fake-ip-filter-mode: rule, fake-ip-filter: ['GEOSITE,nowhere,real-ip', 'MATCH,fake-ip']"),
+		"a server's policy": filtered("nameserver-policy: {'geosite:nowhere': [1.1.1.1]}"),
+		"a rule":            profileOf("rules: ['GEOSITE,nowhere,DIRECT', 'MATCH,DIRECT']\n"),
+	} {
+		if _, err := admit(profile, admission.TunNone); !errors.Is(err, ErrInvalidConfig) {
+			t.Errorf("%s of an unknown category = %v, want ErrInvalidConfig", name, err)
+		}
+	}
+
+	path := C.Path.GeoSite()
+	geoFixture(t, path, true)
+	if err := os.WriteFile(path, []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := admitProfile(filtered("fake-ip-filter: ['geosite:private']"), noTUN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pending.files["GEOSITE"].modified.IsZero() || pending.activation.filter == nil {
+		t.Error("a broken GeoSite.dat was taken for one without the category")
+	}
+}
+
+func TestGeoActivationWithAnUnknownFakeIPFilterCategory(t *testing.T) {
+	site := geoFixture(t, C.Path.GeoSite(), false)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if file, sum := strings.CutSuffix(filepath.Base(request.URL.Path), ".sha256sum"); sum {
+			io.WriteString(writer, geodatatest.Checksum(file, site))
+			return
+		}
+		select {
+		case <-release:
+			writer.Write(site)
+		case <-request.Context().Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	engine := openEngine(t, admission.TunNone)
+	engine.geoClient = geodatatest.Client(server)
+	profile := profileOf(`dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-filter: ['geosite:nowhere', 'geosite:private', '+.lan']
+  nameserver: ['rcode://success']
+rules: ['GEOSITE,cn,REJECT', 'MATCH,DIRECT']
+`)
+	if _, err := engine.Start(profile); err != nil {
+		t.Fatal(err)
+	}
+	fake := func(host string) bool {
+		t.Helper()
+		request := new(mdns.Msg)
+		request.SetQuestion(host+".", mdns.TypeA)
+		answer, err := resolver.DefaultService.Load().ServeMsg(t.Context(), request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(answer.Answer) != 0
+	}
+	if !fake("localhost.localdomain") || !fake("elsewhere.test") || fake("router.lan") {
+		t.Fatal("the filter without its categories")
+	}
+	close(release)
+	if !eventually(func() bool { return fileStatus(t, engine, "GeoSite.dat").State != "pending" }) {
+		t.Fatal(engine.Status())
+	}
+	if status := fileStatus(t, engine, "GeoSite.dat"); status.State != "ready" {
+		t.Fatalf("activation: %+v", status)
+	}
+	if !eventually(func() bool { rules, err := engine.ListRules(); return err == nil && len(rules) == 2 }) {
+		t.Fatal("the rule on the installed file is not in force")
+	}
+	if fake("localhost.localdomain") || !fake("elsewhere.test") || fake("router.lan") {
+		t.Fatal("the filter did not pick up the category that exists")
 	}
 }
 

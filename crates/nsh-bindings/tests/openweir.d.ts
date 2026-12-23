@@ -458,6 +458,7 @@ export interface SettingsPatch {
   perAppPackages?: (string)[] | null;
   notifications?: boolean | null;
   tunnelSettings?: string | null;
+  dnsSettings?: string | null;
   networkSettings?: string | null;
   desktopSettings?: string | null;
 }
@@ -487,6 +488,7 @@ export interface SettingsView {
   perAppPackages: (string)[];
   notifications: boolean;
   tunnelSettings: string;
+  dnsSettings: string;
   networkSettings: string;
   desktopSettings: string;
 }
@@ -971,6 +973,10 @@ export interface TunnelModule {
   setSystemProxy(on: boolean): Promise<void>;
   /** Request ownership with user authorization. */
   takeOver(): Promise<void>;
+  /** Forget the DNS answers the running core has cached. */
+  flushDnsCache(): Promise<void>;
+  /** Forget which names the running core's Fake-IP addresses stand for. */
+  flushFakeIp(): Promise<void>;
   /** Request system extension deactivation. */
   deactivateExtension(): Promise<void>;
   /** Re-read host status. */

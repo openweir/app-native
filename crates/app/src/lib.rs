@@ -426,6 +426,7 @@ pub struct SettingsView {
     pub per_app_packages: Vec<String>,
     pub notifications: bool,
     pub tunnel_settings: String,
+    pub dns_settings: String,
     pub network_settings: String,
     pub desktop_settings: String,
 }
@@ -455,6 +456,7 @@ pub struct SettingsPatch {
     pub per_app_packages: Option<Vec<String>>,
     pub notifications: Option<bool>,
     pub tunnel_settings: Option<String>,
+    pub dns_settings: Option<String>,
     pub network_settings: Option<String>,
     pub desktop_settings: Option<String>,
 }
@@ -655,6 +657,7 @@ impl App {
 
     pub fn install_global(app: Arc<App>) {
         if runtime::GLOBAL.set(app.clone()).is_ok() && !cfg!(test) {
+            app.shared.handle.spawn(app.tunnel.clone().keep_current());
             #[cfg(any(windows, target_os = "linux"))]
             app.shared
                 .handle

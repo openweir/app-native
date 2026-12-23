@@ -96,6 +96,7 @@ fn profile(yaml: String, port: u16) -> TunnelConfig {
                 per_app: None,
             },
         },
+        preferences: Default::default(),
     }
 }
 

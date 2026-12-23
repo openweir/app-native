@@ -49,6 +49,31 @@ pub trait KernelBackend: Send + Sync + 'static {
     async fn poll_connections(&self) -> Result<Vec<Connection>, KernelError>;
     async fn close_connection(&self, id: &str) -> Result<(), KernelError>;
     async fn close_all_connections(&self) -> Result<(), KernelError>;
+    async fn flush_dns_cache(&self) -> Result<(), KernelError> {
+        Err(KernelError {
+            code: ErrorCode::UnsupportedMethod,
+            message: "flush_dns_cache is not supported by this backend".into(),
+            retryable: false,
+            args: Default::default(),
+        })
+    }
+    async fn flush_fake_ip(&self) -> Result<(), KernelError> {
+        Err(KernelError {
+            code: ErrorCode::UnsupportedMethod,
+            message: "flush_fake_ip is not supported by this backend".into(),
+            retryable: false,
+            args: Default::default(),
+        })
+    }
+    /// Notes whether the configuration the kernel kept shares the proxy as the settings say. Only
+    /// iOS starts a tunnel from it without the app.
+    async fn set_sharing_current(&self, _current: bool) -> Result<(), KernelError> {
+        Ok(())
+    }
+    /// `None` when the backend keeps no such note.
+    async fn sharing_current(&self) -> Result<Option<bool>, KernelError> {
+        Ok(None)
+    }
     async fn poll_logs(&self, level: LogLevel) -> Result<Vec<LogEntry>, KernelError>;
     async fn claim(&self) -> Result<(), KernelError> {
         Err(KernelError {

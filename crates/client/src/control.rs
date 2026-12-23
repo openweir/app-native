@@ -515,6 +515,25 @@ impl KernelBackend for ControlBackend {
                 .and_then(empty),
         )
     }
+    async fn flush_dns_cache(&self) -> Result<(), KernelError> {
+        idle(
+            self.read(Method::FlushDnsCache(Default::default()))
+                .await
+                .and_then(empty),
+        )
+    }
+    async fn flush_fake_ip(&self) -> Result<(), KernelError> {
+        self.read(Method::FlushFakeIp(Default::default()))
+            .await
+            .and_then(empty)
+            .map_err(|mut error| {
+                // A service nobody claimed runs no tunnel.
+                if error.code == ErrorCode::NotClaimed {
+                    error.code = ErrorCode::NotRunning;
+                }
+                error
+            })
+    }
     async fn poll_logs(&self, level: LogLevel) -> Result<Vec<LogEntry>, KernelError> {
         let mut logs = self.logs.lock().await;
         if logs.level != Some(level) {

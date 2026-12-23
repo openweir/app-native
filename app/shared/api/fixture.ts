@@ -25,7 +25,7 @@ export function createFixture(): Api.OpenWeir {
     includeAllNetworks: false, warpProtocol: "auto", delayTest: "connect",
     urlTestInterval: 600, urlTestTimeout: 3, urlTestTolerance: 50,
     urlTestUrl: "http://www.gstatic.com/generate_204", sortByLatency: true, subscriptionAutoUpdate: false, subscriptionUpdateHours: 6, perAppMode: "off",
-    perAppPackages: [], notifications: true, tunnelSettings: "{}", networkSettings: "{}", desktopSettings: "{}",
+    perAppPackages: [], notifications: true, tunnelSettings: "{}", dnsSettings: "{}", networkSettings: "{}", desktopSettings: "{}",
   });
   const secrets = new Map<string, string>();
   const Settings: Api.Settings = {
@@ -92,6 +92,8 @@ export function createFixture(): Api.OpenWeir {
     async setTun(tun) { await Settings.update({ tun }); },
     async setSystemProxy(systemProxy) { await Settings.update({ systemProxy }); },
     async takeOver() { await Tunnel.connect(); },
+    async flushDnsCache() {},
+    async flushFakeIp() { if (!started()) throw { code: "not_running", message: "the core is not running", retryable: false }; },
     async deactivateExtension() { await Tunnel.disconnect(); },
     async refresh() {},
   };

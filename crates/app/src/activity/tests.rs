@@ -161,6 +161,19 @@ async fn closing_connections_and_the_detail() {
     .unwrap();
 }
 
+#[tokio::test]
+async fn flushing_reaches_the_core_and_a_stopped_one_has_no_answers() {
+    let (_dir, host, app) = fixture().await;
+    app.tunnel.flush_dns_cache().await.unwrap();
+    let refused = app.tunnel.flush_fake_ip().await.unwrap_err();
+    assert_eq!(refused.code(), "not_running");
+    app.tunnel.connect().await.unwrap();
+    app.tunnel.flush_dns_cache().await.unwrap();
+    app.tunnel.flush_fake_ip().await.unwrap();
+    assert_eq!(host.count("flush_dns_cache"), 2);
+    assert_eq!(host.count("flush_fake_ip"), 2);
+}
+
 fn entry(level: LogLevel, message: &str) -> LogEntry {
     LogEntry {
         level,

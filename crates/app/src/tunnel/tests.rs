@@ -21,6 +21,7 @@ pub(crate) struct Host {
     entered: Notify,
     release: Notify,
     refuse: AtomicBool,
+    sharing_current: SyncMutex<Option<bool>>,
 }
 fn error(code: ErrorCode) -> KernelError {
     KernelError {
@@ -111,6 +112,15 @@ impl KernelBackend for Host {
     async fn close(&self) {
         self.inner.close().await
     }
+    async fn set_sharing_current(&self, current: bool) -> Result<(), KernelError> {
+        if let Some(note) = &mut *self.sharing_current.lock().unwrap() {
+            *note = current;
+        }
+        Ok(())
+    }
+    async fn sharing_current(&self) -> Result<Option<bool>, KernelError> {
+        Ok(*self.sharing_current.lock().unwrap())
+    }
     async fn get_info(&self) -> Result<HostInfo, KernelError> {
         self.inner.get_info().await
     }
@@ -188,6 +198,12 @@ impl KernelBackend for Host {
     }
     async fn close_all_connections(&self) -> Result<(), KernelError> {
         self.inner.close_all_connections().await
+    }
+    async fn flush_dns_cache(&self) -> Result<(), KernelError> {
+        self.inner.flush_dns_cache().await
+    }
+    async fn flush_fake_ip(&self) -> Result<(), KernelError> {
+        self.inner.flush_fake_ip().await
     }
     async fn poll_logs(&self, level: LogLevel) -> Result<Vec<LogEntry>, KernelError> {
         self.inner.poll_logs(level).await
@@ -645,6 +661,55 @@ async fn connection_actions_use_live_status_even_after_a_poll() {
         host.inner.get_status().await.unwrap().state,
         RunState::Stopped
     );
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[tokio::test]
+async fn sharing_and_dns_can_be_set_while_another_user_runs_the_tunnel() {
+    let (_dir, host, app) = fixture().await;
+    let save = |tunnel: &str| {
+        app.settings.update(SettingsPatch {
+            allow_lan: Some(true),
+            tunnel_settings: Some(tunnel.into()),
+            dns_settings: Some(r#"{"mode":"redir-host"}"#.into()),
+            ..Default::default()
+        })
+    };
+    host.fail(Some(ErrorCode::OwnedByOtherUser));
+    save(r#"{"proxy":{"user":"ann"}}"#).await.unwrap();
+    app.settings
+        .set_proxy_password(profiles::SHARING_PASSWORD.into(), "first".into())
+        .await
+        .unwrap();
+    let kept = app.settings.settings().borrow().clone();
+    assert!(kept.allow_lan && kept.dns_settings.contains("redir-host"));
+    host.fail(Some(ErrorCode::ServiceUnavailable));
+    assert!(save(r#"{"proxy":{"user":"bob"}}"#).await.is_err());
+    assert_eq!(host.count("reload"), 0);
+}
+
+#[tokio::test]
+async fn a_tunnel_started_without_the_app_is_caught_up_with() {
+    let (_dir, host, app) = fixture().await;
+    let note = |current| *host.sharing_current.lock().unwrap() = Some(current);
+    let caught_up = async |reloads| {
+        let done = async {
+            while *host.sharing_current.lock().unwrap() != Some(true) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        timeout(Duration::from_secs(3), done).await.unwrap();
+        assert_eq!(host.count("reload"), reloads);
+    };
+    app.tunnel.connect().await.unwrap();
+    note(false);
+    let keeper = tokio::spawn(app.tunnel.clone().keep_current());
+    caught_up(1).await;
+    app.set_foreground(false);
+    note(false);
+    app.set_foreground(true);
+    caught_up(2).await;
+    keeper.abort();
 }
 
 #[tokio::test]

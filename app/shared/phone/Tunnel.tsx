@@ -1,8 +1,10 @@
 import { platform, signal, token, untracked, View } from "nsh";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, RadioMark, SwipeRow, Toggle } from "../../ui/Mobile";
 import { feel } from "../../ui/feel";
-import { type OnDemandAction, type OnDemandMode, type OnDemandNetwork, type OnDemandRule, goFingerprints, tunnelStore } from "../state/tunnel";
-import { bilingual } from "../strings/feedback";
+import { type OnDemandAction, type OnDemandMode, type OnDemandNetwork, type OnDemandRule, goFingerprints, loginFrom, loginProblem, sharePortFrom, sharePorts, tunnelStore } from "../state/tunnel";
+import { createDraft } from "../state/draft";
+import { bilingual, say } from "../strings/feedback";
+import { loginStrings } from "../strings/settings";
 import { business } from "../live";
 
 const t = bilingual({
@@ -40,7 +42,7 @@ const t = bilingual({
     libraryDetails: { rustls: "Rustls/TLS 1.3/全部 iOS/内存更低", network: "Network/TLS 1.3/iOS 12 及以上/系统指纹" } as Record<string, string>,
     readSize: "最大读取长度", readSizeNote: "每次从连接读取的最大字节数。数值越大吞吐越高，占用内存也越多。", connection: "连接",
     share: "代理共享",
-    address: "局域网地址", httpPort: "HTTP 端口", socksPort: "SOCKS5 端口", user: "用户名", password: "密码", optional: "可选",
+    address: "局域网地址", portNote: "HTTP 和 SOCKS5 共用这个端口。", outOfRange: (min: number, max: number) => `请输入 ${min} 到 ${max} 之间的整数`, user: "用户名", password: "密码", optional: "可选",
     authNote: "设置后，连接代理需要这组用户名与密码。",
     fastOpen: "TCP 快速打开", fastOpenNote: "握手时就带上数据，减少一次往返；个别网络不支持时会自动退回。",
     timeout: "连接超时", keepAlive: "保持连接间隔", seconds: (value: number) => `${value} 秒`,
@@ -84,7 +86,7 @@ const t = bilingual({
     libraryDetails: { rustls: "Rustls/TLS 1.3/All iOS/Lower memory", network: "Network/TLS 1.3/iOS 12+/System fingerprint" },
     readSize: "Maximum Read Length", readSizeNote: "The most bytes read from a connection at a time. Larger is faster but holds more memory.", connection: "Connection",
     share: "Proxy Sharing",
-    address: "Local Address", httpPort: "HTTP Port", socksPort: "SOCKS5 Port", user: "User", password: "Password", optional: "Optional",
+    address: "Local Address", portNote: "HTTP and SOCKS5 share this port.", outOfRange: (min: number, max: number) => `Enter a whole number from ${min} to ${max}`, user: "User", password: "Password", optional: "Optional",
     authNote: "When set, connecting to the proxy takes this user and password.",
     fastOpen: "TCP Fast Open", fastOpenNote: "Sends data with the handshake, saving a round trip; falls back where a network doesn't allow it.",
     timeout: "Connection Timeout", keepAlive: "Keep-Alive Interval", seconds: (value: number) => `${value} s`,
@@ -209,22 +211,32 @@ export function ProxyPage(props: { back: () => void; bottom: number; choose: (re
 export function ProxySharePage(props: { back: () => void; bottom: number }) {
   const store = tunnelStore;
   const proxy = () => store.value().proxy;
-  const port = (text: string) => Math.max(1, Math.min(65535, Number(text.replace(/\D/g, "")) || 0));
+  const port = createDraft(() => String(proxy().httpPort), text => sharePortFrom(text)?.toString() ?? null, text => store.setProxy({ httpPort: Number(text) }));
+  const user = createDraft(() => proxy().user, text => loginFrom("user", text), text => store.setProxy({ user: text }));
+  const password = createDraft(() => proxy().password, text => loginFrom("password", text), text => store.setProxy({ password: text }));
+  const loginNote = () => {
+    const problem = user.refused() || password.refused() ? "invalid" : store.unreadable() ? "unreadable" : loginProblem(proxy());
+    return problem ? say(loginStrings[problem]) : t.authNote;
+  };
+  function share(on: boolean) {
+    // The switch can be pressed while a field still holds what was typed: the proxy must not open without it.
+    if (on) for (const draft of [port, user, password]) draft.commit();
+    if (!on || !user.refused() && !password.refused()) store.setProxy({ share: on });
+  }
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.share} back={props.back} bottom={props.bottom}>
-      <Group>
-        <Switch title={t.share} on={proxy().share} set={on => store.setProxy({ share: on })} />
+      <Group note={store.refusal("share")}>
+        <Switch title={t.share} on={proxy().share} set={share} />
         <If when={proxy().share && !business()}>
           <Cell title={t.address} value={`192.168.1.23:${proxy().httpPort}`} divider />
         </If>
       </Group>
-      <Group>
-        <FieldCell label={t.httpPort} value={String(proxy().httpPort)} keyboardType="number-pad" onChange={text => store.setProxy({ httpPort: port(text) })} />
-        <FieldCell label={t.socksPort} value={String(proxy().socksPort)} keyboardType="number-pad" divider onChange={text => store.setProxy({ socksPort: port(text) })} />
+      <Group note={port.refused() ? t.outOfRange(...sharePorts) : t.portNote}>
+        <FieldCell label={t.port} value={port.value()} keyboardType="number-pad" onChange={port.change} onCommit={port.commit} />
       </Group>
-      <Group>
-        <FieldCell label={t.user} value={proxy().user} placeholder={t.optional} onChange={text => store.setProxy({ user: text.trim() })} />
-        <FieldCell label={t.password} value={proxy().password} placeholder={t.optional} divider masked onChange={text => store.setProxy({ password: text })} />
+      <Group note={loginNote()}>
+        <FieldCell label={t.user} value={user.value()} placeholder={t.optional} onChange={user.change} onCommit={user.commit} />
+        <FieldCell label={t.password} value={password.value()} placeholder={t.optional} divider masked onChange={password.change} onCommit={password.commit} />
       </Group>
     </CollapsingPage>
   </View>;
@@ -234,9 +246,10 @@ export function FrontProxyPage(props: { back: () => void; bottom: number; choose
   const store = tunnelStore;
   const front = () => store.value().proxy.front;
   const port = (text: string) => Math.max(1, Math.min(65535, Number(text.replace(/\D/g, "")) || 0));
+  const password = createDraft(() => front().password, text => text, text => store.setFront({ password: text }));
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.front} back={props.back} bottom={props.bottom}>
-      <Group>
+      <Group note={store.refusal("front")}>
         <Switch title={t.front} on={front().enabled} set={on => store.setFront({ enabled: on })} />
       </Group>
       <If when={front().enabled}>
@@ -251,7 +264,7 @@ export function FrontProxyPage(props: { back: () => void; bottom: number; choose
         </Group>
         <Group>
           <FieldCell label={t.user} value={front().user} placeholder={t.optional} onChange={text => store.setFront({ user: text.trim() })} />
-          <FieldCell label={t.password} value={front().password} placeholder={t.optional} divider masked onChange={text => store.setFront({ password: text })} />
+          <FieldCell label={t.password} value={password.value()} placeholder={t.optional} divider masked onChange={password.change} onCommit={password.commit} />
         </Group>
       </If>
     </CollapsingPage>

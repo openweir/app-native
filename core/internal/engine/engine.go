@@ -54,6 +54,8 @@ type Engine struct {
 	pins               tunclean.Pins
 	template           *routingtemplate.Source
 	tun                *hostTUN
+	// share is the listener of the port shared with the network that mihomo runs.
+	share *shareListener
 
 	lifecycle sync.RWMutex
 	groupURLs sync.Map

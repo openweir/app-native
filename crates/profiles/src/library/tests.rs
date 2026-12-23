@@ -244,6 +244,13 @@ impl Scene {
         self.reopen_with(self.kernel.clone());
     }
     fn reopen_with(&mut self, backend: Arc<dyn KernelBackend>) {
+        self.reopen_as(backend, self.core().deps.credentials.clone());
+    }
+    fn reopen_as(
+        &mut self,
+        backend: Arc<dyn KernelBackend>,
+        credentials: Arc<dyn CredentialStore>,
+    ) {
         let deps = &self.core().deps;
         self.library = Library::new(LibraryDeps {
             db: deps.db.clone(),
@@ -252,7 +259,7 @@ impl Scene {
             backend,
             fetcher: self.fetch.clone(),
             provider_api: deps.provider_api.clone(),
-            credentials: deps.credentials.clone(),
+            credentials,
             plan_locale: deps.plan_locale.clone(),
         })
         .unwrap();

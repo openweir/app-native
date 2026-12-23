@@ -969,6 +969,54 @@ async fn only_effective_ip_stack_changes_reload_the_tunnel() {
     }
 }
 
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[tokio::test]
+async fn dns_and_sharing_changes_reload_the_tunnel_once() {
+    let scene = Scene::new();
+    scene.import("first").await;
+    scene.app.shared._library.tunnel.start().await.unwrap();
+    let reloads = || {
+        scene
+            .kernel
+            .recorder()
+            .calls()
+            .iter()
+            .filter(|call| *call == "reload")
+            .count()
+    };
+    let user = |name: &str| SettingsPatch {
+        tunnel_settings: Some(format!(
+            r#"{{"proxy":{{"user":"{name}","httpPort":8080}}}}"#
+        )),
+        ..Default::default()
+    };
+    let dns = |document: &str| SettingsPatch {
+        dns_settings: Some(document.into()),
+        ..Default::default()
+    };
+    let lan = |on| SettingsPatch {
+        allow_lan: Some(on),
+        ..Default::default()
+    };
+    for (patch, count) in [
+        (user("ann"), 0),
+        (lan(true), 1),
+        (user("bob"), 2),
+        (user("bob"), 2),
+        (lan(false), 3),
+        (user("ann"), 3),
+        (dns(r#"{"mode":"fake-ip"}"#), 3),
+        (dns(r#"{"overseas":["not a server"]}"#), 3),
+        (dns(r#"{"overseas":["1.1.1.1"]}"#), 4),
+        (dns(r#"{"overseas":["1.1.1.1"]}"#), 4),
+        (dns("{}"), 5),
+    ] {
+        scene.app.settings.update(patch.clone()).await.unwrap();
+        assert_eq!(reloads(), count, "{patch:?}");
+    }
+    assert_eq!(scene.app.shared._settings.current().dns_settings, "{}");
+}
+
 #[cfg(not(target_os = "ios"))]
 #[tokio::test]
 async fn only_effective_transport_changes_reload_the_tunnel() {

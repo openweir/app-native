@@ -86,6 +86,8 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
         .finally(() => overlay.update(current => Object.fromEntries(Object.entries(current).filter(([key]) => !(key in patch)))));
       return snapshot();
     },
+    /** Resolves once the local proxy is closed to the network. */
+    async stopSharing() { await call(() => api.Settings.update({ allowLan: false })); },
     async selectBackup(_legacy: boolean, opened?: string) {
       const picked = opened ? { path: opened, name: opened.split(/[\\/]/).pop() ?? opened } : await pickToPath();
       if (!picked) throw new BusinessError("cancelled");
@@ -178,6 +180,10 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
     snapshot.set(api.saveSettings(patch));
     if (patch.appearance) setColorScheme(patch.appearance);
   }
+  async function stopSharing() {
+    try { await api.stopSharing(); snapshot.set(api.snapshot()); return true; }
+    catch (error) { failed(error); return false; }
+  }
   function savePort() {
     const value = Number(port());
     invalid.set(!/^\d+$/.test(port()) || value < 1 || value > 65535);
@@ -223,7 +229,7 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
     if (replace) return ask("replace", "replaceHint", apply, text("restored"));
     return run(apply, text("restored"));
   }
-  return { phase, load, text, shared, feedback, busy, snapshot, prefs, save, port, invalid, savePort,
+  return { phase, load, text, shared, feedback, busy, snapshot, prefs, save, stopSharing, port, invalid, savePort,
     backups, chosen, mode, select, restore,
     backup: (destination: "file" | "cloud") => run(() => api.createBackup(destination), text("success")),
     session: (active: boolean) => active ? run(() => api.setCloudSession(true)) : ask("signOut", "signedOutHint", () => api.setCloudSession(false)),

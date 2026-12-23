@@ -453,6 +453,7 @@ fn config() -> TunnelConfig {
                 per_app: None,
             },
         },
+        preferences: Default::default(),
     }
 }
 
@@ -691,6 +692,36 @@ async fn service_host_closes_connections() {
     };
     assert_eq!(first.id, "a");
     assert_eq!(second.id, "gone");
+}
+
+#[tokio::test(start_paused = true)]
+async fn service_host_flushes_dns_and_reports_a_stopped_core() {
+    let (host, server) = setup([
+        ok(),
+        ok(),
+        error("not_running"),
+        error("not_claimed"),
+        error("not_claimed"),
+    ]);
+    host.flush_dns_cache().await.unwrap();
+    host.flush_fake_ip().await.unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            host.flush_fake_ip().await.unwrap_err().code,
+            ErrorCode::NotRunning
+        );
+    }
+    host.flush_dns_cache().await.unwrap();
+    assert!(matches!(
+        methods(&server).as_slice(),
+        [
+            Method::FlushDnsCache(_),
+            Method::FlushFakeIp(_),
+            Method::FlushFakeIp(_),
+            Method::FlushFakeIp(_),
+            Method::FlushDnsCache(_)
+        ]
+    ));
 }
 
 #[tokio::test(start_paused = true)]

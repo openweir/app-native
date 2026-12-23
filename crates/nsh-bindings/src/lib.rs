@@ -628,6 +628,7 @@ mirror! {
         per_app_packages: Vec<String>,
         notifications: bool,
         tunnel_settings: String,
+        dns_settings: String,
         network_settings: String,
         desktop_settings: String,
     }
@@ -660,6 +661,7 @@ pub struct SettingsPatch {
     pub per_app_packages: Option<Vec<String>>,
     pub notifications: Option<bool>,
     pub tunnel_settings: Option<String>,
+    pub dns_settings: Option<String>,
     pub network_settings: Option<String>,
     pub desktop_settings: Option<String>,
 }
@@ -881,6 +883,26 @@ impl Tunnel {
             .ok_or("unavailable")?
             .tunnel
             .take_over()
+            .await
+            .map_err(Failure::from)
+    }
+
+    /// Forget the DNS answers the running core has cached.
+    pub async fn flush_dns_cache() -> Result<(), Failure> {
+        live::app()
+            .ok_or("unavailable")?
+            .tunnel
+            .flush_dns_cache()
+            .await
+            .map_err(Failure::from)
+    }
+
+    /// Forget which names the running core's Fake-IP addresses stand for.
+    pub async fn flush_fake_ip() -> Result<(), Failure> {
+        live::app()
+            .ok_or("unavailable")?
+            .tunnel
+            .flush_fake_ip()
             .await
             .map_err(Failure::from)
     }
@@ -1538,6 +1560,9 @@ impl Settings {
     pub async fn secret(key: String) -> Result<Option<String>, Failure> {
         let key = views::secret_key(&key)?;
         run(|host| async move {
+            if key == profiles::SHARING_PASSWORD {
+                return Ok(host.library.tunnel.sharing_password()?);
+            }
             let credentials = host.library.dependencies().credentials.clone();
             Ok(credentials
                 .read(&key)?
@@ -1549,6 +1574,14 @@ impl Settings {
     /// Keep one of the app's own secrets in the platform's credential store, or forget it (empty).
     pub async fn set_secret(key: String, value: String) -> Result<(), Failure> {
         let key = views::secret_key(&key)?;
+        if [profiles::SHARING_PASSWORD, profiles::FRONT_PASSWORD].contains(&key.as_str()) {
+            return live::app()
+                .ok_or("unavailable")?
+                .settings
+                .set_proxy_password(key, value)
+                .await
+                .map_err(Failure::from);
+        }
         run(|host| async move {
             let credentials = host.library.dependencies().credentials.clone();
             if value.is_empty() {
@@ -1558,8 +1591,6 @@ impl Settings {
             }
             if key.starts_with("settings.network.") {
                 host.library.tunnel.refresh_networks().await?;
-            } else if key == "settings.tunnel.front.password" {
-                host.library.tunnel.refresh_front_proxy().await?;
             }
             Ok(())
         })

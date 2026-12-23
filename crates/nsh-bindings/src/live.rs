@@ -537,6 +537,7 @@ pub(super) fn settings_patch(patch: SettingsPatch) -> Result<app::SettingsPatch,
         per_app_packages: patch.per_app_packages,
         notifications: patch.notifications,
         tunnel_settings: patch.tunnel_settings,
+        dns_settings: patch.dns_settings,
         network_settings: patch.network_settings,
         desktop_settings: patch.desktop_settings,
     })
@@ -694,6 +695,7 @@ mod tests {
             per_app_packages: None,
             notifications: Some(false),
             tunnel_settings: Some("{}".into()),
+            dns_settings: Some("{\"mode\":\"redir-host\"}".into()),
             network_settings: None,
             desktop_settings: Some("{\"tray\":false}".into()),
         };

@@ -3,6 +3,7 @@ use client::{
     Capabilities, Connection, DelayTest, ErrorCode, HostInfo, HostStatus, LogEntry, LogLevel, Mode,
     ProxyGroup, Takeover, TrafficSample,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 use store::SettingsPatch;
 
 const REFUSED: &str = "Your subscription has expired\n";
@@ -15,6 +16,7 @@ struct Host {
     reject: SyncMutex<Option<ErrorCode>>,
     started: tokio::sync::Notify,
     maintenance: SyncMutex<Vec<Duration>>,
+    sharing_current: SyncMutex<Option<bool>>,
 }
 
 fn failure(code: ErrorCode) -> KernelError {
@@ -36,6 +38,7 @@ impl Host {
             reject: Default::default(),
             started: Default::default(),
             maintenance: Default::default(),
+            sharing_current: Default::default(),
         });
         scene.reopen_with(host.clone());
         host
@@ -63,6 +66,15 @@ impl KernelBackend for Host {
     async fn deactivate_extension(&self, limit: Duration) -> Result<(), KernelError> {
         self.maintenance.lock().unwrap().push(limit);
         Ok(())
+    }
+    async fn set_sharing_current(&self, current: bool) -> Result<(), KernelError> {
+        if let Some(note) = &mut *self.sharing_current.lock().unwrap() {
+            *note = current;
+        }
+        Ok(())
+    }
+    async fn sharing_current(&self) -> Result<Option<bool>, KernelError> {
+        Ok(*self.sharing_current.lock().unwrap())
     }
     async fn close(&self) {
         self.kernel.close().await;
@@ -893,9 +905,12 @@ async fn tunnel_preferences_follow_user_overrides_and_read_front_credentials_at_
             "port":1081, "username":"alice", "password":"first", "udp":true
         }])
     );
-    core.deps.credentials.write(key, "second").unwrap();
-    tunnel.refresh_front_proxy().await.unwrap();
+    tunnel.set_front_password("second").await.unwrap();
     assert_eq!(patch()["append-proxies"][0]["password"], "second");
+    *host.reject.lock().unwrap() = Some(ErrorCode::ApplyFailed);
+    assert!(tunnel.set_front_password("third").await.is_err());
+    let kept = core.deps.credentials.read(key).unwrap().unwrap();
+    assert_eq!(kept.expose(), "second");
     core.deps.credentials.delete(key).unwrap();
     let document = serde_json::json!({
         "udp":{"blockQuic":false},
@@ -913,4 +928,329 @@ async fn tunnel_preferences_follow_user_overrides_and_read_front_credentials_at_
     assert_eq!(pending["append-proxies"][0]["udp"], false);
     assert!(pending["append-proxies"][0].get("password").is_none());
     assert!(pending.get("prepend-rules").is_none());
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[tokio::test]
+async fn sharing_follows_the_login_and_never_leaves_it_out() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let deps = &scene.core().deps;
+    let tunnel = &scene.library.tunnel;
+    let save = |user: &str| {
+        let document = serde_json::json!({"proxy":{"user":user}}).to_string();
+        deps.settings
+            .update(SettingsPatch {
+                allow_lan: Some(true),
+                tunnel_settings: Some(document),
+                ..Default::default()
+            })
+            .unwrap();
+    };
+    let shared = || {
+        let config = host.config();
+        let patch: serde_json::Value =
+            serde_json::from_str(config.overrides.last().unwrap()).unwrap();
+        (config.options.allow_lan, patch["authentication"].clone())
+    };
+    save("");
+    tunnel.start().await.unwrap();
+    assert_eq!(shared(), (true, serde_json::Value::Null));
+    save("ann");
+    tunnel.refresh_networks().await.unwrap();
+    assert_eq!(shared(), (false, serde_json::Value::Null));
+    tunnel.set_sharing_password("first").await.unwrap();
+    assert_eq!(shared(), (true, serde_json::json!(["ann:first"])));
+    *host.reject.lock().unwrap() = Some(ErrorCode::ApplyFailed);
+    assert_eq!(
+        tunnel
+            .set_sharing_password("second")
+            .await
+            .unwrap_err()
+            .code,
+        ProfileCode::ApplyFailed
+    );
+    let kept = deps.credentials.read(crate::SHARING_PASSWORD).unwrap();
+    assert_eq!(kept.unwrap().expose(), "first");
+    assert_eq!(shared(), (true, serde_json::json!(["ann:first"])));
+    tunnel
+        .apply_preferences(&Settings {
+            allow_lan: false,
+            ..deps.settings.current()
+        })
+        .await
+        .unwrap();
+    assert_eq!(shared(), (false, serde_json::Value::Null));
+}
+
+/// A credential store that a locked phone, or a lost key, keeps from being read.
+#[derive(Default)]
+struct Vault {
+    kept: store::secrets::MemoryCredentials,
+    locked: AtomicBool,
+    may_be_missing: AtomicBool,
+}
+impl store::secrets::CredentialStore for Vault {
+    fn read(
+        &self,
+        key: &str,
+    ) -> Result<Option<store::secrets::Secret>, store::secrets::CredentialError> {
+        if self.locked.load(Ordering::Acquire) {
+            return Err(store::secrets::CredentialError::Unavailable);
+        }
+        self.kept.read(key)
+    }
+    fn write(&self, key: &str, text: &str) -> Result<(), store::secrets::CredentialError> {
+        self.kept.write(key, text)
+    }
+    fn delete(&self, key: &str) -> Result<(), store::secrets::CredentialError> {
+        if self.locked.load(Ordering::Acquire) {
+            return Err(store::secrets::CredentialError::Unavailable);
+        }
+        self.kept.delete(key)
+    }
+    fn may_be_missing(&self) -> bool {
+        self.may_be_missing.load(Ordering::Acquire)
+    }
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+async fn shared_scene() -> (Scene, Arc<Host>, Arc<Vault>) {
+    let (mut scene, host) = setup(RULES, true, false).await;
+    let vault = Arc::new(Vault::default());
+    scene.reopen_as(host.clone(), vault.clone());
+    let tunnel_settings = r#"{"proxy":{"user":"ann"}}"#.to_owned();
+    let deps = &scene.core().deps;
+    deps.settings
+        .update(SettingsPatch {
+            allow_lan: Some(true),
+            tunnel_settings: Some(tunnel_settings),
+            ..Default::default()
+        })
+        .unwrap();
+    deps.credentials
+        .write(crate::SHARING_PASSWORD, "first")
+        .unwrap();
+    (scene, host, vault)
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[tokio::test]
+async fn an_app_opened_onto_a_running_tunnel_gives_it_the_login_once() {
+    let (mut scene, host, vault) = shared_scene().await;
+    scene.library.tunnel.start().await.unwrap();
+    scene.library.tunnel.catch_up().await.unwrap();
+    assert_eq!(scene.reloads(), 0);
+    scene.reopen_as(host.clone(), vault.clone());
+    for _ in 0..2 {
+        scene.library.tunnel.catch_up().await.unwrap();
+        assert_eq!(scene.reloads(), 1);
+    }
+    let open = r#"{"proxy":{"user":""}}"#.to_owned();
+    let deps = &scene.core().deps;
+    deps.settings
+        .update(SettingsPatch {
+            tunnel_settings: Some(open),
+            ..Default::default()
+        })
+        .unwrap();
+    deps.credentials.delete(crate::SHARING_PASSWORD).unwrap();
+    scene.reopen_as(host, vault);
+    scene.library.tunnel.catch_up().await.unwrap();
+    assert_eq!(scene.reloads(), 1);
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[tokio::test]
+async fn a_tunnel_the_system_starts_does_not_keep_the_earlier_sharing() {
+    let (scene, host, vault) = shared_scene().await;
+    let tunnel = &scene.library.tunnel;
+    let current = || host.sharing_current.lock().unwrap().unwrap();
+    *host.sharing_current.lock().unwrap() = Some(false);
+    tunnel.start().await.unwrap();
+    assert!(current());
+    let earlier = host.config();
+    let system_start = async || {
+        host.kernel.start(&earlier).await.unwrap();
+    };
+
+    tunnel.stop().await.unwrap();
+    let off = Settings {
+        allow_lan: false,
+        ..scene.core().deps.settings.current()
+    };
+    tunnel.apply_preferences(&off).await.unwrap();
+    assert!(!current());
+    tunnel.catch_up().await.unwrap();
+    assert_eq!((scene.reloads(), current()), (0, false));
+    scene
+        .core()
+        .deps
+        .settings
+        .update(SettingsPatch {
+            allow_lan: Some(false),
+            ..Default::default()
+        })
+        .unwrap();
+    system_start().await;
+    *host.reject.lock().unwrap() = Some(ErrorCode::ApplyFailed);
+    assert!(tunnel.catch_up().await.is_err());
+    assert!(!current());
+    for _ in 0..2 {
+        tunnel.catch_up().await.unwrap();
+        assert_eq!((scene.reloads(), current()), (1, true));
+    }
+    assert!(!host.config().options.allow_lan);
+
+    let on = Settings {
+        allow_lan: true,
+        ..scene.core().deps.settings.current()
+    };
+    *host.reject.lock().unwrap() = Some(ErrorCode::InboundFailed);
+    assert!(tunnel.apply_preferences(&on).await.is_err());
+    assert!(!current());
+    tunnel.catch_up().await.unwrap();
+    assert_eq!((scene.reloads(), current()), (2, true));
+    assert!(!host.config().options.allow_lan);
+
+    scene
+        .core()
+        .deps
+        .settings
+        .update(SettingsPatch {
+            allow_lan: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    tunnel.stop().await.unwrap();
+    tunnel.set_sharing_password("second").await.unwrap();
+    assert!(!current());
+
+    vault.locked.store(true, Ordering::Release);
+    tunnel.start().await.unwrap();
+    assert!(!current() && !host.config().options.allow_lan);
+    vault.locked.store(false, Ordering::Release);
+    tunnel.catch_up().await.unwrap();
+    assert!(current());
+    let login = host.config().preferences.sharing.unwrap().login.unwrap();
+    assert_eq!(login.password, "second");
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[tokio::test]
+async fn a_password_that_cannot_be_read_can_be_replaced() {
+    let (scene, host, vault) = shared_scene().await;
+    let tunnel = &scene.library.tunnel;
+    vault.locked.store(true, Ordering::Release);
+    tunnel.start().await.unwrap();
+    assert!(!host.config().options.allow_lan);
+    *host.reject.lock().unwrap() = Some(ErrorCode::ApplyFailed);
+    assert!(tunnel.set_sharing_password("second").await.is_err());
+    tunnel.set_sharing_password("third").await.unwrap();
+    vault.locked.store(false, Ordering::Release);
+    let kept = vault.read(crate::SHARING_PASSWORD).unwrap().unwrap();
+    assert_eq!(kept.expose(), "third");
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[tokio::test]
+async fn sharing_opens_once_the_password_can_be_read_again() {
+    let (scene, host, vault) = shared_scene().await;
+    let tunnel = &scene.library.tunnel;
+    vault.locked.store(true, Ordering::Release);
+    tunnel.start().await.unwrap();
+    tunnel.catch_up().await.unwrap();
+    assert_eq!(scene.reloads(), 0);
+    assert!(!host.config().options.allow_lan);
+    vault.locked.store(false, Ordering::Release);
+    for _ in 0..2 {
+        tunnel.catch_up().await.unwrap();
+        assert_eq!(scene.reloads(), 1);
+    }
+    let login = host.config().preferences.sharing.unwrap().login.unwrap();
+    assert_eq!(login.password, "first");
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[tokio::test]
+async fn a_kept_password_is_missed_where_the_keyring_may_be_missing() {
+    let (scene, host, vault) = shared_scene().await;
+    let tunnel = &scene.library.tunnel;
+    let deps = &scene.core().deps;
+    vault.may_be_missing.store(true, Ordering::Release);
+    deps.settings
+        .update(SettingsPatch {
+            tunnel_settings: Some("{}".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let open = async || {
+        tunnel.stop().await.unwrap();
+        tunnel.start().await.unwrap();
+        host.config().options.allow_lan
+    };
+
+    // One password without a user, as an earlier version kept it.
+    assert!(!open().await);
+    vault.locked.store(true, Ordering::Release);
+    assert!(!open().await);
+    assert!(tunnel.sharing_password().is_err());
+    vault.locked.store(false, Ordering::Release);
+    vault.kept.delete(crate::SHARING_PASSWORD).unwrap();
+    assert!(!open().await);
+    assert!(tunnel.sharing_password().is_err());
+    for (password, locked) in [("second", false), ("", false), ("", true)] {
+        vault.kept.delete(crate::SHARING_PASSWORD).unwrap();
+        vault.locked.store(locked, Ordering::Release);
+        *host.reject.lock().unwrap() = Some(ErrorCode::ApplyFailed);
+        assert!(tunnel.set_sharing_password(password).await.is_err());
+        assert!(!open().await, "{password:?} {locked}");
+    }
+    tunnel.set_sharing_password("").await.unwrap();
+    assert!(tunnel.sharing_password().unwrap().is_none());
+    assert!(open().await);
+
+    vault.locked.store(false, Ordering::Release);
+    tunnel.set_sharing_password("second").await.unwrap();
+    vault.locked.store(true, Ordering::Release);
+    assert!(!open().await);
+
+    vault.may_be_missing.store(false, Ordering::Release);
+    assert!(tunnel.set_sharing_password("").await.is_err());
+    assert!(tunnel.sharing_password().is_err());
+}
+
+#[cfg(not(target_os = "ios"))]
+#[tokio::test]
+async fn dns_settings_reach_the_core_at_start_and_reload() {
+    let (scene, host) = setup(RULES, true, false).await;
+    let deps = &scene.core().deps;
+    let dns = || {
+        let config = host.config();
+        let patch: serde_json::Value =
+            serde_json::from_str(config.overrides.last().unwrap()).unwrap();
+        (config.preferences.dns, patch["dns"].clone())
+    };
+    scene.library.tunnel.start().await.unwrap();
+    assert_eq!(
+        dns(),
+        (Default::default(), serde_json::json!({"ipv6":true}))
+    );
+    scene
+        .library
+        .tunnel
+        .apply_preferences(&Settings {
+            dns_settings: r#"{"mode":"redir-host","overseas":["1.1.1.1","bad entry"]}"#.into(),
+            ..deps.settings.current()
+        })
+        .await
+        .unwrap();
+    let (typed, patch) = dns();
+    assert!(typed.real_ip);
+    assert_eq!(typed.overseas, Some(vec!["1.1.1.1".into()]));
+    assert_eq!(
+        patch,
+        serde_json::json!({
+            "ipv6":true, "enhanced-mode":"redir-host", "nameserver":["1.1.1.1"]
+        })
+    );
 }

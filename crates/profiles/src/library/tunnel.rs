@@ -22,9 +22,16 @@ impl Drop for PreparedStart {
 
 impl Core {
     /// Notes that the kernel started or loaded a configuration again.
-    pub(super) fn loaded(&self) {
+    pub(super) async fn loaded(&self, preferences: &client::TunnelPreferences) {
+        *self.given.lock().unwrap() = Some(preferences.withheld);
         self.loads
             .send_modify(|count| *count = count.wrapping_add(1));
+        // A note left as it was closes the proxy at worst.
+        let _ = self
+            .deps
+            .backend
+            .set_sharing_current(!preferences.withheld)
+            .await;
     }
 
     async fn read_stored(
@@ -328,7 +335,7 @@ impl Tunnel {
                 config.options.system_proxy_enabled,
             )
         })?;
-        core.loaded();
+        core.loaded(&config.preferences).await;
         core.state.send_modify(|state| state.report = report);
         Ok(())
     }
@@ -364,9 +371,94 @@ impl Tunnel {
         self.reload(None, Some(settings), None).await
     }
 
-    pub async fn refresh_front_proxy(&self) -> Result<(), ProfileError> {
-        if preferences::front_enabled(&self.core.deps.settings.current().tunnel_settings) {
-            self.reload(None, None, None).await?;
+    /// Gives a running tunnel the front proxy's password, or puts the earlier one back.
+    pub async fn set_front_password(&self, password: &str) -> Result<(), ProfileError> {
+        let credentials = &*self.core.deps.credentials;
+        let keep = |password: &str| {
+            if password.is_empty() {
+                credentials.delete(preferences::FRONT_PASSWORD)
+            } else {
+                credentials.write(preferences::FRONT_PASSWORD, password)
+            }
+        };
+        let earlier = credentials.read(preferences::FRONT_PASSWORD);
+        keep(password)?;
+        if preferences::front_enabled(&self.core.deps.settings.current().tunnel_settings)
+            && let Err(error) = self.reload(None, None, None).await
+        {
+            if let Ok(earlier) = earlier {
+                let _ = keep(earlier.as_ref().map_or("", |secret| secret.expose()));
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// The password of the shared local proxy; an error when one was kept and cannot be read.
+    pub fn sharing_password(&self) -> Result<Option<String>, ProfileError> {
+        let password = self.core.sharing_password()?;
+        Ok(password.map(|password| password.expose().into()))
+    }
+
+    /// Gives a running tunnel the saved login of the shared local proxy, or puts the earlier
+    /// password back.
+    pub async fn set_sharing_password(&self, password: &str) -> Result<(), ProfileError> {
+        let credentials = &*self.core.deps.credentials;
+        let state = store::State(&self.core.deps.db);
+        let keep = |password: &str| {
+            if password.is_empty() {
+                match credentials.delete(sharing::PASSWORD) {
+                    Err(CredentialError::Unavailable) if credentials.may_be_missing() => {}
+                    deleted => deleted?,
+                }
+                state.delete(sharing::PASSWORD_KEPT)?;
+            } else {
+                credentials.write(sharing::PASSWORD, password)?;
+                state.set(sharing::PASSWORD_KEPT, &true)?;
+            }
+            Ok::<_, ProfileError>(())
+        };
+        let requested = sharing::requested(&self.core.deps.settings.current());
+        // One that cannot be read can still be replaced.
+        let earlier = self.core.sharing_password();
+        if requested {
+            self.core.deps.backend.set_sharing_current(false).await?;
+        }
+        keep(password)?;
+        if requested && let Err(error) = self.reload(None, None, None).await {
+            let _ = match earlier {
+                Ok(earlier) => keep(earlier.as_ref().map_or("", |secret| secret.expose())),
+                Err(_) => state
+                    .set(sharing::PASSWORD_KEPT, &true)
+                    .map_err(ProfileError::from),
+            };
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Gives a running tunnel the settings when it may share its proxy in another way: iOS started
+    /// it with what the kernel kept, or an earlier version did, without the login.
+    pub async fn catch_up(&self) -> Result<(), ProfileError> {
+        let core = &self.core;
+        let _guard = core.lock.lock().await;
+        let current = match core.deps.backend.sharing_current().await? {
+            Some(current) => current,
+            None => {
+                let settings = core.deps.settings.current();
+                let given = *core.given.lock().unwrap();
+                match given {
+                    _ if !sharing::requested(&settings) => true,
+                    Some(false) => true,
+                    Some(true) => core.sharing(&settings).is_err(),
+                    None => core
+                        .sharing(&settings)
+                        .is_ok_and(|sharing| sharing.is_some_and(|open| open.login.is_none())),
+                }
+            }
+        };
+        if !current {
+            self.reload_locked(None, None, None).await?;
         }
         Ok(())
     }
@@ -384,9 +476,28 @@ impl Tunnel {
         settings: Option<&Settings>,
         mode: Option<Mode>,
     ) -> Result<(), ProfileError> {
+        let _guard = self.core.lock.lock().await;
+        self.reload_locked(tun, settings, mode).await
+    }
+
+    async fn reload_locked(
+        &self,
+        tun: Option<bool>,
+        settings: Option<&Settings>,
+        mode: Option<Mode>,
+    ) -> Result<(), ProfileError> {
         let core = &self.core;
-        let _guard = core.lock.lock().await;
-        let status = core.deps.backend.get_status().await?;
+        // A change can be refused after the kernel kept it, so a load that went well says it is current.
+        if settings.is_some() {
+            core.deps.backend.set_sharing_current(false).await?;
+        }
+        let status = match core.deps.backend.get_status().await {
+            // The tunnel is another user's: the next start of this user's brings the settings.
+            Err(error) if error.code == ErrorCode::OwnedByOtherUser && tun.is_none() => {
+                return Ok(());
+            }
+            status => status?,
+        };
         if !status.running_or_recovering() {
             return Ok(());
         }
@@ -396,12 +507,12 @@ impl Tunnel {
         if let ConfigSource::Composition(input) = &mut config.source {
             input.url_test = Some(url_test(settings));
         }
-        core.apply_tunnel_settings(&mut config, settings)?;
         config.options = RunOptions {
             mode: mode.unwrap_or(config.options.mode),
             selections: config.options.selections,
             ..run_options(settings)
         };
+        core.apply_tunnel_settings(&mut config, settings)?;
         if status.state == RunState::Running {
             config.options.tun_enabled = status.tun_enabled;
             config.options.system_proxy_enabled = status.system_proxy_enabled;
@@ -416,7 +527,7 @@ impl Tunnel {
                 config.options.system_proxy_enabled,
             )
         })?;
-        core.loaded();
+        core.loaded(&config.preferences).await;
         if matches!(config.source, ConfigSource::Composition(_)) {
             core.state.send_modify(|state| state.report = report);
         }

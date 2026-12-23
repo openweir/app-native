@@ -183,9 +183,7 @@ pub(super) fn migrate(deps: &LibraryDeps) -> Result<(), ProfileError> {
         networks.push(Value::Object(network));
     }
     for (key, secret) in &secrets {
-        deps.credentials.write(key, secret).map_err(|error| {
-            ProfileError::new(ProfileCode::CredentialsUnavailable, error.code())
-        })?;
+        deps.credentials.write(key, secret)?;
     }
     doc["networks"] = Value::Array(networks);
     if !dropped.is_empty() {

@@ -3,11 +3,13 @@ use client::{
     Composition, CompositionSource, ConfigSource, ErrorCode, KernelError, Mode, PerAppProxy,
     PlatformTunnelOptions, RunState, TunStack, TunnelConfig,
 };
+use store::secrets::CredentialError;
 use store::{Plan, ProfileKind, Routing, RoutingPatch};
 use tokio::sync::Mutex;
 
 mod account_ops;
 mod configured_rules;
+mod dns;
 mod imports;
 mod latency;
 mod manual;
@@ -17,12 +19,14 @@ mod nodes;
 mod placing;
 mod preferences;
 mod routing;
+mod sharing;
 #[cfg(test)]
 mod tests;
 mod tunnel;
 mod updates;
 
-pub use preferences::{IpStack, ip_stack, tunnel_preferences_changed};
+pub use preferences::{FRONT_PASSWORD, IpStack, ip_stack, tunnel_preferences_changed};
+pub use sharing::PASSWORD as SHARING_PASSWORD;
 pub use tunnel::GroupKeys;
 
 const INFO_PATTERN: &str = "(?i)剩余|到期|过期|流量|官网|套餐|expire|traffic|website";
@@ -50,6 +54,12 @@ impl From<KernelError> for ProfileError {
             message: error.message,
             args: error.args,
         }
+    }
+}
+
+impl From<CredentialError> for ProfileError {
+    fn from(error: CredentialError) -> Self {
+        Self::new(ProfileCode::CredentialsUnavailable, error.code())
     }
 }
 
@@ -102,6 +112,8 @@ pub(super) struct Core {
     node_exits: watch::Sender<Arc<regions::Exits>>,
     fetched: watch::Sender<u64>,
     loads: watch::Sender<u64>,
+    /// Set once this process gave the kernel its configuration: whether sharing was withheld from it.
+    given: std::sync::Mutex<Option<bool>>,
     profile_changes: std::sync::Mutex<Vec<tokio::sync::mpsc::UnboundedSender<ProfileList>>>,
     deps: LibraryDeps,
     lock: Arc<Mutex<updates::RefreshState>>,
@@ -141,6 +153,7 @@ impl Library {
             node_exits: watch::Sender::new(Arc::new(node_exits)),
             fetched: watch::Sender::new(0),
             loads: watch::Sender::new(0),
+            given: Default::default(),
             profile_changes: Default::default(),
             deps,
             lock: Arc::new(Mutex::new(refresh)),
@@ -229,6 +242,7 @@ impl Core {
             source,
             overrides,
             options: run_options(&self.deps.settings.current()),
+            preferences: Default::default(),
         })
     }
 
@@ -399,7 +413,7 @@ impl Core {
             config.options.system_proxy_enabled = status.system_proxy_enabled;
         }
         let report = self.deps.backend.reload(config).await?;
-        self.loaded();
+        self.loaded(&config.preferences).await;
         if matches!(config.source, ConfigSource::Composition(_)) {
             self.state.send_modify(|state| state.report = report);
         }

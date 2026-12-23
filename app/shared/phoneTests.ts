@@ -61,6 +61,33 @@ export function phoneTests(platform: "ios" | "android") {
     expect(app.shows("text:发现新版本")).toBe(false);
   });
 
+  if (platform === "android") test("代理共享 opens with the login in the fields, and not with one it refuses", async () => {
+    const app = await launch("zh-CN", { tab: 5 });
+    await app.clock!.runFor(300);
+    await app.press("text:代理 >> nth=0");
+    await app.clock!.runFor(500);
+    await app.press("text:代理共享 >> nth=1");
+    await app.clock!.runFor(500);
+    const toggle = "role:switch >> nth=0";
+    const shared = () => app.accessibility(toggle)?.checked === "true";
+    expect(shared()).toBe(false);
+    await app.type("label:用户名", "a:b");
+    await app.press(toggle);
+    await app.clock!.runFor(500);
+    expect(shared()).toBe(false);
+    expect(app.texts()).toContain("用户名不能含冒号，两项都不能超过 255 字节");
+    await app.clear("label:用户名");
+    await app.type("label:用户名", "ann");
+    await app.press(toggle);
+    await app.clock!.runFor(500);
+    expect(shared()).toBe(true);
+    expect(app.texts()).toContain("用户名和密码要一起填，补全前不共享");
+    await app.type("label:密码", "secret");
+    await app.setLifecycle("background");
+    await app.setLifecycle("active");
+    expect(app.texts()).toContain("设置后，连接代理需要这组用户名与密码。");
+  });
+
   test("globe pushes nodes; back and a global node return to the same home", async () => {
     const app = await launch();
     await app.press(`id:nodes`);

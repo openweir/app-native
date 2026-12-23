@@ -3,6 +3,7 @@ package admission
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"slices"
@@ -15,6 +16,9 @@ import (
 )
 
 const loopback = "127.0.0.1"
+
+// ShareListener names the inbound of the port shared with the network when that is not the mixed port.
+const ShareListener = "openweir-share"
 
 var systemListenerTypes = map[string]bool{"tun": true, "redir": true, "tproxy": true}
 
@@ -124,6 +128,17 @@ func setMixedPort(doc map[string]any, options RunOptions) {
 	if options.MixedPort != 0 {
 		doc["mixed-port"] = int(options.MixedPort)
 	}
+}
+
+func openSharePort(doc map[string]any, port int) {
+	if port < 1 || port > math.MaxUint16 || port == doc["mixed-port"] {
+		return
+	}
+	doc["bind-address"] = loopback
+	listeners, _ := doc["listeners"].([]any)
+	doc["listeners"] = append(listeners, map[string]any{
+		"name": ShareListener, "type": "mixed", "listen": "0.0.0.0", "port": port, "udp": true,
+	})
 }
 
 func dropSystemListeners(doc map[string]any) error {

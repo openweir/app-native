@@ -231,7 +231,8 @@ pub struct Tunnel {
 }
 
 pub use library::{
-    GroupKeys, IpStack, ip_stack, run_options, saved_mode, tunnel_preferences_changed,
+    FRONT_PASSWORD, GroupKeys, IpStack, SHARING_PASSWORD, ip_stack, run_options, saved_mode,
+    tunnel_preferences_changed,
 };
 
 pub mod subscription;

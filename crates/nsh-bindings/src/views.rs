@@ -168,6 +168,7 @@ impl From<&app::SettingsView> for SettingsView {
             per_app_packages: value.per_app_packages.clone(),
             notifications: value.notifications,
             tunnel_settings: value.tunnel_settings.clone(),
+            dns_settings: value.dns_settings.clone(),
             network_settings: value.network_settings.clone(),
             desktop_settings: value.desktop_settings.clone(),
         }

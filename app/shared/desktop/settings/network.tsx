@@ -1,10 +1,11 @@
 import { signal, untracked } from "nsh";
 import { Menu } from "nsh/desktop";
-import { ActionRow, Button, Field, FieldRow, FormDialog, Page, RadioList, Row, Section, SelectRow, SwitchRow, TextField, type Option } from "../../../ui/Desktop";
+import { ActionRow, Button, Field, FieldRow, FormDialog, Label, Page, RadioList, Row, Section, SelectRow, SwitchRow, TextField, type Option } from "../../../ui/Desktop";
 import { NumberRow } from "../../../ui/DesktopForm";
 import { confirmAction } from "../../../ui/Feedback";
-import { dnsStore, validEntry, type DnsList, type DnsMode } from "../../state/dns";
+import { dnsStore, entryFrom, type DnsList, type DnsMode } from "../../state/dns";
 import { latencyLimits, latencyStore, validTestUrl, type LatencyMethod } from "../../state/latency";
+import { createDraft } from "../../state/draft";
 import { goFingerprint, goFingerprints, tunnelDefaults, tunnelStore } from "../../state/tunnel";
 import { common, say } from "../../strings/feedback";
 import type { DesktopApp } from "../app";
@@ -71,8 +72,9 @@ export function DnsPage(props: { app: DesktopApp }) {
   const problem = () => {
     const edit = editing();
     if (!edit || !tried()) return undefined;
-    if (!validEntry(edit.list, draft())) return t.invalid[edit.list === "bootstrap" ? "bootstrap" : edit.list === "filter" ? "filter" : "server"];
-    if (value()[edit.list].some((entry, index) => entry === draft().trim() && index !== edit.index)) return t.duplicate;
+    const text = entryFrom(edit.list, draft());
+    if (text === null) return t.invalid[edit.list === "bootstrap" ? "bootstrap" : edit.list === "filter" ? "filter" : "server"];
+    if (value()[edit.list].some((entry, index) => entry === text && index !== edit.index)) return t.duplicate;
     return undefined;
   };
   function edit(list: DnsList, index: number | null) {
@@ -107,12 +109,15 @@ export function DnsPage(props: { app: DesktopApp }) {
     tunnelStore.set({ fakeIpRange: tunnelDefaults.fakeIpRange });
     range.set(tunnelDefaults.fakeIpRange);
   }
-  function flush(what: "cache" | "fake-ip") {
-    if (what === "cache") dnsStore.flushCache(); else dnsStore.flushFakeIp();
-    s.feedback.show({ message: what === "cache" ? t.clearedCache : t.clearedFakeIp });
+  async function flush(what: "cache" | "fake-ip") {
+    try {
+      await dnsStore.flush(what);
+      s.feedback.show({ message: what === "cache" ? t.clearedCache : t.clearedFakeIp });
+    } catch (error) { s.feedback.show({ message: (error as Error).message, error: true }); }
   }
   return <Page title="DNS" parents={crumbs(props.app)} id="settings-dns-page"
     actions={<Button id="settings-dns-defaults" label={t.restoreDefaults} disabled={isDefault()} onPress={() => void restore()} />}>
+    <If when={dnsStore.refusal()}><Label tone="destructive">{dnsStore.refusal()!}</Label></If>
     <Section title={t.mode}>
       <RadioList label={t.mode} value={value().mode} onChange={(mode: DnsMode) => dnsStore.setMode(mode)}
         options={(["fake-ip", "redir-host"] as const).map(mode => ({ value: mode, label: t.modes[mode], note: t.modeDetails[mode] }))} />
@@ -132,8 +137,8 @@ export function DnsPage(props: { app: DesktopApp }) {
       </Section>
     }</Each>
     <Section title={t.maintenance}>
-      <ActionRow title={t.flushCache} label={t.clearShort} onPress={() => flush("cache")} />
-      <If when={fakeIp()}><ActionRow title={t.flushFakeIp} label={t.clearShort} onPress={() => flush("fake-ip")} /></If>
+      <ActionRow title={t.flushCache} label={t.clearShort} onPress={() => void flush("cache")} />
+      <If when={fakeIp()}><ActionRow title={t.flushFakeIp} label={t.clearShort} onPress={() => void flush("fake-ip")} /></If>
     </Section>
     <FormDialog id="settings-dns-entry" open={!!editing()} onClose={() => editing.set(null)} cancel={say(common.cancel)}
       title={editing() ? (editing()!.index === null ? t.addTo(t.lists[editing()!.list]) : t.lists[editing()!.list]) : ""}
@@ -196,6 +201,7 @@ export function UdpPage(props: { app: DesktopApp }) {
 export function FrontProxyPage(props: { app: DesktopApp }) {
   const front = () => tunnelStore.value().proxy.front;
   const port = signal<number | null>(untracked(() => tunnelStore.value().proxy.front.port));
+  const password = createDraft(() => front().password, text => text, text => tunnelStore.setFront({ password: text }));
   const tried = signal(false);
   const valid = () => port() !== null && port()! >= 1 && port()! <= 65535;
   function savePort() {
@@ -204,7 +210,7 @@ export function FrontProxyPage(props: { app: DesktopApp }) {
   }
   return <Page title={t.front} parents={crumbs(props.app)} id="settings-front-page">
     <Section>
-      <SwitchRow id="settings-front-enable" title={t.front} checked={front().enabled} onChange={enabled => tunnelStore.setFront({ enabled })} />
+      <SwitchRow id="settings-front-enable" title={t.front} subtitle={tunnelStore.refusal("front")} subtitleTone="destructive" checked={front().enabled} onChange={enabled => tunnelStore.setFront({ enabled })} />
     </Section>
     <If when={front().enabled}>
       <Section>
@@ -216,8 +222,8 @@ export function FrontProxyPage(props: { app: DesktopApp }) {
       </Section>
       <Section>
         <FieldRow title={t.user} value={front().user} placeholder={t.optional} onChange={user => tunnelStore.setFront({ user: user.trim() })} />
-        <SecretRow title={t.password} value={front().password} placeholder={t.optional} show={t.showPassword} hide={t.hidePassword}
-          onChange={password => tunnelStore.setFront({ password })} />
+        <SecretRow title={t.password} value={password.value()} placeholder={t.optional} show={t.showPassword} hide={t.hidePassword}
+          onChange={password.change} onCommit={password.commit} />
       </Section>
     </If>
   </Page>;

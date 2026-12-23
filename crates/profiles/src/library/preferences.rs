@@ -1,5 +1,8 @@
 use super::*;
+use client::TunnelPreferences;
 use serde_json::{Value, json};
+
+pub const FRONT_PASSWORD: &str = "settings.tunnel.front.password";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum IpStack {
@@ -22,8 +25,10 @@ pub fn ip_stack(document: &str) -> IpStack {
     stack(&serde_json::from_str(document).unwrap_or_default())
 }
 
-pub fn tunnel_preferences_changed(before: &str, after: &str) -> bool {
-    before != after && patch(before) != patch(after)
+pub fn tunnel_preferences_changed(before: &Settings, after: &Settings) -> bool {
+    patch(&before.tunnel_settings) != patch(&after.tunnel_settings)
+        || dns::preferences(&before.dns_settings) != dns::preferences(&after.dns_settings)
+        || sharing::changed(before, after)
 }
 
 pub(super) fn front_enabled(document: &str) -> bool {
@@ -180,15 +185,23 @@ impl Core {
     ) -> Result<(), ProfileError> {
         let mut patch = patch(&settings.tunnel_settings);
         if patch.get("openweir-front-proxy").is_some()
-            && let Some(password) = self
-                .deps
-                .credentials
-                .read("settings.tunnel.front.password")
-                .map_err(|error| {
-                    ProfileError::new(ProfileCode::CredentialsUnavailable, error.code())
-                })?
+            && let Some(password) = self.deps.credentials.read(FRONT_PASSWORD)?
         {
             patch["append-proxies"][0]["password"] = json!(password.expose());
+        }
+        let sharing = self.sharing(settings);
+        config.preferences = TunnelPreferences {
+            withheld: sharing.is_err(),
+            sharing: sharing.unwrap_or_default(),
+            dns: dns::preferences(&settings.dns_settings),
+        };
+        config.options.allow_lan = config.preferences.sharing.is_some();
+        // Vega takes both as values and reads neither from an override.
+        if !cfg!(target_os = "ios") {
+            dns::apply(&mut patch, &config.preferences.dns);
+            if let Some(sharing) = &config.preferences.sharing {
+                sharing::apply(&mut patch, sharing, cfg!(target_os = "android"));
+            }
         }
         config.overrides.push(patch.to_string());
         Ok(())

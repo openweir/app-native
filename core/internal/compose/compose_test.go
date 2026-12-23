@@ -481,19 +481,40 @@ func TestSniffFor(t *testing.T) {
 	if got := overrides(config); !slices.Equal(got, []any{true, true, false}) {
 		t.Fatalf("the base section's sniffing = %v", got)
 	}
-	SniffFor(config, false)
-	if got := overrides(config); !slices.Equal(got, []any{true, true, false}) {
-		t.Fatalf("without the TUN = %v", got)
-	}
-	SniffFor(config, true)
-	if got := overrides(config); !slices.Equal(got, []any{false, false, false}) {
-		t.Fatalf("under the TUN = %v", got)
-	}
-	config = composeOK(t, `{"version": 1}`).Config
-	config["dns"].(map[string]any)["enhanced-mode"] = "redir-host"
-	SniffFor(config, true)
-	if got := overrides(config); !slices.Equal(got, []any{true, true, false}) {
-		t.Fatalf("under the TUN without fake-ip = %v", got)
+	names, addresses := []any{true, true, false}, []any{false, false, false}
+	redirHost, fakeIP := `{"dns": {"enhanced-mode": "redir-host"}}`, `{"dns": {"enhanced-mode": "fake-ip"}}`
+	for _, run := range []struct {
+		name      string
+		base      string
+		tun       bool
+		overrides []string
+		want      []any
+	}{
+		{"without the TUN", "fake-ip", false, nil, names},
+		{"under the TUN", "fake-ip", true, nil, addresses},
+		{"under the TUN without fake-ip", "redir-host", true, nil, names},
+		{"an override to redir-host", "fake-ip", true, []string{redirHost}, names},
+		{"an override to fake-ip", "redir-host", true, []string{fakeIP}, addresses},
+		{"an override to fake-ip without the TUN", "redir-host", false, []string{fakeIP}, names},
+		{"the last override wins", "fake-ip", true, []string{redirHost, fakeIP}, addresses},
+		{"an override of the servers only", "fake-ip", true, []string{`{"dns": {"nameserver": ["1.1.1.1"]}}`}, addresses},
+		{"an override that turns DNS off", "fake-ip", true, []string{`{"dns": {"enable": false}}`}, addresses},
+	} {
+		config := composeOK(t, `{"version": 1}`).Config
+		config["dns"].(map[string]any)["enhanced-mode"] = run.base
+		var sources [][]byte
+		for _, source := range run.overrides {
+			sources = append(sources, []byte(source))
+		}
+		if err := SniffFor(config, sources, run.tun); err != nil {
+			t.Fatalf("%s: %v", run.name, err)
+		}
+		if got := overrides(config); !slices.Equal(got, run.want) {
+			t.Errorf("%s: override-destination = %v, want %v", run.name, got, run.want)
+		}
+		if mode := config["dns"].(map[string]any)["enhanced-mode"]; mode != run.base {
+			t.Errorf("%s: the overrides were applied: enhanced-mode = %v", run.name, mode)
+		}
 	}
 }
 

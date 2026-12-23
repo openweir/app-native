@@ -5,7 +5,6 @@ use client::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use store::secrets::CredentialError;
 
 const ACCOUNT: &str = "exits.warp.account";
 /// Kept from asking the service to give the account another key until its answer is saved: the
@@ -109,10 +108,6 @@ fn via(plan: &Plan, name: &str) -> String {
     }
 }
 
-fn credentials(error: CredentialError) -> ProfileError {
-    ProfileError::new(ProfileCode::CredentialsUnavailable, error.code())
-}
-
 fn selected(servers: &[VpnGateServer], countries: &[String], count: usize) -> Vec<VpnGateServer> {
     servers
         .iter()
@@ -131,8 +126,7 @@ impl Core {
     fn account(&self) -> Result<Option<WarpAccount>, ProfileError> {
         self.deps
             .credentials
-            .read(ACCOUNT)
-            .map_err(credentials)?
+            .read(ACCOUNT)?
             .map(|secret| {
                 serde_json::from_str(secret.expose()).map_err(|_| {
                     ProfileError::new(
@@ -191,7 +185,7 @@ impl Core {
                 self.deps
                     .credentials
                     .read(&format!("settings.network.{}.secret", item.id))
-                    .map_err(credentials)
+                    .map_err(ProfileError::from)
                     .map(|value| {
                         value
                             .map(|value| value.expose().to_owned())
@@ -283,7 +277,7 @@ impl Tunnel {
         if !reset
             && let Some(account) = &old
             && account.protocol == wanted
-            && vault.read(REKEYING).map_err(credentials)?.is_none()
+            && vault.read(REKEYING)?.is_none()
         {
             return Ok((account.device_id.clone(), account.registered_at_unix_ms));
         }
@@ -291,16 +285,14 @@ impl Tunnel {
         let backend = core.deps.backend.exits().ok_or_else(exits_unavailable)?;
         let group = core.running_group(via, warp_via)?;
         if old.is_some() {
-            vault.write(REKEYING, "1").map_err(credentials)?;
+            vault.write(REKEYING, "1")?;
         }
         let account = backend.register_warp(&group, wanted, old.as_ref()).await?;
-        vault
-            .write(
-                ACCOUNT,
-                &serde_json::to_string(&account).expect("serializable WARP account"),
-            )
-            .map_err(credentials)?;
-        vault.delete(REKEYING).map_err(credentials)?;
+        vault.write(
+            ACCOUNT,
+            &serde_json::to_string(&account).expect("serializable WARP account"),
+        )?;
+        vault.delete(REKEYING)?;
         Ok((account.device_id, account.registered_at_unix_ms))
     }
 
@@ -308,8 +300,8 @@ impl Tunnel {
         let _guard = self.core.exits.registration.lock().await;
         self.core.exits.servers.write().unwrap().clear();
         let vault = &self.core.deps.credentials;
-        vault.delete(REKEYING).map_err(credentials)?;
-        vault.delete(ACCOUNT).map_err(credentials)
+        vault.delete(REKEYING)?;
+        vault.delete(ACCOUNT).map_err(ProfileError::from)
     }
 
     pub async fn list_vpn_gate(

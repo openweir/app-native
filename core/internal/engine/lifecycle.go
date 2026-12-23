@@ -52,7 +52,9 @@ func (e *Engine) applyRuntime(admitted *admittedConfig, selections map[string]st
 		general.IPv6 = false
 		runtimeConfig.General = &general
 	}
+	e.prepareShare(admitted.cfg)
 	hub.ApplyConfig(&runtimeConfig)
+	e.settleShare(admitted.cfg)
 	names, ids := composedGroups(admitted.report)
 	e.mu.Lock()
 	e.groupIDs = ids
@@ -164,7 +166,7 @@ func (e *Engine) Start(profile admission.Profile) (*controlpb.CompositionReport,
 		return nil, err
 	}
 	cfg := admitted.cfg
-	if err := probePorts(cfg); err != nil {
+	if err := e.probePorts(cfg); err != nil {
 		e.setState(controlpb.RunState_RUN_STATE_FAILED, err)
 		return nil, fmt.Errorf("%w: %w", ErrApplyFailed, err)
 	}
@@ -174,7 +176,7 @@ func (e *Engine) Start(profile admission.Profile) (*controlpb.CompositionReport,
 	}
 	e.setState(controlpb.RunState_RUN_STATE_STARTING, nil)
 	e.apply(admitted)
-	if err := checkApplied(cfg); err != nil {
+	if err := e.checkApplied(cfg); err != nil {
 		e.teardown()
 		e.setState(controlpb.RunState_RUN_STATE_FAILED, err)
 		return nil, fmt.Errorf("%w: %w", ErrApplyFailed, err)
@@ -197,14 +199,14 @@ func (e *Engine) Reload(profile admission.Profile) (*controlpb.CompositionReport
 		return nil, err
 	}
 	cfg := admitted.cfg
-	if err := probePorts(cfg); err != nil {
+	if err := e.probePorts(cfg); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrApplyFailed, err)
 	}
 	if err := e.prepareTUN(cfg); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrApplyFailed, err)
 	}
 	e.apply(admitted)
-	if err := checkApplied(cfg); err != nil {
+	if err := e.checkApplied(cfg); err != nil {
 		e.mu.Lock()
 		e.lastError = err
 		e.mu.Unlock()
@@ -237,6 +239,8 @@ type inboundPort struct {
 	name       string
 	want, have int
 	udp        bool
+	address    string
+	recreate   func(port int, tunnel C.Tunnel)
 }
 
 type InboundError struct {
@@ -257,21 +261,31 @@ func (p inboundPort) unopened(err error) error {
 	return &InboundError{Missing: []string{fmt.Sprintf("%s %d", p.name, p.want)}, Err: err}
 }
 
-func inboundPorts(cfg *config.Config) []inboundPort {
+func (e *Engine) inboundPorts(cfg *config.Config) []inboundPort {
 	general := cfg.General
 	ports := listener.GetPorts()
-	return []inboundPort{
-		{"port", general.Port, ports.Port, false},
-		{"socks-port", general.SocksPort, ports.SocksPort, true},
-		{"mixed-port", general.MixedPort, ports.MixedPort, true},
-		{"redir-port", general.RedirPort, ports.RedirPort, false},
-		{"tproxy-port", general.TProxyPort, ports.TProxyPort, false},
+	inbounds := []inboundPort{
+		{name: "port", want: general.Port, have: ports.Port, recreate: listener.ReCreateHTTP},
+		{name: "socks-port", want: general.SocksPort, have: ports.SocksPort, udp: true, recreate: listener.ReCreateSocks},
+		{name: "mixed-port", want: general.MixedPort, have: ports.MixedPort, udp: true, recreate: listener.ReCreateMixed},
+		{name: "redir-port", want: general.RedirPort, have: ports.RedirPort, recreate: listener.ReCreateRedir},
+		{name: "tproxy-port", want: general.TProxyPort, have: ports.TProxyPort, recreate: listener.ReCreateTProxy},
 	}
+	for i := range inbounds {
+		inbounds[i].address = inboundAddress(general.BindAddress, inbounds[i].want, general.AllowLan)
+	}
+	share := inboundPort{name: "openweir-share-port", udp: true}
+	if e.share != nil {
+		share.have = listenerPort(e.share)
+	}
+	if wanted := cfg.Listeners[admission.ShareListener]; wanted != nil {
+		share.want, share.address = listenerPort(wanted), wanted.RawAddress()
+	}
+	return append(inbounds, share)
 }
 
-func probePorts(cfg *config.Config) error {
-	general := cfg.General
-	ports := inboundPorts(cfg)
+func (e *Engine) probePorts(cfg *config.Config) error {
+	ports := e.inboundPorts(cfg)
 	open := make(map[int]bool, len(ports))
 	for _, port := range ports {
 		open[port.have] = true
@@ -280,14 +294,13 @@ func probePorts(cfg *config.Config) error {
 		if port.want == 0 || open[port.want] {
 			continue
 		}
-		address := inboundAddress(general.BindAddress, port.want, general.AllowLan)
-		tcp, err := net.Listen("tcp", address)
+		tcp, err := net.Listen("tcp", port.address)
 		if err != nil {
 			return port.unopened(err)
 		}
 		tcp.Close()
 		if port.udp {
-			udp, err := net.ListenPacket("udp", address)
+			udp, err := net.ListenPacket("udp", port.address)
 			if err != nil {
 				return port.unopened(err)
 			}
@@ -307,10 +320,10 @@ func inboundAddress(bindAddress string, port int, allowLAN bool) string {
 	return net.JoinHostPort(bindAddress, strconv.Itoa(port))
 }
 
-func checkApplied(cfg *config.Config) error {
+func (e *Engine) checkApplied(cfg *config.Config) error {
 	general := cfg.General
 	var missing []string
-	for _, port := range inboundPorts(cfg) {
+	for _, port := range e.inboundPorts(cfg) {
 		if port.want != 0 && port.want != port.have {
 			missing = append(missing, fmt.Sprintf("%s %d", port.name, port.want))
 		}
@@ -343,6 +356,7 @@ func (e *Engine) teardown() {
 	ruleProviders := tunnel.RuleProviders()
 	executor.Shutdown()
 	closeInbounds()
+	e.share = nil
 	if idle, err := idleConfig(); err != nil {
 		log.Errorln("[engine] idle configuration: %s", err)
 	} else {

@@ -42,6 +42,10 @@ pub trait CredentialStore: Send + Sync {
     fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError>;
     fn write(&self, key: &str, s: &str) -> Result<(), CredentialError>;
     fn delete(&self, key: &str) -> Result<(), CredentialError>;
+    /// Whether a device can have no keyring at all; one that stays locked then looks empty.
+    fn may_be_missing(&self) -> bool {
+        false
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]

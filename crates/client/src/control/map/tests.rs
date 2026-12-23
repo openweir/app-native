@@ -172,6 +172,7 @@ fn config_sources_options_and_overrides() {
                 per_app: Some(PerAppProxy::Include(vec!["app".into()])),
             },
         },
+        preferences: Default::default(),
     };
     let validation = pb::ValidateRequest::from(&config);
     assert_eq!(validation.overrides, config.overrides);

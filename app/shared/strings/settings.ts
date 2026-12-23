@@ -56,3 +56,11 @@ const noteTitles: Record<string, readonly [string, string]> = {
   "Performance Improvements": ["性能改进", "Performance Improvements"], "Reverts": ["撤销的改动", "Reverts"],
 };
 export const noteTitle = (title: string) => noteTitles[title] ?? [title, title] as const;
+
+/** Why the shared local proxy stays closed. */
+export const loginStrings = {
+  incomplete: ["用户名和密码要一起填，补全前不共享", "Fill in both the user and the password; nothing is shared until then"],
+  invalid: ["用户名不能含冒号，两项都不能超过 255 字节", "No colon in the user, and at most 255 bytes in each"],
+  unreadable: ["读不到已保存的密码，重新填写前不共享", "The saved password can't be read; nothing is shared until you enter it again"],
+  forget: ["清除", "Clear"],
+} as const;

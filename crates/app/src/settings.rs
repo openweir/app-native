@@ -81,6 +81,7 @@ fn view(
         per_app_packages: current.per_app_packages.clone(),
         notifications: current.notifications,
         tunnel_settings: current.tunnel_settings.clone(),
+        dns_settings: current.dns_settings.clone(),
         network_settings: current.network_settings.clone(),
         desktop_settings: current.desktop_settings.clone(),
     }
@@ -181,6 +182,24 @@ impl SettingsService {
             .await
     }
 
+    /// The password of the shared or the front proxy, in turn with `update`, which saves the rest.
+    pub async fn set_proxy_password(&self, key: String, password: String) -> Result<(), AppError> {
+        let service = self.clone();
+        self.tunnel
+            ._shared
+            .run(async move {
+                let _guard = service.writer.lock().await;
+                let tunnel = &service.tunnel._shared._library.tunnel;
+                if key == profiles::FRONT_PASSWORD {
+                    tunnel.set_front_password(&password).await?;
+                } else {
+                    tunnel.set_sharing_password(&password).await?;
+                }
+                Ok(())
+            })
+            .await
+    }
+
     async fn apply(&self, mut patch: SettingsPatch) -> Result<(), AppError> {
         let shared = &self.tunnel._shared;
         let current = shared._settings.current();
@@ -222,10 +241,13 @@ impl SettingsService {
         })?;
         candidate.mixed_port = patch.mixed_port.unwrap_or(current.mixed_port);
         candidate.allow_lan = patch.allow_lan.unwrap_or(current.allow_lan);
-        if let Some(document) = &patch.tunnel_settings
-            && profiles::tunnel_preferences_changed(&current.tunnel_settings, document)
-        {
-            candidate.tunnel_settings.clone_from(document);
+        let preferred = candidate.patched(store::SettingsPatch {
+            tunnel_settings: patch.tunnel_settings.clone(),
+            dns_settings: patch.dns_settings.clone(),
+            ..Default::default()
+        })?;
+        if profiles::tunnel_preferences_changed(&candidate, &preferred) {
+            candidate = preferred;
         }
         if let Some(stack) = patch.tun_stack {
             candidate.tun_stack = stack.stored();
@@ -275,6 +297,7 @@ impl SettingsService {
             per_app_packages: patch.per_app_packages,
             notifications: patch.notifications,
             tunnel_settings: patch.tunnel_settings,
+            dns_settings: patch.dns_settings,
             network_settings: patch.network_settings,
             desktop_settings: patch.desktop_settings,
             ..Default::default()

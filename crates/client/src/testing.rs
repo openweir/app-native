@@ -792,6 +792,8 @@ pub enum Op {
     PollConnections,
     CloseConnection,
     CloseAllConnections,
+    FlushDnsCache,
+    FlushFakeIp,
     PollLogs,
     RuleSetSizes,
     Claim,
@@ -823,6 +825,8 @@ impl Op {
             Self::PollConnections => "poll_connections",
             Self::CloseConnection => "close_connection",
             Self::CloseAllConnections => "close_all_connections",
+            Self::FlushDnsCache => "flush_dns_cache",
+            Self::FlushFakeIp => "flush_fake_ip",
             Self::PollLogs => "poll_logs",
             Self::RuleSetSizes => "rule_set_sizes",
             Self::Claim => "claim",
@@ -1353,6 +1357,12 @@ impl KernelBackend for FakeKernel {
         state.require_running()?;
         state.connections.clear();
         Ok(())
+    }
+    async fn flush_dns_cache(&self) -> Result<()> {
+        self.operation(Op::FlushDnsCache)?.require_running()
+    }
+    async fn flush_fake_ip(&self) -> Result<()> {
+        self.operation(Op::FlushFakeIp)?.require_running()
     }
     async fn poll_logs(&self, level: LogLevel) -> Result<Vec<LogEntry>> {
         let mut state = self.operation(Op::PollLogs)?;

@@ -1,5 +1,5 @@
 import { feel } from "../../ui/feel";
-import { Clipboard, effect, host, platform, signal, Text, token, untracked, View } from "nsh";
+import { cleanup, Clipboard, effect, host, platform, signal, Text, token, untracked, View } from "nsh";
 import { Glyph, Mark } from "../../ui/Controls";
 import { Feedback } from "../../ui/Feedback";
 import { Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group, IconTile, Toggle, RadioMark, PageFoot } from "../../ui/Mobile";
@@ -297,6 +297,7 @@ export function UrlTestPage(props: { back: () => void; bottom: number }) {
 
 export function ResetPage(props: { state: SettingsState; back: () => void; bottom: number }) {
   const asking = signal<"settings" | "all" | null>(null);
+  const refused = signal(false);
   function resetSettings() {
     tunnelStore.reset();
     dnsStore.reset();
@@ -309,15 +310,25 @@ export function ResetPage(props: { state: SettingsState; back: () => void; botto
     chooseLanguage("system");
   }
   function eraseAll() {
-    resetSettings();
     for (const row of subscriptionStore.listSubscriptions()) subscriptionStore.remove(row.id);
     for (const account of accountStore.listAccounts()) accountStore.signOut(account.provider.host);
     planStore.erase();
     networkStore.erase();
   }
+  let left = false;
+  cleanup(() => { left = true; });
+  async function reset(all: boolean) {
+    asking.set(null);
+    refused.set(false);
+    // The login goes only once nothing is shared with it.
+    if (!await tunnelStore.stopSharing()) { refused.set(true); return; }
+    resetSettings();
+    if (all) eraseAll();
+    if (!left) props.back();
+  }
   return <View class="flex-1 bg-background">
     <CollapsingPage title={more.reset} back={props.back} bottom={props.bottom}>
-      <Group note={more.resetSettingsNote}>
+      <Group note={refused() && tunnelStore.refusal("share") || more.resetSettingsNote}>
         <Cell title={more.resetSettings} accent onPress={() => asking.set("settings")} />
       </Group>
       <Group note={more.eraseAllNote}>
@@ -326,10 +337,10 @@ export function ResetPage(props: { state: SettingsState; back: () => void; botto
     </CollapsingPage>
     <ConfirmSheet open={asking() === "settings"} title={more.resetSettingsTitle} message={more.resetSettingsNote} icon={glyphs.refresh}
       confirm={more.resetConfirm} cancel={t.cancel} onClose={() => asking.set(null)}
-      onConfirm={() => { asking.set(null); resetSettings(); props.back(); }} />
+      onConfirm={() => void reset(false)} />
     <ConfirmSheet open={asking() === "all"} title={more.eraseAllTitle} message={more.eraseAllNote} icon={glyphs.trash} destructive
       confirm={more.eraseConfirm} cancel={t.cancel} onClose={() => asking.set(null)}
-      onConfirm={() => { asking.set(null); eraseAll(); props.back(); }} />
+      onConfirm={() => void reset(true)} />
   </View>;
 }
 

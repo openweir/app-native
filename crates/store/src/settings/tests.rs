@@ -62,7 +62,7 @@ fn persisted(store: &SettingsStore) -> Settings {
 #[test]
 fn every_setting_has_a_scope() {
     let scopes: BTreeMap<_, _> = Settings::SCOPES.iter().copied().collect();
-    assert_eq!(scopes.len(), 26);
+    assert_eq!(scopes.len(), 27);
     for key in [
         "language",
         "appearance",
@@ -88,6 +88,7 @@ fn every_setting_has_a_scope() {
         "per_app_packages",
         "notifications",
         "tunnel_settings",
+        "dns_settings",
         "network_settings",
         "desktop_settings",
     ] {
@@ -234,6 +235,7 @@ fn update_refuses_invalid_values() {
     reject!(per_app_packages, vec![" ".into()]);
     reject!(tunnel_settings, "[]".into());
     reject!(tunnel_settings, "{".into());
+    reject!(dns_settings, "[]".into());
     reject!(network_settings, "\"text\"".into());
     reject!(
         network_settings,
@@ -431,6 +433,7 @@ fn documents_are_kept_as_written_and_survive_reopening() {
     store
         .update(SettingsPatch {
             tunnel_settings: Some(tunnel.into()),
+            dns_settings: Some(r#"{"mode":"redir-host"}"#.into()),
             network_settings: Some(networks.into()),
             desktop_settings: Some(r#"{"tray":false,"frequency":"weekly"}"#.into()),
             ..Default::default()
@@ -438,6 +441,7 @@ fn documents_are_kept_as_written_and_survive_reopening() {
         .unwrap();
     let reopened = persisted(&store);
     assert_eq!(reopened.tunnel_settings, tunnel);
+    assert_eq!(reopened.dns_settings, r#"{"mode":"redir-host"}"#);
     assert_eq!(reopened.network_settings, networks);
     assert_eq!(
         reopened.desktop_settings,

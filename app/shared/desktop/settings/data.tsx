@@ -81,7 +81,11 @@ export function ResetPage(props: { app: DesktopApp }) {
     const all = kind === "all";
     if (!await confirmAction(language(props.app), all ? t.eraseAllTitle : t.resetSettingsTitle, all ? t.eraseAllNote : t.resetSettingsNote,
       all ? t.eraseConfirm : t.resetConfirm2, all)) return;
+    // The rest can be refused in part: the login goes only once nothing is shared with it.
+    if (!await s.stopSharing()) return;
+    const unreadable = tunnelStore.unreadable();
     resetSettings();
+    if (unreadable) void tunnelStore.forgetPassword();
     if (all) {
       for (const row of subscriptionStore.listSubscriptions()) subscriptionStore.remove(row.id);
       for (const account of accountStore.listAccounts()) accountStore.signOut(account.provider.host);

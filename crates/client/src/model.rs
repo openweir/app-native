@@ -147,6 +147,45 @@ pub struct TunnelConfig {
     pub source: ConfigSource,
     pub overrides: Vec<String>,
     pub options: RunOptions,
+    pub preferences: TunnelPreferences,
+}
+
+/// What a kernel other than the Go core takes as values; the Go core gets the same as an override.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TunnelPreferences {
+    pub sharing: Option<ProxySharing>,
+    /// The login could not be read, so nothing is shared for now.
+    pub withheld: bool,
+    pub dns: DnsPreferences,
+}
+
+/// The local proxy, open to the network.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProxySharing {
+    pub port: u16,
+    pub login: Option<ProxyLogin>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct ProxyLogin {
+    pub username: String,
+    pub password: String,
+}
+impl std::fmt::Debug for ProxyLogin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("[REDACTED]")
+    }
+}
+
+/// The DNS settings that differ from the kernel's own.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DnsPreferences {
+    pub real_ip: bool,
+    pub overseas: Option<Vec<String>>,
+    pub domestic: Option<Vec<String>>,
+    pub nodes: Option<Vec<String>>,
+    pub bootstrap: Option<Vec<String>>,
+    pub filter: Option<Vec<String>>,
 }
 
 #[derive(Clone)]

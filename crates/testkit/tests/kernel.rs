@@ -26,6 +26,7 @@ fn config(source: ConfigSource) -> TunnelConfig {
                 per_app: None,
             },
         },
+        preferences: Default::default(),
     }
 }
 

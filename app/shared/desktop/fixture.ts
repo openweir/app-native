@@ -16,6 +16,9 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   let refuseIpv4 = params.refuseIpv4Once === true;
   let tunnelRefusals = typeof params.tunnelRefusals === "number" ? params.tunnelRefusals : 0;
   const readOnly = params.nodesReadOnly === true;
+  // "port" refuses another port, "lan" refuses to close the proxy, "password" can't read the one it keeps.
+  const shared = params.shared as "port" | "lan" | "password" | undefined;
+  let unreadable = shared === "password";
   const mesh = (): MeshNetwork[] => !running() ? [] : signedIn()
     ? [{ name: "家里", id: "home", kind: "Tailscale", state: "online", loginUrl: "", addresses: ["100.101.102.103"], peerCount: 3, nodeId: "", networkName: "", error: "" }]
     : [{ name: "家里", id: "home", kind: "Tailscale", state: "needsLogin", loginUrl: "https://login.example.org/a", addresses: [], peerCount: 0, nodeId: "", networkName: "", error: "" }];
@@ -52,7 +55,19 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
     },
     Settings: {
       ...base.Settings,
+      async secret(key) {
+        if (unreadable && key === "tunnel.proxy.password") throw { code: "credentials_unavailable", message: "no keyring", retryable: false };
+        return base.Settings.secret(key);
+      },
+      async setSecret(key, value) {
+        if (key === "tunnel.proxy.password") unreadable = false;
+        await base.Settings.setSecret(key, value);
+      },
       async update(patch) {
+        if (shared === "port" && patch.mixedPort != null || shared === "lan" && patch.allowLan === false) {
+          await new Promise(resolve => setTimeout(resolve, Number(params.lanDelay ?? 0)));
+          throw { code: "inbound_failed", message: "port taken", retryable: true };
+        }
         if (tunnelRefusals > 0 && patch.tunnelSettings != null) {
           tunnelRefusals--;
           throw { code: "unavailable", message: "tunnel unavailable", retryable: true };
@@ -78,6 +93,10 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   };
   if (params.networks === true || params.droppedMesh === true) await base.Settings.update({ networkSettings: JSON.stringify({
     networks: [{ id: "network-1", kind: "tailscale", name: "家里", enabled: true }], ...params.droppedMesh === true && { dropped: [{ kind: "tailscale", name: "备用" }] } }) });
+  if (shared) {
+    await base.Settings.update({ allowLan: true, tunnelSettings: JSON.stringify({ proxy: { user: "ann" } }) });
+    await base.Settings.setSecret("tunnel.proxy.password", "secret");
+  }
   if (params.regionGroups === true) withRegionGroups(api);
   if (params.globalAuto === true) await withGlobalAuto(api);
   if (params.nestedAuto === true) await withNestedAuto(api);

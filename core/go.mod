@@ -181,4 +181,4 @@ require (
 	golang.org/x/tools v0.50.0 // indirect
 )
 
-replace github.com/metacubex/mihomo => github.com/openweir/mihomo v1.19.34-0.20261220042059-66cf388e1aef
+replace github.com/metacubex/mihomo => github.com/openweir/mihomo v1.19.34-0.20261223123312-19bbdc95c378

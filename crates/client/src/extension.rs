@@ -828,6 +828,12 @@ impl KernelBackend for ExtensionBackend {
         self.empty(Method::CloseAllConnections(Default::default()))
             .await
     }
+    async fn flush_dns_cache(&self) -> Result<(), KernelError> {
+        self.empty(Method::FlushDnsCache(Default::default())).await
+    }
+    async fn flush_fake_ip(&self) -> Result<(), KernelError> {
+        self.empty(Method::FlushFakeIp(Default::default())).await
+    }
     async fn poll_logs(&self, level: LogLevel) -> Result<Vec<LogEntry>, KernelError> {
         let session = self.native.current();
         let mut topic = session.logs.lock().await;
@@ -1088,6 +1094,7 @@ mod tests {
                     per_app: None,
                 },
             },
+            preferences: Default::default(),
         }
     }
 

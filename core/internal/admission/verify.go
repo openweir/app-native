@@ -19,6 +19,10 @@ func Verify(cfg *config.Config, prepared *Prepared) error {
 	if err := verify(cfg, prepared.Host, prepared.Options); err != nil {
 		return invalidConfig(err)
 	}
+	logins, _ := prepared.Document["authentication"].([]any)
+	if prepared.Options.AllowLAN && len(logins) != 0 && len(cfg.Users) == 0 {
+		return invalidConfig(errors.New("authentication has no entry of the form user:password"))
+	}
 	return nil
 }
 

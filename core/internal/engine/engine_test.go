@@ -571,7 +571,7 @@ func TestCheckAppliedNamesWhatDidNotOpen(t *testing.T) {
 	cfg.General.MixedPort = porttest.Free(t)
 	cfg.General.Tun.Enable = true
 	var inbound *InboundError
-	if err := checkApplied(cfg); !errors.As(err, &inbound) {
+	if err := (&Engine{}).checkApplied(cfg); !errors.As(err, &inbound) {
 		t.Fatalf("checkApplied = %v", err)
 	}
 	want := []string{fmt.Sprintf("mixed-port %d", cfg.General.MixedPort), "TUN"}

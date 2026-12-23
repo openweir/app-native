@@ -36,14 +36,17 @@ const saving = new Set<Promise<void>>();
 /** Resolves once the changes made so far are saved and the running configuration has them. */
 export const settingsSaved = () => Promise.all(saving);
 
-export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "desktopSettings", current: () => unknown, restore: (stored: Record<string, unknown>) => void) {
+export function keepInSettings(field: "tunnelSettings" | "dnsSettings" | "networkSettings" | "desktopSettings", current: () => unknown,
+  restore: (stored: Record<string, unknown>, refused?: unknown) => void) {
   let saved: string | null = null;
+  let kept = "";
+  let turn = 0;
   let pending = 0;
   let reverting = false;
   effect(() => {
     const text = business() ? preferences()?.[field] : undefined;
     if (text === undefined || pending > 0 || text === saved) return;
-    saved = text;
+    saved = kept = text;
     let stored: unknown;
     try { stored = JSON.parse(text); } catch { return; }
     if (stored && typeof stored === "object" && !Array.isArray(stored)) untracked(() => restore(stored as Record<string, unknown>));
@@ -52,19 +55,19 @@ export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "de
     const text = JSON.stringify(current());
     const api = business();
     if (!api || saved === null || reverting || text === saved) return;
-    const before = saved;
     saved = text;
     pending++;
+    const mine = ++turn;
     const write: Promise<void> = api.Settings.update({ [field]: text })
-      .catch(error => {
+      .then(() => { kept = text; }, error => {
         console.error(`${field}: ${codeOf(error)}`);
-        if (saved !== text) return;
-        saved = before;
+        if (mine !== turn) return;
+        saved = kept;
         let stored: unknown;
-        try { stored = JSON.parse(before); } catch { return; }
+        try { stored = JSON.parse(kept); } catch { return; }
         if (!stored || typeof stored !== "object" || Array.isArray(stored)) return;
         reverting = true;
-        try { untracked(() => restore(stored as Record<string, unknown>)); }
+        try { untracked(() => restore(stored as Record<string, unknown>, error)); }
         finally { reverting = false; }
         saved = untracked(() => JSON.stringify(current()));
       })
@@ -73,28 +76,41 @@ export function keepInSettings(field: "tunnelSettings" | "networkSettings" | "de
   });
 }
 
-export function secretKeeper(current: () => Record<string, string>) {
+export function secretKeeper(current: () => Record<string, string>, revert?: (key: string, value: string, error: unknown) => void) {
   let saved: Record<string, string> | null = null;
+  const kept = new Map<string, string>();
+  const turns = new Map<string, number>();
   const tracked = signal(0);
   effect(() => {
     tracked();
     const now = current();
     const api = business();
     if (!api || saved === null) return;
-    const write = (key: string, value: string) => void api.Settings.setSecret(key, value).catch(error => console.error(`secret ${key}: ${codeOf(error)}`));
+    const write = (key: string, value: string) => {
+      const mine = (turns.get(key) ?? 0) + 1;
+      turns.set(key, mine);
+      void api.Settings.setSecret(key, value).then(() => { kept.set(key, value); }, error => {
+        console.error(`secret ${key}: ${codeOf(error)}`);
+        if (!revert || !saved || turns.get(key) !== mine) return;
+        const before = kept.get(key) ?? "";
+        saved[key] = before;
+        revert(key, before, error);
+      });
+    };
     for (const [key, value] of Object.entries(now)) if ((saved[key] ?? "") !== value) write(key, value);
     for (const key of Object.keys(saved)) if (!(key in now) && saved[key]) write(key, "");
     saved = { ...now };
   });
   return {
-    async read(keys: string[]): Promise<Record<string, string | null>> {
+    async read(keys: string[], unreadable?: (key: string) => void): Promise<Record<string, string | null>> {
       const api = business();
       if (!api) return Object.fromEntries(keys.map(key => [key, null]));
-      const values = await Promise.all(keys.map(key => api.Settings.secret(key).catch(() => null)));
+      const values = await Promise.all(keys.map(key => api.Settings.secret(key).catch(() => { unreadable?.(key); return null; })));
       return Object.fromEntries(keys.map((key, index) => [key, values[index]]));
     },
-    track(kept: Record<string, string | null>) {
-      saved = Object.fromEntries(Object.entries(kept).map(([key, value]) => [key, value ?? ""]));
+    track(values: Record<string, string | null>) {
+      saved = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value ?? ""]));
+      for (const [key, value] of Object.entries(saved)) kept.set(key, value);
       tracked.update(count => count + 1);
     },
   };

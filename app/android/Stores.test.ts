@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import { createPerApp } from "../shared/state/apps";
-import { createTunnel, tunnelDefaults, tunnelFrom } from "../shared/state/tunnel";
+import { createDns, dnsDefaults, dnsFrom, entryFrom } from "../shared/state/dns";
+import { createTunnel, loginProblem, tunnelDefaults, tunnelFrom, validLogin } from "../shared/state/tunnel";
 
 test("without a host, VPN permission uses the preview transition", async () => {
   const tunnel = createTunnel();
@@ -69,4 +70,58 @@ test("without a host, sample apps respect the system filter and reset", () => {
   expect(store.mode()).toBe("all");
   expect(store.picked().length).toBe(0);
   expect(store.system()).toBe(false);
+});
+
+test("a DNS server is saved in the one form both kernels take, or refused", () => {
+  for (const [text, saved] of [
+    [" 1.1.1.1 ", "1.1.1.1"], ["8.8.8.8:53", "udp://8.8.8.8:53"], ["2400:3200::1", "2400:3200::1"], ["::FFFF:1.2.3.4", "::ffff:1.2.3.4"],
+    ["[2400:3200::1]", "2400:3200::1"], ["[2400:3200::1]:5353", "udp://[2400:3200::1]:5353"], ["TCP://[::1]", "tcp://[::1]"],
+    ["TLS://DNS.Google:0853", "tls://dns.google:853"],
+    ["HTTPS://DNS.Google/Dns-Query/%20a", "https://dns.google/Dns-Query/%20a"], ["https://1.1.1.1", "https://1.1.1.1/dns-query"],
+    ["https://dns.google/", "https://dns.google/dns-query"], ["::1.2.3.4", "::1.2.3.4"],
+  ]) expect(entryFrom("overseas", text)).toBe(saved);
+  for (const text of ["", "dns.google", "999.1.1.1", "01.1.1.1", "dead:beef", "::1::", ":::", ":::1.2.3.4", "1:::1.2.3.4", "1:2:3:4:5:6:7:8::", "1.2.3.4::", "[::1", "2001:db8::1]", "1.1.1.1:0",
+    "1.1.1.1:70000", "udp://dns.google", "udp://2001:db8::1", "tls://1.1.1.1/x", "tls://1.1.1.1:853:1", "tls://-a.example", "tls://inv!lid", "http://dns.google/dns-query",
+    "https://", "https://[::1]/dns-query", "https://dns.google/%zz", "https://dns.google/a b", "https://dns.google/dns-query#x", "https://dns.google/dns-query?x=1", "https://dns.google?x=1", "https://dns.google/%2F", "https://me:pw@dns.google/x", "h3://dns.google/x"])
+    expect(entryFrom("nodes", text)).toBe(null);
+  expect(entryFrom("bootstrap", "[2400:3200::1]")).toBe("2400:3200::1");
+  for (const text of ["8.8.8.8:53", "dns.google", "tls://1.1.1.1"]) expect(entryFrom("bootstrap", text)).toBe(null);
+  expect(entryFrom("filter", "+.Example.com")).toBe("+.example.com");
+  expect(entryFrom("filter", "geosite:geolocation-!cn")).toBe("geosite:geolocation-!cn");
+  for (const text of [".lan", "a..b", "a.+.b", "+", "*foo.com", "foo.com.", "geosite:!cn", "geosite:cn@ads"]) expect(entryFrom("filter", text)).toBe(null);
+});
+
+test("every built-in DNS entry is already in its saved form", () => {
+  for (const list of ["overseas", "domestic", "nodes", "bootstrap", "filter"] as const)
+    expect(dnsDefaults[list].map(entry => entryFrom(list, entry))).toEqual(dnsDefaults[list]);
+});
+
+test("a kept DNS document of the wrong shape keeps the defaults where it is wrong", () => {
+  expect(dnsFrom({})).toEqual(dnsDefaults);
+  expect(dnsFrom({ mode: "smart", overseas: "1.1.1.1", domestic: [], nodes: ["bad"], filter: [1] })).toEqual(dnsDefaults);
+  expect(dnsFrom({ mode: "redir-host", overseas: ["bad", "1.1.1.1"], filter: [] })).toEqual({ ...dnsDefaults, mode: "redir-host", overseas: ["1.1.1.1"], filter: [] });
+});
+
+test("the DNS store takes only usable entries and knows its defaults again", () => {
+  const store = createDns();
+  store.put("overseas", 0, "not a server");
+  expect(store.isDefault()).toBe(true);
+  store.put("overseas", 0, "9.9.9.9:53");
+  expect(store.value().overseas[0]).toBe("udp://9.9.9.9:53");
+  expect(store.isDefault()).toBe(false);
+  store.put("overseas", 0, dnsDefaults.overseas[0]);
+  expect(store.isDefault()).toBe(true);
+});
+
+test("the sharing port and login are usable or not shared", () => {
+  expect(tunnelFrom({ proxy: { httpPort: 8899, socksPort: 7891 } }).proxy).toEqual({ ...tunnelDefaults.proxy, httpPort: 8899 });
+  for (const httpPort of [80, 65536, 8080.5, "8899"]) expect(tunnelFrom({ proxy: { httpPort } }).proxy.httpPort).toBe(7890);
+  expect(loginProblem({ user: "", password: "" })).toBe(null);
+  expect(loginProblem({ user: "ann", password: "p:w" })).toBe(null);
+  expect(loginProblem({ user: "ann", password: "" })).toBe("incomplete");
+  expect(loginProblem({ user: "", password: "pw" })).toBe("incomplete");
+  expect(loginProblem({ user: "a:b", password: "pw" })).toBe("invalid");
+  expect(validLogin("password", "密".repeat(85))).toBe(true);
+  expect(validLogin("password", "密".repeat(86))).toBe(false);
+  expect(validLogin("password", "a\u0085")).toBe(false);
 });

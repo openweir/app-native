@@ -89,10 +89,13 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 		return nil, invalidConfig(err)
 	}
 	if composed != nil || base {
-		compose.SniffFor(doc, host.Tun == TunFD || host.Tun == TunOwned && profile.Options.TUN)
+		tun := host.Tun == TunFD || host.Tun == TunOwned && profile.Options.TUN
+		if err := compose.SniffFor(doc, profile.Overrides, tun); err != nil {
+			return nil, invalidConfig(err)
+		}
 	}
 	for _, key := range []string{"openweir-tfo", "openweir-client-fingerprint", "openweir-front-proxy",
-		"openweir-custom-fake-ip", "openweir-udp-rules", "openweir-reject-unsupported-udp"} {
+		"openweir-custom-fake-ip", "openweir-udp-rules", "openweir-reject-unsupported-udp", "openweir-share-port"} {
 		delete(doc, key)
 	}
 	if err := compose.ApplyOverrides(doc, profile.Overrides); err != nil {
@@ -105,9 +108,11 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 	udpRules, _ := doc["openweir-udp-rules"].(int)
 	rejectUDP, _ := doc["openweir-reject-unsupported-udp"].(bool)
 	customFakeIP, _ := doc["openweir-custom-fake-ip"].(bool)
+	sharePort, _ := doc["openweir-share-port"].(int)
 	delete(doc, "openweir-udp-rules")
 	delete(doc, "openweir-reject-unsupported-udp")
 	delete(doc, "openweir-custom-fake-ip")
+	delete(doc, "openweir-share-port")
 	rawVersion, _ := doc["openweir-ip-version"].(string)
 	delete(doc, "openweir-ip-version")
 	var version C.DNSPrefer
@@ -143,6 +148,9 @@ func Prepare(profile Profile, host Host) (*Prepared, error) {
 	}
 	if err != nil {
 		return nil, invalidConfig(err)
+	}
+	if options.AllowLAN {
+		openSharePort(doc, sharePort)
 	}
 	restricted, err := enforceSecurity(doc)
 	if err != nil {

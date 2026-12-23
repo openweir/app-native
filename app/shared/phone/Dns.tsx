@@ -1,6 +1,6 @@
-import { signal, untracked, View } from "nsh";
+import { cleanup, signal, untracked, View } from "nsh";
 import { BarAction, Cell, type Choice, CollapsingPage, ConfirmSheet, FieldCell, glyphs, Group } from "../../ui/Mobile";
-import { dnsStore, type DnsList, validEntry } from "../state/dns";
+import { dnsStore, type DnsList, entryFrom, vegaDns } from "../state/dns";
 import { bilingual } from "../strings/feedback";
 
 const t = bilingual({
@@ -18,7 +18,7 @@ const t = bilingual({
     add: "添加", entry: { overseas: "服务器", domestic: "服务器", nodes: "服务器", bootstrap: "IP 地址", filter: "域名" } as Record<string, string>,
     placeholder: { overseas: "https://dns.example/dns-query", domestic: "https://dns.example/dns-query", nodes: "https://dns.example/dns-query",
       bootstrap: "223.5.5.5", filter: "+.example.com" } as Record<string, string>,
-    done: "完成", remove: "删除", cancel: "取消", removeTitle: "删除这一项？", invalid: { server: "填 https://、tls://、quic:// 开头的地址或 IP", bootstrap: "只能填 IP 地址", filter: "填域名，可用 + 和 *" } as Record<string, string>,
+    done: "完成", remove: "删除", cancel: "取消", removeTitle: "删除这一项？", invalid: { server: "填 https://、tls://、quic:// 开头的地址或 IP", serverVega: "填 https://、tls:// 开头的地址或 IP", bootstrap: "只能填 IP 地址", filter: "填域名，可用 + 和 *" } as Record<string, string>,
     maintenance: "维护", flushCache: "清除 DNS 缓存", flushFakeIp: "清除 Fake-IP 记录", cleared: "已清除",
     reset: "恢复默认", resetTitle: "恢复默认 DNS？", resetNote: "模式与所有列表回到内置的设置。",
   },
@@ -36,7 +36,7 @@ const t = bilingual({
     add: "Add", entry: { overseas: "Server", domestic: "Server", nodes: "Server", bootstrap: "IP Address", filter: "Domain" },
     placeholder: { overseas: "https://dns.example/dns-query", domestic: "https://dns.example/dns-query", nodes: "https://dns.example/dns-query",
       bootstrap: "223.5.5.5", filter: "+.example.com" },
-    done: "Done", remove: "Delete", cancel: "Cancel", removeTitle: "Delete this entry?", invalid: { server: "Use an https://, tls:// or quic:// address, or an IP", bootstrap: "IP addresses only", filter: "A domain; + and * allowed" },
+    done: "Done", remove: "Delete", cancel: "Cancel", removeTitle: "Delete this entry?", invalid: { server: "Use an https://, tls:// or quic:// address, or an IP", serverVega: "Use an https:// or tls:// address, or an IP", bootstrap: "IP addresses only", filter: "A domain; + and * allowed" },
     maintenance: "Maintenance", flushCache: "Clear DNS Cache", flushFakeIp: "Clear Fake-IP Records", cleared: "Cleared",
     reset: "Restore Defaults", resetTitle: "Restore the default DNS?", resetNote: "The mode and every list go back to the built-in settings.",
   },
@@ -49,6 +49,20 @@ export function DnsPage(props: { back: () => void; bottom: number; choose: (requ
   const store = dnsStore;
   const value = () => store.value();
   const resetting = signal(false);
+  const cleared = signal<"" | "cache" | "fake-ip">("");
+  const failed = signal("");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => clearTimeout(timer));
+  async function flush(what: "cache" | "fake-ip") {
+    failed.set("");
+    cleared.set("");
+    clearTimeout(timer);
+    try {
+      await store.flush(what);
+      cleared.set(what);
+      timer = setTimeout(() => cleared.set(""), 2000);
+    } catch (error) { failed.set((error as Error).message); }
+  }
   const List = (list: DnsList) => <Group title={t.lists[list]} note={list === "bootstrap" || list === "filter" ? t.notes[list] : undefined}>
     <Each of={value()[list]}>{(entry, index) =>
       <Cell title={entry()} chevron divider={index() > 0} onPress={() => props.edit(list, index())} />
@@ -57,7 +71,7 @@ export function DnsPage(props: { back: () => void; bottom: number; choose: (requ
   </Group>;
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.title} back={props.back} bottom={props.bottom}>
-      <Group>
+      <Group note={store.refusal()}>
         <Cell title={t.mode} value={t.modes[value().mode]} chevron field onPress={() => props.choose({
           title: t.mode, value: () => value().mode,
           options: (["fake-ip", "redir-host"] as const).map(id => ({ id, label: t.modes[id], detail: t.modeDetails[id] })),
@@ -66,10 +80,10 @@ export function DnsPage(props: { back: () => void; bottom: number; choose: (requ
       </Group>
       {lists.map(List)}
       <If when={value().mode === "fake-ip"}>{List("filter")}</If>
-      <Group title={t.maintenance}>
-        <Cell title={t.flushCache} accent value={store.flushed() === "cache" ? t.cleared : undefined} onPress={store.flushCache} />
-        <If when={value().mode === "fake-ip"}>
-          <Cell title={t.flushFakeIp} accent divider value={store.flushed() === "fake-ip" ? t.cleared : undefined} onPress={store.flushFakeIp} />
+      <Group title={t.maintenance} note={failed() || undefined}>
+        <Cell title={t.flushCache} accent value={cleared() === "cache" ? t.cleared : undefined} onPress={() => void flush("cache")} />
+        <If when={value().mode === "fake-ip" && !vegaDns}>
+          <Cell title={t.flushFakeIp} accent divider value={cleared() === "fake-ip" ? t.cleared : undefined} onPress={() => void flush("fake-ip")} />
         </If>
       </Group>
       <Group>
@@ -87,9 +101,9 @@ export function DnsEntryPage(props: { list: DnsList; index: number | null; back:
   const existing = props.index !== null;
   const draft = signal(untracked(() => existing ? store.value()[props.list][props.index!] ?? "" : ""));
   const removing = signal(false);
-  const valid = () => validEntry(props.list, draft());
+  const valid = () => entryFrom(props.list, draft()) !== null;
   const problem = () => draft().trim() && !valid()
-    ? t.invalid[props.list === "bootstrap" ? "bootstrap" : props.list === "filter" ? "filter" : "server"] : undefined;
+    ? t.invalid[props.list === "bootstrap" ? "bootstrap" : props.list === "filter" ? "filter" : vegaDns ? "serverVega" : "server"] : undefined;
   const removable = () => existing && (!keepsOne(props.list) || store.value()[props.list].length > 1);
   function save() {
     if (!valid()) return;

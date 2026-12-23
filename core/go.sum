@@ -220,8 +220,8 @@ github.com/openweir/cronet-go v0.0.0-20261120115440-78366bd1e919 h1:PwSDVmJVhlk3
 github.com/openweir/cronet-go v0.0.0-20261120115440-78366bd1e919/go.mod h1:YXrL2qNQ+z0HdhVgNhvkwSGXDX2W+Etv+V2OlIRWApg=
 github.com/openweir/cronet-go/all v0.0.0-20261120115440-78366bd1e919 h1:WJDQqStuOMQ5ZGXpqE55YdmQBqpiZoDDzrmek1kIK/o=
 github.com/openweir/cronet-go/all v0.0.0-20261120115440-78366bd1e919/go.mod h1:4BrLeQjQbVfkwfjNJwZWJsciTS0ao1e0hujf9N/UFSE=
-github.com/openweir/mihomo v1.19.34-0.20261220042059-66cf388e1aef h1:QDrD5aiPXJKTeU3vQx+nSQaCK+SsHTn6RNBp5O7FyQk=
-github.com/openweir/mihomo v1.19.34-0.20261220042059-66cf388e1aef/go.mod h1:f7xlYa2AaganS6NPQa6AZRZhuwpm7XZvSsokpUXFPOg=
+github.com/openweir/mihomo v1.19.34-0.20261223123312-19bbdc95c378 h1:VW34imrxrSNV+0ZUSYBTmA3j6WA7ZiedZg5knJz0ILU=
+github.com/openweir/mihomo v1.19.34-0.20261223123312-19bbdc95c378/go.mod h1:f7xlYa2AaganS6NPQa6AZRZhuwpm7XZvSsokpUXFPOg=
 github.com/openweir/subconv v1.2.5 h1:LWiVinocM1PE0jPf4ujFG92R1jmpDB6xPVOi0e4A2wk=
 github.com/openweir/subconv v1.2.5/go.mod h1:VWCgKCl3SC1z/R0JD3jyHF6o/0lk4W488uYvYmPWXA4=
 github.com/oschwald/maxminddb-golang v1.12.0 h1:9FnTOD0YOhP7DGxGsq4glzpGy5+w7pq50AS6wALUMYs=

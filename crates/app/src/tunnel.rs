@@ -400,6 +400,37 @@ impl TunnelService {
         }
     }
 
+    /// Catches up with a tunnel that ran before the app, or that iOS started, once it is connected
+    /// and when the app is opened: a phone that was locked could not read the login.
+    pub(super) async fn keep_current(self) {
+        let mut state = self.session.subscribe_state();
+        let mut visible = self._shared.foreground.subscribe();
+        let (mut seen, mut due) = (0, true);
+        loop {
+            let started = {
+                let state = state.borrow_and_update();
+                if state.phase == Phase::Connected {
+                    state.started_at_ms
+                } else {
+                    0
+                }
+            };
+            due |= started != seen;
+            seen = started;
+            if due && started != 0 {
+                due = false;
+                let _ = self._shared._library.tunnel.catch_up().await;
+            }
+            tokio::select! {
+                changed = state.changed() => if changed.is_err() { return },
+                changed = visible.changed() => {
+                    if changed.is_err() { return; }
+                    due |= *visible.borrow_and_update();
+                }
+            }
+        }
+    }
+
     async fn login_at_launch(
         shared: Weak<Shared>,
         session: Arc<Session>,
@@ -671,6 +702,24 @@ impl TunnelService {
     }
     pub async fn deactivate_extension(&self) -> Result<(), AppError> {
         self.command(Action::Deactivate).await
+    }
+    /// A stopped core has no answers to forget.
+    pub async fn flush_dns_cache(&self) -> Result<(), AppError> {
+        let backend = self.session.backend.clone();
+        self._shared
+            .run(async move {
+                match backend.flush_dns_cache().await {
+                    Err(error) if error.code == ErrorCode::NotRunning => Ok(()),
+                    other => Ok(other?),
+                }
+            })
+            .await
+    }
+    pub async fn flush_fake_ip(&self) -> Result<(), AppError> {
+        let backend = self.session.backend.clone();
+        self._shared
+            .run(async move { Ok(backend.flush_fake_ip().await?) })
+            .await
     }
 }
 

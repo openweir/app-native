@@ -188,7 +188,7 @@ func (e *Engine) activateGeo(prepared *admission.Prepared, activation geoActivat
 	}
 	admitted.cfg.General.Mode = tunnel.Mode()
 	e.applyRuntime(admitted, nil)
-	return checkApplied(admitted.cfg)
+	return e.checkApplied(admitted.cfg)
 }
 
 func installGeo(ctx context.Context, file geoFile, path string) error {

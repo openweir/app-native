@@ -211,6 +211,20 @@ export function liveTests(platform: Platform) {
     await app.waitFor("id:settings-ip-stack >> text:仅 IPv4");
   });
 
+  test("live: clearing the DNS cache and the Fake-IP records says what came of it", async () => {
+    const app = await launch(platform);
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.press("label:连接");
+    await app.press("id:settings-dns");
+    await app.waitFor("id:settings-dns-page");
+    await app.press("label:清除 DNS 缓存，清除");
+    await app.waitFor("text:已清除 DNS 缓存");
+    await app.press("label:清除 Fake-IP 记录，清除");
+    await app.waitFor("text:the core is not running");
+    expect(app.shows("text:已清除 Fake-IP 记录")).toBe(false);
+  });
+
   test("live: a provider's plan downloads again on its update, with no automatic updates of its own", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
@@ -458,5 +472,61 @@ export function liveTests(platform: Platform) {
     await app.press("label:直连");
     await app.clock!.runFor(600);
     expect(app.texts().some(text => text.startsWith("2 个节点"))).toBe(false);
+  });
+
+  for (const refused of ["port", "lan"] as const) test(`live: a reset keeps the shared proxy's login unless the proxy was closed (${refused} refused)`, async () => {
+    const app = await launch(platform, { shared: refused });
+    await app.clock!.runFor(600);
+    await app.press("label:设置 >> nth=0");
+    await app.clock!.runFor(400);
+    await app.press("label:高级");
+    await app.press("id:settings-reset");
+    await app.waitFor("id:settings-reset-page");
+    app.onDialog(() => "还原");
+    await app.press("id:settings-reset-settings");
+    await app.clock!.runFor(600);
+    if (refused === "lan") await app.press("id:settings-reset-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    await app.press("label:连接");
+    await app.waitFor("id:settings-lan");
+    expect(app.accessibility("id:settings-lan")?.checked).toBe(String(refused === "lan"));
+    if (refused === "lan") expect(app.value("id:settings-lan-user")).toBe("ann");
+  });
+
+  test("live: a reset waits for the shared proxy to close even when its switch is already off", async () => {
+    const app = await launch(platform, { shared: "lan", lanDelay: 5000 });
+    await app.clock!.runFor(600);
+    await app.press("label:设置 >> nth=0");
+    await app.clock!.runFor(400);
+    await app.press("label:连接");
+    await app.waitFor("id:settings-lan");
+    await app.press("id:settings-lan");
+    await app.press("label:高级");
+    await app.press("id:settings-reset");
+    await app.waitFor("id:settings-reset-page");
+    app.onDialog(() => "还原");
+    await app.press("id:settings-reset-settings");
+    await app.clock!.runFor(12000);
+    await app.press("id:settings-reset-page >> label:设置");
+    await app.waitFor("id:settings-page");
+    await app.press("label:连接");
+    await app.waitFor("id:settings-lan");
+    expect(app.accessibility("id:settings-lan")?.checked).toBe("true");
+    expect(app.value("id:settings-lan-user")).toBe("ann");
+  });
+
+  test("live: a shared password that can't be read is said, and can be cleared", async () => {
+    const app = await launch(platform, { shared: "password" });
+    await app.clock!.runFor(600);
+    await app.press("label:设置 >> nth=0");
+    await app.clock!.runFor(400);
+    await app.press("label:连接");
+    await app.waitFor("id:settings-lan-forget");
+    expect(app.texts()).toContain("读不到已保存的密码，重新填写前不共享");
+    expect(app.texts()).not.toContain("用户名和密码要一起填，补全前不共享");
+    await app.press("id:settings-lan-forget");
+    await app.clock!.runFor(300);
+    expect(app.count("id:settings-lan-forget")).toBe(0);
+    expect(app.texts()).toContain("用户名和密码要一起填，补全前不共享");
   });
 }

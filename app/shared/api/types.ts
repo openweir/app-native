@@ -265,6 +265,7 @@ export interface SettingsView {
   perAppPackages: string[]
   notifications: boolean
   tunnelSettings: string
+  dnsSettings: string
   networkSettings: string
   desktopSettings: string
 }
@@ -293,6 +294,7 @@ export interface SettingsPatch {
   perAppPackages?: string[] | null
   notifications?: boolean | null
   tunnelSettings?: string | null
+  dnsSettings?: string | null
   networkSettings?: string | null
   desktopSettings?: string | null
 }
@@ -411,6 +413,8 @@ export interface Tunnel {
   setTun(on: boolean): Promise<void>
   setSystemProxy(on: boolean): Promise<void>
   takeOver(): Promise<void>
+  flushDnsCache(): Promise<void>
+  flushFakeIp(): Promise<void>
   deactivateExtension(): Promise<void>
   refresh(): Promise<void>
 }

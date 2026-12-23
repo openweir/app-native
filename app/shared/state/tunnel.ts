@@ -1,5 +1,5 @@
 import { host, platform, signal } from "nsh";
-import { keepInSettings, secretKeeper } from "../live";
+import { business, errorText, keepInSettings, secretKeeper, settingsSaved } from "../live";
 
 export type OnDemandMode = "off" | "always" | "rules";
 export type OnDemandNetwork = "any" | "wifi" | "cellular" | "ethernet";
@@ -22,7 +22,6 @@ export interface ProxySettings {
   front: FrontProxy;
   share: boolean;
   httpPort: number;
-  socksPort: number;
   user: string;
   password: string;
 }
@@ -89,7 +88,7 @@ export const tunnelDefaults: TunnelSettings = {
   revision: 2,
   proxy: { compat: false, localType: "http", localPort: 1082, localAddress: "127.0.0.1",
     front: { enabled: false, type: "socks5", server: "", port: 1080, user: "", password: "" },
-    share: false, httpPort: 7890, socksPort: 7891, user: "", password: "" },
+    share: false, httpPort: 7890, user: "", password: "" },
   tcp: { tls: "rustls", fingerprint: "safari26", readSize, fastOpen: true, timeout: 10, keepAlive: 30 },
   udp: { forward: true, blockStun: false, ports: "", blockQuic: true, timeout: 60, unsupported: "direct" },
 };
@@ -126,9 +125,32 @@ export function tunnelFrom(stored: Record<string, unknown>): TunnelSettings {
       && first.action === "disconnect" && JSON.stringify(rest) === JSON.stringify(base.rules)) merged.rules = base.rules;
   }
   merged.revision = base.revision;
+  if (!validSharePort(merged.proxy.httpPort)) merged.proxy.httpPort = base.proxy.httpPort;
   merged.ipStack = ipStacks.includes(stored.ipStack as IpStack) ? stored.ipStack as IpStack
     : typeof stored.ipv6 === "boolean" ? stored.ipv6 ? "auto" : "ipv4" : base.ipStack;
   return merged;
+}
+
+/** Below 1024 the phones' apps may not listen. */
+export const sharePorts = [1024, 65535] as const;
+export const validSharePort = (port: number) => Number.isInteger(port) && port >= sharePorts[0] && port <= sharePorts[1];
+export const sharePortFrom = (text: string) => /^\d+$/.test(text.trim()) && validSharePort(Number(text)) ? Number(text) : null;
+
+const bytes = (text: string) => [...text].reduce((sum, letter) => {
+  const code = letter.codePointAt(0)!;
+  return sum + (code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4);
+}, 0);
+/** Whether a client can send this user or password: a colon ends the user in HTTP, and SOCKS5 has room for 255 bytes. */
+export const validLogin = (field: "user" | "password", text: string) =>
+  !/[\u0000-\u001f\u007f-\u009f]/.test(text) && !(field === "user" && text.includes(":")) && bytes(text) <= 255;
+export function loginFrom(field: "user" | "password", text: string): string | null {
+  const login = field === "user" ? text.trim() : text;
+  return validLogin(field, login) ? login : null;
+}
+/** Nothing is shared while the login has a problem. */
+export function loginProblem({ user, password }: Pick<ProxySettings, "user" | "password">): "incomplete" | "invalid" | null {
+  if (!validLogin("user", user) || !validLogin("password", password)) return "invalid";
+  return !user === !password ? null : "incomplete";
 }
 
 export type VpnProfile = "installed" | "installing" | "missing";
@@ -140,10 +162,28 @@ const withoutSecrets = (value: TunnelSettings): TunnelSettings =>
 
 export function createTunnel() {
   const value = signal(copy(tunnelDefaults));
-  const secrets = secretKeeper(() => ({ [secretKeys.share]: value().proxy.password, [secretKeys.front]: value().proxy.front.password }));
-  keepInSettings("tunnelSettings", () => withoutSecrets(value()), stored => {
-    value.set(tunnelFrom(stored));
-    void secrets.read(Object.values(secretKeys)).then(kept => {
+  const refusal = signal<{ part: keyof typeof secretKeys; text: string } | null>(null);
+  const unreadable = signal(false);
+  const secrets = secretKeeper(() => ({ [secretKeys.share]: value().proxy.password, [secretKeys.front]: value().proxy.front.password }),
+    (key, password, error) => {
+      refusal.set({ part: key === secretKeys.share ? "share" : "front", text: errorText(error) });
+      value.update(item => ({ ...item, proxy: key === secretKeys.share ? { ...item.proxy, password } : { ...item.proxy, front: { ...item.proxy.front, password } } }));
+    });
+  keepInSettings("tunnelSettings", () => withoutSecrets(value()), (stored, refused) => {
+    const held = value().proxy;
+    const next = tunnelFrom(stored);
+    // The document has no passwords: those known here stay, or they would be deleted from the credential store.
+    next.proxy.password ||= held.password;
+    next.proxy.front.password ||= held.front.password;
+    value.set(next);
+    if (refused !== undefined) {
+      const changed = (left: object, right: object) => JSON.stringify(left) !== JSON.stringify(right);
+      if (changed(next.proxy, held)) refusal.set({ part: changed(next.proxy.front, held.front) ? "front" : "share", text: errorText(refused) });
+      return;
+    }
+    let missed = false;
+    void secrets.read(Object.values(secretKeys), key => { missed ||= key === secretKeys.share; }).then(kept => {
+      unreadable.set(missed);
       value.update(item => ({ ...item, proxy: { ...item.proxy, password: kept[secretKeys.share] ?? item.proxy.password,
         front: { ...item.proxy.front, password: kept[secretKeys.front] ?? item.proxy.front.password } } }));
       secrets.track(kept);
@@ -159,6 +199,18 @@ export function createTunnel() {
   let made = 0;
   return {
     value: () => value(),
+    /** Why the last change to the shared or the front proxy was put back. */
+    refusal: (part: keyof typeof secretKeys) => refusal()?.part === part ? refusal()!.text : undefined,
+    forgetRefusal: () => refusal.set(null),
+    /** A password was kept and can't be read, so nothing is shared. */
+    unreadable: () => unreadable() && !value().proxy.password,
+    async forgetPassword() {
+      refusal.set(null);
+      try {
+        await business()?.Settings.setSecret(secretKeys.share, "");
+        unreadable.set(false);
+      } catch (error) { refusal.set({ part: "share", text: errorText(error) }); }
+    },
     profile: () => profile(),
     tileResult: () => tileResult(),
     reinstall() {
@@ -175,11 +227,28 @@ export function createTunnel() {
       if (host.available()) host.post("vpn-settings");
     },
     set: (patch: Partial<TunnelSettings>) => value.update(item => ({ ...item, ...patch })),
-    setProxy: (patch: Partial<ProxySettings>) => value.update(item => ({ ...item, proxy: { ...item.proxy, ...patch } })),
-    setFront: (patch: Partial<FrontProxy>) => value.update(item => ({ ...item, proxy: { ...item.proxy, front: { ...item.proxy.front, ...patch } } })),
+    setProxy(patch: Partial<ProxySettings>) {
+      refusal.set(null);
+      if (patch.password === "") unreadable.set(false);
+      value.update(item => ({ ...item, proxy: { ...item.proxy, ...patch } }));
+    },
+    setFront(patch: Partial<FrontProxy>) {
+      refusal.set(null);
+      value.update(item => ({ ...item, proxy: { ...item.proxy, front: { ...item.proxy.front, ...patch } } }));
+    },
     setTcp: (patch: Partial<TcpSettings>) => value.update(item => ({ ...item, tcp: { ...item.tcp, ...patch } })),
     setUdp: (patch: Partial<UdpSettings>) => value.update(item => ({ ...item, udp: { ...item.udp, ...patch } })),
-    reset: () => value.update(item => ({ ...copy(tunnelDefaults), rules: item.rules })),
+    /** Resolves to whether the shared proxy is closed. */
+    async stopSharing() {
+      value.update(item => ({ ...item, proxy: { ...item.proxy, share: false } }));
+      await settingsSaved();
+      return !value().proxy.share;
+    },
+    reset() {
+      refusal.set(null);
+      if (value().proxy.password) unreadable.set(false);
+      value.update(item => ({ ...copy(tunnelDefaults), rules: item.rules }));
+    },
     putRule(index: number | null, rule: Omit<OnDemandRule, "id">) {
       value.update(item => {
         const rules = [...item.rules];
