@@ -211,11 +211,13 @@ test("WARP's way out is a group of the plan in use, Auto while that plan lacks t
     use([group("Tokyo", "Tokyo")]);
     choose("region:JP");
     expect(warpVia().label).toBe("Tokyo (JP)");
-    const live = businessHome(), { regions } = live;
-    live.regions = () => [];
+    const live = businessHome(), { regions, mode } = live;
+    const listed = () => warpVias().map(item => item.id).filter(id => id.startsWith("region:"));
+    Object.assign(live, { regions: () => [], mode: () => "direct" });
     expect(warpVia().label).toBe("Tokyo (JP)");
-    choose("region:SG");
-    expect(warpVia().id).toBe("region:SG");
+    expect(listed()).toEqual(places);
+    live.mode = mode;
+    expect(listed()).toEqual(["region:JP"]);
     live.regions = regions;
     choose("AI Suite");
     use([group("♻️ Auto", "Auto"), group("Proxy", "Proxy")]);

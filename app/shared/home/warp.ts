@@ -2,6 +2,7 @@ import { groupName } from "../fixtures/rules";
 import { business, errorText } from "../live";
 import { mainVia, networkStore } from "../state/networks";
 import { planStore, type Group } from "../state/plans";
+import { profileView } from "../state/subscriptions";
 import { bilingual } from "../strings/feedback";
 import { zh } from "../zh";
 import type { Region } from "../fixtures/home";
@@ -31,13 +32,14 @@ const viaOf = (group: Group) => {
 };
 const takesAny = ({ nodes, options, members = {} }: Group) => nodes || !!options.length || !!members.name
   || [members.nodes, members.regions, members.sources].some(list => list?.length);
-let regionsSeen: Region[] = [];
-/** Direct mode lists no groups: it has the regions seen last and the one chosen. */
+let regionsSeen = { pool: "", regions: [] as Region[] };
+/** Direct mode lists no groups: it has the regions the subscriptions in use had last, and the one chosen. */
 function regionsWithNodes() {
   const now = businessHome().regions();
-  if (now.length) return regionsSeen = now;
-  const chosen = networkStore.warp().via.match(/^region:(.+)$/)?.[1];
-  return !chosen || regionsSeen.some(region => region.code === chosen) ? regionsSeen : [...regionsSeen, businessHome().regionOf(chosen)];
+  const pool = profileView().rows.filter(row => row.inPool).map(row => row.id).join();
+  if (now.length || businessHome().mode() !== "direct" || pool !== regionsSeen.pool) regionsSeen = { pool, regions: now };
+  const { regions } = regionsSeen, chosen = networkStore.warp().via.match(/^region:(.+)$/)?.[1];
+  return now.length || !chosen || regions.some(region => region.code === chosen) ? regions : [...regions, businessHome().regionOf(chosen)];
 }
 const planInUse = () => planStore.plans().find(plan => plan.id === planStore.current()) ?? planStore.plan();
 
