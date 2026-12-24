@@ -96,7 +96,9 @@ fn crash_text(reports: &[client::CrashReport]) -> String {
 
 /// Where the core's crash reports are read and cleared.
 enum Crashes {
-    Core(Arc<dyn KernelBackend>),
+    /// And the file that says when reports were cleared while the core did not answer: they are
+    /// gone for the person at once, and from the core as soon as it answers.
+    Core(Arc<dyn KernelBackend>, PathBuf),
     Folder(PathBuf),
 }
 
@@ -107,12 +109,25 @@ impl Crashes {
             ClientPlatform::Android => {
                 Self::Folder(shared.config.data_dir.join("core").join("crashes"))
             }
-            _ => Self::Core(shared.backend.clone()),
+            _ => Self::Core(
+                shared.backend.clone(),
+                shared.config.data_dir.join("crash-reports-cleared"),
+            ),
         }
     }
     async fn list(&self) -> Result<Vec<client::CrashReport>, AppError> {
         match self {
-            Self::Core(backend) => backend.crash_reports().await.map_err(AppError::from),
+            Self::Core(backend, cleared) => {
+                let mut reports = backend.crash_reports().await?;
+                let at = fs::read_to_string(cleared).ok();
+                if let Some(at) = at.and_then(|at| at.parse::<i64>().ok()) {
+                    reports.retain(|report| report.modified_unix_ms > at);
+                    if reports.is_empty() && backend.clear_crash_reports().await.is_ok() {
+                        let _ = fs::remove_file(cleared);
+                    }
+                }
+                Ok(reports)
+            }
             Self::Folder(folder) => {
                 reports(folder).map_err(|error| AppError::file(CRASHES_FAILED, &error))
             }
@@ -120,8 +135,24 @@ impl Crashes {
     }
     async fn clear(&self) -> Result<(), AppError> {
         let folder = match self {
-            Self::Core(backend) => {
-                return backend.clear_crash_reports().await.map_err(AppError::from);
+            Self::Core(backend, cleared) => {
+                return match backend.clear_crash_reports().await {
+                    Ok(()) => {
+                        let _ = fs::remove_file(cleared);
+                        Ok(())
+                    }
+                    Err(error)
+                        if matches!(
+                            error.code,
+                            client::ErrorCode::NotRunning | client::ErrorCode::ServiceUnavailable
+                        ) =>
+                    {
+                        let now = Timestamp::now().as_millisecond();
+                        fs::write(cleared, now.to_string())
+                            .map_err(|error| AppError::file(CRASHES_FAILED, &error))
+                    }
+                    Err(error) => Err(error.into()),
+                };
             }
             Self::Folder(folder) => folder,
         };
@@ -352,6 +383,48 @@ async fn diagnostics_and_crash_summaries_exclude_private_contents() {
     assert!(error.message.contains("os error"));
     app.about.clear_crash_reports().await.unwrap();
     assert!(app.about.crash_reports().await.unwrap().is_empty());
+}
+#[tokio::test]
+async fn crash_reports_cleared_without_the_core_stay_away_and_go_once_it_answers() {
+    let (dir, host, app) = tunnel::tests::fixture().await;
+    let marker = dir.0.join("crash-reports-cleared");
+    let away = || {
+        host.inner.fail_next(
+            testkit::Op::ClearCrashReports,
+            client::KernelError {
+                code: client::ErrorCode::NotRunning,
+                message: String::new(),
+                retryable: false,
+                args: Default::default(),
+            },
+        )
+    };
+    let old = crash("go-123-4.log", 1000, "old");
+    host.inner.set_crash_reports(vec![old.clone()]);
+    away();
+    app.about.clear_crash_reports().await.unwrap();
+    assert!(marker.exists());
+
+    let later = Timestamp::now().as_second() + 60;
+    host.inner
+        .set_crash_reports(vec![crash("go-456-5.log", later, "new"), old.clone()]);
+    let listed = app.about.crash_reports().await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "go-456-5.log");
+    assert!(marker.exists());
+
+    host.inner.set_crash_reports(vec![old]);
+    away();
+    assert!(app.about.crash_reports().await.unwrap().is_empty());
+    assert!(marker.exists());
+    assert!(app.about.crash_reports().await.unwrap().is_empty());
+    assert!(!marker.exists());
+    assert!(
+        client::KernelBackend::crash_reports(&host.inner)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 #[tokio::test]
 async fn crash_reports_export_their_masked_text() {

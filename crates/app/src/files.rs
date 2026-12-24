@@ -25,6 +25,23 @@ fn file_in(folder: &Path, name: &str) -> io::Result<PathBuf> {
     Ok(folder.join(name))
 }
 
+/// Two exports in one second ask for the same name: the later one gets a number.
+fn free_in(folder: &Path, name: &str) -> io::Result<PathBuf> {
+    let path = file_in(folder, name)?;
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = path
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
+    let mut free = path.clone();
+    let mut number = 1;
+    while free.try_exists()? {
+        number += 1;
+        free = path.with_file_name(format!("{stem}-{number}{extension}"));
+    }
+    Ok(free)
+}
+
 fn emptied(folder: &Path) -> io::Result<()> {
     match fs::remove_dir_all(folder) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -115,7 +132,7 @@ impl FilesService {
             } else {
                 platform::documents::folder().ok_or(io::ErrorKind::NotFound)?
             };
-            Ok(file_in(&folder, &name)?.display().to_string())
+            Ok(free_in(&folder, &name)?.display().to_string())
         })
         .await
     }
@@ -185,6 +202,11 @@ async fn a_phone_export_folder_drops_the_exports_of_past_days() {
             .is_err()
     );
     assert_eq!(fs::read_to_string(&first).unwrap(), "first");
+    for expected in ["first-2.log", "first-3.log"] {
+        let next = app.files.export_path("first.log".into()).await.unwrap();
+        assert_eq!(Path::new(&next).file_name().unwrap(), expected);
+        app.files.write_text(next, "next".into()).await.unwrap();
+    }
     let past = |days: u64| {
         let modified = std::time::SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60 + 1);
         fs::File::options()
