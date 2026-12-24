@@ -49,6 +49,8 @@ message Request {
     GetMeshStatusRequest get_mesh_status = 57;
     LoginMeshRequest login_mesh = 58;
     FetchRequest fetch = 61;
+    ListCrashReportsRequest list_crash_reports = 62;
+    ClearCrashReportsRequest clear_crash_reports = 63;
   }
 }
 
@@ -78,6 +80,7 @@ message Response {
     GetMeshStatusResponse get_mesh_status = 57;
     LoginMeshResponse login_mesh = 58;
     FetchResponse fetch = 61;
+    ListCrashReportsResponse list_crash_reports = 62;
   }
 }
 
@@ -582,3 +585,15 @@ message MatchRuleResponse {
   repeated string chain = 4;
   string resolved_ip = 5;
 }
+
+message ListCrashReportsRequest {}
+// The newest first.
+message ListCrashReportsResponse { repeated CrashReport reports = 1; }
+message CrashReport {
+  string name = 1;
+  int64 modified_unix_ms = 2;
+  uint64 size = 3;
+  // The report's beginning: a long one is cut.
+  string text = 4;
+}
+message ClearCrashReportsRequest {}

@@ -8,6 +8,7 @@ import "C"
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"sync"
 	"time"
 	"unsafe"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/openweir/app-native/core/internal/admission"
 	"github.com/openweir/app-native/core/internal/control"
+	"github.com/openweir/app-native/core/internal/crashlog"
 	"github.com/openweir/app-native/core/internal/engine"
 	"github.com/openweir/app-native/core/internal/frame"
 	"github.com/openweir/app-native/core/internal/operation"
@@ -24,6 +26,7 @@ import (
 
 var (
 	lifecycle  sync.Mutex
+	crashOnce  sync.Once
 	tunnel     *engine.Engine
 	dispatcher *control.Dispatcher
 )
@@ -50,15 +53,18 @@ func openweir_attach_tun(fd C.int, home *C.char, includeAll C.int) *C.char {
 	if tunnel != nil {
 		return C.CString("tunnel already attached")
 	}
+	directory := C.GoString(home)
+	crashes := filepath.Join(directory, "crashes")
+	crashOnce.Do(func() { _, _ = crashlog.Open(crashes) })
 	opened, err := engine.New(engine.Options{
-		HomeDir: C.GoString(home), Tun: admission.TunFD, TunFD: int(fd),
+		HomeDir: directory, Tun: admission.TunFD, TunFD: int(fd),
 		IncludeAllNetworks: includeAll != 0, TemplateHosts: rules.DefaultHosts(),
 	})
 	if err != nil {
 		return C.CString(err.Error())
 	}
 	tunnel = opened
-	dispatcher = control.New(control.Options{Engine: opened, OnUnresponsive: operation.Terminate})
+	dispatcher = control.New(control.Options{Engine: opened, CrashDir: crashes, OnUnresponsive: operation.Terminate})
 	return nil
 }
 

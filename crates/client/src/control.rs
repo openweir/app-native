@@ -72,6 +72,32 @@ pub(crate) fn rule_set_sizes(list: pb::ListProvidersResponse) -> Vec<RuleSetSize
         .collect()
 }
 
+/// A core that is not running, or that nobody claimed, has no reports to give; one older than the
+/// method knows no such request.
+pub(crate) fn crash_reports(
+    reply: Result<Option<Reply>, KernelError>,
+) -> Result<Vec<CrashReport>, KernelError> {
+    match reply {
+        Ok(Some(Reply::ListCrashReports(list))) => {
+            Ok(list.reports.into_iter().map(Into::into).collect())
+        }
+        Ok(_) => Err(unexpected()),
+        Err(error)
+            if matches!(
+                error.code,
+                ErrorCode::NotClaimed
+                    | ErrorCode::NotRunning
+                    | ErrorCode::ServiceUnavailable
+                    | ErrorCode::UnsupportedMethod
+                    | ErrorCode::InvalidRequest
+            ) =>
+        {
+            Ok(Vec::new())
+        }
+        Err(error) => Err(error),
+    }
+}
+
 fn unexpected() -> KernelError {
     KernelError {
         code: ErrorCode::InvalidRequest,
@@ -553,6 +579,20 @@ impl KernelBackend for ControlBackend {
                 _ => None,
             })
             .collect())
+    }
+    async fn crash_reports(&self) -> Result<Vec<CrashReport>, KernelError> {
+        crash_reports(
+            self.read(Method::ListCrashReports(Default::default()))
+                .await
+                .map(|response| response.result),
+        )
+    }
+    async fn clear_crash_reports(&self) -> Result<(), KernelError> {
+        idle(
+            self.read(Method::ClearCrashReports(Default::default()))
+                .await
+                .and_then(empty),
+        )
     }
     async fn claim(&self) -> Result<(), KernelError> {
         self.claim_until(Instant::now() + CLAIM_TIMEOUT).await

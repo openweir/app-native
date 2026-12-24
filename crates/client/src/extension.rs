@@ -866,6 +866,18 @@ impl KernelBackend for ExtensionBackend {
             })
             .collect())
     }
+    async fn crash_reports(&self) -> Result<Vec<CrashReport>, KernelError> {
+        crate::control::crash_reports(
+            self.call(Method::ListCrashReports(Default::default()))
+                .await
+                .map(Some)
+                .map_err(TransportError::kernel),
+        )
+    }
+    async fn clear_crash_reports(&self) -> Result<(), KernelError> {
+        self.empty(Method::ClearCrashReports(Default::default()))
+            .await
+    }
     async fn close(&self) {
         self.native.forget(&self.native.current());
     }
@@ -1395,6 +1407,31 @@ mod tests {
             assert_eq!(result.code(), err.code());
             assert!(result.retryable);
         }
+    }
+    #[tokio::test]
+    async fn crash_reports_need_a_tunnel_that_answers() {
+        let (host, fake) = setup([
+            Reply::ListCrashReports(pb::ListCrashReportsResponse {
+                reports: vec![pb::CrashReport {
+                    text: "boom".into(),
+                    ..Default::default()
+                }],
+            }),
+            error("crash_reports_failed"),
+            ok(),
+        ]);
+        assert_eq!(host.crash_reports().await.unwrap()[0].text, "boom");
+        assert_eq!(
+            host.crash_reports().await.unwrap_err().code,
+            ErrorCode::CrashReportsFailed
+        );
+        host.clear_crash_reports().await.unwrap();
+        fake.state().tunnel = TunnelStatus::Disconnected;
+        assert!(host.crash_reports().await.unwrap().is_empty());
+        assert_eq!(
+            host.clear_crash_reports().await.unwrap_err().code,
+            ErrorCode::NotRunning
+        );
     }
     #[tokio::test]
     async fn an_extension_without_a_tunnel_attached_reads_as_starting() {

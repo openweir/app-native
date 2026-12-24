@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestCaptureInChild(t *testing.T) {
@@ -75,5 +76,119 @@ func TestRetention(t *testing.T) {
 	}
 	if _, err := os.Stat(keep); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestListAndClear(t *testing.T) {
+	directory := t.TempDir()
+	if reports, err := List(filepath.Join(directory, "missing")); err != nil || len(reports) != 0 {
+		t.Fatalf("a missing directory: %v %v", reports, err)
+	}
+	if err := Clear(filepath.Join(directory, "missing")); err != nil {
+		t.Fatal(err)
+	}
+	closeLog, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeLog()
+	current := filepath.Join(directory, *own.Load())
+	stamp := time.UnixMilli(1_700_000_000_000)
+	write := func(name, text string, age time.Duration) string {
+		path := filepath.Join(directory, name)
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, stamp, stamp.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	write("go-1-2.log", "older", time.Hour)
+	write("go-3-4.log", "newer", 0)
+	kept := []string{
+		current, write("go-5-6.log", "", 0), write("other.log", "unrelated", 0), write("go-7-0.log", "no pid", 0),
+	}
+	if err := os.WriteFile(current, []byte("of this process"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(directory, "go-8-9.log")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	kept = append(kept, folder)
+	link := filepath.Join(directory, "go-10-11.log")
+	if err := os.Symlink(kept[2], link); err == nil {
+		kept = append(kept, link)
+	}
+	reports, err := List(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Report{
+		{Name: "go-3-4.log", Modified: stamp, Size: 5, Text: "newer"},
+		{Name: "go-1-2.log", Modified: stamp.Add(-time.Hour), Size: 5, Text: "older"},
+	}
+	if len(reports) != len(want) {
+		t.Fatalf("reports = %v", reports)
+	}
+	for i, report := range reports {
+		if !report.Modified.Equal(want[i].Modified) {
+			t.Errorf("%s was modified %v, want %v", report.Name, report.Modified, want[i].Modified)
+		}
+		report.Modified = want[i].Modified
+		if report != want[i] {
+			t.Errorf("report %d = %+v, want %+v", i, report, want[i])
+		}
+	}
+	if err := Clear(directory); err != nil {
+		t.Fatal(err)
+	}
+	if reports, err := List(directory); err != nil || len(reports) != 0 {
+		t.Fatalf("after clearing: %v %v", reports, err)
+	}
+	for _, path := range kept {
+		if _, err := os.Lstat(path); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestListIsBounded(t *testing.T) {
+	directory := t.TempDir()
+	now := time.Now()
+	for i := range MaxFiles + 2 {
+		path := filepath.Join(directory, fmt.Sprintf("go-%d-1.log", i+1))
+		if err := os.WriteFile(path, []byte("report"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			text := strings.Repeat("\xff界", MaxText/4)
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		stamp := now.Add(-time.Duration(i) * time.Second)
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reports, err := List(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reports) != MaxFiles {
+		t.Fatalf("listed %d reports", len(reports))
+	}
+	first := reports[0]
+	if first.Name != "go-1-1.log" || first.Size != MaxText || !utf8.ValidString(first.Text) ||
+		len(first.Text) > MaxText || len(first.Text) < MaxText-utf8.UTFMax {
+		t.Fatalf("%s: %d bytes of text for %d", first.Name, len(first.Text), first.Size)
+	}
+	if err := Clear(directory); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(directory, "go-*.log")); len(files) != 0 {
+		t.Fatalf("left %v", files)
 	}
 }

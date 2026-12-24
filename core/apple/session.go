@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -59,10 +60,12 @@ func attach(fd int, home string, includeAllNetworks bool) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	opened := &session{
-		engine:     core,
-		dispatcher: control.New(control.Options{Engine: core, OnUnresponsive: operation.Terminate}),
-		ctx:        ctx,
-		cancel:     cancel,
+		engine: core,
+		dispatcher: control.New(control.Options{
+			Engine: core, CrashDir: filepath.Join(home, "crashes"), OnUnresponsive: operation.Terminate,
+		}),
+		ctx:    ctx,
+		cancel: cancel,
 	}
 	opened.contact, opened.configured = guardInitialConfiguration(2*time.Minute, func() bool {
 		return core.State() == controlpb.RunState_RUN_STATE_RUNNING

@@ -488,6 +488,17 @@ impl From<pb::LogEntry> for LogEntry {
     }
 }
 
+impl From<pb::CrashReport> for CrashReport {
+    fn from(value: pb::CrashReport) -> Self {
+        Self {
+            name: value.name,
+            modified_unix_ms: value.modified_unix_ms,
+            size: value.size,
+            text: value.text,
+        }
+    }
+}
+
 impl From<pb::SourceNode> for SourceNode {
     fn from(value: pb::SourceNode) -> Self {
         Self {

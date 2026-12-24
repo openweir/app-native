@@ -138,6 +138,8 @@ pub enum Method {
     ListVpnGate,
     GetMeshStatus,
     LoginMesh,
+    ListCrashReports,
+    ClearCrashReports,
 }
 
 pub fn method_of(request: &pb::Request) -> Option<Method> {
@@ -177,6 +179,8 @@ pub fn method_of(request: &pb::Request) -> Option<Method> {
         Wire::ListVpnGate(_) => Method::ListVpnGate,
         Wire::GetMeshStatus(_) => Method::GetMeshStatus,
         Wire::LoginMesh(_) => Method::LoginMesh,
+        Wire::ListCrashReports(_) => Method::ListCrashReports,
+        Wire::ClearCrashReports(_) => Method::ClearCrashReports,
     })
 }
 
@@ -201,7 +205,7 @@ pub mod budget {
             GetInfo | GetStatus | SetMode | ListGroups | GetGroup | SelectProxy | ListProviders
             | ListRules | CloseConnection | CloseAllConnections | FlushFakeIp | FlushDnsCache
             | SubscribeLogs | SubscribeTraffic | SubscribeConnections | PollEvents
-            | Unsubscribe | GetMeshStatus | Fetch => 15,
+            | Unsubscribe | GetMeshStatus | Fetch | ListCrashReports | ClearCrashReports => 15,
         })
     }
 
@@ -271,6 +275,7 @@ pub mod codes {
         MeshLoginFailed,
         ClaimFailed,
         TakeOverFailed,
+        CrashReportsFailed,
         UnknownSubscription,
         TooManySubscriptions,
         OperationFailed,

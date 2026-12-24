@@ -886,3 +886,57 @@ async fn rule_set_sizes_come_from_the_rule_providers() {
         [Method::ListProviders(_), Method::ListProviders(_)]
     ));
 }
+
+#[tokio::test(start_paused = true)]
+async fn crash_reports_come_from_the_core_and_a_core_without_an_answer_has_none() {
+    let report = pb::CrashReport {
+        name: "go-1-2.log".into(),
+        modified_unix_ms: 3,
+        size: 4,
+        text: "boom".into(),
+    };
+    let (host, server) = setup([
+        Reply::ListCrashReports(pb::ListCrashReportsResponse {
+            reports: vec![report],
+        }),
+        error("not_claimed"),
+        error("unsupported_method"),
+        error("invalid_request"),
+        error("owned_by_other_user"),
+        error("crash_reports_failed"),
+        ok(),
+        error("not_claimed"),
+        error("crash_reports_failed"),
+    ]);
+    assert_eq!(
+        host.crash_reports().await.unwrap(),
+        [CrashReport {
+            name: "go-1-2.log".into(),
+            modified_unix_ms: 3,
+            size: 4,
+            text: "boom".into(),
+        }]
+    );
+    for _ in 0..3 {
+        assert!(host.crash_reports().await.unwrap().is_empty());
+    }
+    for code in [ErrorCode::OwnedByOtherUser, ErrorCode::CrashReportsFailed] {
+        assert_eq!(host.crash_reports().await.unwrap_err().code, code);
+    }
+    host.clear_crash_reports().await.unwrap();
+    host.clear_crash_reports().await.unwrap();
+    assert_eq!(
+        host.clear_crash_reports().await.unwrap_err().code,
+        ErrorCode::CrashReportsFailed
+    );
+    let calls = methods(&server);
+    assert!(matches!(
+        &calls[5..],
+        [
+            Method::ListCrashReports(_),
+            Method::ClearCrashReports(_),
+            Method::ClearCrashReports(_),
+            Method::ClearCrashReports(_)
+        ]
+    ));
+}

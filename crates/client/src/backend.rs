@@ -75,6 +75,13 @@ pub trait KernelBackend: Send + Sync + 'static {
         Ok(None)
     }
     async fn poll_logs(&self, level: LogLevel) -> Result<Vec<LogEntry>, KernelError>;
+    /// The core's crash reports, the newest first; none while the core cannot answer.
+    async fn crash_reports(&self) -> Result<Vec<CrashReport>, KernelError> {
+        Ok(Vec::new())
+    }
+    async fn clear_crash_reports(&self) -> Result<(), KernelError> {
+        Ok(())
+    }
     async fn claim(&self) -> Result<(), KernelError> {
         Err(KernelError {
             code: ErrorCode::UnsupportedMethod,

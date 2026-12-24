@@ -20,6 +20,6 @@ fn budget_table_per_method() {
         FlushFakeIp: 15, FlushDnsCache: 15, SubscribeLogs: 15, SubscribeTraffic: 15,
         SubscribeConnections: 15, PollEvents: 15, Unsubscribe: 15, InspectSource: 60,
         MatchRule: 60, RegisterWarp: 120, ListVpnGate: 75, GetMeshStatus: 15,
-        LoginMesh: 30,
+        LoginMesh: 30, ListCrashReports: 15, ClearCrashReports: 15,
     }
 }

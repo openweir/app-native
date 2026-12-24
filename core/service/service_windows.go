@@ -144,7 +144,8 @@ func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power
 	if crashHome == "" {
 		crashHome = root
 	}
-	if closeCrashes, err := crashlog.Open(filepath.Join(crashHome, "crashes")); err != nil {
+	crashes := filepath.Join(crashHome, "crashes")
+	if closeCrashes, err := crashlog.Open(crashes); err != nil {
 		logger.Warn("crash capture unavailable", "error", err)
 	} else {
 		defer closeCrashes()
@@ -170,7 +171,9 @@ func serve(ctx context.Context, sessions <-chan sessionEvent, powerEvents *power
 		signer = peer.Signer{Name: product.WindowsSigner, EKU: product.WindowsSignerEKU}
 	}
 	verify := peer.PipeClientVerifier(filepath.Join(filepath.Dir(executable), product.UIExecutable), executable, signer)
-	dispatcher := control.New(control.Options{Engine: core, HostMethods: true, Host: host, OnUnresponsive: operation.Terminate})
+	dispatcher := control.New(control.Options{
+		Engine: core, HostMethods: true, Host: host, CrashDir: crashes, OnUnresponsive: operation.Terminate,
+	})
 	defer dispatcher.Close()
 	defer host.Close()
 	listener, err := winio.ListenPipe(product.PipeName, &winio.PipeConfig{

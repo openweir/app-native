@@ -796,6 +796,8 @@ pub enum Op {
     FlushFakeIp,
     PollLogs,
     RuleSetSizes,
+    CrashReports,
+    ClearCrashReports,
     Claim,
     TakeOver,
     DeactivateExtension,
@@ -829,6 +831,8 @@ impl Op {
             Self::FlushFakeIp => "flush_fake_ip",
             Self::PollLogs => "poll_logs",
             Self::RuleSetSizes => "rule_set_sizes",
+            Self::CrashReports => "crash_reports",
+            Self::ClearCrashReports => "clear_crash_reports",
             Self::Claim => "claim",
             Self::TakeOver => "take_over",
             Self::DeactivateExtension => "deactivate_extension",
@@ -851,6 +855,7 @@ struct State {
     failures: HashMap<Op, VecDeque<KernelError>>,
     groups: Vec<ProxyGroup>,
     rule_sets: Vec<RuleSetSize>,
+    crash_reports: Vec<CrashReport>,
     registrations: Vec<(String, Option<WarpProtocol>)>,
     connections: Vec<Connection>,
     logs: Vec<LogEntry>,
@@ -893,6 +898,7 @@ impl FakeKernel {
                 failures: HashMap::new(),
                 groups: vec![],
                 rule_sets: vec![],
+                crash_reports: vec![],
                 registrations: vec![],
                 connections: vec![],
                 logs: vec![],
@@ -931,6 +937,10 @@ impl FakeKernel {
     /// The rule sets the core holds while it runs.
     pub fn set_rule_set_sizes(&self, sizes: Vec<RuleSetSize>) {
         lock(&self.state).rule_sets = sizes;
+    }
+    /// The crash reports the core gives until they are cleared.
+    pub fn set_crash_reports(&self, reports: Vec<CrashReport>) {
+        lock(&self.state).crash_reports = reports;
     }
     /// The group each WARP registration went through, and the protocol of the account it was given.
     pub fn registrations(&self) -> Vec<(String, Option<WarpProtocol>)> {
@@ -1315,6 +1325,13 @@ impl KernelBackend for FakeKernel {
         } else {
             vec![]
         })
+    }
+    async fn crash_reports(&self) -> Result<Vec<CrashReport>> {
+        Ok(self.operation(Op::CrashReports)?.crash_reports.clone())
+    }
+    async fn clear_crash_reports(&self) -> Result<()> {
+        self.operation(Op::ClearCrashReports)?.crash_reports.clear();
+        Ok(())
     }
     async fn poll_traffic(&self) -> Result<Vec<TrafficSample>> {
         let mut state = self.operation(Op::PollTraffic)?;

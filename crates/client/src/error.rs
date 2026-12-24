@@ -48,6 +48,7 @@ error_codes! {
     MeshLoginFailed => "mesh_login_failed",
     ClaimFailed => "claim_failed",
     TakeOverFailed => "take_over_failed",
+    CrashReportsFailed => "crash_reports_failed",
     UnknownSubscription => "unknown_subscription",
     TooManySubscriptions => "too_many_subscriptions",
     OperationFailed => "operation_failed",

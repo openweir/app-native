@@ -15,6 +15,7 @@ import (
 	"github.com/openweir/app-native/core/internal/admission"
 	"github.com/openweir/app-native/core/internal/compose"
 	"github.com/openweir/app-native/core/internal/controlpb"
+	"github.com/openweir/app-native/core/internal/crashlog"
 	"github.com/openweir/app-native/core/internal/engine"
 	"github.com/openweir/app-native/core/internal/frame"
 	"github.com/openweir/app-native/core/internal/operation"
@@ -51,6 +52,7 @@ const (
 	CodeMeshLoginFailed           = "mesh_login_failed"
 	CodeClaimFailed               = "claim_failed"
 	CodeTakeOverFailed            = "take_over_failed"
+	CodeCrashReportsFailed        = "crash_reports_failed"
 )
 
 var (
@@ -117,6 +119,7 @@ type Options struct {
 	HostMethods    bool
 	Development    bool
 	Host           Host
+	CrashDir       string
 	OnUnresponsive func(operation.Failure)
 }
 
@@ -125,6 +128,7 @@ type Dispatcher struct {
 	hostMethods    bool
 	development    bool
 	host           Host
+	crashDir       string
 	operations     *operation.Executor
 	reads          *operation.Executor
 	intents        *operation.Executor
@@ -143,6 +147,7 @@ func New(options Options) *Dispatcher {
 		hostMethods:    options.HostMethods,
 		development:    options.Development,
 		host:           options.Host,
+		crashDir:       options.CrashDir,
 		onUnresponsive: options.OnUnresponsive,
 		subscriptions:  newSubscriptions(options.Engine),
 	}
@@ -694,6 +699,10 @@ func (d *Dispatcher) coreMethod(ctx context.Context, caller peer.Identity, reque
 		return &controlpb.Response{Result: &controlpb.Response_GetMeshStatus{GetMeshStatus: &controlpb.GetMeshStatusResponse{Networks: statuses}}}
 	case *controlpb.Request_LoginMesh:
 		return d.loginMesh(ctx, method.LoginMesh)
+	case *controlpb.Request_ListCrashReports:
+		return d.crashReports()
+	case *controlpb.Request_ClearCrashReports:
+		return d.result(coded(CodeCrashReportsFailed, crashlog.Clear(d.crashDir)))
 	}
 	return failure(CodeNotImplemented, methodName(request)+" is not implemented")
 }
@@ -727,6 +736,22 @@ func (d *Dispatcher) loginMesh(ctx context.Context, login *controlpb.LoginMeshRe
 		return engineFailure(coded(CodeMeshLoginFailed, err))
 	}
 	return &controlpb.Response{Result: &controlpb.Response_LoginMesh{LoginMesh: &controlpb.LoginMeshResponse{LoginUrl: url}}}
+}
+
+func (d *Dispatcher) crashReports() *controlpb.Response {
+	found, err := crashlog.List(d.crashDir)
+	if err != nil {
+		return engineFailure(coded(CodeCrashReportsFailed, err))
+	}
+	reports := make([]*controlpb.CrashReport, len(found))
+	for i, report := range found {
+		reports[i] = &controlpb.CrashReport{
+			Name: report.Name, ModifiedUnixMs: report.Modified.UnixMilli(), Size: uint64(report.Size), Text: report.Text,
+		}
+	}
+	return &controlpb.Response{Result: &controlpb.Response_ListCrashReports{
+		ListCrashReports: &controlpb.ListCrashReportsResponse{Reports: reports},
+	}}
 }
 
 func (d *Dispatcher) matchRule(match *controlpb.MatchRuleRequest) *controlpb.Response {

@@ -160,7 +160,8 @@ func serveSystem(ctx context.Context, listener net.Listener, logger *slog.Logger
 	if crashHome == "" {
 		crashHome = machine.root
 	}
-	if closeCrashes, err := crashlog.Open(filepath.Join(crashHome, "crashes")); err != nil {
+	crashes := filepath.Join(crashHome, "crashes")
+	if closeCrashes, err := crashlog.Open(crashes); err != nil {
 		logger.Warn("crash capture unavailable", "error", err)
 	} else {
 		defer closeCrashes()
@@ -180,7 +181,9 @@ func serveSystem(ctx context.Context, listener net.Listener, logger *slog.Logger
 		defer opened.Close()
 		core = opened
 	}
-	dispatcher := control.New(control.Options{Engine: core, HostMethods: true, Host: host, OnUnresponsive: operation.Terminate})
+	dispatcher := control.New(control.Options{
+		Engine: core, HostMethods: true, Host: host, CrashDir: crashes, OnUnresponsive: operation.Terminate,
+	})
 	defer dispatcher.Close()
 	defer host.Close()
 	host.Attach(dispatcher)

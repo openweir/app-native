@@ -435,6 +435,15 @@ pub struct Fetched {
     pub body: Vec<u8>,
 }
 
+/// What the core wrote when it crashed, cut when it is long.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CrashReport {
+    pub name: String,
+    pub modified_unix_ms: i64,
+    pub size: u64,
+    pub text: String,
+}
+
 #[derive(Clone)]
 pub struct SourceWarning {
     pub code: String,

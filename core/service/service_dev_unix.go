@@ -101,7 +101,8 @@ func newDevelopmentEngine(home string, template bool) (*engine.Engine, error) {
 
 func newDevelopmentDispatcher(core *engine.Engine) *control.Dispatcher {
 	return control.New(control.Options{
-		Engine: core, HostMethods: true, Development: true, OnUnresponsive: operation.Terminate,
+		Engine: core, HostMethods: true, Development: true,
+		CrashDir: filepath.Join(core.HomeDir(), "crashes"), OnUnresponsive: operation.Terminate,
 	})
 }
 
