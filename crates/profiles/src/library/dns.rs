@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 const DOMESTIC: &str = "geosite:cn,private";
-/// Vega has no DNS over QUIC.
+/// The iOS core has no DNS over QUIC.
 const QUIC: bool = !cfg!(target_os = "ios");
 
 fn host_name(text: &str) -> bool {

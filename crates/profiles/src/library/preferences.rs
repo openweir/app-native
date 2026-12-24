@@ -196,7 +196,7 @@ impl Core {
             dns: dns::preferences(&settings.dns_settings),
         };
         config.options.allow_lan = config.preferences.sharing.is_some();
-        // Vega takes both as values and reads neither from an override.
+        // The iOS core takes both as values and reads neither from an override.
         if !cfg!(target_os = "ios") {
             dns::apply(&mut patch, &config.preferences.dns);
             if let Some(sharing) = &config.preferences.sharing {

@@ -24,8 +24,8 @@ export const dnsDefaults: DnsSettings = {
     "time.*.com", "ntp.*.com", "+.pool.ntp.org", "+.stun.*.*", "+.stun.*.*.*"],
 };
 
-/** Vega has neither DNS over QUIC nor a way to forget Fake-IP addresses. */
-export const vegaDns = platform.os === "ios";
+/** The iOS core has neither DNS over QUIC nor a way to forget Fake-IP addresses. */
+export const basicDns = platform.os === "ios";
 
 const lists: DnsList[] = ["overseas", "domestic", "nodes", "bootstrap", "filter"];
 const copy = (value: DnsSettings): DnsSettings => JSON.parse(JSON.stringify(value)) as DnsSettings;
@@ -61,7 +61,7 @@ function server(text: string): string | null {
   if (path !== undefined) return null;
   if (kind === undefined) return !ip ? null : port === undefined ? v6!.toLowerCase() : `udp://${address}`;
   if (kind === "udp" || kind === "tcp") return ip ? `${kind}://${address}` : null;
-  return kind === "tls" || (kind === "quic" && !vegaDns) ? `${kind}://${address}` : null;
+  return kind === "tls" || (kind === "quic" && !basicDns) ? `${kind}://${address}` : null;
 }
 
 function pattern(text: string): string | null {
