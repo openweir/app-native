@@ -41,7 +41,7 @@ const zh = {
   method: "登录方式", resendIn: (seconds: number) => `重新发送（${seconds}）`, emptyAccount: "这个账户还没有订阅",
   emptyAccountBody: (email: string, name: string) => `${email} 在「${name}」还没有订阅。有了订阅后会自动出现在这里。`,
   twoBody: (name: string) => `打开验证器应用，输入「${name}」显示的 6 位验证码`,
-  usePlan: (name: string) => `使用「${name}」`, join: (parts: string[]) => parts.filter(Boolean).join("，"), clearSearch: "清除搜索", tooMany: "尝试次数过多，请稍后再试，或改用邮箱验证码登录", attemptsLeft: (error: string, left: string) => `${error}，${left}`, signInTitle: (name: string) => `登录「${name}」`, fileTitle: "导入订阅文件", unreadable: (name: string) => `无法读取「${name}」`,
+  usePlan: (name: string) => `使用「${name}」`, join: (parts: string[]) => parts.filter(Boolean).join("，"), clearSearch: "清除搜索", tooMany: "尝试次数过多，请稍后再试，或改用邮箱验证码登录", attemptsLeft: (error: string, left: string) => `${error}，${left}`, signInTitle: (name: string) => `登录「${name}」`, fileTitle: "导入订阅文件", configuration: "配置文件", unreadable: (name: string) => `无法读取「${name}」`,
   signedIn: (name: string) => `已登录 ${name}`, addressHelp: "服务商的网站或面板地址",
 };
 
@@ -84,7 +84,7 @@ const en: typeof zh = {
   method: "Sign in with", resendIn: seconds => `Resend (${seconds})`, emptyAccount: "This account has no subscriptions",
   emptyAccountBody: (email, name) => `${email} has no subscriptions with ${name} yet. They’ll appear here once it does.`,
   twoBody: name => `Enter the six-digit code ${name} shows in your authenticator app`,
-  usePlan: name => `Use “${name}”`, join: parts => parts.filter(Boolean).join(", "), clearSearch: "Clear Search", tooMany: "Too many attempts. Try again later, or sign in with an email code.", attemptsLeft: (error, left) => `${error}. ${left}.`, signInTitle: name => `Sign In to ${name}`, fileTitle: "Import Subscription File", unreadable: name => `Couldn’t read “${name}”`,
+  usePlan: name => `Use “${name}”`, join: parts => parts.filter(Boolean).join(", "), clearSearch: "Clear Search", tooMany: "Too many attempts. Try again later, or sign in with an email code.", attemptsLeft: (error, left) => `${error}. ${left}.`, signInTitle: name => `Sign In to ${name}`, fileTitle: "Import Subscription File", configuration: "Configuration file", unreadable: name => `Couldn’t read “${name}”`,
   signedIn: name => `Signed in to ${name}`, addressHelp: "The provider’s website or panel address",
 };
 

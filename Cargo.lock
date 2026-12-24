@@ -137,6 +137,7 @@ dependencies = [
  "accounts",
  "async-trait",
  "backup",
+ "base64 0.22.1",
  "client",
  "i18n",
  "jiff",

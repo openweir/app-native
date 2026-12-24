@@ -139,6 +139,7 @@
     },
     "host": [
       "scanCode",
+      "share-file",
       "app-update-install",
       "app-update-cancel",
       "ready",

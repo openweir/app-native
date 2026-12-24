@@ -1,5 +1,6 @@
 import { samples } from "../samples";
 import type { Platform } from "../../ui/skin";
+import { exportDestination } from "../state/export";
 import type { Language } from "../strings/feedback";
 
 export const defaults = {
@@ -13,7 +14,6 @@ export type Preferences = typeof defaults;
 export type Backup = { name: string; records: string[]; settings: Preferences; modified: number };
 export type SettingsScenario = "ready" | "empty" | "error" | "reports" | "backupError";
 const applications = ["Chrome", "YouTube", "Telegram", "Maps", "Camera"].map(name => ({ name, system: name === "Camera" }));
-const licences = ["OpenWeir · GPL-3.0-only", "NSH · Apache-2.0", "openweir/mihomo · GPL-3.0", "subconv · GPL-3.0"];
 
 export function settingsFixtures(platform: Platform, scenario: SettingsScenario) {
   const initial = { ...defaults, tray: platform !== "linux" };
@@ -29,7 +29,7 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
   let unavailable = scenario === "error";
   let backupError = scenario === "backupError";
   let selectedFile = file;
-  const snapshot = () => ({ local, cloud: signedIn ? cloud : [], signedIn, running, reports, version, notes, applications, licences,
+  const snapshot = () => ({ local, cloud: signedIn ? cloud : [], signedIn, running, reports, version, notes, applications,
     lastBackupAt: signedIn ? Math.floor(Date.now() / 1000) - 7200 : null as number | null, lastBackupError: null as string | null });
   return {
     snapshot,
@@ -48,6 +48,7 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
     async selectBackup(legacy: boolean, _opened?: string) {
       return legacy ? { ...file, name: "openweir-legacy.json", records: ["Legacy"], modified: 1 } : selectedFile;
     },
+    async releaseBackup() {},
     async restoreBackup(backup: Backup, replace: boolean) {
       local = { ...local, modified: Date.now(),
         records: replace ? backup.records : Array.from(new Set([...local.records, ...backup.records])),
@@ -60,17 +61,21 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
         throw new Error("writeFailed");
       }
       const backup = { ...local, name: `openweir-${Date.now()}.owbak` };
-      if (destination === "cloud") cloud = [backup, ...cloud];
-      else selectedFile = backup;
-      return backup;
+      if (destination === "cloud") {
+        cloud = [backup, ...cloud];
+        return destination;
+      }
+      selectedFile = backup;
+      return exportDestination();
     },
     async setCloudSession(active: boolean) { signedIn = active; },
     async deleteCloudBackups() { cloud = []; },
     async controlService(action: "restart" | "enable" | "disable" | "uninstall") {
       running = action === "enable" || action === "restart";
     },
+    async readReports() {},
     async clearReports() { reports = false; },
-    async exportReport(kind: "diagnostics" | "crashes") { return `openweir-${kind}.zip`; },
+    async exportReport(_kind: "diagnostics" | "crashes") { return exportDestination(); },
     async openSystem(target: "software" | "systemSettings") { return target; },
   };
 }

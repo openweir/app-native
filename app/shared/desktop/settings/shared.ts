@@ -6,7 +6,7 @@ import type { IconName } from "../../../ui/icons";
 import type { DesktopApp } from "../app";
 import { t } from "./strings";
 
-export const routes = ["about", "notes", "licences", "latency", "dns", "tcp", "udp", "front", "network-tailscale", "network-zerotier", "network-easytier",
+export const routes = ["about", "notes", "privacy", "latency", "dns", "tcp", "udp", "front", "network-tailscale", "network-zerotier", "network-easytier",
   "exit-warp", "exit-gate", "updates", "diagnostics", "reset"] as const;
 export type SettingsRoute = typeof routes[number];
 

@@ -54,6 +54,7 @@ class MainActivity : Activity() {
         Business.open(this)
         nsh = NshView(this)
         update = AppUpdate(this, nsh, state)
+        FileShare(this, nsh)
         nsh.setErrorListener { Log.e("NSH", it) }
         nsh.handle("tunnel-settings") { value, _ ->
             val options = value as Map<*, *>

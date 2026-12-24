@@ -1,11 +1,10 @@
-import { cleanup, effect, Picker, setColorScheme, signal, untracked } from "nsh";
-import { mkdir, unlink, writeFile } from "fs/promises";
-import { homedir } from "os";
+import { cleanup, computed, effect, Picker, setColorScheme, signal, untracked } from "nsh";
 import { confirmAction, createFeedback } from "../../ui/Feedback";
 import type { Platform } from "../../ui/skin";
 import type * as Api from "../api/types";
 import { defaults, settingsFixtures, type Backup, type Preferences, type SettingsScenario } from "../fixtures/settings";
-import { business, BusinessError, call } from "../live";
+import { business, BusinessError, call, codeOf } from "../live";
+import { exportFile, exportStamp, keepFile, type Exported } from "./export";
 import { profileView } from "./subscriptions";
 
 function preferencesOf(view: Api.SettingsView | undefined): Preferences {
@@ -23,14 +22,13 @@ function patchOf(patch: Partial<Preferences>): Api.SettingsPatch {
     mixedPort: port, delayTest: latency, tunStack: stack === undefined ? undefined : stack === "config" ? "profile" : stack,
     perAppMode: routing === undefined ? undefined : routing === "only" ? "include" : routing === "exclude" ? "exclude" : "off", perAppPackages: apps };
 }
-async function pickToPath() {
-  const [picked] = await Picker.pickFiles({ maxSize: 33554432 });
-  if (!picked?.file) return null;
-  const folder = `${homedir()}/tmp/restore`;
-  await mkdir(folder, { recursive: true });
-  const path = `${folder}/${picked.name.replace(/[\\/]/g, "_")}`;
-  await writeFile(path, new Uint8Array(await picked.file.arrayBuffer()));
-  return { path, name: picked.name };
+// The largest file the backup format reads.
+const backupLimit = 64 << 20;
+async function pickToPath(api: Api.OpenWeir) {
+  const [picked] = await Picker.pickFiles({ maxSize: backupLimit });
+  if (!picked) return null;
+  if (!picked.file) throw new BusinessError("too_large");
+  return { path: await keepFile(api, picked.name, await picked.file.arrayBuffer()), name: picked.name };
 }
 
 export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => void, drive = false) {
@@ -53,31 +51,38 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
     entries.set(id ? await call(() => api.Backup.list(id)) : []);
   };
   let file: { path: string; backup: Backup; copied: boolean } | null = null;
+  const discard = (path: string) => api.Files.discard(path).catch(error => console.error(String(error)));
+  const releaseBackup = async () => {
+    const held = file;
+    file = null;
+    if (held?.copied) await discard(held.path);
+  };
   const backupOf = (name: string, info: Api.FileInfo, settings: Preferences): Backup =>
     ({ name, records: Array.from({ length: info.profiles }, (_, index) => String(index)), settings, modified: info.createdAt * 1000 });
+  const reports = signal(false);
+  const readReports = () => api.About.crashReports().then(list => reports.set(list.length > 0), () => reports.set(false));
+  const tunnel = signal<{ read: Api.Accessor<Api.TunnelState> } | null>(null);
+  void api.Tunnel.state().then(read => tunnel.set({ read }), () => undefined);
+  const connected = computed(() => tunnel()?.read().phase === "connected");
+  // On desktop the reports are the core's, which may answer only once connected.
+  effect(() => { if (connected()) untracked(() => void readReports()); });
   const versions = api.About.versions();
   const notes = api.About.releaseNotes();
-  const licences = api.About.licenses().map(item => `${item.name} · ${item.license}`);
   const snapshot = () => {
     const settings = { ...preferencesOf(view()?.read()), ...overlay() };
     return {
       local: { name: "OpenWeir", records: profileView().rows.map(row => row.name), settings, modified: Date.now() },
       cloud: entries().map(entry => backupOf(entry.id, entry.info, settings)),
-      signedIn: !!cloud(), running: true, reports: false, version: versions.app, notes, applications: [], licences,
+      signedIn: !!cloud(), running: true, reports: reports(), version: versions.app, notes, applications: [],
       lastBackupAt: cloud()?.lastBackupAt ?? null, lastBackupError: cloud()?.lastError ?? null,
     };
   };
-  const documents = async (name: string) => {
-    const folder = `${homedir()}/Documents`;
-    await mkdir(folder, { recursive: true });
-    return `${folder}/${name}`;
-  };
-  const stamp = () => new Date().toISOString().slice(0, 10);
   return {
     snapshot,
+    readReports,
     async loadSettings() {
       await opened;
-      await listCloud().catch(failed);
+      await Promise.all([listCloud().catch(failed), readReports()]);
       return snapshot();
     },
     saveSettings(patch: Partial<Preferences>) {
@@ -89,18 +94,26 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
     /** Resolves once the local proxy is closed to the network. */
     async stopSharing() { await call(() => api.Settings.update({ allowLan: false })); },
     async selectBackup(_legacy: boolean, opened?: string) {
-      const picked = opened ? { path: opened, name: opened.split(/[\\/]/).pop() ?? opened } : await pickToPath();
+      const picked = opened ? { path: opened, name: opened.split(/[\\/]/).pop() ?? opened } : await pickToPath(api);
       if (!picked) throw new BusinessError("cancelled");
-      const info = await call(() => api.Backup.inspectFile(picked.path));
-      const backup = backupOf(picked.name, info, snapshot().local.settings);
-      file = { path: picked.path, backup, copied: !opened };
-      return backup;
+      const copied = !opened;
+      try {
+        const info = await call(() => api.Backup.inspectFile(picked.path));
+        const backup = backupOf(picked.name, info, snapshot().local.settings);
+        await releaseBackup();
+        file = { path: picked.path, backup, copied };
+        return backup;
+      } catch (error) {
+        if (copied) await discard(picked.path);
+        throw error;
+      }
     },
+    releaseBackup,
     async restoreBackup(backup: Backup, replace: boolean) {
       const mode = replace ? "replace" : "merge";
       if (file && backup === file.backup) {
         try { await call(() => api.Backup.restoreFile(file!.path, mode)); }
-        finally { if (file?.copied) await unlink(file.path).catch(() => undefined); file = null; }
+        finally { await releaseBackup(); }
       } else await call(() => api.Backup.restore(targetId(), backup.name, mode));
       return snapshot();
     },
@@ -108,8 +121,9 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       if (destination === "cloud") {
         await call(() => api.Backup.backupNow());
         await listCloud();
-      } else await call(async () => api.Backup.exportFile(await documents(`openweir-${stamp()}.owbak`)));
-      return snapshot().local;
+        return destination;
+      }
+      return exportFile(api, `openweir-${exportStamp()}.owbak`, path => api.Backup.exportFile(path));
     },
     async setCloudSession(active: boolean) {
       if (drive) await call(() => active ? api.Backup.signInGoogle() : api.Backup.signOutGoogle());
@@ -123,11 +137,14 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       entries.set([]);
     },
     async controlService(_action: "restart" | "enable" | "disable" | "uninstall") {},
-    async clearReports() {},
-    async exportReport(kind: "diagnostics" | "crashes") {
-      const path = await documents(`openweir-${kind}-${stamp()}.zip`);
-      await call(() => api.About.exportDiagnostics(path));
-      return path;
+    async clearReports() {
+      try { await call(() => api.About.clearCrashReports()); }
+      finally { await readReports(); }
+    },
+    exportReport(kind: "diagnostics" | "crashes") {
+      return kind === "diagnostics"
+        ? exportFile(api, `openweir-diagnostics-${exportStamp()}.json`, path => api.About.exportDiagnostics(path))
+        : exportFile(api, `openweir-crashes-${exportStamp()}.txt`, path => api.About.exportCrashReports(path));
     },
     async openSystem(target: "software" | "systemSettings") { return target; },
   };
@@ -140,7 +157,8 @@ export type SettingsAdapter = (base: SettingsSource, api: Api.OpenWeir, failed: 
 
 export function createSettings(platform: Platform, scenario: SettingsScenario = "ready", adapt?: SettingsAdapter) {
   const layer = business();
-  const failed = (error: unknown) => feedback.show({ message: error instanceof BusinessError ? error.message : shared("failed"), error: true });
+  const failed = (error: unknown) => feedback.show({ error: true,
+    message: !(error instanceof BusinessError) ? shared("failed") : codeOf(error.cause) === "too_large" ? text("tooLarge") : error.message });
   const live = layer ? businessSettings(layer, failed, platform === "windows" || platform === "linux") : null;
   const api = layer && live ? adapt ? adapt(live, layer, failed) : live : settingsFixtures(platform, scenario);
   const snapshot = signal(api.snapshot());
@@ -189,16 +207,17 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
     invalid.set(!/^\d+$/.test(port()) || value < 1 || value > 65535);
     if (!invalid()) save({ port: value });
   }
-  async function run(operation: () => Promise<unknown>, message = text("simulated")) {
+  async function run<Result>(operation: () => Promise<Result>, message: string | ((result: Result) => string)) {
     if (busy()) return;
     busy.set(true);
     feedback.show({ busy: true, message: shared("working") });
     try {
       await wait();
       if (disposed) return;
-      await operation();
+      const result = await operation();
       snapshot.set(api.snapshot());
-      if (message) feedback.show({ message });
+      const done = typeof message === "string" ? message : message(result);
+      if (done) feedback.show({ message: done });
       else feedback.dismiss();
     } catch (error) {
       if (error instanceof BusinessError && error.cause === "cancelled") feedback.dismiss();
@@ -206,7 +225,8 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
     }
     finally { busy.set(false); }
   }
-  async function ask(key: keyof typeof settings, impact: keyof typeof settings, operation: () => Promise<unknown>, message?: string) {
+  const exported = (destination: Exported) => destination === "documents" ? shared("exported") : "";
+  async function ask(key: keyof typeof settings, impact: keyof typeof settings, operation: () => Promise<unknown>, message: string) {
     if (!busy() && await confirmAction(prefs().language, text(key) + text("ask"), text(impact), text(key))) await run(operation, message);
   }
   async function select(source: "fromFile" | "legacy" | "cloud", path?: string) {
@@ -216,32 +236,40 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
     if (source === "cloud") backups.set(snapshot().cloud);
     else await run(async () => { backups.set([await api.selectBackup(source === "legacy", path)]); }, "");
   }
-  function restore() {
+  function cancelRestore() {
+    if (!backups().length) return;
+    backups.set([]);
+    void api.releaseBackup();
+  }
+  async function restore() {
+    if (busy()) return;
     const backup = backups()[chosen()];
     const replace = mode() === "replace";
-    const apply = async () => {
+    backups.set([]);
+    if (replace && !await confirmAction(prefs().language, text("replace") + text("ask"), text("replaceHint"), text("replace")) || busy()) return api.releaseBackup();
+    await run(async () => {
       const result = await api.restoreBackup(backup, replace);
       port.set(String(result.local.settings.port));
       invalid.set(false);
       setColorScheme(result.local.settings.appearance);
-    };
-    backups.set([]);
-    if (replace) return ask("replace", "replaceHint", apply, text("restored"));
-    return run(apply, text("restored"));
+    }, text("restored"));
   }
   return { phase, load, text, shared, feedback, busy, snapshot, prefs, save, stopSharing, port, invalid, savePort,
-    backups, chosen, mode, select, restore,
-    backup: (destination: "file" | "cloud") => run(() => api.createBackup(destination), text("success")),
-    session: (active: boolean) => active ? run(() => api.setCloudSession(true)) : ask("signOut", "signedOutHint", () => api.setCloudSession(false)),
-    remove: () => ask("remove", "irreversible", api.deleteCloudBackups),
-    service: (key: "enable" | "restart" | "disable" | "uninstall") => key === "enable" ? run(() => api.controlService(key)) : ask(key, "interrupt", () => api.controlService(key)),
-    clearReports: () => ask("clearCrash", "irreversible", api.clearReports),
+    backups, chosen, mode, select, restore, cancelRestore,
+    backup: (destination: "file" | "cloud") => run(() => api.createBackup(destination), done => done === "cloud" ? text("success") : exported(done)),
+    session: (active: boolean) => active ? run(() => api.setCloudSession(true), text("cloudOn"))
+      : ask("signOut", "signedOutHint", () => api.setCloudSession(false), text("cloudOff")),
+    remove: () => ask("remove", "irreversible", api.deleteCloudBackups, text("removed")),
+    service: (key: "enable" | "restart" | "disable" | "uninstall") => key === "enable" ? run(() => api.controlService(key), text("enabled"))
+      : ask(key, "interrupt", () => api.controlService(key), text(({ restart: "restarted", disable: "disabled", uninstall: "uninstalled" } as const)[key])),
+    readReports: () => void api.readReports(),
+    clearReports: () => ask("clearCrash", "irreversible", api.clearReports, text("crashCleared")),
     report: async (kind: "diagnostics" | "crashes") => {
       const label = text(kind === "diagnostics" ? "exportDiagnostics" : "exportCrashes");
-      if (!busy() && await confirmAction(prefs().language, label + text("ask"), text("privacy"), label, false)) {
-        await run(() => api.exportReport(kind), shared("exported"));
+      if (!busy() && await confirmAction(prefs().language, label + text("ask"), text(kind === "diagnostics" ? "privacy" : "crashPrivacy"), label, false)) {
+        await run(() => api.exportReport(kind), exported);
       }
     },
-    system: (target: "software" | "systemSettings") => run(() => api.openSystem(target)),
+    system: (target: "software" | "systemSettings") => run(() => api.openSystem(target), ""),
   };
 }

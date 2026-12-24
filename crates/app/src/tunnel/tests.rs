@@ -211,6 +211,12 @@ impl KernelBackend for Host {
     async fn rule_set_sizes(&self) -> Result<Vec<client::RuleSetSize>, KernelError> {
         self.inner.rule_set_sizes().await
     }
+    async fn crash_reports(&self) -> Result<Vec<client::CrashReport>, KernelError> {
+        self.inner.crash_reports().await
+    }
+    async fn clear_crash_reports(&self) -> Result<(), KernelError> {
+        self.inner.clear_crash_reports().await
+    }
 }
 struct Item(Option<AtomicBool>);
 impl LoginItem for Item {

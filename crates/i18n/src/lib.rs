@@ -154,6 +154,8 @@ pub fn failure_text(lang: Lang, code: &str, detail: &str, args: &Args) -> String
                     | "settings_unwritable"
                     | "login_item_failed"
                     | "storage_failed"
+                    | "diagnostics_failed"
+                    | "crash_reports_failed"
                     | "provider_unreachable"
                     | "provider_bad_response"
             ))

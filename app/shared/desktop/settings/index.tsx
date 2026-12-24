@@ -3,7 +3,7 @@ import { Button, Empty, Label, Notice, Page, Switcher } from "../../../ui/Deskto
 import { Spinner } from "../../../ui/DesktopItems";
 import { common, say } from "../../strings/feedback";
 import type { DesktopApp } from "../app";
-import { AboutPage, LicencesPage, NotesPage } from "./about";
+import { AboutPage, NotesPage, PrivacyPage } from "./about";
 import { Advanced, RestoreDialog, startRestore } from "./advanced";
 import { Connection } from "./connection";
 import { DiagnosticsPage, ResetPage, UpdatesPage } from "./data";
@@ -65,7 +65,7 @@ export function SettingsTab(props: { app: DesktopApp }) {
     <If when={page() === "root"}><SettingsRoot app={app} /></If>
     <If when={page() === "about"}><AboutPage app={app} /></If>
     <If when={page() === "notes"}><NotesPage app={app} /></If>
-    <If when={page() === "licences"}><LicencesPage app={app} /></If>
+    <If when={page() === "privacy"}><PrivacyPage app={app} /></If>
     <If when={page() === "latency"}><LatencyPage app={app} /></If>
     <If when={page() === "dns"}><DnsPage app={app} /></If>
     <If when={page() === "tcp"}><TcpPage app={app} /></If>

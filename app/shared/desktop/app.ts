@@ -41,7 +41,7 @@ export function createDesktop(home: HomeState = createHome()) {
       }
     });
   }
-  const pending = signal<Pending | null>(null);
+  const pending = signal<Pending | null>(typeof host.params.file === "string" ? { kind: "file", path: host.params.file } : null);
   const needsAuthorization = signal(host.params.authorize === true);
   const authorizing = signal(false);
   const offline = signal(host.params.offline === true);

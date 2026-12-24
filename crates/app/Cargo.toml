@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 async-trait.workspace = true
+base64 = "0.22"
 product.workspace = true
 client.workspace = true
 store.workspace = true

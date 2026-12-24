@@ -6,7 +6,6 @@ export interface DesktopModule extends Api.Desktop {
   open(uiLanguages: string[]): Promise<void>;
   versions(): Promise<Api.Versions>;
   service(action: "status" | "enable" | "disable" | "restart" | "uninstall"): Promise<boolean>;
-  clearReports(): Promise<void>;
   setTrayAvailable(available: boolean): void;
   setTrayRates(shown: boolean): void;
   stackTrayRates?(tooltip: string, upload: string, download: string): void;

@@ -4,8 +4,9 @@ import { AppIcon } from "../../../ui/DesktopForm";
 import { desktopName } from "../../../ui/look";
 import { common, say } from "../../strings/feedback";
 import { noteTitle, settings as shared } from "../../strings/settings";
+import { privacy, privacySections } from "../../strings/privacy";
 import type { DesktopApp } from "../app";
-import { checkUpdate } from "./general";
+import { checkUpdate, SystemSection } from "./general";
 import { crumbs, kernel } from "./shared";
 import { t } from "./strings";
 import { appUpdate } from "../../state/appUpdate";
@@ -22,7 +23,6 @@ export function AboutPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const nav = props.app.navs[5];
   const version = () => s.snapshot().version;
-  const components = () => s.snapshot().licences.filter(item => !item.startsWith("OpenWeir")).length;
   async function copy(link: string) {
     if (await Clipboard.writeText(link) === "failed") s.feedback.show({ message: say(common.failed), error: true });
     else s.feedback.show({ message: t.copied });
@@ -48,7 +48,7 @@ export function AboutPage(props: { app: DesktopApp }) {
       </Section>
     </If>
     <Section>
-      <Row id="settings-about-licences" title={t.licences} subtitle={t.components(components())} icon={os === "macos" ? undefined : "file"} chevron onPress={() => nav.push("licences")} />
+      <Row id="settings-about-privacy" title={privacy.title} icon={os === "macos" ? undefined : "shield"} chevron onPress={() => nav.push("privacy")} />
     </Section>
     <Section title={t.schemes} list id="settings-schemes">
       <Each of={schemes}>{scheme =>
@@ -56,9 +56,6 @@ export function AboutPage(props: { app: DesktopApp }) {
           <Icon name="copy" size={os === "macos" ? 13 : 16} tone="muted" />
         </Row>
       }</Each>
-    </Section>
-    <Section title={t.privacyGroup} note={t.placeNote}>
-      <Row title={t.place} value="Cloudflare · ip-api.com" />
     </Section>
     <View class="items-center pb-2"><Label size="small" tone="muted">{t.copyright}</Label></View>
   </Page>;
@@ -80,14 +77,16 @@ export function NotesPage(props: { app: DesktopApp }) {
   </Page>;
 }
 
-export function LicencesPage(props: { app: DesktopApp }) {
-  const s = props.app.settings;
+export function PrivacyPage(props: { app: DesktopApp }) {
   const fromAbout = () => props.app.navs[5].stack().some(route => route.id === "about");
-  const items = () => s.snapshot().licences.filter(item => !item.startsWith("OpenWeir")).map(item => item.split(" · "));
-  return <Page title={t.licences} parents={fromAbout() ? crumbs(props.app, { label: t.aboutApp, depth: 2 }) : crumbs(props.app)} id="settings-licences">
-    <Label tone="muted">{t.legal}</Label>
-    <Section title={t.thirdParty} list>
-      <Each of={items()}>{item => <Row title={item()[0]} value={item()[1]} />}</Each>
-    </Section>
+  return <Page title={privacy.title} parents={fromAbout() ? crumbs(props.app, { label: t.aboutApp, depth: 2 }) : crumbs(props.app)} id="settings-privacy">
+    <Each of={privacySections()}>{section =>
+      <Section title={section().title} list>
+        <View class="gap-2 p-4">
+          <Each of={section().text}>{text => <Label>{text()}</Label>}</Each>
+        </View>
+      </Section>
+    }</Each>
+    <SystemSection app={props.app} id="settings-privacy-system" />
   </Page>;
 }

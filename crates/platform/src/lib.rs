@@ -141,6 +141,7 @@ pub mod autostart {
 }
 
 pub mod associations;
+pub mod documents;
 pub mod elevation;
 pub mod tray;
 pub mod system {

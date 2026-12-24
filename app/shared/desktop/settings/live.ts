@@ -30,14 +30,12 @@ keepInSettings("desktopSettings", () => kept(), stored => kept.set(restored(stor
 export const updateEvery = () => kept().auto ? (kept().frequency === "weekly" ? 7 : 1) * 86_400_000 : null;
 
 export const desktopSettings: SettingsAdapter = (base, api) => {
-  const reports = signal<Api.CrashReport[]>([]);
-  const readReports = () => api.About.crashReports().then(list => reports.set(list), () => reports.set([]));
   const desktop = (api as Partial<DesktopBusiness>).Desktop;
   const running = signal(false);
   const snapshot = () => {
     const shown = base.snapshot();
     return { ...shown, local: { ...shown.local, settings: { ...shown.local.settings, ...kept() } },
-      running: running(), reports: reports().length > 0, version: versions()?.app ?? shown.version };
+      running: running(), version: versions()?.app ?? shown.version };
   };
   const readVersions = () => (api as Partial<DesktopBusiness>).Desktop?.versions().then(read => versions.set(read), () => undefined);
   return {
@@ -45,7 +43,7 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
     snapshot,
     async loadSettings() {
       await base.loadSettings();
-      await Promise.all([readReports(), readVersions(), desktop?.service?.("status").then(value => running.set(value), () => running.set(false))]);
+      await Promise.all([readVersions(), desktop?.service?.("status").then(value => running.set(value), () => running.set(false))]);
       return snapshot();
     },
     saveSettings(patch) {
@@ -58,11 +56,6 @@ export const desktopSettings: SettingsAdapter = (base, api) => {
     async controlService(action) {
       if (!desktop?.service) throw unsupported();
       running.set(await call(() => desktop.service(action)));
-    },
-    async clearReports() {
-      if (!desktop?.clearReports) throw unsupported();
-      try { await call(() => desktop.clearReports()); }
-      finally { await readReports(); }
     },
   };
 };

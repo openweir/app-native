@@ -19,8 +19,8 @@ export const settings = {
   daily: ["每天", "Daily"], weekly: ["每周", "Weekly"], six: ["每 6 小时", "Every 6 hours"], sync: ["自动更新订阅与规则集", "Refresh subscriptions and rule sets"],
   install: ["立即更新", "Update now"], latest: ["已是最新版本", "Up to date"],
   notes: ["发布说明", "Release notes"], noNotes: ["这个版本没有发布说明", "No release notes for this version"], software: ["打开「软件」", "Open Software"],
-  licences: ["开源许可", "Open-source licences"], legal: ["第三方组件及其许可", "Third-party components and their licences"], view: ["查看…", "View…"],
   diagnostics: ["诊断信息", "Diagnostics"], privacy: ["含内核日志，其中有访问过的网站", "Includes core logs with visited websites"],
+  crashPrivacy: ["含内核崩溃时的错误信息和调用栈，不含连接日志", "Includes the core's crash messages and stack traces, not its connection log"], crashCleared: ["已清除崩溃报告", "Crash reports cleared"],
   crashes: ["崩溃报告", "Crash reports"], noCrash: ["暂无可导出的崩溃报告", "No crash reports to export"], clearCrash: ["清除报告", "Clear reports"],
   takeover: ["接管方式", "Traffic capture"], tun: ["TUN 模式", "TUN mode"], always: ["macOS 上总是启用", "Always enabled on macOS"],
   proxy: ["系统代理", "System proxy"], udp: ["UDP 流量需要 TUN 模式", "UDP traffic requires TUN mode"],
@@ -42,7 +42,10 @@ export const settings = {
   restart: ["重启服务", "Restart service"], disable: ["停用扩展", "Deactivate extension"], uninstall: ["移除服务", "Remove service"],
   enable: ["启用", "Enable"], guide: ["安装指引…", "Setup guide…"], steps: ["系统设置 › 通用 › 登录项与扩展 › 网络扩展。允许 OpenWeir 后返回这里继续。", "System Settings › General › Login Items & Extensions › Network Extensions. Allow OpenWeir, then return here."],
   interrupt: ["正在进行的连接会中断，订阅和设置会保留。", "Active connections will stop. Subscriptions and settings will be kept."],
-  irreversible: ["此操作无法撤销。", "This cannot be undone."], ask: ["？", "?"], simulated: ["已完成模拟操作", "Simulation complete"],
+  irreversible: ["此操作无法撤销。", "This cannot be undone."], ask: ["？", "?"],
+  enabled: ["已启用", "Turned on"], disabled: ["已停用", "Turned off"], restarted: ["服务已重启", "Service restarted"], uninstalled: ["服务已移除", "Service removed"],
+  cloudOn: ["云端备份已开启", "Cloud backup is on"], cloudOff: ["云端备份已关闭", "Cloud backup is off"], removed: ["已删除云端备份", "Cloud backups deleted"],
+  tooLarge: ["备份超过 64 MB 的上限", "The backup is larger than the 64 MB limit"],
 } as const;
 
 export const ipStackStrings = {

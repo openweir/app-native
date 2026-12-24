@@ -1,4 +1,5 @@
 import type { Platform } from "../../ui/skin";
+import { exportDestination } from "../state/export";
 import { traffic } from "./home";
 
 export const levels = ["debug", "info", "warn", "errorLevel"] as const;
@@ -57,6 +58,6 @@ export function activityFixtures(platform: Platform, scenario: Scenario) {
       connections = connections.filter(row => !ids.includes(row.id));
       return connections;
     },
-    async exportLogs(text: string) { return { name: "openweir.log", text }; },
+    async exportLogs(_text: string) { return exportDestination(); },
   };
 }

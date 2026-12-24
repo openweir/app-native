@@ -191,7 +191,7 @@ export function activityTests(platform: Platform) {
     await app.waitFor("id:activity-paused", { state: "gone" });
     expect(app.texts().filter(text => text.startsWith("TCP ")).length).toBe(before + 1);
     await app.press("id:activity-export");
-    await app.waitFor(`text:${zh.exported}`);
+    await app.waitFor(`text:日志已导出到「${platform === "macos" ? "文稿" : "文档"}」文件夹`);
   });
 
   test("activity: clears the log after asking", async () => {

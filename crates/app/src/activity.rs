@@ -10,7 +10,7 @@ use std::{
 };
 use tokio::{
     sync::Notify,
-    time::{Duration, Instant, sleep},
+    time::{Duration, Instant, sleep, timeout},
 };
 
 type Window = VecDeque<(Instant, u64, u64)>;
@@ -188,7 +188,7 @@ struct Buffer {
 }
 
 impl Buffer {
-    fn extend(&mut self, entries: Vec<LogEntry>) {
+    fn extend(&mut self, entries: impl IntoIterator<Item = LogEntry>) {
         for entry in entries {
             self.bytes += entry.message.capacity();
             self.lines.push_back(LogRow {
@@ -203,6 +203,10 @@ impl Buffer {
             }
         }
     }
+    fn retain(&mut self, capture: Capture) {
+        self.lines.retain(|line| capture.holds(line.level));
+        self.bytes = self.lines.iter().map(|line| line.message.capacity()).sum();
+    }
     fn cursor(&self) -> LogsCursor {
         LogsCursor {
             seq: self.paused_at.unwrap_or(self.next),
@@ -213,7 +217,7 @@ impl Buffer {
         let next_seq = self.cursor().seq;
         let first = self.lines.front().map_or(self.next, |line| line.seq);
         let needle = query.trim().to_lowercase();
-        let offset = |seq: u64| seq.saturating_sub(first).min(self.lines.len() as u64) as usize;
+        let offset = |seq: u64| self.lines.partition_point(|line| line.seq < seq);
         let rows = self
             .lines
             .range(offset(since.min(next_seq))..offset(next_seq))
@@ -255,6 +259,88 @@ fn export(rows: &[LogRow], zone: TimeZone) -> String {
     output
 }
 
+fn mask_links(text: &str) -> String {
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let bytes = text.as_bytes();
+    let mut output = String::with_capacity(text.len());
+    let mut kept = 0;
+    let mut from = 0;
+    while let Some(found) = text[from..].find("://") {
+        let colon = from + found;
+        from = colon + 3;
+        let scheme = bytes[kept..colon]
+            .iter()
+            .rposition(|&byte| !word(byte) && !b"+.-".contains(&byte))
+            .map_or(kept, |at| kept + at + 1);
+        let start = (scheme..colon)
+            .find(|&at| bytes[at].is_ascii_alphabetic() && (at == 0 || !word(bytes[at - 1])));
+        let end = text[from..]
+            .find(char::is_whitespace)
+            .map_or(text.len(), |at| from + at);
+        if let Some(start) = start
+            && end > from
+        {
+            output.push_str(&text[kept..start]);
+            output.push_str("***");
+            kept = end;
+            from = end;
+        }
+    }
+    output.push_str(&text[kept..]);
+    output
+}
+
+const SECRETS: [&str; 11] = [
+    "authorization",
+    "password",
+    "passwd",
+    "token",
+    "credential",
+    "secret",
+    "apikey",
+    "api-key",
+    "api_key",
+    "密码",
+    "凭证",
+];
+
+/// The secret's name `text` starts with and what follows its line, when it gives a value.
+fn secret(text: &str) -> Option<(&str, &str)> {
+    SECRETS.iter().find_map(|name| {
+        let found = text
+            .get(..name.len())
+            .filter(|found| found.eq_ignore_ascii_case(name))?;
+        let after = &text[name.len()..];
+        let value = after
+            .strip_prefix(['"', '\''])
+            .unwrap_or(after)
+            .trim_start()
+            .strip_prefix([':', '：', '='])?;
+        let end = value
+            .find(['\n', '\r', '\u{2028}', '\u{2029}'])
+            .unwrap_or(value.len());
+        Some((found, &value[end..]))
+    })
+}
+
+/// Hides what the activity page's `maskLog` hides: links and the values of secrets.
+pub(super) fn mask(text: &str) -> String {
+    let text = mask_links(text);
+    let mut output = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(first) = rest.chars().next() {
+        if let Some((name, after)) = secret(rest) {
+            output.push_str(name);
+            output.push_str("=***");
+            rest = after;
+        } else {
+            output.push(first);
+            rest = &rest[first.len_utf8()..];
+        }
+    }
+    output
+}
+
 fn subscription(level: LogLevel) -> LogLevel {
     if level == LogLevel::Debug {
         level
@@ -262,6 +348,28 @@ fn subscription(level: LogLevel) -> LogLevel {
         LogLevel::Info
     }
 }
+
+/// What the person chose to see of the core's log, and whether they record it: only a recording
+/// reads or holds a line below Warning.
+#[derive(Clone, Copy, PartialEq)]
+struct Capture {
+    recording: bool,
+    chosen: LogLevel,
+}
+
+impl Capture {
+    fn level(self) -> LogLevel {
+        if self.recording {
+            subscription(self.chosen)
+        } else {
+            LogLevel::Warning
+        }
+    }
+    fn holds(self, level: LogLevel) -> bool {
+        self.recording || level as u8 >= LogLevel::Warning as u8
+    }
+}
+
 fn log_interval(visible: bool, page: Page) -> Duration {
     if !visible {
         Duration::from_secs(60)
@@ -275,6 +383,21 @@ fn log_interval(visible: bool, page: Page) -> Duration {
 struct Logs {
     buffer: Mutex<Buffer>,
     cursor: watch::Sender<LogsCursor>,
+    capture: watch::Sender<Capture>,
+}
+
+impl Default for Logs {
+    fn default() -> Self {
+        let buffer = Buffer::default();
+        Self {
+            cursor: watch::Sender::new(buffer.cursor()),
+            buffer: Mutex::new(buffer),
+            capture: watch::Sender::new(Capture {
+                recording: false,
+                chosen: LogLevel::Info,
+            }),
+        }
+    }
 }
 
 impl Logs {
@@ -286,13 +409,44 @@ impl Logs {
         change(&mut buffer);
         self.cursor.send_replace(buffer.cursor());
     }
+    fn choose(&self, change: impl FnOnce(&mut Capture)) {
+        self.capture.send_if_modified(|current| {
+            let before = *current;
+            change(current);
+            *current != before
+        });
+    }
+    fn record(&self, on: bool) {
+        self.choose(|capture| capture.recording = on);
+        if !on {
+            let capture = *self.capture.borrow();
+            self.update(|buffer| buffer.retain(capture));
+        }
+    }
+    /// Recording can stop while the core answers, and `record` drops the held lines after the
+    /// change: judged under the buffer's lock, no line slips in behind it.
+    async fn read(&self, backend: &dyn KernelBackend) {
+        let level = self.capture.borrow().level();
+        if let Ok(entries) = backend.poll_logs(level).await
+            && !entries.is_empty()
+        {
+            self.update(|buffer| {
+                let capture = *self.capture.borrow();
+                buffer.extend(
+                    entries
+                        .into_iter()
+                        .filter(|entry| capture.holds(entry.level)),
+                );
+            });
+        }
+    }
     async fn monitor(
         self: Arc<Self>,
         backend: Arc<dyn KernelBackend>,
         mut visible: watch::Receiver<bool>,
         mut page: watch::Receiver<Page>,
-        mut level: watch::Receiver<LogLevel>,
     ) {
+        let mut capture = self.capture.subscribe();
         let mut interval = log_interval(*visible.borrow(), *page.borrow());
         let mut deadline = Instant::now() + interval;
         loop {
@@ -300,7 +454,7 @@ impl Logs {
                 _ = tokio::time::sleep_until(deadline) => false,
                 result = visible.changed() => if result.is_err() { return; } else { true },
                 result = page.changed() => if result.is_err() { return; } else { true },
-                result = level.changed() => if result.is_err() { return; } else { false },
+                _ = capture.changed() => false,
             };
             if changed {
                 let next = log_interval(*visible.borrow_and_update(), *page.borrow_and_update());
@@ -313,12 +467,8 @@ impl Logs {
                     continue;
                 }
             }
-            let threshold = *level.borrow_and_update();
-            if let Ok(entries) = backend.poll_logs(threshold).await
-                && !entries.is_empty()
-            {
-                self.update(|buffer| buffer.extend(entries));
-            }
+            capture.mark_unchanged();
+            self.read(&*backend).await;
             deadline = Instant::now() + interval;
         }
     }
@@ -328,7 +478,6 @@ pub struct ActivityService {
     shared: Arc<Shared>,
     connections: Arc<Connections>,
     logs: Arc<Logs>,
-    level: watch::Sender<LogLevel>,
 }
 
 impl ActivityService {
@@ -337,14 +486,7 @@ impl ActivityService {
             rows: watch::Sender::new(vec![]),
             wake: Notify::new(),
         });
-        let logs = Arc::new(Logs {
-            buffer: Mutex::default(),
-            cursor: watch::Sender::new(LogsCursor {
-                seq: 0,
-                paused: false,
-            }),
-        });
-        let level = watch::Sender::new(LogLevel::Info);
+        let logs = Arc::new(Logs::default());
         shared.handle.spawn(connections.clone().monitor(
             shared.backend.clone(),
             shared.foreground.subscribe(),
@@ -354,13 +496,11 @@ impl ActivityService {
             shared.backend.clone(),
             shared.foreground.subscribe(),
             shared.page.subscribe(),
-            level.subscribe(),
         ));
         Self {
             shared,
             connections,
             logs,
-            level,
         }
     }
     pub fn connections(&self) -> watch::Receiver<Vec<ConnectionRow>> {
@@ -401,9 +541,12 @@ impl ActivityService {
         self.logs.cursor.subscribe()
     }
     pub async fn set_log_level(&self, level: LogLevel) -> Result<(), AppError> {
-        let threshold = subscription(level);
-        self.level
-            .send_if_modified(|current| std::mem::replace(current, threshold) != threshold);
+        self.logs.choose(|capture| capture.chosen = level);
+        Ok(())
+    }
+    /// Off, the core's log is read from Warning up, and the lines held below it go.
+    pub async fn set_recording(&self, on: bool) -> Result<(), AppError> {
+        self.logs.record(on);
         Ok(())
     }
     pub fn pause_logs(&self, paused: bool) {
@@ -426,5 +569,20 @@ impl ActivityService {
     }
     pub fn export_logs(&self, level: LogLevel, query: String) -> String {
         export(&self.logs(0, level, query).rows, TimeZone::system())
+    }
+    /// The held lines and those the core has written since, masked. The read outlives the wait:
+    /// a slow core's lines still reach the activity page.
+    pub(super) async fn masked_logs(&self) -> String {
+        let (logs, backend) = (self.logs.clone(), self.shared.backend.clone());
+        let read = self
+            .shared
+            .handle
+            .spawn(async move { logs.read(&*backend).await });
+        let _ = timeout(Duration::from_secs(3), read).await;
+        let mut rows = self.logs(0, LogLevel::Debug, String::new()).rows;
+        for row in &mut rows {
+            row.message = mask(&row.message);
+        }
+        export(&rows, TimeZone::system())
     }
 }

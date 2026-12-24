@@ -3,11 +3,10 @@ import { documentOf, protocolLabel, protocolText, settingsFromDocument, type Nod
 import { businessHome } from "../home/business";
 import type * as Api from "../api/types";
 import { samples } from "../samples";
-import { Clipboard, computed, effect, Picker, signal, untracked } from "nsh";
-import { mkdir, unlink, writeFile } from "fs/promises";
-import process from "process";
+import { Clipboard, computed, effect, Picker, platform, signal, untracked } from "nsh";
 import { sources, type Source } from "../fixtures/subscriptions";
 import { business, call, preferences, watched } from "../live";
+import { keepFile } from "./export";
 
 export function inspectNodes(text: string) {
   const lines = text.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -19,6 +18,13 @@ export function inspectNodes(text: string) {
     catch { return protocol; }
   });
 }
+
+const extensionOf = (filename: string) => {
+  const at = filename.lastIndexOf(".");
+  return at > 0 ? filename.slice(at) : "";
+};
+export const fileStem = (filename: string) => filename.slice(0, filename.length - extensionOf(filename).length);
+const unusable = platform.os === "windows" ? /[\\/:*?"<>|]/g : /[\\/]/g;
 
 function validate(url: string) {
   if (!/^https?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d+)?(?:[/?#][^\s]*)?$/i.test(url)) throw new Error("invalid");
@@ -152,31 +158,29 @@ export function createSubscriptions(initial = samples ? sources : []) {
     await wait();
     return add({ kind: "text", name, nodes });
   }
+  /** Resolves to whether a file was picked and imported. */
   async function importFile(label: string) {
     const [picked] = await Picker.pickFiles({ filters: [{ name: label, extensions: ["yaml", "yml", "json", "txt"] }], maxSize: 4194304 });
-    if (!picked) return;
+    if (!picked) return false;
     if (!picked.file || !/\.(ya?ml|json|txt)$/i.test(picked.name)) throw new Error("unsupported");
     const api = business();
-    if (api) return importThroughFile(api, picked.name, new Uint8Array(await picked.file.arrayBuffer()));
-    return importFileText(picked.name, await picked.file.text());
+    if (api) await importThroughFile(api, picked.name, await picked.file.arrayBuffer());
+    else await importFileText(picked.name, await picked.file.text());
+    return true;
   }
-  async function importThroughFile(api: NonNullable<ReturnType<typeof business>>, filename: string, bytes: Uint8Array) {
-    if (!process.dataDir) throw new Error("storage_failed");
-    const folder = `${process.dataDir}/tmp/import`;
-    const path = `${folder}/${filename.replace(/[\\/]/g, "_")}`;
-    await mkdir(folder, { recursive: true });
-    try {
-      await writeFile(path, bytes);
-      return await call(() => api.Profiles.importFile(path));
-    }
-    finally { await unlink(path).catch(() => undefined); }
+  async function importThroughFile(api: NonNullable<ReturnType<typeof business>>, filename: string, bytes: ArrayBuffer) {
+    const path = await keepFile(api, filename.replace(unusable, "_"), bytes);
+    try { return await call(() => api.Profiles.importFile(path)); }
+    finally { await api.Files.discard(path).catch(error => console.error(String(error))); }
   }
-  async function importFileText(filename: string, text: string, name?: string) {
+  async function importFileText(filename: string, text: string, name = "") {
+    const title = name.trim();
     const api = business();
-    if (api) return importThroughFile(api, filename, new TextEncoder().encode(text));
-    const count = inspectNodes(text).length || (/^\s*proxies:|"outbounds"\s*:/m.test(text) ? 18 : 0);
-    if (!count) throw new Error("unsupported");
-    return add({ kind: "file", filename, name: name?.trim() || filename, nodes: count });
+    // The profile is named after its file.
+    if (api) return importThroughFile(api, title ? title + (extensionOf(filename) || ".yaml") : filename, new TextEncoder().encode(text).buffer as ArrayBuffer);
+    const nodes = inspectNodes(text).length;
+    if (!nodes && !/^\s*proxies:|"outbounds"\s*:/m.test(text)) throw new Error("unsupported");
+    return add({ kind: "file", filename, name: title || filename, nodes });
   }
   function edit(id: string, name: string, url?: string) {
     if (!name) throw new Error("required");

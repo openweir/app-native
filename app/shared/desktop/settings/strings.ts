@@ -16,7 +16,7 @@ const zh = {
   about: "关于", running: "服务运行中", stopped: "服务没有运行", serviceLine: (kernel: string) => `${kernel} · 协议 v1`,
   version: "版本", notes: "发布说明", check: "检查更新", latest: "已是最新版本", available: (version: string) => `OpenWeir ${version} 可以更新`,
   newer: "有新版本", install: "立即更新", auto: "自动检查更新", frequency: "检查频率", daily: "每天", weekly: "每周",
-  kernel: "内核", licence: "许可证", licences: "开源许可", components: (count: number) => `${count} 个第三方组件`, view: "查看…",
+  kernel: "内核", licence: "许可证",
   diagnostics: "诊断信息", privacy: "含内核日志，其中有访问过的网站", crashes: "崩溃报告", noCrash: "暂无可导出的崩溃报告",
   hasCrash: "有崩溃报告可以导出", clear: "清除…", aboutApp: `关于 ${desktopName}`,
   appLine: (version: string) => `OpenWeir ${version}`, appNote: (kernel: string) => `内核 ${kernel} · 许可证 GPL-3.0-only`,
@@ -93,9 +93,6 @@ const zh = {
 
   versionLine: (version: string) => `版本 ${version}`, kernelLine: (kernel: string) => `内核 ${kernel}`, copyright: "© 2026 OpenWeir · GPL-3.0-only",
   schemes: "URL Scheme", copy: (link: string) => `复制 ${link}`, copied: "已复制",
-  privacyGroup: "隐私", place: "本机 IP 所在地",
-  placeNote: "首页的本机 IP 所在地：直连、不经过隧道，向 Cloudflare（1.1.1.1、1.0.0.1 或 openweir.org）查询本机 IP 和国家，向 ip-api.com 查询城市，两者都会看到本机 IP。启动和网络变化时查询，至多每分钟一次。节点的出口所在地：经该节点向 Cloudflare 查询，经正在使用的节点向 ip-api.com 查询城市，它们只会看到节点的出口 IP。节点列表不会发给任何服务，也不下载 IP 数据库。",
-  legal: "OpenWeir 以 GNU 通用公共许可证第 3 版（GPL-3.0-only）发布，不提供任何担保。", thirdParty: "第三方组件",
 };
 
 const en: typeof zh = {
@@ -113,7 +110,7 @@ const en: typeof zh = {
   about: "About", running: "Service running", stopped: "Service not running", serviceLine: (kernel: string) => `${kernel} · protocol v1`,
   version: "Version", notes: "Release notes", check: "Check for updates", latest: "Up to date", available: (version: string) => `OpenWeir ${version} is available`,
   newer: "Update available", install: "Update now", auto: "Check automatically", frequency: "Frequency", daily: "Daily", weekly: "Weekly",
-  kernel: "Core", licence: "Licence", licences: "Open-source licences", components: (count: number) => `${count} third-party components`, view: "View…",
+  kernel: "Core", licence: "Licence",
   diagnostics: "Diagnostics", privacy: "Includes the core's logs, which list the websites visited", crashes: "Crash reports", noCrash: "No crash reports to export",
   hasCrash: "Crash reports are ready to export", clear: "Clear…", aboutApp: `About ${desktopName}`,
   appLine: (version: string) => `OpenWeir ${version}`, appNote: (kernel: string) => `Core ${kernel} · Licence GPL-3.0-only`,
@@ -190,9 +187,6 @@ const en: typeof zh = {
 
   versionLine: (version: string) => `Version ${version}`, kernelLine: (kernel: string) => `Core ${kernel}`, copyright: "© 2026 OpenWeir · GPL-3.0-only",
   schemes: "URL Scheme", copy: (link: string) => `Copy ${link}`, copied: "Copied",
-  privacyGroup: "Privacy", place: "Where this device's IP is",
-  placeNote: "The home page asks Cloudflare (1.1.1.1, 1.0.0.1 or openweir.org) for this device's IP address and country and ip-api.com for its city, directly rather than through the tunnel, so both see that address. It asks at launch and when the network changes, at most once a minute. To learn where nodes' traffic leaves, OpenWeir asks Cloudflare through each node and ip-api.com through a node in use, so they see only the node's exit address. No node list is sent anywhere and no IP database is downloaded.",
-  legal: "OpenWeir is released under the GNU General Public License version 3 (GPL-3.0-only), without any warranty.", thirdParty: "Third-party components",
 };
 
 export const t = bilingual({ zh, en });

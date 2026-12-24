@@ -31,7 +31,7 @@ export function RestoreDialog(props: { app: DesktopApp }) {
   const backup = () => s.backups()[s.chosen()];
   const cloud = () => state.source() === "cloud";
   return <FormDialog id="settings-restore" title={cloud() ? t.restoreCloudTitle : t.restoreFileTitle} open={s.backups().length > 0}
-    onClose={() => s.backups.set([])} cancel={say(common.cancel)} busy={s.busy()} width={os === "windows" ? 448 : 460}
+    onClose={s.cancelRestore} cancel={say(common.cancel)} busy={s.busy()} width={os === "windows" ? 448 : 460}
     submit={{ label: t.restore, onPress: () => void s.restore() }}>
     <If when={cloud()} else={<View class="gap-1">
       <Mono>{state.file() ?? backup()?.name ?? ""}</Mono>

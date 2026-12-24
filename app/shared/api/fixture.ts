@@ -2,7 +2,7 @@ import type { Plan } from "../state/plans";
 import { blankOf, blankSource } from "../state/planSources";
 import { sampleSetSize } from "../fixtures/rules";
 import { templateGroups, templateRules } from "../fixtures/template.generated";
-import { computed, signal } from "nsh";
+import { computed, signal, Storage } from "nsh";
 import type * as Api from "./types";
 
 function channel<Value>() {
@@ -68,11 +68,12 @@ export function createFixture(): Api.OpenWeir {
   const setRows = (next: Api.ConnectionRow[]) => { rows = next; connections.emit(rows); };
   const cursors = channel<Api.LogsCursor>();
   let cursor = { seq: 1, paused: false };
-  let logs: Api.LogRow[] = [{ seq: 1, level: "info", message: "Ready", timeMs: Date.now() }];
+  let logs: Api.LogRow[] = [];
+  let recording = false;
   const levels = ["debug", "info", "warning", "error"];
   let minimum: Api.LogLevel = "info";
   function log(message: string) {
-    if (levels.indexOf(minimum) > 1) return;
+    if (!recording || levels.indexOf(minimum) > 1) return;
     cursor = { ...cursor, seq: cursor.seq + 1 };
     logs.push({ seq: cursor.seq, level: "info", message, timeMs: Date.now() });
     if (!cursor.paused) cursors.emit(cursor);
@@ -233,7 +234,7 @@ export function createFixture(): Api.OpenWeir {
       links.set(id, url);
       if (url.endsWith("/mesh")) change(id, { meshSkipped: ["家里", "公司"] });
     },
-    async importFile(path) { add("file", path.split(/[\\/]/).pop() || "File"); },
+    async importFile(path) { add("file", (path.split(/[\\/]/).pop() ?? "").replace(/(.)\.[^.]*$/, "$1") || "File"); },
     async importLinks(_text, name) { add("file", name); },
     async link(id) { return links.get(id) ?? null; },
     async edit(id, { name, url, autoUpdate, hours }) {
@@ -309,10 +310,15 @@ export function createFixture(): Api.OpenWeir {
     },
     onLogs(callback) { callback(cursor); return cursors.subscribe(callback); },
     async setLogLevel(level) { minimum = level; },
+    async setRecording(on) {
+      recording = on;
+      if (!on) logs = logs.filter(row => levels.indexOf(row.level) > 1);
+    },
     pauseLogs(paused) { cursor = { ...cursor, paused }; cursors.emit(cursor); },
     clearLogs() { logs = []; cursors.emit(cursor); },
     exportLogs(level, query) { return Activity.logs(0, level, query).rows.map(row => row.message).join("\n"); },
   };
+  let kept = 0;
   const size = (bytes: number) => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
   return {
     Tunnel, Profiles, Plans, Accounts, Settings, Activity,
@@ -386,10 +392,13 @@ export function createFixture(): Api.OpenWeir {
     },
     About: {
       versions: () => ({ app: "0.1.0", core: "fixture", service: "fixture" }),
-      licenses: () => [{ name: "OpenWeir", version: "0.1.0", license: "GPL-3.0-only", text: "GNU General Public License v3" }],
       releaseNotes: () => [], updateFeeds: () => [], parseReleaseNotes: () => [], appStoreId: () => null, releaseDownloads: () => [],
       storeRelease: async () => null,
-      async exportDiagnostics() {}, async crashReports() { return []; },
+      async exportDiagnostics() {}, async exportCrashReports() {}, async crashReports() { return []; }, async clearCrashReports() {},
+    },
+    Files: {
+      exportPath: async name => `/tmp/export/${name}`, async writeText() {}, readText: async () => "",
+      keep: async name => `/tmp/picked/${++kept}/${name}`, async discard() {}, async clear() {},
     },
     I18n: {
       async language() { return computed(() => { const value = preferences().language; return value === "system" ? "en-US" : value; }); },
@@ -523,4 +532,31 @@ export async function withWarp(api: Api.OpenWeir, saved: { via?: string; enabled
   });
   api.Home.panel = async () => panel;
   api.Home.selectProxy = async (group, proxy) => { now.update(previous => ({ ...previous, [group]: proxy })); };
+}
+
+/** A picked file is readable until it is discarded, as in the business layer; the app's storage lists the paths kept, for a test to read. */
+export function withHeldFiles(api: Api.OpenWeir) {
+  let held: string[] = [];
+  const show = (next: string[]) => { held = next; return Storage.setItem("held", JSON.stringify(held)); };
+  const read = (path: string) => {
+    if (path.startsWith("/tmp/picked/") && !held.includes(path)) throw { code: "file_unreadable", message: path, retryable: false };
+  };
+  const { Files, Backup, Profiles } = api;
+  const { keep } = Files;
+  Files.keep = async (name, data) => {
+    const path = await keep(name, data);
+    await show([...held, path]);
+    return path;
+  };
+  Files.discard = path => show(held.filter(item => item !== path));
+  Files.clear = () => show([]);
+  const { inspectFile, restoreFile } = Backup;
+  Backup.inspectFile = async path => {
+    read(path);
+    if (path.includes("broken")) throw { code: "not_a_backup", message: "not a backup", retryable: false };
+    return inspectFile(path);
+  };
+  Backup.restoreFile = async (path, mode) => { read(path); return restoreFile(path, mode); };
+  const { importFile } = Profiles;
+  Profiles.importFile = async path => { read(path); return importFile(path); };
 }

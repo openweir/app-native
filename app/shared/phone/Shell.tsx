@@ -22,7 +22,7 @@ import { ConnectionPage, type ConnectionDetail, PhoneActivity } from "./Activity
 import { PlanGroupPage, PlanPage, RoutingTab, shownGroup } from "./Routing";
 import { GroupPage, RulePage } from "./PlanEditor";
 import { PlanNamePage, routingHome, type PlanNaming } from "./Rules";
-import { AboutPage, SchemesPage, BackupPage, LatencyPage, LicencesPage, ResetPage, PhoneSettings, ReleaseNotesPage, UpdatesPage, UrlTestPage } from "./Settings";
+import { AboutPage, SchemesPage, BackupPage, LatencyPage, PrivacyPage, ResetPage, PhoneSettings, ReleaseNotesPage, UpdatesPage, UrlTestPage } from "./Settings";
 import { DnsEntryPage, DnsPage } from "./Dns";
 import { DiagnosticsPage } from "./Diagnostics";
 import { FakeIpPage, FrontProxyPage, OnDemandPage, OnDemandRulePage, ProxyPage, ProxySharePage, TcpPage, TunnelOptionsPage, UdpPage } from "./Tunnel";
@@ -257,7 +257,7 @@ export function PhoneShell(props: {
       if (route === "settings-about") return <NavPage headerVisible={false}><AboutPage state={settingsState} skin={props.skin} back={() => nav.pop()} bottom={bottom()} open={next => nav.push(next)} /></NavPage>;
       if (route === "settings-schemes") return <NavPage headerVisible={false}><SchemesPage back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "settings-notes") return <NavPage headerVisible={false}><ReleaseNotesPage state={settingsState} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
-      if (route === "settings-licences") return <NavPage headerVisible={false}><LicencesPage state={settingsState} back={() => nav.pop()} bottom={bottom()} /></NavPage>;
+      if (route === "settings-privacy") return <NavPage headerVisible={false}><PrivacyPage back={() => nav.pop()} bottom={bottom()} /></NavPage>;
       if (route === "on-demand") return <NavPage headerVisible={false}><OnDemandPage back={() => nav.pop()} bottom={bottom()}
         editRule={index => { onDemandRule.set(index); nav.push("on-demand-rule"); }} /></NavPage>;
       if (route === "on-demand-rule") return <NavPage headerVisible={false}><OnDemandRulePage index={onDemandRule()} back={() => nav.pop()} bottom={bottom()} choose={choose} /></NavPage>;

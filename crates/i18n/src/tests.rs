@@ -64,6 +64,16 @@ fn english_failures() {
         ("timeout", "no reply", "The service isn’t responding"),
         ("brand_new", "boom", "Operation failed: boom"),
         (
+            "diagnostics_failed",
+            "Permission denied (os error 13)",
+            "Can’t save the diagnostics: Permission denied (os error 13)",
+        ),
+        (
+            "crash_reports_failed",
+            "",
+            "Can’t export or clear the crash reports",
+        ),
+        (
             "response_too_large",
             "internal",
             "Too much data; it exceeds the transfer limit",

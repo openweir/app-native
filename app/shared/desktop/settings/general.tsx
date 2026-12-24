@@ -2,6 +2,7 @@ import { ActionRow, Badge, Button, os, Row, Section, SegmentRow, SelectRow, Swit
 import { Expander, StatusDot, Swatches } from "../../../ui/DesktopForm";
 import { tunnelStore } from "../../state/tunnel";
 import { languages as languageList, type Language } from "../../strings/feedback";
+import { privacy } from "../../strings/privacy";
 import type { DesktopApp } from "../app";
 import { card, glyph, kernel, rowButton } from "./shared";
 import { t } from "./strings";
@@ -17,6 +18,34 @@ export async function checkUpdate(app: DesktopApp) {
   else if (result === "failed") app.settings.feedback.show({ message: updateWords.checkFailed, error: true });
 }
 
+export function SystemSection(props: { app: DesktopApp; id: string }) {
+  const s = props.app.settings;
+  const busy = () => s.busy();
+  const running = () => s.snapshot().running;
+  return <Section title={t.systemGroup[os]} id={props.id}>
+    {os === "macos" ? <Row title={t.extension}>
+      <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
+      <If when={running()} else={<Button size="small" label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
+        <Button id="settings-deactivate" size="small" label={t.deactivate} describe={`${t.extension}，${t.deactivate}`} disabled={busy()} onPress={() => void s.service("disable")} />
+      </If>
+    </Row> : os === "windows" ? <>
+      <Row title={t.service} icon="server">
+        <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
+        <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
+          <Button id="settings-restart" label={t.restartService} disabled={busy()} onPress={() => void s.service("restart")} />
+        </If>
+      </Row>
+      <ActionRow title={t.beforeUninstall} icon="trash" label={t.removeService} disabled={busy() || !running()}
+        onPress={() => void s.service("uninstall")} />
+    </> : <Row title={t.daemon} icon="server">
+      <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
+      <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
+        <Button id="settings-restart" label={t.restartShort} describe={`${t.daemon}，${t.restartShort}`} disabled={busy()} onPress={() => void s.service("restart")} />
+      </If>
+    </Row>}
+  </Section>;
+}
+
 export function General(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const nav = props.app.navs[5];
@@ -26,32 +55,9 @@ export function General(props: { app: DesktopApp }) {
   const setAppearance = (appearance: Appearance) => s.save({ appearance });
   const setLanguage = (language: Language) => s.save({ language });
   const reports = () => s.snapshot().reports;
-  const components = () => s.snapshot().licences.filter(item => !item.startsWith("OpenWeir")).length;
-  const busy = () => s.busy();
-  const running = () => s.snapshot().running;
+  s.readReports();
   return <>
-    <Section title={t.systemGroup[os]} id="settings-system">
-      {os === "macos" ? <Row title={t.extension}>
-        <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
-        <If when={running()} else={<Button size="small" label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
-          <Button id="settings-deactivate" size="small" label={t.deactivate} describe={`${t.extension}，${t.deactivate}`} disabled={busy()} onPress={() => void s.service("disable")} />
-        </If>
-      </Row> : os === "windows" ? <>
-        <Row title={t.service} icon="server">
-          <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
-          <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
-            <Button id="settings-restart" label={t.restartService} disabled={busy()} onPress={() => void s.service("restart")} />
-          </If>
-        </Row>
-        <ActionRow title={t.beforeUninstall} icon="trash" label={t.removeService} disabled={busy() || !running()}
-          onPress={() => void s.service("uninstall")} />
-      </> : <Row title={t.daemon} icon="server">
-        <Badge label={running() ? t.runningBadge : t.stoppedBadge} tone={running() ? "ok" : "idle"} />
-        <If when={running()} else={<Button label={t.activate} disabled={busy()} onPress={() => void s.service("enable")} />}>
-          <Button id="settings-restart" label={t.restartShort} describe={`${t.daemon}，${t.restartShort}`} disabled={busy()} onPress={() => void s.service("restart")} />
-        </If>
-      </Row>}
-    </Section>
+    <SystemSection app={props.app} id="settings-system" />
 
     <Section title={t.ui} id="settings-interface">
       {os === "macos" ? <>
@@ -116,7 +122,7 @@ export function General(props: { app: DesktopApp }) {
         <Row title={t.kernel} value={kernel()} />
         <Row title={t.licence} value="GPL-3.0-only" />
       </> : null}
-      <ActionRow title={t.licences} subtitle={t.components(components())} icon={glyph("file")} label={t.view} onPress={() => nav.push("licences")} />
+      <Row id="settings-open-privacy" title={privacy.title} icon={glyph("shield")} chevron onPress={() => nav.push("privacy")} />
       <ActionRow title={t.diagnostics} subtitle={t.privacy} icon={glyph("bug")} label={t.exportAction} disabled={s.busy()} onPress={() => void s.report("diagnostics")} />
       <Row title={t.crashes} subtitle={reports() ? t.hasCrash : t.noCrash} icon={glyph("file")}>
         <Button size={rowButton} label={t.clear} describe={`${t.crashes}，${t.clear}`} disabled={!reports() || s.busy()} onPress={() => void s.clearReports()} />

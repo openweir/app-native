@@ -1,4 +1,4 @@
-import { locale, localeSettings, signal } from "nsh";
+import { locale, localeSettings, platform, signal } from "nsh";
 import { setLocale } from "nsh/i18n";
 import { localize } from "./locales";
 
@@ -92,10 +92,12 @@ export function bilingual<T extends object>(tables: { zh: T; en: T }): T {
   });
 }
 
+/** What the system calls the Documents folder in Chinese. */
+export const documents = platform.os === "macos" ? "文稿" : "文档";
 export const common = {
   cancel: ["取消", "Cancel"], done: ["完成", "Done"], undo: ["撤销", "Undo"], retry: ["重试", "Retry"],
   loading: ["正在加载…", "Loading…"], working: ["正在处理…", "Working…"], failed: ["操作失败，请重试", "Operation failed. Try again."],
   dismiss: ["关闭提示", "Dismiss"], clear: ["清空", "Clear"], export: ["导出…", "Export…"],
-  exported: ["已导出", "Exported"],
+  exported: [`已导出到「${documents}」文件夹`, "Exported to the Documents folder"],
   on: ["开", "On"], off: ["关", "Off"], duplicateNode: ["已有同名节点", "A node with this name already exists"],
 } as const;

@@ -551,14 +551,6 @@ pub struct Versions {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct License {
-    pub name: String,
-    pub version: String,
-    pub license: String,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct CrashReport {
     pub id: String,
     pub created_at: f64,
@@ -598,9 +590,10 @@ pub struct App {
     pub profiles: ProfilesService,
     pub accounts: AccountsService,
     pub settings: SettingsService,
-    pub activity: ActivityService,
+    pub activity: Arc<ActivityService>,
     pub backup: BackupService,
     pub about: AboutService,
+    pub files: FilesService,
     pub desktop: DesktopService,
     pub i18n: I18nService,
 }
@@ -633,11 +626,15 @@ impl App {
         shared.start_profile_tasks(&tunnel.session);
         shared.start_rule_set_task();
         let tray = watch::Sender::new(false);
+        let activity = Arc::new(ActivityService::new(
+            shared.clone(),
+            tunnel.session.subscribe_state(),
+        ));
         Arc::new(Self {
             home: HomeService::new(tunnel.clone()),
             settings: SettingsService::new(tunnel.clone(), tray.subscribe()),
             desktop: DesktopService::new(tunnel.clone(), tray),
-            activity: ActivityService::new(shared.clone(), tunnel.session.subscribe_state()),
+            activity: activity.clone(),
             profiles: ProfilesService {
                 session: tunnel.session.clone(),
                 _shared: shared.clone(),
@@ -647,7 +644,8 @@ impl App {
                 _shared: shared.clone(),
             },
             backup: BackupService::new(shared.clone()),
-            about: AboutService::new(shared.clone()),
+            about: AboutService::new(shared.clone(), activity),
+            files: FilesService::new(shared.clone()),
             i18n: I18nService {
                 shared: shared.clone(),
             },
@@ -718,6 +716,8 @@ mod backup_service;
 pub use backup_service::BackupService;
 mod about;
 pub use about::{AboutService, StoreRelease};
+mod files;
+pub use files::FilesService;
 
 pub struct I18nService {
     shared: Arc<Shared>,

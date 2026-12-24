@@ -1,9 +1,10 @@
 import { batch, effect, signal, untracked } from "nsh";
 import { Field, FormDialog, Label, os, TextField } from "../../../ui/Desktop";
 import { CodeField } from "../../../ui/DesktopCode";
+import { BusinessError } from "../../live";
 import { accountStore } from "../../state/account";
 import { check, GLOBAL, overrideStore } from "../../state/overrides";
-import { subscriptionStore } from "../../state/subscriptions";
+import { fileStem, subscriptionStore } from "../../state/subscriptions";
 import { planName, sourceName, type SubscriptionsUi } from "./controller";
 import { s } from "./strings";
 
@@ -143,25 +144,23 @@ function FileDialog(props: { ui: SubscriptionsUi }) {
   const error = signal("");
   effect(() => {
     const request = ui.fileDialog();
-    if (request) untracked(() => batch(() => { name.set(request.name); error.set(request.nodes ? "" : s.unsupported); busy.set(false); }));
+    if (request) untracked(() => batch(() => { name.set(fileStem(request.name)); error.set(request.text.trim() ? "" : s.unsupported); busy.set(false); }));
   });
   async function submit() {
     const request = ui.fileDialog();
-    if (!request || busy()) return;
-    if (!request.nodes) { error.set(s.unsupported); return; }
+    if (!request?.text.trim() || busy()) return;
     busy.set(true);
     try {
-      if (await ui.importFileAt(request, name().trim() || request.name)) {
-        ui.fileDialog.set(null);
-        ui.feedback.show({ message: s.saved });
-      }
-    } catch { error.set(s.unsupported); }
+      await subscriptionStore.importFileText(request.name, request.text, name());
+      ui.fileDialog.set(null);
+      ui.feedback.show({ message: s.saved });
+    } catch (failure) { error.set(failure instanceof BusinessError ? failure.message : s.unsupported); }
     finally { busy.set(false); }
   }
   return <FormDialog id="file-dialog" title={s.fileTitle} open={!!ui.fileDialog()} onClose={() => ui.fileDialog.set(null)} cancel={s.cancel} busy={busy()}
-    width={widths.short} submit={{ label: busy() ? s.importing : s.importAction, onPress: () => void submit(), disabled: !ui.fileDialog()?.nodes }}>
+    width={widths.short} submit={{ label: busy() ? s.importing : s.importAction, onPress: () => void submit(), disabled: !ui.fileDialog()?.text.trim() }}>
     <Label tone="muted" selectable>{ui.fileDialog()?.path ?? ""}</Label>
-    <Field label={s.nameLabel} error={error()} help={ui.fileDialog()?.nodes ? s.found(ui.fileDialog()!.nodes) : undefined}>
+    <Field label={s.nameLabel} error={error()} help={ui.fileDialog()?.nodes ? s.found(ui.fileDialog()!.nodes) : s.configuration}>
       <TextField id="file-name" label={s.nameLabel} value={name()} onChange={name.set} onSubmit={() => void submit()} />
     </Field>
   </FormDialog>;

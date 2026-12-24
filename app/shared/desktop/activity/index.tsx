@@ -103,7 +103,7 @@ function Root(props: { app: DesktopApp; state: ActivityState }) {
   const clear = () => <Button label={words.clear} icon={os === "macos" ? undefined : "trash"} id="activity-clear"
     disabled={!state.entries().length} onPress={() => void clearLog()} />;
   const exportLog = () => <Button label={words.export} describe={words.exportLogs} icon={os === "macos" ? undefined : "upload"}
-    id="activity-export" disabled={!state.logs().length} onPress={() => void state.exportLogs()} />;
+    id="activity-export" disabled={state.exporting() || !state.logs().length} onPress={() => void state.exportLogs()} />;
   const level = () => <If when={os === "macos"} else={
     <View class="flex-row items-center gap-2">
       <Label tone="muted">{words.level}</Label>
@@ -118,7 +118,7 @@ function Root(props: { app: DesktopApp; state: ActivityState }) {
   const toolbar = () => <If when={view() === "connections"} else={
     <If when={ready()}>
       <If when={os === "macos"}>{logFind(200)}{level()}<ToolbarGroup>{pause()}{clear()}{exportLog()}</ToolbarGroup></If>
-      <If when={os === "linux"}><IconButton label={words.exportLogs} icon="upload" disabled={!state.logs().length} onPress={() => void state.exportLogs()} id="activity-export" /></If>
+      <If when={os === "linux"}><IconButton label={words.exportLogs} icon="upload" disabled={state.exporting() || !state.logs().length} onPress={() => void state.exportLogs()} id="activity-export" /></If>
     </If>
   }>
     <If when={ready() && connected()}>

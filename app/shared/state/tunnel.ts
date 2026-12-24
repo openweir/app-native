@@ -1,4 +1,4 @@
-import { host, platform, signal } from "nsh";
+import { batch, host, platform, signal } from "nsh";
 import { business, errorText, keepInSettings, secretKeeper, settingsSaved } from "../live";
 
 export type OnDemandMode = "off" | "always" | "rules";
@@ -157,12 +157,13 @@ export type VpnProfile = "installed" | "installing" | "missing";
 type TileResult = "added" | "present" | "dismissed" | "failed" | "unsupported";
 
 const secretKeys = { share: "tunnel.proxy.password", front: "tunnel.front.password" } as const;
+type RefusedPart = keyof typeof secretKeys | "profile";
 const withoutSecrets = (value: TunnelSettings): TunnelSettings =>
   ({ ...value, proxy: { ...value.proxy, password: "", front: { ...value.proxy.front, password: "" } } });
 
 export function createTunnel() {
   const value = signal(copy(tunnelDefaults));
-  const refusal = signal<{ part: keyof typeof secretKeys; text: string } | null>(null);
+  const refusal = signal<{ part: RefusedPart; text: string } | null>(null);
   const unreadable = signal(false);
   const secrets = secretKeeper(() => ({ [secretKeys.share]: value().proxy.password, [secretKeys.front]: value().proxy.front.password }),
     (key, password, error) => {
@@ -196,11 +197,16 @@ export function createTunnel() {
     host.on<{ state: "allowed" | "denied" }>("vpn-permission", data => profile.set(data.state === "allowed" ? "installed" : "missing"));
     host.on<{ result: TileResult }>("qs-tile", data => tileResult.set(data.result));
   }
+  if (platform.os === "ios" && host.available()) host.on<{ installed: boolean }>("vpn-profile", ({ installed }) => {
+    // A reinstall removes the configuration on its way: its call has the result.
+    if (profile() === "installing") return;
+    profile.set(installed ? "installed" : "missing");
+  });
   let made = 0;
   return {
     value: () => value(),
-    /** Why the last change to the shared or the front proxy was put back. */
-    refusal: (part: keyof typeof secretKeys) => refusal()?.part === part ? refusal()!.text : undefined,
+    /** Why the last change to the shared or the front proxy was put back, or the VPN configuration was not installed. */
+    refusal: (part: RefusedPart) => refusal()?.part === part ? refusal()!.text : undefined,
     forgetRefusal: () => refusal.set(null),
     /** A password was kept and can't be read, so nothing is shared. */
     unreadable: () => unreadable() && !value().proxy.password,
@@ -213,10 +219,16 @@ export function createTunnel() {
     },
     profile: () => profile(),
     tileResult: () => tileResult(),
-    reinstall() {
+    async reinstall() {
+      refusal.set(null);
       profile.set("installing");
-      if (host.available()) host.post("vpn-reinstall");
-      setTimeout(() => profile.set("installed"), 1200);
+      if (!host.available()) { setTimeout(() => profile.set("installed"), 1200); return; }
+      try {
+        await host.call("vpn-reinstall", null, { timeout: 0 });
+        profile.set("installed");
+      } catch (error) {
+        batch(() => { profile.set("missing"); refusal.set({ part: "profile", text: errorText(error) }); });
+      }
     },
     allow() {
       profile.set("installing");

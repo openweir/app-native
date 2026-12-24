@@ -164,11 +164,15 @@ export function createActivityState() {
     feedback.show({ message: words.cleared });
   }
   const line = (entry: LogEntry) => `${entry.time} ${words.levels[entry.level]} ${entry.message}`;
+  const exporting = signal(false);
   async function exportLogs() {
+    if (exporting()) return;
+    exporting.set(true);
     try {
       await api.exportLogs(logs().map(line).join("\n"));
       feedback.show({ message: words.exported });
     } catch { fail(); }
+    finally { exporting.set(false); }
   }
   async function copy(text: string, message: string) {
     try {
@@ -182,7 +186,7 @@ export function createActivityState() {
   return {
     phase, slow, load, feedback, connections, rates, shown, detail, selected, query, protocol, policy, policies, sort, sortBy,
     entries, logs, logQuery, level, setLevel: (value: LogEntry["level"]) => diagnosticsStore.setLevel(logLevel[value]),
-    paused, pending, togglePause, clear, exportLogs, close, closeAll, copy, line,
+    paused, pending, togglePause, clear, exportLogs, exporting, close, closeAll, copy, line,
   };
 }
 export type ActivityState = ReturnType<typeof createActivityState>;

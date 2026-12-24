@@ -2,9 +2,9 @@ import { expect, open, test } from "nsh/test";
 
 // The bar is the system's own and takes no press here.
 const settingsTab = 5;
-const launch = async (params: Record<string, unknown> = {}) => {
+const launch = async (params: Record<string, unknown> = {}, handlers: Record<string, unknown> = {}) => {
   const app = await open("./Fixture.tsx", { platform: "android", width: 412, height: 844, safeArea: { top: 24, bottom: 24, left: 0, right: 0 },
-    locale: "zh-CN", clock: {}, colorScheme: "light", host: { params } });
+    locale: "zh-CN", clock: {}, colorScheme: "light", host: { params, handlers } });
   await app.clock!.runFor(600);
   return app;
 };
@@ -58,4 +58,96 @@ test("the group WARP goes through shows it greyed with the reason, and global mo
   await press(app, "id:nodes");
   await press(app, "label:WARP 出口，经由 节点选择");
   expect(app.accessibility("label:WARP 出口，经由 节点选择")?.selected).toBe(true);
+});
+
+const launchExports = async (share: (path: string) => null | Promise<null>) => {
+  const app = await launch({ tab: settingsTab }, { "share-file": (data: unknown) => share((data as { path: string }).path) });
+  app.onDialog(() => "导出诊断信息");
+  await press(app, "text:诊断");
+  return app;
+};
+const openLogs = async (app: App) => {
+  await press(app, "label:记录连接与日志");
+  await press(app, "text:查看连接与日志");
+  await press(app, "label:日志");
+};
+
+test("diagnostics and the log go to the share sheet", async () => {
+  const shared: string[] = [];
+  const app = await launchExports(path => { shared.push(path); return null; });
+  await app.press("text:导出诊断信息…");
+  await app.waitUntil(() => shared.length === 1);
+  await app.clock!.runFor(500);
+  expect(app.texts()).not.toContain("正在处理…");
+  await openLogs(app);
+  await app.press("label:导出…");
+  await app.waitUntil(() => shared.length === 2);
+  await app.clock!.runFor(500);
+  for (const [index, name] of [/\/openweir-diagnostics-[\d-]+\.json$/, /\/openweir-[\d-]+\.log$/].entries()) {
+    expect(shared[index]).toMatch(name);
+  }
+  expect(app.texts().some(text => text.includes("已导出"))).toBe(false);
+});
+
+test("an export the share sheet refuses says so", async () => {
+  const failed = "操作失败，请重试";
+  const app = await launchExports(() => { throw new Error("no share sheet"); });
+  await app.press("text:导出诊断信息…");
+  await app.waitFor(`text:${failed}`);
+  await press(app, "label:关闭提示");
+  await openLogs(app);
+  await app.press("label:导出…");
+  await app.waitFor(`text:${failed}`);
+});
+
+test("a second press while the log is being shared shares nothing more", async () => {
+  let shares = 0;
+  let finish = () => {};
+  const app = await launchExports(() => {
+    shares++;
+    return new Promise(resolve => { finish = () => resolve(null); });
+  });
+  await openLogs(app);
+  // A press lasts until the share sheet has answered.
+  const first = app.press("label:导出…");
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const second = app.press("label:导出…");
+  await new Promise(resolve => setTimeout(resolve, 200));
+  finish();
+  await Promise.all([first, second]);
+  expect(shares).toBe(1);
+});
+
+const held = (app: App) => JSON.parse(app.storage().held ?? "[]") as string[];
+
+test("a picked backup is let go when its sheet is closed, and once it is restored", async () => {
+  const app = await launch({ tab: settingsTab, heldFiles: true });
+  await press(app, "text:备份与同步");
+  app.onPick(() => [{ name: "openweir.owbak", data: new Uint8Array(1) }]);
+  await press(app, "text:从文件恢复…");
+  await app.waitFor("text:从备份恢复");
+  expect(held(app)).toEqual(["/tmp/picked/1/openweir.owbak"]);
+  await press(app, "label:取消");
+  await app.waitUntil(() => !held(app).length);
+  await press(app, "text:从文件恢复…");
+  await app.waitFor("text:从备份恢复");
+  expect(held(app).length).toBe(1);
+  await app.press("id:confirm-sheet-confirm");
+  await app.waitFor("text:已恢复备份");
+  expect(held(app)).toEqual([]);
+});
+
+test("VPN 与隐私 asks for the missing VPN permission until it is allowed", async () => {
+  const app = await launch({ tab: settingsTab }, { "vpn-permission": null });
+  await press(app, "text:VPN 与隐私");
+  expect(app.texts()).toContain("未允许");
+  await press(app, "id:privacy-allow");
+  expect(app.texts()).toContain("正在请求…");
+  await app.host.send("vpn-permission", { state: "denied" });
+  expect(app.texts()).toContain("未允许");
+  await press(app, "id:privacy-allow");
+  await app.host.send("vpn-permission", { state: "allowed" });
+  expect(app.texts()).toContain("已允许");
+  expect(app.count("id:privacy-allow")).toBe(0);
+  expect(app.host.posts().filter(post => post.name === "vpn-permission").length).toBe(2);
 });

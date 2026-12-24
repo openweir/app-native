@@ -1,4 +1,3 @@
-import { readFile } from "fs/promises";
 import { batch, Clipboard, signal } from "nsh";
 import type { MenuItem } from "nsh/desktop";
 import { os } from "../../../ui/Desktop";
@@ -57,8 +56,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
   }
   async function importFile() {
     try {
-      const row = await store.importFile(words.formats);
-      if (!row) return false;
+      if (!await store.importFile(words.formats)) return false;
       feedback.show({ message: s.saved });
       if (nav.top().id === "add") nav.pop();
       return true;
@@ -67,13 +65,8 @@ export function createSubscriptionsUi(app: DesktopApp) {
   async function openFile(path: string) {
     const name = path.split(/[\\/]/).pop() ?? path;
     let text = "";
-    try { text = await readFile(path, "utf8"); } catch { feedback.show({ message: s.unreadable(name), error: true }); return; }
-    const nodes = store.inspectNodes(text).length || (/^\s*proxies:|"outbounds"\s*:/m.test(text) ? 18 : 0);
-    fileDialog.set({ path, text, name, nodes });
-  }
-  async function importFileAt(request: { text: string; name: string }, name: string) {
-    await store.importFileText(request.name, request.text, name);
-    return true;
+    try { text = await business()?.Files.readText(path) ?? ""; } catch { feedback.show({ message: s.unreadable(name), error: true }); return; }
+    fileDialog.set({ path, text, name, nodes: store.inspectNodes(text).length });
   }
   async function copy(url: string | Promise<string>) {
     try { await store.copy(url); feedback.show({ message: s.copied }); }
@@ -160,7 +153,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
   const canUse = (key: string) => profiles().some(item => item.key === key);
 
   return {
-    app, nav, feedback, addPrefill, nodesDialog, editDialog, overrideDialog, fileDialog, openFile, importFileAt, opened, refreshing,
+    app, nav, feedback, addPrefill, nodesDialog, editDialog, overrideDialog, fileDialog, openFile, opened, refreshing,
     openLink, importFile, copy, refresh, updateAll, remove, signOut, toggle, sourceMenu, planMenu, accountMenu, openProfile, usePlan, canUse,
     isUsed, use: (key: string) => useProfile(key), openGlobal: () => overrideDialog.set({ scope: GLOBAL, name: "" }),
     newNode: (protocol: string) => nav.push("node", `new:${protocol}`),

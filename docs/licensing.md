@@ -6,7 +6,6 @@
   - [NSH](https://nsh.dev)（含 NSH Elements）：Apache-2.0，与 GPL-3.0 兼容。
   - [openweir/mihomo](https://github.com/openweir/mihomo)：GPL-3.0，基于 MetaCubeX/mihomo。
   - [subconv](https://github.com/openweir/subconv)：GPL-3.0。
-- 各端 App 的「设置 › 关于 › 开源许可」列出全部第三方组件及其许可。
 - CI 的许可门禁分两部分：
   - **Rust 依赖树**（`deny.toml`）：业务层与绑定会被其他客户端复用，第三方依赖只允许宽松许可（MIT、Apache-2.0、BSD、ISC、MPL-2.0 等），拒绝第三方 GPL、AGPL、LGPL；本仓库自己的 crate 不发布，不在检查范围内。
   - **Go 内核**（`go-licenses`）：只随本仓库的桌面端和 Android 端发布，这些应用本身是 GPL-3.0，所以允许 GPL 系依赖（如 mihomo），只拒绝禁止类和许可未知的依赖。Linux runner 在安装扫描器后设置 `GOOS=darwin GOARCH=arm64 CGO_ENABLED=1`，让 `go list` 和 `go-licenses` 按 Apple Silicon 的构建条件选择 `./apple` 依赖。实际的 C 归档仍在 macOS 构建。

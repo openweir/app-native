@@ -78,6 +78,9 @@ Reinstall without `-PnshDev=true` to return to the embedded bundle.
   Rust business layer in the kernel configuration while the TUN keeps dual-stack addresses and
   routes. Rules apply in rule mode. The memory guard uses Android low/critical callbacks to
   flush DNS and, at critical pressure, close connections. Disconnect alerts cover VPN revocation.
+- `share-file` offers the export the business layer wrote in `filesDir/tmp/export` to the share
+  sheet. `SharedFiles` serves that one file read-only, with no second copy, and refuses anything
+  that is not a regular file directly inside the folder.
 - Android lockdown belongs to system settings. Apple-specific exclusions, on-demand rules,
   sleep handling, proxy sharing/chaining, other transport options and mesh settings are not
   implemented here. FD mode pins the fake-IP range.

@@ -1,29 +1,23 @@
 package org.openweir.app
 
 import android.app.Activity
-import android.content.ContentProvider
-import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
-import android.database.Cursor
-import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.provider.OpenableColumns
 import android.provider.Settings
 import com.longbridge.nsh.NshView
 import java.io.File
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
 internal class AppUpdate(private val activity: Activity, private val nsh: NshView, state: Bundle?) {
-    private val directory = File(activity.cacheDir, "updates")
+    private val directory = activity.updates()
     private var pending = state?.getString("pendingUpdate")?.let { File(directory, it) }
     private var active: Download? = null
 
@@ -78,9 +72,8 @@ internal class AppUpdate(private val activity: Activity, private val nsh: NshVie
                 pending = file
                 return result("permission")
             }
-            val uri = Uri.Builder().scheme("content").authority("${activity.packageName}.updates").appendPath(file.name).build()
             activity.startActivity(Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .setDataAndType(activity.contentUri("updates", file), "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             result("installing")
         } catch (_: Exception) {
@@ -197,33 +190,10 @@ internal class AppUpdate(private val activity: Activity, private val nsh: NshVie
     }
 }
 
-/** Hands a downloaded update in the cache's `updates` folder to the system installer, read only. */
-class UpdateFiles : ContentProvider() {
-    override fun onCreate() = true
+private fun Context.updates() = File(cacheDir, "updates")
 
-    private fun file(uri: Uri): File {
-        val directory = File(context!!.cacheDir, "updates").canonicalFile
-        val file = File(directory, uri.lastPathSegment ?: throw FileNotFoundException()).canonicalFile
-        if (file.parentFile != directory || file.extension != "apk" || !file.isFile) throw FileNotFoundException()
-        return file
-    }
-
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (mode != "r") throw FileNotFoundException()
-        return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY)
-    }
-
+/** Hands a downloaded update in the cache's `updates` folder to the system installer. */
+class UpdateFiles : PrivateFiles(Context::updates) {
+    override fun serves(file: File) = file.extension == "apk"
     override fun getType(uri: Uri) = "application/vnd.android.package-archive"
-
-    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor {
-        val file = file(uri)
-        val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
-        return MatrixCursor(columns, 1).apply {
-            addRow(columns.map { when (it) { OpenableColumns.DISPLAY_NAME -> file.name; OpenableColumns.SIZE -> file.length(); else -> null } })
-        }
-    }
-
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
-    override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
 }

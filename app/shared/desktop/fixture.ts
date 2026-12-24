@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import { createFixture, withGlobalAuto, withNestedAuto, withRegionGroups, withUntestedAndFailed, withWarp } from "../api/fixture";
+import { createFixture, withGlobalAuto, withHeldFiles, withNestedAuto, withRegionGroups, withUntestedAndFailed, withWarp } from "../api/fixture";
 import type { DesktopBusiness, MeshNetwork } from "./business";
 
 export async function createDesktopFixture(params: Record<string, unknown> = {}): Promise<DesktopBusiness> {
@@ -8,7 +8,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
   const panel = await base.Home.panel();
   const tray = signal(true);
   let serviceRunning = true;
-  let reports = await base.About.crashReports();
+  let reports = params.crashed === true || params.crashedCore === true ? [{ id: "crash", createdAt: Math.floor(Date.now() / 1000), summary: "panic" }] : await base.About.crashReports();
   const running = () => state().phase === "connected";
   const route = () => panel().groups[0];
   const signedIn = signal(params.meshLogin !== true);
@@ -24,14 +24,14 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
     : [{ name: "家里", id: "home", kind: "Tailscale", state: "needsLogin", loginUrl: "https://login.example.org/a", addresses: [], peerCount: 0, nodeId: "", networkName: "", error: "" }];
   const api: DesktopBusiness = {
     ...base,
-    About: { ...base.About, async crashReports() { return reports; } },
+    About: { ...base.About, async crashReports() { return running() || !params.crashedCore ? reports : []; }, async clearCrashReports() { reports = []; } },
+    Files: { ...base.Files, async readText() { return typeof params.fileText === "string" ? params.fileText : ""; } },
     Desktop: {
       async open() {},
       async service(action) {
         if (action !== "status") serviceRunning = action === "enable" || action === "restart";
         return serviceRunning;
       },
-      async clearReports() { reports = []; },
       async versions() { return base.About.versions(); },
       async tray() { return base.Desktop!.tray(); },
       setTrayAvailable: available => tray.set(available),
@@ -97,6 +97,7 @@ export async function createDesktopFixture(params: Record<string, unknown> = {})
     await base.Settings.update({ allowLan: true, tunnelSettings: JSON.stringify({ proxy: { user: "ann" } }) });
     await base.Settings.setSecret("tunnel.proxy.password", "secret");
   }
+  if (params.heldFiles === true) withHeldFiles(api);
   if (params.regionGroups === true) withRegionGroups(api);
   if (params.globalAuto === true) await withGlobalAuto(api);
   if (params.nestedAuto === true) await withNestedAuto(api);

@@ -13,6 +13,12 @@ impl AppError {
             args: i18n::Args::new(),
         }
     }
+
+    /// A file the system refused, with the system's own words for the reason when it gave one.
+    pub(super) fn file(code: &str, error: &std::io::Error) -> Self {
+        let reason = error.raw_os_error().map(|_| error.to_string());
+        Self::new(code, reason.unwrap_or_else(|| code.into()), false)
+    }
 }
 
 impl fmt::Display for AppError {

@@ -4,6 +4,7 @@ import { confirmAction } from "../../../ui/Feedback";
 import { defaults } from "../../fixtures/settings";
 import { accountStore } from "../../state/account";
 import { activityLogging } from "../../state/activity";
+import { clearFiles } from "../../state/export";
 import { diagnosticsStore, type LogLevel } from "../../state/diagnostics";
 import { dnsStore } from "../../state/dns";
 import { latencyStore } from "../../state/latency";
@@ -41,6 +42,7 @@ export function UpdatesPage(props: { app: DesktopApp }) {
 export function DiagnosticsPage(props: { app: DesktopApp }) {
   const s = props.app.settings;
   const reports = () => s.snapshot().reports;
+  s.readReports();
   const levels: LogLevel[] = ["debug", "info", "warning", "error"];
   return <Page title={t.diagnosticsPage} parents={crumbs(props.app)} id="settings-diagnostics-page">
     <Section title={t.logs}>
@@ -91,6 +93,7 @@ export function ResetPage(props: { app: DesktopApp }) {
       for (const account of accountStore.listAccounts()) accountStore.signOut(account.provider.host);
       planStore.erase();
       networkStore.erase();
+      clearFiles();
     }
     props.app.navs[5].popTo(1);
     s.feedback.show({ message: all ? t.eraseDone : t.resetDone });

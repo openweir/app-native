@@ -465,7 +465,7 @@ export function AddPage(props: {
   }
   async function importFile() {
     error.set("");
-    try { await store.importFile(words.formats); (props.done ?? props.back)(); } catch (failure) { error.set(refusal(failure, words.unsupported)); }
+    try { if (await store.importFile(words.formats)) (props.done ?? props.back)(); } catch (failure) { error.set(refusal(failure, words.unsupported)); }
   }
   return <View class="flex-1 bg-background">
     <CollapsingPage title={t.addTitle} back={props.back} bottom={props.bottom} actions={

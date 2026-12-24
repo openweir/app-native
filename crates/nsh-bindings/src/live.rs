@@ -284,17 +284,6 @@ impl From<&app::LoginItemStatus> for LoginItemStatus {
     }
 }
 
-impl From<app::License> for License {
-    fn from(value: app::License) -> Self {
-        Self {
-            name: value.name,
-            version: value.version,
-            license: value.license,
-            text: value.text,
-        }
-    }
-}
-
 impl From<app::CrashReport> for CrashReport {
     fn from(value: app::CrashReport) -> Self {
         Self {

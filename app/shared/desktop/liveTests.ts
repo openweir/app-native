@@ -1,5 +1,6 @@
 import { expect, open, test, type AccessibilityNode, type Platform } from "nsh/test";
 import { activityWords } from "./activity/strings";
+import { settings } from "../strings/settings";
 import { homeStrings } from "../zh";
 
 const launch = (platform: Platform, params: Record<string, unknown> = {}) => open("./Fixture.tsx", {
@@ -15,6 +16,7 @@ const chosen = (app: Awaited<ReturnType<typeof launch>>, label: string) => {
 };
 
 export function liveTests(platform: Platform) {
+  const documents = platform === "macos" ? "文稿" : "文档";
   test("live: the home connects through the business layer and 规则 lists the subscription's plan beside 默认 (D189)", async () => {
     const app = await launch(platform);
     await app.clock!.runFor(600);
@@ -102,17 +104,184 @@ export function liveTests(platform: Platform) {
   });
 
   test("live: 活动 lists the business layer's connections and log", async () => {
-    const app = await launch(platform, { connected: true });
+    const app = await launch(platform);
     await app.clock!.runFor(600);
     await app.press("label:活动");
     await app.press("id:activity-recording");
     await app.clock!.runFor(600);
+    await app.press(`label:${activityWords.zh.connect}`);
+    await app.clock!.runFor(1200);
     await app.waitFor("text:example.org");
     expect(app.count("id:activity-table")).toBe(1);
     await app.press(`label:${activityWords.zh.logs}`);
     await app.clock!.runFor(400);
     expect(app.texts().some(text => text.includes("Connected"))).toBe(true);
     expect(app.texts()).not.toContain(activityWords.zh.offTitle);
+    await app.press("id:activity-export");
+    await app.waitFor(`text:日志已导出到「${documents}」文件夹`);
+  });
+
+  test("live: the log holds nothing of what happened while recording was off", async () => {
+    const app = await launch(platform, { connected: true });
+    await app.clock!.runFor(600);
+    await app.press("label:活动");
+    await app.press("id:activity-recording");
+    await app.clock!.runFor(600);
+    await app.press(`label:${activityWords.zh.logs}`);
+    await app.waitFor("id:activity-no-logs");
+  });
+
+  const advanced = async (params: Record<string, unknown> = {}) => {
+    const app = await launch(platform, params);
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.clock!.runFor(800);
+    await app.press("label:高级");
+    await app.waitFor("id:settings-from-file");
+    return app;
+  };
+  type Live = Awaited<ReturnType<typeof launch>>;
+  const held = (app: Live) => JSON.parse(app.storage().held ?? "[]") as string[];
+  const pick = (app: Live, name: string, size = 1) => app.onPick(() => [{ name, data: new Uint8Array(size) }]);
+  const restoreFrom = async (app: Live) => {
+    await app.press("id:settings-from-file");
+    await app.clock!.runFor(400);
+  };
+  const chooseBackup = async (app: Live, name = "openweir.owbak") => {
+    pick(app, name);
+    await restoreFrom(app);
+    await app.waitFor("id:settings-restore");
+  };
+
+  test("live: a backup exported to a file says it is in the Documents folder", async () => {
+    const app = await advanced();
+    await app.press("id:settings-export");
+    await app.waitFor(`text:已导出到「${documents}」文件夹`);
+  });
+
+  test("live: a picked backup is kept until it is restored", async () => {
+    const app = await advanced({ heldFiles: true });
+    await chooseBackup(app);
+    expect(app.picks().at(-1)?.maxSize).toBe(64 << 20);
+    expect(held(app)).toEqual(["/tmp/picked/1/openweir.owbak"]);
+    await app.press("id:dialog-submit");
+    await app.waitFor(`text:${settings.restored[0]}`);
+    expect(held(app)).toEqual([]);
+  });
+
+  test("live: a picked backup is let go when its dialog is cancelled and when replacing is declined", async () => {
+    const app = await advanced({ heldFiles: true });
+    await chooseBackup(app);
+    await app.press("id:settings-restore >> label:取消");
+    await app.waitUntil(() => !held(app).length);
+    await chooseBackup(app);
+    expect(held(app).length).toBe(1);
+    await app.press("id:settings-restore >> label:替换");
+    app.onDialog(() => "取消");
+    await app.press("id:dialog-submit");
+    await app.waitUntil(() => !held(app).length);
+    expect(app.count("id:settings-restore")).toBe(0);
+    expect(app.texts()).not.toContain(settings.restored[0]);
+  });
+
+  test("live: a file that is no backup, or too large for one, says so and leaves nothing behind; the next one restores", async () => {
+    const app = await advanced({ heldFiles: true });
+    pick(app, "broken.owbak");
+    await restoreFrom(app);
+    await app.waitFor("text:not a backup");
+    expect(held(app)).toEqual([]);
+    pick(app, "openweir.owbak", (64 << 20) + 1);
+    await restoreFrom(app);
+    await app.waitFor(`text:${settings.tooLarge[0]}`);
+    expect(held(app)).toEqual([]);
+    expect(app.count("id:settings-restore")).toBe(0);
+    await chooseBackup(app);
+    await app.press("id:dialog-submit");
+    await app.waitFor(`text:${settings.restored[0]}`);
+  });
+
+  test("live: importing a subscription leaves the backup waiting to be restored alone", async () => {
+    const app = await advanced({ heldFiles: true });
+    await chooseBackup(app);
+    await app.openWithUrl("openweir://install-config?url=https%3A%2F%2Fsub.example.com%2Fs%2Fqr");
+    await app.waitFor("id:add-page");
+    pick(app, "home.yaml");
+    await app.press("id:add-file");
+    await app.waitFor("text:home");
+    await app.waitUntil(() => held(app).length === 1);
+    expect(held(app)).toEqual(["/tmp/picked/1/openweir.owbak"]);
+    await app.press("label:设置 >> nth=0");
+    await app.waitFor("id:settings-restore");
+    await app.press("id:dialog-submit");
+    await app.waitFor(`text:${settings.restored[0]}`);
+    expect(held(app)).toEqual([]);
+  });
+
+  test("live: a configuration file opened with the app is imported under the name typed, with no count of nodes it doesn't give", async () => {
+    const app = await launch(platform, { heldFiles: true, file: "/Users/someone/Downloads/config.yaml", fileText: "proxies:\n  - { name: a, type: ss }" });
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:file-dialog");
+    expect(app.value("id:file-name")).toBe("config");
+    expect(app.shows("id:file-dialog >> text:配置文件")).toBe(true);
+    await app.clear("id:file-name");
+    await app.type("id:file-name", "家里");
+    await app.press("id:dialog-submit");
+    await app.waitFor("id:file-dialog", { state: "gone" });
+    await app.waitFor("text:家里");
+    await app.waitUntil(() => !held(app).length);
+  });
+
+  test("live: node links opened with the app are counted", async () => {
+    const app = await launch(platform, { file: "/Users/someone/Downloads/nodes.yaml", fileText: "ss://a@192.0.2.1:1#A\nss://b@192.0.2.2:2#B" });
+    await app.clock!.runFor(600);
+    await app.press("label:订阅 >> nth=0");
+    await app.waitFor("id:file-dialog >> text:已识别 2 个节点");
+  });
+
+  test("live: the service's actions say what they did", async () => {
+    const app = await launch(platform);
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.clock!.runFor(800);
+    const [button, confirm, done] = platform === "macos" ? ["settings-deactivate", settings.disable[0], settings.disabled[0]]
+      : ["settings-restart", settings.restart[0], settings.restarted[0]];
+    app.onDialog(() => confirm);
+    await app.press(`id:${button}`);
+    await app.waitFor(`text:${done}`);
+    if (platform !== "macos") return;
+    await app.press("id:settings-system >> label:启用");
+    await app.waitFor(`text:${settings.enabled[0]}`);
+  });
+
+  test("live: a crash report the core gives only once connected can then be exported", async () => {
+    const app = await launch(platform, { crashedCore: true });
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.clock!.runFor(800);
+    const disabled = () => app.accessibility(`label:${settings.crashes[0]}，导出…`)?.disabled;
+    expect(disabled()).toBe(true);
+    await app.press("label:首页");
+    await app.press("id:connect");
+    await app.clock!.runFor(2500);
+    await app.press("label:设置");
+    await app.clock!.runFor(800);
+    expect(disabled()).toBeFalsy();
+  });
+
+  test("live: a crash report says what it holds before it is exported, and is cleared", async () => {
+    const app = await launch(platform, { crashed: true });
+    await app.clock!.runFor(600);
+    await app.press("label:设置");
+    await app.clock!.runFor(800);
+    app.onDialog(dialog => dialog.buttons.find(label => label !== "取消")!);
+    await app.press(`label:${settings.crashes[0]}，导出…`);
+    await app.waitFor(`text:已导出到「${documents}」文件夹`);
+    expect(app.dialogs().at(-1)?.message).toBe(settings.crashPrivacy[0]);
+    await app.clock!.runFor(2500);
+    await app.press(`label:${settings.crashes[0]}，清除…`);
+    await app.waitFor(`text:${settings.crashCleared[0]}`);
+    expect(app.accessibility(`label:${settings.crashes[0]}，清除…`)?.disabled).toBe(true);
   });
 
   test("live: a subscription's node lists disconnected, keeps its edit through connecting and an update, and restores", async () => {

@@ -15,6 +15,8 @@ const checked = (app: App, selector: string) => app.accessibility(selector)?.che
 const label = (app: App, selector: string) => app.accessibility(selector)?.label ?? "";
 
 export function settingsTests(platform: Platform) {
+  const back = (page: string, parent: string) => platform === "macos" ? "id:page-back" : `id:${page} >> label:${parent}`;
+
   test("settings: the page opens from the sidebar", async () => {
     const app = await settings(platform);
     expect(app.count("id:settings-page")).toBe(1);
@@ -384,11 +386,30 @@ export function settingsTests(platform: Platform) {
     await app.press("id:settings-about-notes");
     await app.waitFor("id:settings-notes");
     await app.waitFor("text:Pick the fastest node the first time global mode is on");
-    const back = (page: string, parent: string) => platform === "macos" ? "id:page-back" : `id:${page} >> label:${parent}`;
     await app.press(back("settings-notes", "关于 OpenWeir"));
     await app.waitFor("id:settings-about");
     await app.press(back("settings-about", "设置"));
     await app.waitFor("id:settings-page");
+  });
+
+  test("settings: VPN 与隐私 opens from 通用 and from 关于, and goes back to the page it came from", async () => {
+    const app = await settings(platform);
+    const read = async () => {
+      await app.waitFor("id:settings-privacy");
+      for (const section of ["你的流量", "记录与日志", "其他服务", "本机 IP 所在地"]) expect(app.texts()).toContain(section);
+      expect(app.texts()).toContain(platform === "macos" ? "OpenWeir 使用 Apple 的 Network Extension 框架在本机建立 VPN 隧道。" : "OpenWeir 在本机建立隧道或本地代理。");
+      expect(app.count(`id:settings-privacy-system >> id:${platform === "macos" ? "settings-deactivate" : "settings-restart"}`)).toBe(1);
+    };
+    await app.press("id:settings-open-privacy");
+    await read();
+    await app.press(back("settings-privacy", "设置"));
+    await app.waitFor("id:settings-page");
+    await app.press("id:settings-open-about");
+    await app.waitFor("id:settings-about");
+    await app.press("id:settings-about-privacy");
+    await read();
+    await app.press(back("settings-privacy", "关于 OpenWeir"));
+    await app.waitFor("id:settings-about");
   });
 
   if (platform === "linux") test("settings: the primary menu opens 关于 OpenWeir", async () => {

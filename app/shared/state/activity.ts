@@ -1,14 +1,13 @@
 import { samples } from "../samples";
-import { cleanup, Clipboard, computed, signal } from "nsh";
+import { cleanup, Clipboard, computed, effect, signal } from "nsh";
 import { confirmAction, createFeedback } from "../../ui/Feedback";
 import type { Platform } from "../../ui/skin";
 import { activityFixtures, levels, type Connection, type LogEntry, type Scenario } from "../fixtures/activity";
 import type * as Api from "../api/types";
-import { business, call } from "../live";
+import { business, call, whenLive } from "../live";
 import { businessHome } from "../home/business";
 import { nodeLabel } from "../home/label";
-import { mkdir, writeFile } from "fs/promises";
-import { homedir } from "os";
+import { exportFile, exportStamp } from "./export";
 
 const time = (ms: number) => {
   const date = new Date(ms);
@@ -67,13 +66,7 @@ export function businessActivity(api: Api.OpenWeir) {
       rows = rows.filter(row => !list.includes(row.id));
       return rows;
     },
-    async exportLogs(text: string) {
-      const folder = `${homedir()}/Documents`;
-      const name = `openweir-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.log`;
-      await mkdir(folder, { recursive: true });
-      await writeFile(`${folder}/${name}`, text);
-      return { name, text };
-    },
+    exportLogs: (text: string) => exportFile(api, `openweir-${exportStamp()}.log`, path => api.Files.writeText(path, text)),
   };
 }
 import { activity } from "../strings/activity";
@@ -155,17 +148,25 @@ export function createActivity(platform: Platform, language: () => Language, sce
       feedback.show({ message: text(row ? "closed" : "closedAll") });
     } catch { fail(); }
   }
+  let sending = false;
   async function output(copy: boolean) {
+    if (sending) return;
+    sending = true;
     const content = logs().map(entry => `${entry.time} ${text(entry.level)} ${entry.message}`).join("\n");
     try {
       if (copy) {
         if (await Clipboard.writeText(content) === "failed") return fail();
-      } else await api.exportLogs(content);
-      feedback.show({ message: copy ? text("copied") : translate(language(), common.exported) });
+        feedback.show({ message: text("copied") });
+      } else if (await api.exportLogs(content) === "documents") feedback.show({ message: translate(language(), common.exported) });
+      else feedback.dismiss();
     } catch { fail(); }
+    finally { sending = false; }
   }
   return { phase, load, feedback, text, connections, filtered, detail, selected, protocol, query, sort, descending,
     samples, logs, logQuery, level, paused, pending, togglePause, clear, close, output };
 }
 
 export const activityLogging = signal(false);
+whenLive(api => effect(() => {
+  void api.Activity.setRecording(activityLogging()).catch(error => console.error(String(error)));
+}));

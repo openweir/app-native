@@ -179,14 +179,6 @@ export interface Latency {
 /** Supported latency level values. */
 export type LatencyLevel = "unknown" | "good" | "fair" | "poor";
 
-/** Bundled dependency notice. */
-export interface License {
-  name: string;
-  version: string;
-  license: string;
-  text: string;
-}
-
 /** An install handle replaces sensitive URL contents. */
 export interface LinkAction {
   kind: LinkKind;
@@ -612,8 +604,6 @@ export interface WarpRegistration {
 export interface AboutModule {
   /** Read component versions. */
   versions(): Versions;
-  /** List bundled license notices. */
-  licenses(): (License)[];
   /** Read the running release's notes, empty for a build made outside a release. */
   releaseNotes(): (NoteSection)[];
   /** A release body's notes, as release_notes() gives this build's. */
@@ -628,8 +618,12 @@ export interface AboutModule {
   updateFeeds(): (string)[];
   /** Write sanitized diagnostics locally. */
   exportDiagnostics(path: string): Promise<void>;
-  /** List local crash reports without uploading them. */
+  /** Write the core's crash reports, without links and secrets, to one text file, newest first. */
+  exportCrashReports(path: string): Promise<void>;
+  /** List the core's crash reports without uploading them. */
   crashReports(): Promise<(CrashReport)[]>;
+  /** Remove the listed crash reports. */
+  clearCrashReports(): Promise<void>;
 }
 
 /** About native API. */
@@ -676,6 +670,8 @@ export interface ActivityModule {
   onLogs(cb: (value: LogsCursor) => void): () => void;
   /** Change the minimum collected level. */
   setLogLevel(level: LogLevel): Promise<void>;
+  /** Collect lines of the chosen level; off, as at first, only warnings and errors are read and held. */
+  setRecording(on: boolean): Promise<void>;
   /** Pause presentation, not collection. */
   pauseLogs(paused: boolean): void;
   /** Clear buffered entries. */
@@ -745,8 +741,6 @@ export interface DesktopModule {
   versions(): Promise<Versions>;
   /** Query or change the installed service or system extension. */
   service(action: string): Promise<boolean>;
-  /** Clear the local reports listed by About. */
-  clearReports(): Promise<void>;
   /** Watch tray state. */
   tray(): Promise<Accessor<TrayModel>>;
   /** Report whether the host shows a tray icon the window can be reopened from: without one, closing the window quits. */
@@ -763,6 +757,25 @@ export interface DesktopModule {
 
 /** Desktop native API. */
 export declare const Desktop: DesktopModule;
+
+/** Files native API. */
+export interface FilesModule {
+  /** The path of a new export: in the Documents folder, or in a folder a phone's app shares from, which keeps only the last one. */
+  exportPath(name: string): Promise<string>;
+  /** Write text to a new file. */
+  writeText(path: string, text: string): Promise<void>;
+  /** Read a text file the person opened, of at most 4 MiB. */
+  readText(path: string): Promise<string>;
+  /** Keep a picked file's bytes, in Base64, in a folder of its own and return its path. */
+  keep(name: string, data: string): Promise<string>;
+  /** Remove one kept file, by the path `keep` gave; any other path is refused. */
+  discard(path: string): Promise<void>;
+  /** Remove a phone's last export and every kept file, as opening the app does. */
+  clear(): Promise<void>;
+}
+
+/** Files native API. */
+export declare const Files: FilesModule;
 
 /** Format native API. */
 export interface FormatModule {

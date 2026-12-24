@@ -202,6 +202,29 @@ fn buffer_keeps_the_most_recent_lines() {
     assert_eq!(buffer.page(page.next_seq - 1, Info, "").rows.len(), 1);
 }
 #[test]
+fn a_page_starts_at_its_cursor_when_lines_between_were_dropped() {
+    let mut buffer = lines();
+    buffer.extend(vec![entry(Info, "opened"), entry(Warning, "slow")]);
+    buffer.retain(Capture {
+        recording: false,
+        chosen: Info,
+    });
+    let rows = |since| {
+        let page = buffer.page(since, Debug, "");
+        assert_eq!(page.next_seq, 6);
+        page.rows.iter().map(|row| row.seq).collect::<Vec<_>>()
+    };
+    assert_eq!(rows(0), [2, 3, 5]);
+    assert_eq!(rows(3), [3, 5]);
+    assert_eq!(rows(4), [5]);
+    let held: usize = buffer
+        .lines
+        .iter()
+        .map(|line| line.message.capacity())
+        .sum();
+    assert_eq!(buffer.bytes, held);
+}
+#[test]
 fn level_and_search_filter() {
     let buffer = lines();
     assert_eq!(buffer.page(0, Info, "").rows.len(), 3);
@@ -224,14 +247,98 @@ fn export_text() {
         "1970-01-01 00:00:00.007 WARN  [TCP] dial error\n1970-01-01 00:00:01.007 INFO  started\n"
     );
 }
+#[test]
+fn the_mask_hides_links_and_secrets() {
+    for (text, masked) in [
+        (
+            "[TCP] dial example.com:443 error",
+            "[TCP] dial example.com:443 error",
+        ),
+        ("GET https://u:p@example.com/a?b=c failed", "GET *** failed"),
+        ("（ss://YWJj）vless://a b", "（*** b"),
+        (
+            "1-wss://b 1ss://d ://c https://",
+            "1-*** 1ss://d ://c https://",
+        ),
+        ("Authorization: Bearer a.b", "Authorization=***"),
+        (r#"{"api_key" : "k", "name": "n"}"#, r#"{"api_key=***"#),
+        (
+            "API-KEY=1\nnext Token：2\r\nlast",
+            "API-KEY=***\nnext Token=***\r\nlast",
+        ),
+        ("密码：example 凭证", "密码=***"),
+        ("token expired, secrets kept", "token expired, secrets kept"),
+    ] {
+        assert_eq!(mask(text), masked);
+    }
+}
+#[tokio::test]
+async fn diagnostics_hold_the_masked_log_without_the_activity_page() {
+    let (dir, _, app) = fixture().await;
+    app.activity.set_recording(true).await.unwrap();
+    app.tunnel.connect().await.unwrap();
+    app.activity.logs.update(|buffer| {
+        buffer.extend(vec![
+            entry(Debug, "dial tcp example.com:443"),
+            entry(Info, "update https://example.com/hidden-link"),
+            entry(Error, "proxy password=hidden-password"),
+        ])
+    });
+    let path = dir.0.join("diagnostics.json").display().to_string();
+    app.about.export_diagnostics(path.clone()).await.unwrap();
+    let data = std::fs::read_to_string(path).unwrap();
+    for line in [
+        "dial tcp example.com:443",
+        "update ***",
+        "proxy password=***",
+        "Configuration loaded",
+    ] {
+        assert!(data.contains(line), "{line}");
+    }
+    assert!(!data.contains("hidden"));
+    let held = app.activity.export_logs(Debug, String::new());
+    assert!(held.contains("hidden-password") && held.contains("Configuration loaded"));
+}
+#[tokio::test]
+async fn nothing_below_warning_is_held_or_exported_without_a_recording() {
+    let (dir, host, app) = fixture().await;
+    app.activity.set_log_level(Debug).await.unwrap();
+    assert_eq!(app.activity.logs.capture.borrow().level(), Warning);
+    app.tunnel.connect().await.unwrap();
+    app.activity
+        .logs
+        .update(|buffer| buffer.extend([entry(Error, "pull error")]));
+    let path = dir.0.join("diagnostics.json").display().to_string();
+    app.about.export_diagnostics(path.clone()).await.unwrap();
+    let data = std::fs::read_to_string(path).unwrap();
+    assert!(host.count("poll_logs") > 0);
+    assert!(data.contains("pull error") && !data.contains("Configuration loaded"));
+    let held = app.activity.logs(0, Debug, String::new()).rows;
+    assert!(held.iter().all(|row| matches!(row.level, Warning | Error)));
+}
+#[tokio::test]
+async fn ending_a_recording_drops_the_lines_below_warning() {
+    let (_dir, _, app) = fixture().await;
+    app.activity.set_log_level(Debug).await.unwrap();
+    app.activity.set_recording(true).await.unwrap();
+    assert_eq!(app.activity.logs.capture.borrow().level(), Debug);
+    app.activity.logs.update(|buffer| *buffer = lines());
+    app.activity.set_recording(false).await.unwrap();
+    let page = app.activity.logs(0, Debug, String::new());
+    let levels: Vec<_> = page.rows.iter().map(|row| row.level).collect();
+    assert_eq!(levels, [Warning, Error]);
+    assert_eq!(app.activity.logs_cursor().borrow().seq, 4);
+}
 #[tokio::test]
 async fn level_filter_shows_and_hides_held_lines() {
     let (_dir, _, app) = fixture().await;
+    app.activity.set_recording(true).await.unwrap();
     app.activity.logs.update(|buffer| *buffer = lines());
     for (level, count) in [(Error, 1), (Warning, 2), (Debug, 4), (Info, 3)] {
         app.activity.set_log_level(level).await.unwrap();
         assert_eq!(app.activity.logs(0, level, String::new()).rows.len(), count);
-        assert_eq!(*app.activity.level.borrow(), subscription(level));
+        let capture = *app.activity.logs.capture.borrow();
+        assert_eq!(capture.level(), subscription(level));
     }
 }
 #[tokio::test]
@@ -264,12 +371,8 @@ async fn logs_keep_arriving_slower_while_the_window_hides() {
     let host = Arc::new(Host::default());
     let (visible, shown) = watch::channel(false);
     let (page, current) = watch::channel(Page::Activity);
-    let (_level, threshold) = watch::channel(Info);
-    let logs = Arc::new(Logs {
-        buffer: Mutex::default(),
-        cursor: watch::Sender::new(Buffer::default().cursor()),
-    });
-    tokio::spawn(logs.monitor(host.clone(), shown, current, threshold));
+    let logs = Arc::new(Logs::default());
+    tokio::spawn(logs.clone().monitor(host.clone(), shown, current));
     tick(59999).await;
     assert_eq!(host.count("poll_logs"), 0);
     tick(1).await;
@@ -282,6 +385,9 @@ async fn logs_keep_arriving_slower_while_the_window_hides() {
     assert_eq!(host.count("poll_logs"), 3);
     tick(1).await;
     assert_eq!(host.count("poll_logs"), 4);
+    logs.record(true);
+    tick(0).await;
+    assert_eq!(host.count("poll_logs"), 5);
 }
 #[test]
 fn buffer_limit_drops_the_oldest_lines() {
@@ -318,12 +424,8 @@ async fn repeated_hidden_log_reads() {
     let host = Arc::new(Host::default());
     let (_visible, shown) = watch::channel(false);
     let (_page, current) = watch::channel(Page::Home);
-    let (_level, threshold) = watch::channel(Info);
-    let logs = Arc::new(Logs {
-        buffer: Mutex::default(),
-        cursor: watch::Sender::new(Buffer::default().cursor()),
-    });
-    tokio::spawn(logs.monitor(host.clone(), shown, current, threshold));
+    let logs = Arc::new(Logs::default());
+    tokio::spawn(logs.monitor(host.clone(), shown, current));
     let start = std::time::Instant::now();
     for _ in 0..360 {
         tick(10000).await;

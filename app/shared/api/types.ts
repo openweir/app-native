@@ -374,13 +374,6 @@ export interface Versions {
   service: string
 }
 
-export interface License {
-  name: string
-  version: string
-  license: string
-  text: string
-}
-
 export interface CrashReport {
   id: string
   createdAt: number
@@ -527,6 +520,7 @@ export interface Activity {
   logs(sinceSeq: number, level: LogLevel, query: string): LogPage
   onLogs(cb: (value: LogsCursor) => void): Stop
   setLogLevel(level: LogLevel): Promise<void>
+  setRecording(on: boolean): Promise<void>
   pauseLogs(paused: boolean): void
   clearLogs(): void
   exportLogs(level: LogLevel, query: string): string
@@ -552,6 +546,15 @@ export interface NoteSection {
   items: string[]
 }
 
+export interface Files {
+  exportPath(name: string): Promise<string>
+  writeText(path: string, text: string): Promise<void>
+  readText(path: string): Promise<string>
+  keep(name: string, data: string): Promise<string>
+  discard(path: string): Promise<void>
+  clear(): Promise<void>
+}
+
 export interface StoreRelease {
   version: string
   notes: string
@@ -560,7 +563,6 @@ export interface StoreRelease {
 
 export interface About {
   versions(): Versions
-  licenses(): License[]
   releaseNotes(): NoteSection[]
   updateFeeds(): string[]
   parseReleaseNotes(text: string): NoteSection[]
@@ -568,7 +570,9 @@ export interface About {
   releaseDownloads(version: string): string[]
   storeRelease(country: string | null): Promise<StoreRelease | null>
   exportDiagnostics(path: string): Promise<void>
+  exportCrashReports(path: string): Promise<void>
   crashReports(): Promise<CrashReport[]>
+  clearCrashReports(): Promise<void>
 }
 
 export interface I18n {
@@ -630,6 +634,7 @@ export interface OpenWeir {
   Activity: Activity
   Backup: Backup
   About: About
+  Files: Files
   I18n: I18n
   Desktop?: Desktop
 }

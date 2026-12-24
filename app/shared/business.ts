@@ -16,7 +16,7 @@ export async function openBusinessLayer(): Promise<OpenWeir> {
   return {
     Tunnel: native.Tunnel, App: native.App, Profiles: native.Profiles, Plans: native.Plans, Routing: native.Routing, Settings: native.Settings, Networks: native.Networks,
     Home: extend(native.Home, { localPlace: () => native.Place.local(), exitPlaces: () => native.Place.exits() }),
-    Activity: native.Activity, Backup: native.Backup, About: native.About,
+    Activity: native.Activity, Backup: native.Backup, About: native.About, Files: native.Files,
     Accounts: extend(native.Accounts, { SignInFlow: native.SignInFlow }),
     I18n: extend(native.I18n, { format: native.Format }),
   };

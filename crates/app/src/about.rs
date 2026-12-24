@@ -1,12 +1,16 @@
-use super::*;
+use super::{activity::mask, files::write_new, *};
+use jiff::Timestamp;
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, Read},
     path::Path,
     time::{Duration, UNIX_EPOCH},
 };
 
-pub struct AboutService(Arc<Shared>);
+pub struct AboutService {
+    shared: Arc<Shared>,
+    activity: Arc<ActivityService>,
+}
 
 fn version(text: &str) -> String {
     if text.trim().is_empty() {
@@ -27,43 +31,11 @@ async fn read_versions(backend: Arc<dyn KernelBackend>) -> Versions {
     }
 }
 
-fn bundled(directory: &Path) -> Option<Vec<License>> {
-    let data: serde_json::Value =
-        serde_json::from_slice(&fs::read(directory.join("third_party.json")).ok()?).ok()?;
-    let notices = fs::read_to_string(directory.join("THIRD_PARTY_NOTICES.txt")).unwrap_or_default();
-    let texts: std::collections::HashMap<_, _> = notices
-        .split("---- [")
-        .skip(1)
-        .filter_map(|entry| {
-            let (header, text) = entry.split_once('\n')?;
-            Some((header.split_once(']')?.0.parse::<u64>().ok()?, text.trim()))
-        })
-        .collect();
-    data["components"]
-        .as_array()?
-        .iter()
-        .map(|component| {
-            let text = if let Some(text) = component["text"].as_str() {
-                text.to_owned()
-            } else {
-                component["notices"]
-                    .as_array()?
-                    .iter()
-                    .map(|id| texts.get(&id.as_u64()?).copied())
-                    .collect::<Option<Vec<_>>>()?
-                    .join("\n\n")
-            };
-            Some(License {
-                name: component["name"].as_str()?.into(),
-                version: component["version"].as_str()?.into(),
-                license: component["license"].as_str()?.into(),
-                text,
-            })
-        })
-        .collect()
-}
+const CRASHES_FAILED: &str = "crash_reports_failed";
+const CRASH_TEXT_LIMIT: u64 = 64 << 10;
 
-fn reports(directory: &Path) -> io::Result<Vec<CrashReport>> {
+/// The crash reports in the core's folder, as the core itself lists them.
+fn reports(directory: &Path) -> io::Result<Vec<client::CrashReport>> {
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -72,10 +44,10 @@ fn reports(directory: &Path) -> io::Result<Vec<CrashReport>> {
     let mut reports = Vec::new();
     for entry in entries {
         let entry = entry?;
-        let Some(id) = entry.file_name().to_str().map(str::to_owned) else {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        let Some((stamp, pid)) = id
+        let Some((stamp, pid)) = name
             .strip_prefix("go-")
             .and_then(|name| name.strip_suffix(".log"))
             .and_then(|name| name.split_once('-'))
@@ -92,18 +64,76 @@ fn reports(directory: &Path) -> io::Result<Vec<CrashReport>> {
         if metadata.len() == 0 {
             continue;
         }
-        reports.push(CrashReport {
-            id,
-            created_at: metadata
-                .modified()?
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs_f64(),
-            summary: format!("Service crash ({} bytes)", metadata.len()),
+        let modified = metadata.modified()?.duration_since(UNIX_EPOCH);
+        let mut text = Vec::new();
+        fs::File::open(entry.path())?
+            .take(CRASH_TEXT_LIMIT)
+            .read_to_end(&mut text)?;
+        reports.push(client::CrashReport {
+            name,
+            modified_unix_ms: modified.unwrap_or_default().as_millis() as i64,
+            size: metadata.len(),
+            text: String::from_utf8_lossy(&text).into_owned(),
         });
     }
-    reports.sort_by(|left, right| right.created_at.total_cmp(&left.created_at));
+    reports.sort_by_key(|report| std::cmp::Reverse(report.modified_unix_ms));
     Ok(reports)
+}
+
+fn crash_text(reports: &[client::CrashReport]) -> String {
+    let mut output = String::new();
+    for report in reports {
+        let time = Timestamp::from_millisecond(report.modified_unix_ms).unwrap_or_default();
+        output += &format!(
+            "{} {time} {} bytes\n{}\n",
+            report.name,
+            report.size,
+            mask(&report.text)
+        );
+    }
+    output
+}
+
+/// Where the core's crash reports are read and cleared.
+enum Crashes {
+    Core(Arc<dyn KernelBackend>),
+    Folder(PathBuf),
+}
+
+impl Crashes {
+    /// Android's core answers only while a tunnel is up, but its home is among the app's files.
+    fn of(shared: &Shared) -> Self {
+        match shared.config.platform {
+            ClientPlatform::Android => {
+                Self::Folder(shared.config.data_dir.join("core").join("crashes"))
+            }
+            _ => Self::Core(shared.backend.clone()),
+        }
+    }
+    async fn list(&self) -> Result<Vec<client::CrashReport>, AppError> {
+        match self {
+            Self::Core(backend) => backend.crash_reports().await.map_err(AppError::from),
+            Self::Folder(folder) => {
+                reports(folder).map_err(|error| AppError::file(CRASHES_FAILED, &error))
+            }
+        }
+    }
+    async fn clear(&self) -> Result<(), AppError> {
+        let folder = match self {
+            Self::Core(backend) => {
+                return backend.clear_crash_reports().await.map_err(AppError::from);
+            }
+            Self::Folder(folder) => folder,
+        };
+        for report in self.list().await? {
+            if let Err(error) = fs::remove_file(folder.join(report.name))
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                return Err(AppError::file(CRASHES_FAILED, &error));
+            }
+        }
+        Ok(())
+    }
 }
 
 pub struct StoreRelease {
@@ -164,13 +194,13 @@ fn parse_lookup(body: &[u8], id: &str, running: &str) -> Result<Option<StoreRele
 }
 
 impl AboutService {
-    pub(super) fn new(shared: Arc<Shared>) -> Self {
-        Self(shared)
+    pub(super) fn new(shared: Arc<Shared>, activity: Arc<ActivityService>) -> Self {
+        Self { shared, activity }
     }
     pub fn versions(&self) -> Versions {
         let (send, receive) = std::sync::mpsc::sync_channel(1);
-        let backend = self.0.backend.clone();
-        self.0.handle.spawn(async move {
+        let backend = self.shared.backend.clone();
+        self.shared.handle.spawn(async move {
             let _ = send.send(read_versions(backend).await);
         });
         receive
@@ -181,25 +211,6 @@ impl AboutService {
                 service: version(""),
             })
     }
-    pub fn licenses(&self) -> Vec<License> {
-        let mut licenses = vec![License {
-            name: product::DISPLAY_NAME.into(),
-            version: product::version().into(),
-            license: env!("CARGO_PKG_LICENSE").into(),
-            text: include_str!("../../../LICENSE").into(),
-        }];
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            let resources = if dir.ends_with("MacOS") {
-                dir.join("../Resources")
-            } else {
-                dir.to_owned()
-            };
-            licenses.extend(bundled(&resources.join("licenses")).unwrap_or_default());
-        }
-        licenses
-    }
     pub async fn store_release(
         &self,
         country: Option<String>,
@@ -207,8 +218,8 @@ impl AboutService {
         let Some(id) = product::APP_STORE_ID else {
             return Ok(None);
         };
-        let platform = self.0.config.platform;
-        self.0
+        let platform = self.shared.config.platform;
+        self.shared
             .run(async move {
                 let policy = net::Policy {
                     user_agent: product::api_user_agent(platform),
@@ -237,11 +248,13 @@ impl AboutService {
     }
 
     pub async fn export_diagnostics(&self, path: String) -> Result<(), AppError> {
-        let backend = self.0.backend.clone();
-        let platform = self.0.config.platform;
-        self.0
+        let backend = self.shared.backend.clone();
+        let platform = self.shared.config.platform;
+        let activity = self.activity.clone();
+        self.shared
             .run(async move {
                 let versions = read_versions(backend.clone()).await;
+                let logs = activity.masked_logs().await;
                 let safe = |value: String| {
                     if value.len() <= 128
                         && value
@@ -259,37 +272,44 @@ impl AboutService {
                     "service": safe(versions.service),
                     "platform": product::client_header(platform),
                     "core_available": backend.core_available(),
+                    "logs": logs.lines().collect::<Vec<_>>(),
                 });
-                fs::File::create_new(path)
-                    .and_then(|mut file| file.write_all(data.to_string().as_bytes()))
-                    .map_err(|_| {
-                        AppError::new("diagnostics_failed", "Cannot write diagnostics", false)
-                    })
+                write_new(&path, format!("{data:#}").as_bytes())
+                    .map_err(|error| AppError::file("diagnostics_failed", &error))
+            })
+            .await
+    }
+    /// Fails without a report to write: a core that stopped meanwhile gives none.
+    pub async fn export_crash_reports(&self, path: String) -> Result<(), AppError> {
+        let crashes = Crashes::of(&self.shared);
+        self.shared
+            .run(async move {
+                let reports = crashes.list().await?;
+                if reports.is_empty() {
+                    return Err(AppError::new(CRASHES_FAILED, CRASHES_FAILED, false));
+                }
+                write_new(&path, crash_text(&reports).as_bytes())
+                    .map_err(|error| AppError::file(CRASHES_FAILED, &error))
             })
             .await
     }
     pub async fn clear_crash_reports(&self) -> Result<(), AppError> {
-        let directory = self.0.config.data_dir.join("crashes");
-        for report in self.crash_reports().await? {
-            if let Err(error) = fs::remove_file(directory.join(report.id))
-                && error.kind() != io::ErrorKind::NotFound
-            {
-                return Err(AppError::new(
-                    "crash_reports_failed",
-                    "Cannot clear crash reports",
-                    false,
-                ));
-            }
-        }
-        Ok(())
+        let crashes = Crashes::of(&self.shared);
+        self.shared.run(async move { crashes.clear().await }).await
     }
     pub async fn crash_reports(&self) -> Result<Vec<CrashReport>, AppError> {
-        let directory = self.0.config.data_dir.join("crashes");
-        self.0
+        let crashes = Crashes::of(&self.shared);
+        self.shared
             .run(async move {
-                reports(&directory).map_err(|_| {
-                    AppError::new("crash_reports_failed", "Cannot list crash reports", false)
-                })
+                let reports = crashes.list().await?;
+                Ok(reports
+                    .into_iter()
+                    .map(|report| CrashReport {
+                        id: report.name,
+                        created_at: report.modified_unix_ms as f64 / 1000.0,
+                        summary: format!("Service crash ({} bytes)", report.size),
+                    })
+                    .collect())
             })
             .await
     }
@@ -302,43 +322,109 @@ async fn about_shows_the_versions() {
     assert_eq!(versions.app, product::version());
     assert_eq!(versions.core, "simulated");
     assert_eq!(versions.service, "simulated");
-    assert_eq!(app.about.licenses()[0].license, "GPL-3.0-only");
 }
-#[test]
-fn bundled_notices_are_resolved_in_component_order() {
-    let dir = tests::TempDir::new();
-    dir.file(
-        "third_party.json",
-        r#"{"components":[{"name":"Example","version":"1","license":"MIT","notices":[2,1]}]}"#,
-    );
-    dir.file(
-        "THIRD_PARTY_NOTICES.txt",
-        "---- [1] ----\nFirst\n---- [2] ----\nSecond\n",
-    );
-    assert_eq!(bundled(&dir.0).unwrap()[0].text, "Second\n\nFirst");
+#[cfg(test)]
+fn crash(name: &str, seconds: i64, text: &str) -> client::CrashReport {
+    client::CrashReport {
+        name: name.into(),
+        modified_unix_ms: seconds * 1000,
+        size: text.len() as u64,
+        text: text.into(),
+    }
 }
-
 #[tokio::test]
 async fn diagnostics_and_crash_summaries_exclude_private_contents() {
-    let (dir, _host, app) = tunnel::tests::fixture().await;
+    let (dir, host, app) = tunnel::tests::fixture().await;
     assert!(app.about.crash_reports().await.unwrap().is_empty());
-    fs::create_dir(dir.0.join("crashes")).unwrap();
-    dir.file("crashes/go-123-4.log", "secret");
-    dir.file("crashes/go-123-5.log", "");
-    dir.file("crashes/other.log", "secret");
+    host.inner
+        .set_crash_reports(vec![crash("go-123-4.log", 1000, "secret")]);
     let reports = app.about.crash_reports().await.unwrap();
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].id, "go-123-4.log");
+    assert_eq!(reports[0].created_at, 1000.0);
     assert!(!reports[0].summary.contains("secret"));
-    app.about.clear_crash_reports().await.unwrap();
-    assert!(app.about.crash_reports().await.unwrap().is_empty());
-    assert!(dir.0.join("crashes/go-123-5.log").exists());
-    assert!(dir.0.join("crashes/other.log").exists());
     let path = dir.0.join("diagnostics.json").display().to_string();
     app.about.export_diagnostics(path.clone()).await.unwrap();
     let data = fs::read_to_string(&path).unwrap();
     assert!(!data.contains("secret") && !data.contains("Tokyo"));
-    assert!(app.about.export_diagnostics(path).await.is_err());
+    let error = app.about.export_diagnostics(path).await.unwrap_err();
+    assert_eq!(error.code(), "diagnostics_failed");
+    assert!(error.message.contains("os error"));
+    app.about.clear_crash_reports().await.unwrap();
+    assert!(app.about.crash_reports().await.unwrap().is_empty());
+}
+#[tokio::test]
+async fn crash_reports_export_their_masked_text() {
+    let (dir, host, app) = tunnel::tests::fixture().await;
+    let path = dir.0.join("crashes.txt").display().to_string();
+    let none = app.about.export_crash_reports(path.clone()).await;
+    assert_eq!(none.unwrap_err().code(), CRASHES_FAILED);
+    host.inner.set_crash_reports(vec![
+        crash(
+            "go-456-5.log",
+            2000,
+            "panic: Get https://example.com/hidden",
+        ),
+        crash("go-123-4.log", 1000, "panic: first"),
+    ]);
+    host.inner.fail_next(
+        testkit::Op::CrashReports,
+        client::KernelError {
+            code: client::ErrorCode::Timeout,
+            message: String::new(),
+            retryable: true,
+            args: Default::default(),
+        },
+    );
+    let refused = app.about.export_crash_reports(path.clone()).await;
+    assert_eq!(refused.unwrap_err().code(), "timeout");
+    assert!(!Path::new(&path).exists());
+    app.about.export_crash_reports(path.clone()).await.unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "go-456-5.log 1970-01-01T00:33:20Z 37 bytes\npanic: Get ***\n\
+         go-123-4.log 1970-01-01T00:16:40Z 12 bytes\npanic: first\n"
+    );
+    assert!(app.about.export_crash_reports(path).await.is_err());
+}
+#[tokio::test]
+async fn android_reads_the_core_folder_without_a_tunnel() {
+    let dir = tests::TempDir::new();
+    let host = Arc::new(tunnel::tests::Host::default());
+    let app = App::open(AppConfig {
+        platform: ClientPlatform::Android,
+        ..tunnel::tests::config(&dir, host.clone())
+    })
+    .unwrap();
+    assert!(app.about.crash_reports().await.unwrap().is_empty());
+    fs::create_dir_all(dir.0.join("core/crashes")).unwrap();
+    for (name, text, seconds) in [
+        ("go-123-4.log", "panic: first", 1000),
+        ("go-456-5.log", "panic: second", 2000),
+        ("go-789-6.log", "", 3000),
+        ("other.log", "unlisted", 4000),
+    ] {
+        let path = dir.file(&format!("core/crashes/{name}"), text);
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+            .unwrap();
+    }
+    let path = dir.0.join("crashes.txt").display().to_string();
+    app.about.export_crash_reports(path.clone()).await.unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "go-456-5.log 1970-01-01T00:33:20Z 13 bytes\npanic: second\n\
+         go-123-4.log 1970-01-01T00:16:40Z 12 bytes\npanic: first\n"
+    );
+    app.about.clear_crash_reports().await.unwrap();
+    assert!(app.about.crash_reports().await.unwrap().is_empty());
+    for kept in ["go-789-6.log", "other.log"] {
+        assert!(dir.0.join("core/crashes").join(kept).exists());
+    }
+    assert_eq!(host.count("crash_reports"), 0);
 }
 
 #[test]

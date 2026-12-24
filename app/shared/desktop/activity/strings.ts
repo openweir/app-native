@@ -1,4 +1,4 @@
-import { bilingual } from "../../strings/feedback";
+import { bilingual, documents } from "../../strings/feedback";
 
 const zh = {
   title: "活动", sections: "连接与日志", connections: "连接", logs: "日志", connectionsCount: (count: number) => `连接 · ${count}`,
@@ -13,7 +13,7 @@ const zh = {
   copyHost: "复制主机", copied: "已复制主机", addRuleMenu: "添加规则…",
   addRule: "为这个域名添加规则", addRuleIp: "为这个地址添加规则", addRuleNote: "新规则放在最前面，只需选它的去向",
   rates: "实时速率", lastSeconds: "最近 40 秒",
-  offTitle: "没有记录连接与日志", offBody: "默认不记录，因为其中有访问过的网站。开启后，这里会实时显示每个连接和运行日志；关闭时什么都不记录",
+  offTitle: "没有记录连接与日志", offBody: "默认不记录，因为其中有访问过的网站。开启后，这里会实时显示每个连接和运行日志；关闭时不记录连接，只保留警告和错误",
   recording: "记录连接与日志",
   offlineTitle: "未连接", offlineBody: "连接后，这里会实时显示每条连接和速率", connect: "快速连接", connecting: "正在连接…",
   noneTitle: "还没有连接", noneBody: "有程序联网时，它的连接会出现在这里",
@@ -26,7 +26,7 @@ const zh = {
   time: "时间", severity: "级别", message: "内容", log: "日志列表",
   pause: "暂停", resume: "继续", paused: "已暂停", pending: (count: number) => `${count} 条新记录在后台累计`,
   clear: "清空", clearTitle: "清空日志？", clearBody: "清空这一页显示的日志。正在记录的不受影响，导出过的文件也不变。", cleared: "已清空日志",
-  export: "导出…", exportLogs: "导出日志", exported: "已导出日志", failed: "操作失败，请重试",
+  export: "导出…", exportLogs: "导出日志", exported: `日志已导出到「${documents}」文件夹`, failed: "操作失败，请重试",
   copyLine: "复制这一行", copiedLine: "已复制",
   noLogs: "还没有日志", noLogsBody: "内核与网络扩展的事件会出现在这里",
   noLogMatch: (query: string) => `没有匹配「${query}」的日志`, noLevel: (level: string) => `没有${level}及以上的日志`, lowerLevel: "显示全部级别",
@@ -46,7 +46,7 @@ const en: typeof zh = {
   copyHost: "Copy Host", copied: "Host copied", addRuleMenu: "Add Rule…",
   addRule: "Add a Rule for This Domain", addRuleIp: "Add a Rule for This Address", addRuleNote: "The new rule goes first; only where it goes is left to choose.",
   rates: "Live rates", lastSeconds: "Last 40 seconds",
-  offTitle: "Connections and logs aren’t recorded", offBody: "They’re off by default because they list the websites visited. Turn recording on to see each connection and the log here live; while it’s off, nothing is recorded.",
+  offTitle: "Connections and logs aren’t recorded", offBody: "They’re off by default because they list the websites visited. Turn recording on to see each connection and the log here live; while it’s off, connections aren’t recorded and only warnings and errors are kept.",
   recording: "Record Connections & Logs",
   offlineTitle: "Not connected", offlineBody: "Once you connect, each connection and its speed show here live.", connect: "Quick Connect", connecting: "Connecting…",
   noneTitle: "No connections yet", noneBody: "When an app goes online, its connections show here.",
@@ -59,7 +59,7 @@ const en: typeof zh = {
   time: "Time", severity: "Level", message: "Message", log: "Log",
   pause: "Pause", resume: "Resume", paused: "Paused", pending: (count: number) => `${count === 1 ? "1 new entry" : `${count} new entries`} held back`,
   clear: "Clear", clearTitle: "Clear the log?", clearBody: "Clears the entries shown here. Recording goes on, and files you exported stay as they are.", cleared: "Log cleared",
-  export: "Export…", exportLogs: "Export Log", exported: "Log exported", failed: "Operation failed. Try again.",
+  export: "Export…", exportLogs: "Export Log", exported: "Log exported to the Documents folder", failed: "Operation failed. Try again.",
   copyLine: "Copy Line", copiedLine: "Copied",
   noLogs: "No log entries yet", noLogsBody: "Events of the core and the network extension show here.",
   noLogMatch: (query: string) => `No entries match “${query}”`, noLevel: (level: string) => `No entries at ${level} or above`, lowerLevel: "Show All Levels",

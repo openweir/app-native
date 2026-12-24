@@ -772,16 +772,6 @@ mirror! {
 }
 
 mirror! {
-    /// Bundled dependency notice.
-    License {
-        name: String,
-        version: String,
-        license: String,
-        text: String,
-    }
-}
-
-mirror! {
     /// One changelog section of the running release.
     NoteSection {
         title: String,
@@ -1704,6 +1694,13 @@ impl Activity {
             .map_err(Failure::from)
     }
 
+    /// Collect lines of the chosen level; off, as at first, only warnings and errors are read and
+    /// held.
+    pub async fn set_recording(on: bool) -> Result<(), Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.activity.set_recording(on).await.map_err(Failure::from)
+    }
+
     /// Pause presentation, not collection.
     pub fn pause_logs(paused: bool) {
         if let Some(app) = live::app() {
@@ -1746,12 +1743,8 @@ impl Backup {
 
     /// Write a portable snapshot.
     pub async fn export_file(path: String) -> Result<(), Failure> {
-        live::app()
-            .ok_or("unavailable")?
-            .backup
-            .export_file(path)
-            .await
-            .map_err(Failure::from)
+        let app = live::app().ok_or("unavailable")?;
+        app.backup.export_file(path).await.map_err(Failure::from)
     }
 
     /// Preview a current or legacy backup.
@@ -1869,13 +1862,6 @@ impl About {
         }
     }
 
-    /// List bundled license notices.
-    pub fn licenses() -> Vec<License> {
-        live::app().map_or_else(Vec::new, |app| {
-            app.about.licenses().into_iter().map(Into::into).collect()
-        })
-    }
-
     /// Read the running release's notes, empty for a build made outside a release.
     pub fn release_notes() -> Vec<NoteSection> {
         product::RELEASE_NOTES
@@ -1943,7 +1929,16 @@ impl About {
             .map_err(Failure::from)
     }
 
-    /// List local crash reports without uploading them.
+    /// Write the core's crash reports, without links and secrets, to one text file, newest first.
+    pub async fn export_crash_reports(path: String) -> Result<(), Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.about
+            .export_crash_reports(path)
+            .await
+            .map_err(Failure::from)
+    }
+
+    /// List the core's crash reports without uploading them.
     pub async fn crash_reports() -> Result<Vec<CrashReport>, Failure> {
         let app = live::app().ok_or("unavailable")?;
         Ok(app
@@ -1954,6 +1949,59 @@ impl About {
             .into_iter()
             .map(Into::into)
             .collect())
+    }
+
+    /// Remove the listed crash reports.
+    pub async fn clear_crash_reports() -> Result<(), Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.about.clear_crash_reports().await.map_err(Failure::from)
+    }
+}
+
+/// Files native API.
+#[module]
+pub struct Files;
+
+#[module]
+impl Files {
+    /// The path of a new export: in the Documents folder, or in a folder a phone's app shares from,
+    /// which keeps only the last one.
+    pub async fn export_path(name: String) -> Result<String, Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.files.export_path(name).await.map_err(Failure::from)
+    }
+
+    /// Write text to a new file.
+    pub async fn write_text(path: String, text: String) -> Result<(), Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.files
+            .write_text(path, text)
+            .await
+            .map_err(Failure::from)
+    }
+
+    /// Read a text file the person opened, of at most 4 MiB.
+    pub async fn read_text(path: String) -> Result<String, Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.files.read_text(path).await.map_err(Failure::from)
+    }
+
+    /// Keep a picked file's bytes, in Base64, in a folder of its own and return its path.
+    pub async fn keep(name: String, data: String) -> Result<String, Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.files.keep(name, data).await.map_err(Failure::from)
+    }
+
+    /// Remove one kept file, by the path `keep` gave; any other path is refused.
+    pub async fn discard(path: String) -> Result<(), Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.files.discard(path).await.map_err(Failure::from)
+    }
+
+    /// Remove a phone's last export and every kept file, as opening the app does.
+    pub async fn clear() -> Result<(), Failure> {
+        let app = live::app().ok_or("unavailable")?;
+        app.files.clear().await.map_err(Failure::from)
     }
 }
 
@@ -2087,16 +2135,6 @@ impl Desktop {
             .map_err(Failure::from)
     }
 
-    /// Clear the local reports listed by About.
-    pub async fn clear_reports() -> Result<(), Failure> {
-        live::app()
-            .ok_or("unavailable")?
-            .about
-            .clear_crash_reports()
-            .await
-            .map_err(Failure::from)
-    }
-
     /// Watch tray state.
     pub async fn tray() -> Signal<TrayModel> {
         let tray = |model: &app::TrayModel| TrayModel {
@@ -2188,6 +2226,7 @@ fn native(registry: &mut Registry) {
     registry.module::<Activity>();
     registry.module::<Backup>();
     registry.module::<About>();
+    registry.module::<Files>();
     registry.module::<I18n>();
     registry.module::<Format>();
     registry.module::<Routing>();
