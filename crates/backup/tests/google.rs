@@ -25,6 +25,7 @@ impl Scene {
         let drive = Arc::new(GoogleDriveProvider::new(
             server.client(),
             "fixture".into(),
+            None,
             server.clone(),
             vault.clone(),
         ));
@@ -64,6 +65,7 @@ async fn signing_in_through_the_browser() {
     let reopened = GoogleDriveProvider::new(
         scene.server.client(),
         "fixture".into(),
+        None,
         scene.server.clone(),
         scene.vault.clone(),
     );
@@ -113,6 +115,60 @@ async fn cancelling_the_sign_in_closes_the_listener() {
             .is_err()
     );
 }
+fn on_device(scene: &Scene) -> GoogleDriveProvider {
+    GoogleDriveProvider::on_device(
+        scene.server.client(),
+        scene.server.clone(),
+        scene.vault.clone(),
+    )
+}
+#[tokio::test]
+async fn signing_in_with_an_account_on_the_device() {
+    let scene = Scene::new();
+    let drive = on_device(&scene);
+    assert_eq!(drive.sign_in().await.unwrap(), "test@example.org");
+    let grant = GoogleToken(scene.vault.as_ref()).read().unwrap().unwrap();
+    assert!(!grant.expose().contains("access-"));
+    let entry = drive.upload(&scene.snapshot()).await.unwrap();
+    let reopened = on_device(&scene);
+    assert_eq!(
+        reopened.account().await.as_deref(),
+        Some("test@example.org")
+    );
+    scene.server.expire_access();
+    assert_eq!(reopened.list().await.unwrap()[0].id, entry.id);
+    reopened.sign_out().await.unwrap();
+    assert!(scene.server.revoked());
+    assert!(reopened.account().await.is_none());
+}
+#[tokio::test]
+async fn declining_consent_on_the_device() {
+    let scene = Scene::new();
+    let drive = on_device(&scene);
+    scene.server.grant_scope("other");
+    assert_eq!(drive.sign_in().await, Err(BackupError::NotAuthorized));
+    assert!(drive.account().await.is_none());
+}
+#[tokio::test]
+async fn consent_withdrawn_from_the_device() {
+    let scene = Scene::new();
+    let drive = on_device(&scene);
+    drive.sign_in().await.unwrap();
+    scene.server.revoke_all();
+    assert_eq!(drive.list().await.err(), Some(BackupError::NotSignedIn));
+    assert!(drive.account().await.is_none());
+    drive.sign_in().await.unwrap();
+    scene.server.revoke_all();
+    drive.sign_in().await.unwrap();
+    drive.list().await.unwrap();
+}
+#[tokio::test]
+async fn a_grant_belongs_to_the_way_it_was_signed_in() {
+    let scene = Scene::signed().await;
+    assert!(on_device(&scene).account().await.is_none());
+    on_device(&scene).sign_in().await.unwrap();
+    assert!(scene.drive.account().await.is_none());
+}
 struct Locked;
 impl CredentialStore for Locked {
     fn read(&self, _: &str) -> Result<Option<Secret>, CredentialError> {
@@ -131,6 +187,7 @@ async fn a_locked_credential_store() {
     let drive = GoogleDriveProvider::new(
         scene.server.client(),
         "fixture".into(),
+        None,
         scene.server.clone(),
         Arc::new(Locked),
     );

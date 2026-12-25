@@ -87,7 +87,7 @@ pub mod auto;
 pub mod google;
 pub mod provider;
 pub use auto::AutoBackup;
-pub use google::{GoogleDriveProvider, LoopbackRedirect, OAuthRedirect};
+pub use google::{GoogleAccounts, GoogleDriveProvider, LoopbackRedirect, OAuthRedirect};
 pub use provider::{DirectoryProvider, ICloudProvider, MemoryProvider};
 #[async_trait::async_trait]
 pub trait BackupProvider: Send + Sync {

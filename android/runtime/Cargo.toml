@@ -15,6 +15,7 @@ dev = ["embedding/dev"]
 
 [dependencies]
 app = { path = "../../crates/app", default-features = false, features = ["foreign"] }
+backup = { path = "../../crates/backup" }
 platform = { path = "../../crates/platform" }
 product = { path = "../../crates/product" }
 nsh-bindings = { path = "../../crates/nsh-bindings", default-features = false, features = ["foreign"] }

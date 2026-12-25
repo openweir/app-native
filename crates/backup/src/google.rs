@@ -1,9 +1,11 @@
+mod accounts;
 mod oauth;
 use crate::{
     BackupEntry, BackupError, BackupProvider, Counts, Snapshot, SnapshotInfo,
     provider::{blocking, filename, newest, owned},
     snapshot::{LIMIT, fit},
 };
+pub use accounts::GoogleAccounts;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use net::{HttpClient, Policy, Redirects, Response};
 pub use oauth::{LoopbackRedirect, OAuthRedirect};
@@ -65,17 +67,38 @@ fn check(response: Response) -> Result<Response> {
         },
     )
 }
-#[derive(Serialize, Deserialize)]
+/// The signed-in account. The device keeps its own tokens, so only a browser grant has the
+/// last two.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct Grant {
     account: String,
     refresh_token: String,
     client_id: String,
 }
-pub struct GoogleDriveProvider {
-    client: HttpClient,
+struct Browser {
     client_id: String,
     secret: Option<Secret>,
     redirect: Arc<dyn OAuthRedirect>,
+}
+enum Login {
+    Browser(Browser),
+    Device(Arc<dyn GoogleAccounts>),
+}
+impl Login {
+    fn issued(&self, grant: &Grant) -> bool {
+        !grant.account.is_empty()
+            && match self {
+                Self::Browser(browser) => {
+                    grant.client_id == browser.client_id && !grant.refresh_token.is_empty()
+                }
+                Self::Device(_) => grant.refresh_token.is_empty(),
+            }
+    }
+}
+pub struct GoogleDriveProvider {
+    client: HttpClient,
+    login: Login,
     credentials: Arc<dyn CredentialStore>,
     access: Mutex<Option<Secret>>,
     #[cfg(feature = "testing")]
@@ -85,23 +108,34 @@ impl GoogleDriveProvider {
     pub fn new(
         client: HttpClient,
         client_id: String,
+        secret: Option<Secret>,
         redirect: Arc<dyn OAuthRedirect>,
         credentials: Arc<dyn CredentialStore>,
     ) -> Self {
+        let login = Login::Browser(Browser {
+            client_id: client_id.trim().into(),
+            secret,
+            redirect,
+        });
+        Self::with_login(client, login, credentials)
+    }
+    /// Signs in with an account the device already holds.
+    pub fn on_device(
+        client: HttpClient,
+        accounts: Arc<dyn GoogleAccounts>,
+        credentials: Arc<dyn CredentialStore>,
+    ) -> Self {
+        Self::with_login(client, Login::Device(accounts), credentials)
+    }
+    fn with_login(client: HttpClient, login: Login, credentials: Arc<dyn CredentialStore>) -> Self {
         Self {
             client,
-            client_id: client_id.trim().into(),
-            secret: None,
-            redirect,
+            login,
             credentials,
             access: Mutex::default(),
             #[cfg(feature = "testing")]
             origin: None,
         }
-    }
-    pub fn with_client_secret(mut self, secret: Secret) -> Self {
-        self.secret = Some(secret);
-        self
     }
     #[cfg(feature = "testing")]
     pub fn with_loopback_server(mut self, port: u16) -> Self {
@@ -134,11 +168,7 @@ impl GoogleDriveProvider {
             .ok_or(BackupError::NotSignedIn)?;
         serde_json::from_str::<Grant>(value.expose())
             .ok()
-            .filter(|grant| {
-                grant.client_id == self.client_id
-                    && !grant.refresh_token.is_empty()
-                    && !grant.account.is_empty()
-            })
+            .filter(|grant| self.login.issued(grant))
             .ok_or(BackupError::NotSignedIn)
     }
     async fn send(
@@ -169,9 +199,9 @@ impl GoogleDriveProvider {
         let body = {
             let mut form = url::form_urlencoded::Serializer::new(String::new());
             form.extend_pairs(fields);
-            if path == "/token" {
-                form.append_pair("client_id", &self.client_id);
-                if let Some(secret) = &self.secret {
+            if let ("/token", Login::Browser(browser)) = (path, &self.login) {
+                form.append_pair("client_id", &browser.client_id);
+                if let Some(secret) = &browser.secret {
                     form.append_pair("client_secret", secret.expose());
                 }
             }
@@ -185,26 +215,98 @@ impl GoogleDriveProvider {
         *request.body_mut() = Some(body.into());
         check(self.send(request, None, META).await?)
     }
+    async fn authorize(&self, browser: &Browser) -> Result<(Grant, Secret)> {
+        if browser.client_id.is_empty() {
+            return Err(BackupError::Unavailable);
+        }
+        let verifier = random()?;
+        let state = random()?;
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        let mut url = self.url("https://accounts.google.com", "/o/oauth2/v2/auth");
+        url.query_pairs_mut().extend_pairs([
+            ("client_id", browser.client_id.as_str()),
+            ("scope", SCOPE),
+            ("response_type", "code"),
+            ("access_type", "offline"),
+            ("prompt", "consent"),
+            ("state", &state),
+            ("code_challenge_method", "S256"),
+            ("code_challenge", &challenge),
+        ]);
+        let (code, uri) = tokio::time::timeout(
+            Duration::from_secs(180),
+            browser.redirect.authorize_flow(url, &state),
+        )
+        .await
+        .map_err(|_| BackupError::SignInTimedOut)??;
+        if code.is_empty() {
+            return Err(BackupError::NotAuthorized);
+        }
+        let tokens = json_body(
+            self.form(
+                "/token",
+                &[
+                    ("grant_type", "authorization_code"),
+                    ("code", &code),
+                    ("code_verifier", &verifier),
+                    ("redirect_uri", &uri),
+                ],
+            )
+            .await?,
+        )?;
+        if !tokens["scope"]
+            .as_str()
+            .unwrap_or_default()
+            .split_whitespace()
+            .any(|scope| scope == SCOPE)
+        {
+            return Err(BackupError::NotAuthorized);
+        }
+        let token = Secret::new(text(&tokens["access_token"])?.into());
+        let refresh_token = text(&tokens["refresh_token"])?.into();
+        let about = Request::new(
+            Method::GET,
+            self.url(API, "/drive/v3/about?fields=user(emailAddress,displayName)"),
+        );
+        let about = json_body(check(self.send(about, Some(&token), META).await?)?)?;
+        let user = &about["user"];
+        let account = text(&user["emailAddress"])
+            .or_else(|_| text(&user["displayName"]))?
+            .to_owned();
+        let grant = Grant {
+            account,
+            refresh_token,
+            client_id: browser.client_id.clone(),
+        };
+        Ok((grant, token))
+    }
+    async fn token(&self, grant: &Grant) -> Result<Secret> {
+        if let Login::Device(accounts) = &self.login {
+            return accounts.token(&grant.account, SCOPE, false).await;
+        }
+        let response = self
+            .form(
+                "/token",
+                &[
+                    ("grant_type", "refresh_token"),
+                    ("refresh_token", &grant.refresh_token),
+                ],
+            )
+            .await?;
+        Ok(Secret::new(
+            text(&json_body(response)?["access_token"])?.into(),
+        ))
+    }
     async fn drive(&self, request: Request, limit: usize) -> Result<Response> {
         let mut access = self.access.lock().await;
         for attempt in 0..2 {
             if access.is_none() {
                 let grant = self.grant().await?;
-                let response = self
-                    .form(
-                        "/token",
-                        &[
-                            ("grant_type", "refresh_token"),
-                            ("refresh_token", &grant.refresh_token),
-                        ],
-                    )
-                    .await;
-                if matches!(response, Err(BackupError::NotSignedIn)) {
+                let token = self.token(&grant).await;
+                if matches!(token, Err(BackupError::NotSignedIn)) {
                     self.vault(|vault| vault.delete()).await?;
                 }
-                *access = Some(Secret::new(
-                    text(&json_body(response?)?["access_token"])?.into(),
-                ));
+                *access = Some(token?);
             }
             let response = self
                 .send(
@@ -216,7 +318,9 @@ impl GoogleDriveProvider {
             if response.status != 401 {
                 return check(response);
             }
-            *access = None;
+            if let (Some(token), Login::Device(accounts)) = (access.take(), &self.login) {
+                accounts.invalidate(&token).await;
+            }
             if attempt == 1 {
                 self.vault(|vault| vault.delete()).await?;
             }
@@ -260,86 +364,44 @@ impl BackupProvider for GoogleDriveProvider {
         self.grant().await.ok().map(|grant| grant.account)
     }
     async fn sign_in(&self) -> Result<String> {
-        if self.client_id.is_empty() {
-            return Err(BackupError::Unavailable);
-        }
         let mut access = self.access.lock().await;
         self.vault(|vault| vault.read()).await?;
-        let verifier = random()?;
-        let state = random()?;
-        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-        let mut url = self.url("https://accounts.google.com", "/o/oauth2/v2/auth");
-        url.query_pairs_mut().extend_pairs([
-            ("client_id", self.client_id.as_str()),
-            ("scope", SCOPE),
-            ("response_type", "code"),
-            ("access_type", "offline"),
-            ("prompt", "consent"),
-            ("state", &state),
-            ("code_challenge_method", "S256"),
-            ("code_challenge", &challenge),
-        ]);
-        let (code, uri) = tokio::time::timeout(
-            Duration::from_secs(180),
-            self.redirect.authorize_flow(url, &state),
-        )
-        .await
-        .map_err(|_| BackupError::SignInTimedOut)??;
-        if code.is_empty() {
-            return Err(BackupError::NotAuthorized);
-        }
-        let tokens = json_body(
-            self.form(
-                "/token",
-                &[
-                    ("grant_type", "authorization_code"),
-                    ("code", &code),
-                    ("code_verifier", &verifier),
-                    ("redirect_uri", &uri),
-                ],
-            )
-            .await?,
-        )?;
-        if !tokens["scope"]
-            .as_str()
-            .unwrap_or_default()
-            .split_whitespace()
-            .any(|scope| scope == SCOPE)
-        {
-            return Err(BackupError::NotAuthorized);
-        }
-        let token = Secret::new(text(&tokens["access_token"])?.into());
-        let refresh_token = text(&tokens["refresh_token"])?.into();
-        let about = Request::new(
-            Method::GET,
-            self.url(API, "/drive/v3/about?fields=user(emailAddress,displayName)"),
-        );
-        let about = json_body(check(self.send(about, Some(&token), META).await?)?)?;
-        let user = &about["user"];
-        let account = text(&user["emailAddress"])
-            .or_else(|_| text(&user["displayName"]))?
-            .to_owned();
-        let grant = Secret::new(
-            serde_json::to_string(&Grant {
-                account: account.clone(),
-                refresh_token,
-                client_id: self.client_id.clone(),
-            })
-            .map_err(|_| failed())?,
-        );
-        self.vault(move |vault| vault.write(&grant)).await?;
+        let (grant, token) = match &self.login {
+            Login::Browser(browser) => self.authorize(browser).await?,
+            Login::Device(accounts) => {
+                let account = accounts.choose().await?;
+                // The device may still keep a token whose consent has been withdrawn.
+                if let Ok(kept) = accounts.token(&account, SCOPE, false).await {
+                    accounts.invalidate(&kept).await;
+                }
+                let token = accounts.token(&account, SCOPE, true).await?;
+                let grant = Grant {
+                    account,
+                    ..Grant::default()
+                };
+                (grant, token)
+            }
+        };
+        let record = Secret::new(serde_json::to_string(&grant).map_err(|_| failed())?);
+        self.vault(move |vault| vault.write(&record)).await?;
         *access = Some(token);
-        Ok(account)
+        Ok(grant.account)
     }
     async fn sign_out(&self) -> Result<()> {
         let mut access = self.access.lock().await;
         let grant = self.grant().await;
         self.vault(|vault| vault.delete()).await?;
         *access = None;
-        if let Ok(grant) = grant {
+        let Ok(grant) = grant else { return Ok(()) };
+        let Login::Device(accounts) = &self.login else {
             let _ = self
                 .form("/revoke", &[("token", &grant.refresh_token)])
                 .await;
+            return Ok(());
+        };
+        if let Ok(token) = self.token(&grant).await {
+            let _ = self.form("/revoke", &[("token", token.expose())]).await;
+            accounts.invalidate(&token).await;
         }
         Ok(())
     }

@@ -1,4 +1,5 @@
-use crate::{decode_reply, encode_options};
+use crate::{decode_google, decode_reply, encode_options};
+use backup::{BackupError, GoogleAccounts};
 use embedding::jni::{
     JNIEnv,
     objects::{GlobalRef, JByteArray, JObject, JString, JValue},
@@ -79,6 +80,61 @@ impl Host {
         })
         .map_err(|_| CredentialError::Unavailable)
     }
+
+    async fn google(
+        &self,
+        operation: &'static str,
+        account: &str,
+        value: &str,
+    ) -> Result<String, BackupError> {
+        let host = self.0.clone();
+        let (account, value) = (account.to_owned(), value.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let answer: String = embedding::with_env(|env| {
+                let operation = env.new_string(operation)?;
+                let account = env.new_string(account)?;
+                let value = env.new_string(value)?;
+                let answer = env
+                    .call_method(
+                        host.as_obj(),
+                        "google",
+                        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                        &[
+                            JValue::Object(&operation),
+                            JValue::Object(&account),
+                            JValue::Object(&value),
+                        ],
+                    )?
+                    .l()?;
+                Ok(env.get_string(&JString::from(answer))?.into())
+            })
+            .map_err(|_| BackupError::Unavailable)?;
+            decode_google(&answer)
+        })
+        .await
+        .map_err(|_| BackupError::Cancelled)?
+    }
+}
+
+#[async_trait::async_trait]
+impl GoogleAccounts for Host {
+    async fn choose(&self) -> Result<String, BackupError> {
+        self.google("choose", "", "").await
+    }
+    async fn token(
+        &self,
+        account: &str,
+        scope: &str,
+        interactive: bool,
+    ) -> Result<Secret, BackupError> {
+        let operation = if interactive { "consent" } else { "token" };
+        self.google(operation, account, scope)
+            .await
+            .map(Secret::new)
+    }
+    async fn invalidate(&self, token: &Secret) {
+        let _ = self.google("invalidate", "", token.expose()).await;
+    }
 }
 
 impl ForeignKeystore for Host {
@@ -135,10 +191,10 @@ fn start(host: GlobalRef, directory: String, languages: &str) -> Result<(), Stri
         data_dir: directory.into(),
         platform: app::ClientPlatform::Android,
         backend: bridge.backend().map_err(|error| error.to_string())?,
-        credentials: Arc::new(AndroidCredentials(host)),
+        credentials: Arc::new(AndroidCredentials(host.clone())),
         login_item: platform::autostart::system().into(),
         icloud: None,
-        oauth: None,
+        oauth: Some(host),
         ui_languages: languages.split(',').map(String::from).collect(),
         launched_at_login: false,
         elevated_helper: None,

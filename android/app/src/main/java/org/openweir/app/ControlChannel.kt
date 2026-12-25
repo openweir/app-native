@@ -123,6 +123,8 @@ internal object Business {
     lateinit var channel: ControlChannel
         private set
     private lateinit var vault: Vault
+    lateinit var accounts: GoogleAccounts
+        private set
     var activity: MainActivity? = null
     private var permission: CompletableFuture<Boolean>? = null
     private external fun start(directory: String, languages: String)
@@ -135,6 +137,7 @@ internal object Business {
             context = owner.applicationContext
             channel = ControlChannel(context)
             vault = Vault(context)
+            accounts = GoogleAccounts(context)
             val powerManager = context.getSystemService(PowerManager::class.java)!!
             val connectivityManager = context.getSystemService(ConnectivityManager::class.java)!!
             fun updateConstrained() = setConstrained(
@@ -158,6 +161,8 @@ internal object Business {
     }
 
     fun credential(operation: String, key: String, value: String) = vault.access(operation, key, value)
+
+    fun google(operation: String, account: String, value: String) = accounts.request(operation, account, value)
 
     fun permissionResult(granted: Boolean) {
         channel.settings(Bundle().apply { putBoolean("permission", granted) })

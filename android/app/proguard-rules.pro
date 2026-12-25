@@ -6,6 +6,7 @@
 -keep class org.openweir.app.Business {
     public byte[] exchange(java.lang.String, byte[], int);
     public java.lang.String credential(java.lang.String, java.lang.String, java.lang.String);
+    public java.lang.String google(java.lang.String, java.lang.String, java.lang.String);
     native <methods>;
 }
 
