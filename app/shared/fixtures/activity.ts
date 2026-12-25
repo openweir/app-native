@@ -11,7 +11,7 @@ export type Connection = {
 export type Scenario = "ready" | "empty" | "error";
 
 export function activityFixtures(platform: Platform, scenario: Scenario) {
-  const browser = { macos: "Safari", ios: "Safari", linux: "Firefox", windows: "Edge", android: "Chrome" }[platform];
+  const browser = { macos: "Safari", linux: "Firefox", windows: "Edge", android: "Chrome" }[platform];
   const rows: [string, string, string, string, number, number, number][] = [
     ["video.example.com:443", "YouTube", "流媒体 → 香港 01", browser, 1200, 86400, 252],
     ["cdn.example.net:443", "国内常用", "直连", browser, 640, 12100, 48],

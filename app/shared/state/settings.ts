@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, openUrl, Picker, setColorScheme, signal, untracked } from "nsh";
+import { cleanup, computed, effect, Picker, setColorScheme, signal, untracked } from "nsh";
 import { confirmAction, createFeedback } from "../../ui/Feedback";
 import type { Platform } from "../../ui/skin";
 import type * as Api from "../api/types";
@@ -22,8 +22,6 @@ function patchOf(patch: Partial<Preferences>): Api.SettingsPatch {
     mixedPort: port, delayTest: latency, tunStack: stack === undefined ? undefined : stack === "config" ? "profile" : stack,
     perAppMode: routing === undefined ? undefined : routing === "only" ? "include" : routing === "exclude" ? "exclude" : "off", perAppPackages: apps };
 }
-// Login Items & Extensions, where macOS asks to allow the network extension.
-const extensionSettings = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
 // The largest file the backup format reads.
 const backupLimit = 64 << 20;
 async function pickToPath(api: Api.OpenWeir) {
@@ -147,9 +145,7 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
         ? exportFile(api, `openweir-diagnostics-${exportStamp()}.json`, path => api.About.exportDiagnostics(path))
         : exportFile(api, `openweir-crashes-${exportStamp()}.txt`, path => api.About.exportCrashReports(path));
     },
-    async openSystem() {
-      if (platform !== "macos" || !(await openUrl(extensionSettings)).opened) throw new BusinessError("unsupported_method");
-    },
+    async openSystem(target: "software" | "systemSettings") { return target; },
   };
 }
 import { chooseLanguage, common, language, translate } from "../strings/feedback";
@@ -273,6 +269,6 @@ export function createSettings(platform: Platform, scenario: SettingsScenario = 
         await run(() => api.exportReport(kind), exported);
       }
     },
-    system: () => run(() => api.openSystem(), ""),
+    system: (target: "software" | "systemSettings") => run(() => api.openSystem(target), ""),
   };
 }

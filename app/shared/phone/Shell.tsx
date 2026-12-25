@@ -33,7 +33,7 @@ import type { DnsList } from "../state/dns";
 import { AddPage, AddTypePage, NodesImportPage, OverridePage, PhoneSubscriptions, SourceEditPage, SourcePage } from "./Subscriptions";
 import { PerAppPage } from "./PerApp";
 import { AdaptiveFrame, DetailPlaceholder, NodePanel, panelRoom } from "./Adaptive";
-import { phoneOs, type WindowLayout } from "./layout";
+import type { WindowLayout } from "./layout";
 import { UpdatePrompt } from "./UpdatePrompt";
 import { appUpdate } from "../state/appUpdate";
 import { glide } from "../../ui/feel";
@@ -91,7 +91,7 @@ export function PhoneShell(props: {
   const nodeGroup = signal(0);
   const liveGroup = signal("");
   const onDemandRule = signal<number | null>(null);
-  const settingsState = createSettings(phoneOs);
+  const settingsState = createSettings("macos");
   const dnsEntry = signal<{ list: DnsList; index: number | null }>({ list: "overseas", index: null });
   const naming = signal<PlanNaming>("new");
   const planId = signal("default");

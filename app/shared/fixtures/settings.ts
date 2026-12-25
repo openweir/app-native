@@ -76,6 +76,6 @@ export function settingsFixtures(platform: Platform, scenario: SettingsScenario)
     async readReports() {},
     async clearReports() { reports = false; },
     async exportReport(_kind: "diagnostics" | "crashes") { return exportDestination(); },
-    async openSystem() {},
+    async openSystem(target: "software" | "systemSettings") { return target; },
   };
 }

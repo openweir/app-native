@@ -1,7 +1,4 @@
-import { cleanup, host, platform, signal } from "nsh";
-import type { Platform } from "../../ui/skin";
-
-export const phoneOs: Platform = platform.os === "android" ? "android" : "ios";
+import { cleanup, host, signal } from "nsh";
 
 export const railWidth = 96;
 export const listWidth = 360;

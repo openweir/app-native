@@ -16,16 +16,15 @@ export function createDiagnostics() {
   const level = signal<LogLevel>("info");
   const memory = signal<{ used: number; peak: number; limit: number } | null>(samples ? { used: 18.4, peak: 31.2, limit: 50 } : null);
   const last = signal<Reclaim | null>(samples ? { at: "12:03", level: "warning", closed: 23, freed: 9.6 } : null);
-  function setLevel(value: LogLevel) {
-    level.set(value);
-    void business()?.Activity.setLogLevel(value).catch(error => console.error(String(error)));
-  }
   return {
     guard: () => guard(),
     setGuard: (on: boolean) => guard.set(on),
     level: () => level(),
-    setLevel,
-    reset: () => { guard.set(true); setLevel("info"); },
+    setLevel: (value: LogLevel) => {
+      level.set(value);
+      void business()?.Activity.setLogLevel(value).catch(error => console.error(String(error)));
+    },
+    reset: () => { guard.set(true); level.set("info"); },
     memory: () => memory(),
     last: () => last(),
   };

@@ -172,7 +172,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
         <If when={offline() && os === "linux"}>
           <View class="flex-row items-center justify-center gap-4 bg-primary/30" style={{ minHeight: 42 }}>
             <Label weight="medium">{words.offlineBanner}</Label>
-            <Button size="small" label={words.networkSettings} onPress={() => app?.settings.system()} />
+            <Button size="small" label={words.networkSettings} onPress={() => app?.settings.system("systemSettings")} />
           </View>
         </If>
         <View class="gap-1" style={{ ...through, paddingLeft: padStart(), paddingRight: padEnd(),
@@ -252,7 +252,7 @@ export function Home(props: { home: HomeState; skin: Skin; change?: () => void; 
       <Each of={words.steps}>{(step, index) => <View class="gap-1 p-3 rounded-lg bg-foreground/5">
         <Label weight="bold">{`${index() + 1}. ${step()[0]}`}</Label>
         <Label size="small" tone="muted">{step()[1]}</Label>
-        <If when={index() === 0}><View class="flex-row mt-1"><Button size="small" label={words.openSystemSettings} onPress={() => app?.settings.system()} /></View></If>
+        <If when={index() === 0}><View class="flex-row mt-1"><Button size="small" label={words.openSystemSettings} onPress={() => app?.settings.system("systemSettings")} /></View></If>
       </View>}</Each>
     </FormDialog>
     <FormDialog id="authorization-why" title={words.whyTitle} open={why()} onClose={() => why.set(false)} cancel={words.close}>

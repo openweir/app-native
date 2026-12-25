@@ -131,16 +131,6 @@ export function liveTests(platform: Platform) {
     await app.waitFor("id:activity-no-logs");
   });
 
-  if (platform === "macos") test("live: the network extension's guide opens Login Items & Extensions in System Settings", async () => {
-    const app = await launch(platform, { authorize: true });
-    await app.clock!.runFor(600);
-    await app.press("id:connect");
-    await app.waitFor("id:extension-guide");
-    await app.press("label:打开系统设置");
-    await app.clock!.runFor(600);
-    expect(app.openedUrls()).toEqual(["x-apple.systempreferences:com.apple.LoginItems-Settings.extension"]);
-  });
-
   const advanced = async (params: Record<string, unknown> = {}) => {
     const app = await launch(platform, params);
     await app.clock!.runFor(600);

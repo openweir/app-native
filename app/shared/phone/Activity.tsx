@@ -13,7 +13,6 @@ import { type Rule } from "../state/plans";
 import { phoneActivityStrings } from "../strings/activity";
 import { zh } from "../zh";
 import { bilingual, common, say, shown } from "../strings/feedback";
-import { phoneOs } from "./layout";
 
 const t = bilingual(phoneActivityStrings);
 const activityTitle = ["连接与日志", "Connections & Logs"] as const;
@@ -27,7 +26,7 @@ export function PhoneActivity(props: {
   home: HomeState; skin: Skin; bottom: number; choose: (request: Choice) => void; back: () => void;
   openConnection: (detail: ConnectionDetail) => void;
 }) {
-  const state = createActivity(phoneOs, shown);
+  const state = createActivity("macos", shown);
   business()?.App.setPage("activity");
   cleanup(() => business()?.App.setPage("home"));
   const openConnection = props.openConnection;

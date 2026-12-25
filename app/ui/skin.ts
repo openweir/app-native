@@ -20,4 +20,4 @@ export interface Skin {
 
 export const feedback = "hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 motion-reduce:transition-none";
 
-export type Platform = "android" | "ios" | "linux" | "macos" | "windows";
+export type Platform = "android" | "linux" | "macos" | "windows";
