@@ -2969,7 +2969,6 @@ version = "0.1.0"
 dependencies = [
  "app",
  "async-trait",
- "backup",
  "nsh-base",
  "nsh-bindings",
  "nsh-platform-android",

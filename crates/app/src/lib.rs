@@ -1,5 +1,5 @@
 pub use backup::RestoreMode;
-use backup::{GoogleAccounts, ICloudLibrary};
+use backup::{ICloudLibrary, OAuthRedirect};
 use client::{ElevatedHelper, KernelBackend};
 pub use client::{LogLevel, Mode, Takeover};
 pub use platform::QuitReason;
@@ -577,7 +577,7 @@ pub struct AppConfig {
     pub credentials: Arc<dyn CredentialStore>,
     pub login_item: Arc<dyn LoginItem>,
     pub icloud: Option<Arc<dyn ICloudLibrary>>,
-    pub oauth: Option<Arc<dyn GoogleAccounts>>,
+    pub oauth: Option<Arc<dyn OAuthRedirect>>,
     pub ui_languages: Vec<String>,
     pub launched_at_login: bool,
     pub elevated_helper: Option<Arc<dyn ElevatedHelper>>,

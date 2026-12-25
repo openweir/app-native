@@ -21,7 +21,6 @@ impl Scene {
         let drive = GoogleDriveProvider::new(
             google.client(),
             "fixture".into(),
-            None,
             google.clone(),
             config.credentials.clone(),
         );
@@ -269,18 +268,6 @@ async fn icloud_needs_the_signed_app() {
         "cloud_unavailable"
     );
     assert!(!app.backup.view().borrow().icloud_available);
-}
-#[tokio::test]
-async fn android_offers_google_drive_through_the_devices_accounts() {
-    for available in [false, true] {
-        let dir = TempDir::new();
-        let mut config = config(&dir, Arc::new(FakeKernel::new()));
-        config.platform = ClientPlatform::Android;
-        config.oauth =
-            available.then(|| Arc::new(FakeGoogle::offline("test@example.org".into())) as Arc<_>);
-        let app = App::open(config).unwrap();
-        assert_eq!(app.backup.view().borrow().google_available, available);
-    }
 }
 #[tokio::test]
 async fn google_drive_signs_in_backs_up_and_signs_out() {

@@ -3,7 +3,6 @@
 #[cfg(target_os = "android")]
 mod android;
 
-use backup::BackupError;
 use nsh_bindings::ffi::{FfiError, PerAppProxy, PlatformTunnelOptions};
 
 fn decode_reply(answer: Vec<u8>) -> Result<Vec<u8>, FfiError> {
@@ -12,21 +11,6 @@ fn decode_reply(answer: Vec<u8>) -> Result<Vec<u8>, FfiError> {
         [0] => Err(FfiError::Cancelled),
         _ => Ok(answer),
     }
-}
-
-/// `ok <value>`, or the word for what went wrong.
-fn decode_google(answer: &str) -> Result<String, BackupError> {
-    Err(match answer {
-        "declined" => BackupError::NotAuthorized,
-        "signed_out" => BackupError::NotSignedIn,
-        "unreachable" => BackupError::Unreachable,
-        "timed_out" => BackupError::SignInTimedOut,
-        "cancelled" => BackupError::Cancelled,
-        _ => match answer.strip_prefix("ok ").filter(|value| !value.is_empty()) {
-            Some(value) => return Ok(value.into()),
-            None => BackupError::Unavailable,
-        },
-    })
 }
 
 fn encode_options(options: PlatformTunnelOptions) -> Vec<u8> {
@@ -54,26 +38,6 @@ mod tests {
         assert!(matches!(decode_reply(vec![0]), Err(FfiError::Cancelled)));
         for reply in [vec![1], vec![8, 1, 16, 2]] {
             assert_eq!(decode_reply(reply.clone()).unwrap(), reply);
-        }
-    }
-
-    #[test]
-    fn reads_what_the_device_says_about_google_accounts() {
-        assert_eq!(
-            decode_google("ok test@example.org").as_deref(),
-            Ok("test@example.org")
-        );
-        for (answer, error) in [
-            ("declined", BackupError::NotAuthorized),
-            ("signed_out", BackupError::NotSignedIn),
-            ("unreachable", BackupError::Unreachable),
-            ("timed_out", BackupError::SignInTimedOut),
-            ("cancelled", BackupError::Cancelled),
-            ("unavailable", BackupError::Unavailable),
-            ("ok ", BackupError::Unavailable),
-            ("", BackupError::Unavailable),
-        ] {
-            assert_eq!(decode_google(answer), Err(error), "{answer}");
         }
     }
 

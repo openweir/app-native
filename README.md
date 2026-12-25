@@ -36,7 +36,7 @@ English · [简体中文](README.zh-CN.md)
 - **Your account at a glance.** Usage and expiry for each plan, and links to your provider's own pages. There is nothing to buy in the app.
 - **Activity.** Live connections in a sortable table with the details of each, the throughput graph and the core's log.
 - **At home on each platform.** The macOS menu bar, the Windows notification area, the Linux tray, the Android Quick Settings tile and per-app proxy; light and dark; in Simplified and Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Italian and Brazilian Portuguese.
-- **Backups and updates.** Back up to a file, to iCloud on macOS, or to Google Drive on Android once the build's certificate is [registered with Google](packaging/README.md#android-cloud-backup); Google Drive on Windows and Linux needs a Google client ID in the build ([packaging](packaging/README.md#desktop-cloud-backup)). The desktop apps check signed releases for updates: the Mac app installs them itself, Windows and Linux open the new package's download.
+- **Backups and updates.** Back up to a file, or to iCloud on macOS; Google Drive on Windows and Linux needs a Google client ID in the build ([packaging](packaging/README.md#desktop-cloud-backup)). The desktop apps check signed releases for updates: the Mac app installs them itself, Windows and Linux open the new package's download.
 
 ## Download
 

@@ -6,8 +6,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use backup::{
-    BackupEntry, BackupError, BackupProvider, GoogleAccounts, ICloudLibrary, MemoryProvider,
-    OAuthRedirect, Snapshot,
+    BackupEntry, BackupError, BackupProvider, ICloudLibrary, MemoryProvider, OAuthRedirect,
+    Snapshot,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
@@ -16,7 +16,6 @@ use std::{
     collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
 };
-use store::secrets::Secret;
 use url::Url;
 
 pub struct FakeICloud {
@@ -67,8 +66,6 @@ struct Data {
     challenge: Option<(String, String)>,
     access: String,
     refresh: String,
-    kept: Option<String>,
-    covered: bool,
     serial: usize,
     files: BTreeMap<String, (Value, Vec<u8>)>,
     failure: Option<(StatusCode, Value)>,
@@ -208,50 +205,6 @@ impl OAuthRedirect for FakeGoogle {
         Ok("sample-code".into())
     }
 }
-/// The device keeps the token it issued until told that Google refused it. After its consent
-/// screen the app is still covered, so it cannot ask again.
-#[async_trait::async_trait]
-impl GoogleAccounts for FakeGoogle {
-    async fn choose(&self) -> Result<String, BackupError> {
-        let _guard = self.browser.lock().await;
-        let mut data = self.data.lock().unwrap();
-        data.covered = false;
-        Ok(data.account.clone())
-    }
-    async fn token(
-        &self,
-        account: &str,
-        scope: &str,
-        interactive: bool,
-    ) -> Result<Secret, BackupError> {
-        let mut data = self.data.lock().unwrap();
-        assert_eq!((account, scope), (data.account.as_str(), SCOPE));
-        if interactive && data.covered {
-            return Err(BackupError::Cancelled);
-        }
-        if let Some(token) = &data.kept {
-            return Ok(Secret::new(token.clone()));
-        }
-        if data.refresh.is_empty() {
-            if !interactive {
-                return Err(BackupError::NotSignedIn);
-            }
-            if data.scope.is_some() {
-                return Err(BackupError::NotAuthorized);
-            }
-            data.refresh = "device-consent".into();
-            data.covered = true;
-        }
-        data.serial += 1;
-        data.access = format!("access-{}", data.serial);
-        data.kept = Some(data.access.clone());
-        Ok(Secret::new(data.access.clone()))
-    }
-    async fn invalidate(&self, token: &Secret) {
-        let mut data = self.data.lock().unwrap();
-        data.kept.take_if(|kept| kept == token.expose());
-    }
-}
 fn multipart(body: &[u8]) -> Option<(Value, Vec<u8>)> {
     let body = std::str::from_utf8(body).ok()?;
     let boundary = body.lines().next()?;
@@ -278,7 +231,7 @@ async fn handle(
     if path == "/token" || path == "/revoke" {
         let fields: HashMap<_, _> = url::form_urlencoded::parse(&body).into_owned().collect();
         if path == "/revoke" {
-            if [&data.refresh, &data.access].contains(&&fields["token"]) {
+            if fields["token"] == data.refresh {
                 data.refresh.clear();
                 data.access.clear()
             }

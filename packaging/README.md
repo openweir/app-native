@@ -250,21 +250,6 @@ the system browser, PKCE and a random port on `127.0.0.1`; tokens stay in the
 system credential store. Do not put credentials in `product.json`. For macOS,
 provision the signed host for the CloudKit container in `OpenWeir.entitlements`.
 
-## Android cloud backup
-
-Android asks the system's `AccountManager` for Google Drive access, so the build holds
-no client ID and no Google library. Google answers only an app it knows. In a Google Cloud
-project:
-
-1. Enable the Google Drive API.
-2. Set up the OAuth consent screen with the scope
-   `https://www.googleapis.com/auth/drive.appdata`, and publish it.
-3. Create an OAuth client of type **Android** with the package `org.openweir.app` and the
-   SHA-1 of the certificate that signs the release (`apksigner verify --print-certs`).
-
-Another signing certificate, such as Google Play's or a debug key, needs a client of its
-own. A device without Google Play services reports that cloud backup is unavailable.
-
 ## Third-party notices
 
 Every package carries one notices file: the licence of the app, then each Rust crate, Go module,

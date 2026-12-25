@@ -1,7 +1,7 @@
 use super::*;
 use backup::{
     AutoBackup, BackupError, BackupProvider, GoogleDriveProvider, ICloudProvider, LoopbackRedirect,
-    OAuthRedirect, Outcome, Snapshot, Target,
+    Outcome, Snapshot, Target,
     provider::{read_file, write_file},
 };
 use std::{path::Path, time::Duration};
@@ -74,13 +74,6 @@ fn google(config: &AppConfig) -> Option<Provider> {
     if config.platform == ClientPlatform::MacOs {
         return None;
     }
-    if let Some(accounts) = config.oauth.clone() {
-        return Some(Arc::new(GoogleDriveProvider::on_device(
-            net::HttpClient::new(),
-            accounts,
-            config.credentials.clone(),
-        )));
-    }
     let desktop = matches!(
         config.platform,
         ClientPlatform::Windows | ClientPlatform::Linux
@@ -91,17 +84,16 @@ fn google(config: &AppConfig) -> Option<Provider> {
             .filter(|id| !id.trim().is_empty())
             .or(desktop.then_some(product::GOOGLE_DESKTOP_CLIENT_ID)),
     )?;
-    let redirect = desktop_redirect()?;
-    let secret = std::env::var("OPENWEIR_GOOGLE_CLIENT_SECRET")
-        .ok()
-        .map(Secret::new);
-    let drive = GoogleDriveProvider::new(
+    let redirect = config.oauth.clone().or_else(desktop_redirect)?;
+    let mut drive = GoogleDriveProvider::new(
         net::HttpClient::new(),
         id,
-        secret,
         redirect,
         config.credentials.clone(),
     );
+    if let Ok(secret) = std::env::var("OPENWEIR_GOOGLE_CLIENT_SECRET") {
+        drive = drive.with_client_secret(Secret::new(secret))
+    }
     Some(Arc::new(drive))
 }
 

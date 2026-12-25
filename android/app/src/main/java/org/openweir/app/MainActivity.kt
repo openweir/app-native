@@ -194,7 +194,6 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == SCAN_CODE) return scanner.finished(data)
-        if (requestCode == ACCOUNT_CHOICE) return Business.accounts.chosen(resultCode, data)
         if (requestCode != VPN_PERMISSION) return
         permissionPending = false
         Business.permissionResult(resultCode == RESULT_OK)
