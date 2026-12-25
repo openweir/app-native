@@ -249,11 +249,7 @@ name = "backup"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
- "getrandom 0.4.4",
- "net",
  "product",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -261,8 +257,6 @@ dependencies = [
  "store",
  "tempfile",
  "tokio",
- "unicode-segmentation",
- "url",
  "uuid",
 ]
 

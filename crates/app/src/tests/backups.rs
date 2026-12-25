@@ -1,12 +1,15 @@
 use super::*;
-use backup::{BackupError, BackupProvider, GoogleDriveProvider, ICloudProvider};
-use testkit::{FakeClock, FakeGoogle, FakeICloud};
+use backup::{BackupError, BackupProvider};
+use store::{
+    BackupTargets,
+    secrets::{CredentialError, CredentialStore, MemoryCredentials, Secret},
+};
+use testkit::{FakeClock, FakeICloud};
 
 struct Scene {
     app: Arc<App>,
     clock: Arc<FakeClock>,
     cloud: Arc<FakeICloud>,
-    google: Arc<FakeGoogle>,
     dir: TempDir,
 }
 impl Scene {
@@ -16,31 +19,19 @@ impl Scene {
     fn with_cloud(cloud: Arc<FakeICloud>) -> Self {
         let dir = TempDir::new();
         let clock = Arc::new(FakeClock::new(1_800_000_000.));
-        let config = config(&dir, Arc::new(FakeKernel::new()));
-        let google = Arc::new(FakeGoogle::offline("test@example.org".into()));
-        let drive = GoogleDriveProvider::new(
-            google.client(),
-            "fixture".into(),
-            google.clone(),
-            config.credentials.clone(),
-        );
+        let mut config = config(&dir, Arc::new(FakeKernel::new()));
+        config.icloud = Some(cloud.clone());
         let fetcher = profiles::subscription::UrlFetcher::new(
             net::HttpClient::new(),
             product::config_user_agent(config.platform),
         );
         let shared =
             Arc::new(Shared::open_with(config, clock.clone(), Arc::new(fetcher), None).unwrap());
-        let mut app = App::from_shared(shared.clone());
-        Arc::get_mut(&mut app).unwrap().backup = BackupService::with_providers(
-            shared,
-            Some(Arc::new(ICloudProvider::new(cloud.clone()))),
-            Some(Arc::new(drive)),
-        );
+        let app = App::from_shared(shared);
         Self {
             app,
             clock,
             cloud,
-            google,
             dir,
         }
     }
@@ -270,70 +261,6 @@ async fn icloud_needs_the_signed_app() {
     assert!(!app.backup.view().borrow().icloud_available);
 }
 #[tokio::test]
-async fn google_drive_signs_in_backs_up_and_signs_out() {
-    let scene = Scene::new();
-    scene.change(Appearance::Dark).await;
-    scene.app.backup.sign_in_google().await.unwrap();
-    assert_eq!(scene.app.backup.list(scene.id()).await.unwrap().len(), 1);
-    scene.app.backup.sign_out_google().await.unwrap();
-    assert!(scene.view().google_account.is_none());
-    assert!(scene.view().targets.is_empty());
-}
-#[tokio::test]
-async fn google_drive_sign_in_cancelled_or_declined() {
-    let scene = Scene::new();
-    let browser = scene.google.browser.lock().await;
-    let app = scene.app.clone();
-    let mut view = app.backup.view();
-    let task = tokio::spawn(async move { app.backup.sign_in_google().await });
-    view.wait_for(|view| view.busy).await.unwrap();
-    task.abort();
-    assert!(task.await.unwrap_err().is_cancelled());
-    tokio::time::timeout(
-        std::time::Duration::from_secs(3),
-        view.wait_for(|view| !view.busy),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    assert!(scene.view().targets.is_empty());
-    drop(browser);
-    scene.google.grant_scope("other");
-    assert_eq!(
-        scene.app.backup.sign_in_google().await.unwrap_err().code,
-        "sign_in_declined"
-    );
-    assert!(scene.view().targets.is_empty());
-    assert!(!scene.view().busy);
-}
-#[tokio::test]
-async fn google_drive_asks_to_sign_in_again() {
-    let scene = Scene::new();
-    scene.change(Appearance::Dark).await;
-    scene.app.backup.sign_in_google().await.unwrap();
-    scene.google.revoke_all();
-    assert_eq!(
-        scene.app.backup.backup_now().await.unwrap_err().code,
-        "not_signed_in"
-    );
-    assert!(scene.view().google_account.is_none());
-    assert!(scene.view().targets[0].last_error.is_some());
-    scene.app.backup.sign_in_google().await.unwrap();
-    assert!(scene.view().targets[0].last_error.is_none());
-}
-#[tokio::test]
-async fn icloud_and_google_drive_together() {
-    let scene = Scene::new();
-    scene.change(Appearance::Light).await;
-    scene.app.backup.sign_in_google().await.unwrap();
-    scene.app.backup.enable_i_cloud().await.unwrap();
-    assert_eq!(scene.view().targets.len(), 2);
-    scene.app.backup.backup_now().await.unwrap();
-    for target in scene.view().targets {
-        assert_eq!(scene.app.backup.list(target.id).await.unwrap().len(), 2)
-    }
-}
-#[tokio::test]
 async fn the_group_and_the_restore_dialog() {
     let scene = Scene::new();
     let path = scene.export().await;
@@ -351,14 +278,66 @@ async fn the_icloud_row_and_its_dialogs() {
     scene.app.backup.delete_all(scene.id()).await.unwrap();
     assert!(scene.view().targets[0].last_backup_at.is_none());
 }
+
+struct Keyring {
+    store: MemoryCredentials,
+    locked: bool,
+}
+impl CredentialStore for Keyring {
+    fn read(&self, key: &str) -> Result<Option<Secret>, CredentialError> {
+        self.store.read(key)
+    }
+    fn write(&self, key: &str, value: &str) -> Result<(), CredentialError> {
+        self.store.write(key, value)
+    }
+    fn delete(&self, key: &str) -> Result<(), CredentialError> {
+        if self.locked {
+            return Err(CredentialError::Denied);
+        }
+        self.store.delete(key)
+    }
+}
 #[tokio::test]
-async fn the_google_drive_row_and_its_menu() {
-    let scene = Scene::new();
-    assert!(scene.view().google_available);
-    scene.app.backup.sign_in_google().await.unwrap();
-    assert_eq!(
-        scene.view().google_account.as_deref(),
-        Some("test@example.org")
-    );
-    assert_eq!(scene.view().targets[0].provider, "google_drive");
+async fn an_old_google_drive_sign_in_is_forgotten() {
+    let source = Scene::new();
+    let path = source.export().await;
+    let dir = TempDir::new();
+    let db = store::Database::open(&dir.0, Arc::new(FakeClock::new(1_800_000_000.))).unwrap();
+    BackupTargets(&db)
+        .put(&store::Target {
+            id: "old".into(),
+            provider: "google_drive".into(),
+            account: "test@example.org".into(),
+            last_backup_at: Some(1_700_000_000.),
+            last_error: Some("not_signed_in".into()),
+        })
+        .unwrap();
+    for locked in [true, false] {
+        let store = MemoryCredentials::default();
+        store.write("google-drive", "grant").unwrap();
+        let keyring = Arc::new(Keyring { store, locked });
+        let mut config = config(&dir, Arc::new(FakeKernel::new()));
+        config.credentials = keyring.clone();
+        let app = App::open(config).unwrap();
+        assert!(app.backup.view().borrow().targets.is_empty());
+        app.backup.backup_now().await.unwrap();
+        app.backup
+            .restore_file(path.clone(), RestoreMode::Replace)
+            .await
+            .unwrap();
+        assert!(app.backup.view().borrow().targets.is_empty());
+        let settled = || {
+            let kept = BackupTargets(&db).list().unwrap().len();
+            let token = keyring.read("google-drive").unwrap().is_some();
+            (kept == 1, token) == (locked, locked)
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while !settled() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        app.quit(QuitReason::User).await;
+    }
 }

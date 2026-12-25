@@ -138,7 +138,6 @@ fn start(host: GlobalRef, directory: String, languages: &str) -> Result<(), Stri
         credentials: Arc::new(AndroidCredentials(host)),
         login_item: platform::autostart::system().into(),
         icloud: None,
-        oauth: None,
         ui_languages: languages.split(',').map(String::from).collect(),
         launched_at_login: false,
         elevated_helper: None,

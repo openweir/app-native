@@ -36,7 +36,7 @@
 - **账号状态一眼看清。** 每个套餐的已用流量和到期时间，以及服务商自己页面的链接。应用里没有任何购买入口。
 - **活动。** 实时连接用可排序的表格展示，每条连接都能看详情，还有流量曲线和内核日志。
 - **贴合各个平台。** macOS 菜单栏、Windows 通知区域、Linux 托盘，Android 快捷设置开关和分应用代理；浅色和深色；简体中文、繁体中文、英语、日语、韩语、德语、法语、西班牙语、意大利语和巴西葡萄牙语。
-- **备份与更新。** 可以备份到文件，macOS 上还能备份到 iCloud；Windows、Linux 上的 Google Drive 需要在构建时提供 Google 客户端 ID（见 [packaging](packaging/README.md#desktop-cloud-backup)）。桌面版会按签名的发布包检查更新：Mac 版自己安装，Windows 和 Linux 打开新安装包的下载。
+- **备份与更新。** 可以备份到文件，macOS 上还能备份到 iCloud。桌面版会按签名的发布包检查更新：Mac 版自己安装，Windows 和 Linux 打开新安装包的下载。
 
 ## 下载
 

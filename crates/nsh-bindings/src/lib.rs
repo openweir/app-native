@@ -1774,18 +1774,6 @@ impl Backup {
         app.backup.enable_i_cloud().await.map_err(Failure::from)
     }
 
-    /// Authorize Drive backup through the platform redirect.
-    pub async fn sign_in_google() -> Result<(), Failure> {
-        let app = live::app().ok_or("unavailable")?;
-        app.backup.sign_in_google().await.map_err(Failure::from)
-    }
-
-    /// Disconnect Drive without deleting remote files.
-    pub async fn sign_out_google() -> Result<(), Failure> {
-        let app = live::app().ok_or("unavailable")?;
-        app.backup.sign_out_google().await.map_err(Failure::from)
-    }
-
     /// Disable future uploads without deleting files.
     pub async fn disable_target(id: String) -> Result<(), Failure> {
         let app = live::app().ok_or("unavailable")?;

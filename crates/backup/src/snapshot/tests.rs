@@ -424,16 +424,6 @@ fn restore_changes_selection_only_when_accepting_routing() {
     }
 }
 #[test]
-fn cloud_summary_keeps_sequence_and_original_text() {
-    let family = "👨‍👩‍👧‍👦";
-    let prefix = "x".repeat(116);
-    let value = format!("{prefix}{family}");
-    assert_eq!(fit("device", &value), prefix);
-    assert!(value.ends_with(family));
-    assert_eq!(fit("device", &format!("{prefix}e\u{301}")), prefix);
-    assert_eq!(fit("device", "e\u{301}"), "e\u{301}");
-}
-#[test]
 fn restore_rolls_back_on_storage_failure() {
     let target = Machine::new();
     target.run(

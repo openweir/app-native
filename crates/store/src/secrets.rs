@@ -82,19 +82,6 @@ impl ProviderTokens<'_> {
     }
 }
 
-pub struct GoogleToken<'a>(pub &'a dyn CredentialStore);
-impl GoogleToken<'_> {
-    pub fn read(&self) -> Result<Option<Secret>, CredentialError> {
-        self.0.read("google-drive")
-    }
-    pub fn write(&self, grant: &Secret) -> Result<(), CredentialError> {
-        self.0.write("google-drive", grant.expose())
-    }
-    pub fn delete(&self) -> Result<(), CredentialError> {
-        self.0.delete("google-drive")
-    }
-}
-
 #[derive(Default)]
 pub struct MemoryCredentials {
     values: Mutex<HashMap<String, Secret>>,

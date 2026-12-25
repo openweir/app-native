@@ -144,7 +144,7 @@ fn every_backup_error_has_a_text() {
                 .split_once('"')
                 .map(|pair| pair.0)
         });
-    assert!(codes.clone().count() >= 15);
+    assert!(codes.clone().count() >= 12);
     for code in codes {
         for lang in Lang::ALL {
             assert_ne!(

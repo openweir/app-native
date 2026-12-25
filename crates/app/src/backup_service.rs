@@ -1,11 +1,10 @@
 use super::*;
 use backup::{
-    AutoBackup, BackupError, BackupProvider, GoogleDriveProvider, ICloudProvider, LoopbackRedirect,
-    Outcome, Snapshot, Target,
+    AutoBackup, BackupError, BackupProvider, ICloudProvider, Outcome, Snapshot, Target,
     provider::{read_file, write_file},
 };
 use std::{path::Path, time::Duration};
-use store::{BackupTargets, StoreError, secrets::Secret};
+use store::{BackupTargets, StoreError};
 use tokio::sync::Mutex;
 
 impl From<backup::SnapshotInfo> for FileInfo {
@@ -32,69 +31,30 @@ impl From<Target> for BackupTarget {
     }
 }
 type Provider = Arc<dyn BackupProvider>;
-fn desktop_redirect() -> Option<Arc<dyn OAuthRedirect>> {
-    let (program, args): (&str, &[&str]) = match std::env::consts::OS {
-        "macos" => ("open", &[]),
-        "windows" => ("rundll32.exe", &["url.dll,FileProtocolHandler"]),
-        "linux" => ("xdg-open", &[]),
-        _ => return None,
-    };
-    Some(Arc::new(LoopbackRedirect::new(move |url| {
-        let mut child = std::process::Command::new(program)
-            .args(args)
-            .arg(url.as_str())
-            .spawn()
-            .map_err(|_| BackupError::BrowserFailed)?;
-        tokio::task::spawn_blocking(move || child.wait());
-        Ok(())
-    })))
+
+const GOOGLE_DRIVE: &str = "google_drive";
+fn targets(db: &store::Database) -> Result<Vec<Target>, StoreError> {
+    let mut targets = BackupTargets(db).list()?;
+    targets.retain(|target| target.provider != GOOGLE_DRIVE);
+    Ok(targets)
 }
-fn client_id(runtime: Option<String>, bundled: Option<&str>) -> Option<String> {
-    runtime
-        .as_deref()
-        .into_iter()
-        .chain(bundled)
-        .map(str::trim)
-        .find(|id| !id.is_empty())
-        .map(str::to_owned)
-}
-#[test]
-fn the_client_comes_from_the_environment_or_the_build() {
-    assert_eq!(
-        client_id(Some(" runtime ".into()), Some("build")).as_deref(),
-        Some("runtime")
-    );
-    assert!(client_id(None, None).is_none());
-}
-#[test]
-fn a_build_bundles_the_client() {
-    assert_eq!(client_id(None, Some("build")).as_deref(), Some("build"));
-}
-fn google(config: &AppConfig) -> Option<Provider> {
-    if config.platform == ClientPlatform::MacOs {
-        return None;
+/// Drops the Google Drive sign-in that versions up to 1.11 could keep. The target goes after its
+/// token, so that a locked keyring is tried again at the next start.
+fn forget_google_drive(shared: &Shared) {
+    let db = shared.db.clone();
+    let credentials = shared.config.credentials.clone();
+    let mut old = BackupTargets(&db).list().unwrap_or_default();
+    old.retain(|target| target.provider == GOOGLE_DRIVE);
+    if old.is_empty() {
+        return;
     }
-    let desktop = matches!(
-        config.platform,
-        ClientPlatform::Windows | ClientPlatform::Linux
-    );
-    let id = client_id(
-        std::env::var("OPENWEIR_GOOGLE_CLIENT_ID").ok(),
-        option_env!("OPENWEIR_GOOGLE_CLIENT_ID")
-            .filter(|id| !id.trim().is_empty())
-            .or(desktop.then_some(product::GOOGLE_DESKTOP_CLIENT_ID)),
-    )?;
-    let redirect = config.oauth.clone().or_else(desktop_redirect)?;
-    let mut drive = GoogleDriveProvider::new(
-        net::HttpClient::new(),
-        id,
-        redirect,
-        config.credentials.clone(),
-    );
-    if let Ok(secret) = std::env::var("OPENWEIR_GOOGLE_CLIENT_SECRET") {
-        drive = drive.with_client_secret(Secret::new(secret))
-    }
-    Some(Arc::new(drive))
+    shared.handle.spawn_blocking(move || {
+        if credentials.delete("google-drive").is_ok() {
+            for target in old {
+                let _ = BackupTargets(&db).delete(&target.id);
+            }
+        }
+    });
 }
 
 pub struct BackupService {
@@ -106,12 +66,11 @@ struct Cloud {
     view: watch::Sender<BackupView>,
     lock: Mutex<()>,
     icloud: Option<Provider>,
-    google: Option<Provider>,
     db: Arc<store::Database>,
 }
 impl Cloud {
     fn targets(&self) -> Result<Vec<Target>, AppError> {
-        Ok(BackupTargets(&self.db).list()?)
+        Ok(targets(&self.db)?)
     }
     async fn refresh(&self) -> Result<(), AppError> {
         let targets: Vec<BackupTarget> = self.targets()?.into_iter().map(Into::into).collect();
@@ -125,15 +84,10 @@ impl Cloud {
         {
             self.auto.changed();
         }
-        let google_account = match &self.google {
-            Some(provider) => provider.account().await,
-            None => None,
-        };
         self.view.send_if_modified(|view| {
             let before = view.clone();
             view.targets = targets;
             view.icloud_available = icloud_available;
-            view.google_account = google_account;
             view.due_at = self.auto.due_at();
             *view != before
         });
@@ -230,19 +184,11 @@ impl BackupService {
             .icloud
             .clone()
             .map(|library| Arc::new(ICloudProvider::new(library)) as Provider);
-        let google = google(&shared.config);
-        Self::with_providers(shared, icloud, google)
-    }
-    pub(super) fn with_providers(
-        shared: Arc<Shared>,
-        icloud: Option<Provider>,
-        google: Option<Provider>,
-    ) -> Self {
-        let providers = icloud.iter().chain(&google).cloned().collect();
+        let providers = icloud.iter().cloned().collect();
         let db = shared.db.clone();
+        forget_google_drive(&shared);
         let auto = AutoBackup::new(db.clone(), shared.clock.clone(), providers);
-        let targets: Vec<_> = BackupTargets(&db)
-            .list()
+        let targets: Vec<_> = targets(&db)
             .unwrap_or_default()
             .into_iter()
             .map(Into::into)
@@ -255,8 +201,6 @@ impl BackupService {
             targets,
             busy: false,
             icloud_available: false,
-            google_available: google.is_some(),
-            google_account: None,
             due_at: auto.due_at(),
             last_error: None,
         });
@@ -265,7 +209,6 @@ impl BackupService {
             view,
             lock: Mutex::new(()),
             icloud,
-            google,
             db,
         });
         let weak = Arc::downgrade(&cloud);
@@ -363,34 +306,6 @@ impl BackupService {
         self.command(|cloud| async move {
             let provider = cloud.icloud.as_ref().ok_or(BackupError::Unavailable)?;
             cloud.enable(provider, provider.sign_in().await?).await
-        })
-        .await
-    }
-    pub async fn sign_in_google(&self) -> Result<(), AppError> {
-        let (_lifetime, cancelled) = tokio::sync::oneshot::channel::<()>();
-        self.command(move |cloud| async move {
-            let provider = cloud.google.as_ref().ok_or(BackupError::Unavailable)?;
-            let account = tokio::select! {
-                biased;
-                _ = cancelled => return Err(BackupError::Cancelled.into()),
-                result = provider.sign_in() => result?,
-            };
-            cloud.enable(provider, account).await
-        })
-        .await
-    }
-    pub async fn sign_out_google(&self) -> Result<(), AppError> {
-        self.command(|cloud| async move {
-            let provider = cloud.google.as_ref().ok_or(BackupError::Unavailable)?;
-            provider.sign_out().await?;
-            for target in cloud
-                .targets()?
-                .into_iter()
-                .filter(|target| target.provider == provider.kind())
-            {
-                BackupTargets(&cloud.db).delete(&target.id)?
-            }
-            Ok(())
         })
         .await
     }

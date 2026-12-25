@@ -34,7 +34,6 @@ async function pickToPath(api: Api.OpenWeir) {
 }
 
 export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => void, platform: Platform) {
-  const drive = platform !== "ios" && platform !== "macos";
   const view = signal<{ read: Api.Accessor<Api.SettingsView> } | null>(null);
   const targets = signal<{ read: Api.Accessor<Api.BackupView> } | null>(null);
   const overlay = signal<Partial<Preferences>>({});
@@ -42,7 +41,7 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
     api.Settings.settings().then(read => view.set({ read })),
     api.Backup.view().then(read => targets.set({ read })),
   ]);
-  const cloud = () => targets()?.read().targets.find(target => target.provider === (drive ? "google_drive" : "icloud"));
+  const cloud = () => targets()?.read().targets.find(target => target.provider === "icloud");
   const targetId = () => {
     const target = cloud();
     if (!target) throw new BusinessError("cloud_unavailable");
@@ -129,8 +128,7 @@ export function businessSettings(api: Api.OpenWeir, failed: (error: unknown) => 
       return exportFile(api, `openweir-${exportStamp()}.owbak`, path => api.Backup.exportFile(path));
     },
     async setCloudSession(active: boolean) {
-      if (drive) await call(() => active ? api.Backup.signInGoogle() : api.Backup.signOutGoogle());
-      else await call(() => active ? api.Backup.enableICloud() : api.Backup.disableTarget(targetId()));
+      await call(() => active ? api.Backup.enableICloud() : api.Backup.disableTarget(targetId()));
       targets.set({ read: await api.Backup.view() });
       await listCloud();
       if (!active) entries.set([]);

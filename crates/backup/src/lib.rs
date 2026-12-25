@@ -15,9 +15,6 @@ pub enum BackupError {
     Full,
     Unreachable,
     NotAuthorized,
-    SignInTimedOut,
-    BrowserFailed,
-    Credentials,
 }
 impl BackupError {
     pub fn code(&self) -> &str {
@@ -34,9 +31,6 @@ impl BackupError {
             Self::Full => "cloud_full",
             Self::Unreachable => "cloud_unreachable",
             Self::NotAuthorized => "sign_in_declined",
-            Self::SignInTimedOut => "sign_in_timed_out",
-            Self::BrowserFailed => "browser_failed",
-            Self::Credentials => "credentials_unavailable",
         }
     }
 }
@@ -84,10 +78,8 @@ mod snapshot;
 pub use snapshot::{Snapshot, export, restore};
 
 pub mod auto;
-pub mod google;
 pub mod provider;
 pub use auto::AutoBackup;
-pub use google::{GoogleDriveProvider, LoopbackRedirect, OAuthRedirect};
 pub use provider::{DirectoryProvider, ICloudProvider, MemoryProvider};
 #[async_trait::async_trait]
 pub trait BackupProvider: Send + Sync {

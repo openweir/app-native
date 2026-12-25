@@ -565,7 +565,6 @@ pub(super) async fn open_desktop(ui_languages: Vec<String>) -> Result<(), Failur
             credentials: Arc::new(platform::credentials::SystemCredentials),
             login_item: platform::autostart::system().into(),
             icloud: None,
-            oauth: None,
             ui_languages: languages,
             launched_at_login: platform::autostart::launched_at_login(&args),
             elevated_helper: elevated_helper(),

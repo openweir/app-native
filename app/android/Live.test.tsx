@@ -124,7 +124,7 @@ const held = (app: App) => JSON.parse(app.storage().held ?? "[]") as string[];
 
 test("a picked backup is let go when its sheet is closed, and once it is restored", async () => {
   const app = await launch({ tab: settingsTab, heldFiles: true });
-  await press(app, "text:备份与同步");
+  await press(app, "id:settings-backup");
   app.onPick(() => [{ name: "openweir.owbak", data: new Uint8Array(1) }]);
   await press(app, "text:从文件恢复…");
   await app.waitFor("text:从备份恢复");
@@ -154,64 +154,16 @@ test("VPN 与隐私 asks for the missing VPN permission until it is allowed", as
   expect(app.host.posts().filter(post => post.name === "vpn-permission").length).toBe(2);
 });
 
-const drive = "role:switch >> nth=0";
-const openBackups = async (params: Record<string, unknown> = {}, locale = "zh-CN") => {
-  const app = await launch({ tab: settingsTab, ...params }, {}, locale);
-  await press(app, "id:settings-backup");
-  return app;
-};
-const backedUp = (app: App) => app.accessibility(drive)?.checked === "true";
-
-test("the cloud backup is Google Drive's: turned on, backed up, restored from and turned off", async () => {
-  const app = await openBackups();
-  expect(app.accessibility(drive)?.label).toBe("Google Drive 备份");
-  expect(backedUp(app)).toBe(false);
-  await app.press(drive);
-  await app.waitFor("text:云端备份已开启");
-  expect(backedUp(app)).toBe(true);
-  expect(app.texts()).toContain("还没有备份");
-  await press(app, "text:立即备份");
-  await app.waitFor("text:备份成功");
-  expect(app.texts().some(text => text.startsWith("上次备份："))).toBe(true);
-  await press(app, "text:从 Google Drive 恢复…");
-  await app.waitFor("text:从备份恢复");
-  await app.press("id:confirm-sheet-confirm");
-  await app.waitFor("text:已恢复备份");
-  await app.back();
-  await app.clock!.runFor(500);
-  expect(app.texts()).toContain("Google Drive");
-  await press(app, "id:settings-backup");
-  app.onDialog(() => "取消");
-  await press(app, drive);
-  expect(backedUp(app)).toBe(true);
-  app.onDialog(() => "退出登录");
-  await app.press(drive);
-  await app.waitFor("text:云端备份已关闭");
-  expect(backedUp(app)).toBe(false);
-  expect(app.texts()).not.toContain("立即备份");
-});
-
-test("a Google sign-in that is declined says so and leaves the backup off", async () => {
-  const app = await openBackups({ declineGoogle: true });
-  await app.press(drive);
-  await app.waitFor("text:access declined");
-  expect(backedUp(app)).toBe(false);
-  expect(app.texts()).not.toContain("立即备份");
-});
-
-test("every language names Google Drive and never iCloud", async () => {
+test("backups are files alone, with no cloud to turn on, in every language", async () => {
   for (const { id } of languages) {
     const say = (chinese: string, english: string) => id === "zh-CN" ? chinese : localize(id, english);
-    const app = await openBackups({}, id);
-    await app.press(drive);
-    await app.waitFor(`text:${say("云端备份已开启", "Cloud backup is on")}`);
-    expect(app.texts()).toContain(say("Google Drive 备份", "Google Drive Backup"));
-    expect(app.texts()).toContain(say("从 Google Drive 恢复…", "Restore from Google Drive…"));
-    expect(app.texts().filter(text => /icloud/i.test(text))).toEqual([]);
-    await app.back();
-    await app.clock!.runFor(500);
-    expect(app.texts()).toContain(localize(id, "Google Drive"));
-    expect(app.texts().filter(text => /icloud/i.test(text))).toEqual([]);
+    const app = await launch({ tab: settingsTab }, {}, id);
+    expect(app.texts()).toContain(say("备份", "Backups"));
+    await press(app, "id:settings-backup");
+    expect(app.texts()).toContain(say("导出到文件…", "Export to File…"));
+    expect(app.texts()).toContain(say("从文件恢复…", "Restore from File…"));
+    expect(app.count("role:switch")).toBe(0);
+    expect(app.texts().filter(text => /icloud|google/i.test(text))).toEqual([]);
   }
 });
 

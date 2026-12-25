@@ -171,7 +171,6 @@ async fn fixture(platform: ClientPlatform) -> (TempDir, Arc<Host>, Arc<Item>, Ar
         credentials: Arc::new(store::secrets::MemoryCredentials::default()),
         login_item: item.clone(),
         icloud: None,
-        oauth: None,
         ui_languages: vec![],
         launched_at_login: false,
         elevated_helper: None,

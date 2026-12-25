@@ -62,7 +62,6 @@ fn config(dir: &TempDir, kernel: Arc<FakeKernel>) -> AppConfig {
         credentials: Arc::new(store::secrets::MemoryCredentials::default()),
         login_item: Arc::new(NoLogin),
         icloud: None,
-        oauth: None,
         ui_languages: vec!["en-US".into()],
         launched_at_login: true,
         elevated_helper: None,

@@ -255,7 +255,6 @@ pub(crate) fn config(dir: &TempDir, host: Arc<dyn KernelBackend>) -> AppConfig {
         credentials: Arc::new(store::secrets::MemoryCredentials::default()),
         login_item: Arc::new(Item(None)),
         icloud: None,
-        oauth: None,
         ui_languages: vec![],
         launched_at_login: true,
         elevated_helper: None,

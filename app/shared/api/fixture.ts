@@ -295,11 +295,6 @@ export function createFixture(): Api.OpenWeir {
   const backup = signal<Api.BackupView>({ targets: [], icloudAvailable: true, busy: false });
   const info = () => ({ legacy: false, createdAt: now(), device: "Demo", appVersion: "0.1.0", profiles: profiles().rows.length, plans: 0 });
   const entries = new Map<string, Api.BackupEntry[]>();
-  function enable(id: string, provider: string) {
-    if (!backup().targets.some(target => target.id === id)) {
-      backup.set({ ...backup(), targets: [...backup().targets, { id, provider, account: "Demo" }] });
-    }
-  }
   const restored = async () => events.emit({ kind: "restoreCompleted" });
   const Activity: Api.Activity = {
     onConnections(callback) { callback(rows); return connections.subscribe(callback); },
@@ -359,9 +354,9 @@ export function createFixture(): Api.OpenWeir {
       async view() { return backup; }, async exportFile() {},
       async inspectFile(path) { return { ...info(), legacy: path.includes("legacy") }; },
       restoreFile: restored, restore: restored,
-      async enableICloud() { enable("icloud", "icloud"); },
-      async signInGoogle() { enable("google-drive", "google_drive"); },
-      async signOutGoogle() { await this.disableTarget("google-drive"); },
+      async enableICloud() {
+        if (!backup().targets.length) backup.set({ ...backup(), targets: [{ id: "icloud", provider: "icloud", account: "Demo" }] });
+      },
       async disableTarget(id) { backup.set({ ...backup(), targets: backup().targets.filter(target => target.id !== id) }); },
       async backupNow() {
         if (!backup().targets.length) return;

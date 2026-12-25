@@ -127,14 +127,14 @@ const droid = bilingual({
     alwaysOn: "始终开启的 VPN", alwaysOnValue: "在系统设置中开启", perApp: "分应用代理",
     status: "连接状态", statusTitle: "在通知栏显示连接状态",
     tile: "快捷设置", addTile: "添加快捷设置图块",
-    cloudName: "Google Drive", cloud: "Google Drive 备份", restoreCloud: "从 Google Drive 恢复…",
+    backups: "备份",
   },
   en: {
     permission: "VPN Permission", permissions: { installed: "Allowed", installing: "Asking…", missing: "Not Allowed" }, allow: "Allow VPN Permission",
     alwaysOn: "Always-On VPN", alwaysOnValue: "Turned on in system settings", perApp: "Per-App Proxy",
     status: "Connection Status", statusTitle: "Show Status in Notifications",
     tile: "Quick Settings", addTile: "Add Quick Settings Tile",
-    cloudName: "Google Drive", cloud: "Google Drive Backup", restoreCloud: "Restore from Google Drive…",
+    backups: "Backups",
   },
 });
 const android = platform.os === "android";
@@ -212,7 +212,7 @@ export function PhoneSettings(props: {
         </If>
       </Group>
       <Group title={more.data}>
-        <Entry title={t.backups} value={state.snapshot().signedIn ? android ? droid.cloudName : "iCloud" : more.off} route="settings-backup" path={glyphs.cloud24} tint="tile-cyan" />
+        <Entry title={android ? droid.backups : t.backups} value={android ? undefined : state.snapshot().signedIn ? "iCloud" : more.off} route="settings-backup" path={android ? glyphs.file : glyphs.cloud24} tint="tile-cyan" />
         <Entry title={more.reset} route="settings-reset" path={glyphs.refresh} tint="tile-gray" divider />
       </Group>
       <Group>
@@ -393,15 +393,17 @@ export function BackupPage(props: { state: SettingsState; skin: Skin; back: () =
     state.cancelRestore();
   }
   return <View class="flex-1 bg-background">
-    <CollapsingPage title={t.backups} back={props.back} bottom={props.bottom}>
-      <Group note={cloudNote()}>
-        <Cell title={android ? droid.cloud : t.cloud} tile={<IconTile path={glyphs.cloud24} tint={token("tile-cyan")} />}
-          trailing={<Toggle checked={state.snapshot().signedIn} label={android ? droid.cloud : t.cloud} onChange={value => void state.session(value)} />} />
-        <If when={state.snapshot().signedIn}>
-          <Cell title={t.backupNow} accent divider onPress={() => void state.backup("cloud")} />
-          <Cell title={android ? droid.restoreCloud : t.restoreCloud} accent divider onPress={() => void restore("cloud")} />
-        </If>
-      </Group>
+    <CollapsingPage title={android ? droid.backups : t.backups} back={props.back} bottom={props.bottom}>
+      <If when={!android}>
+        <Group note={cloudNote()}>
+          <Cell title={t.cloud} tile={<IconTile path={glyphs.cloud24} tint={token("tile-cyan")} />}
+            trailing={<Toggle checked={state.snapshot().signedIn} label={t.cloud} onChange={value => void state.session(value)} />} />
+          <If when={state.snapshot().signedIn}>
+            <Cell title={t.backupNow} accent divider onPress={() => void state.backup("cloud")} />
+            <Cell title={t.restoreCloud} accent divider onPress={() => void restore("cloud")} />
+          </If>
+        </Group>
+      </If>
       <Group>
         <Cell title={t.exportFile} accent onPress={() => void state.backup("file")} />
         <Cell title={t.fromFile} accent divider onPress={() => void restore("fromFile")} />

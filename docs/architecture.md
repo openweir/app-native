@@ -42,7 +42,7 @@
 | `profiles` | 订阅与来源、节点池、分流方案（含覆写、链式出口、组网）、账号编排 |
 | `api-pow` | 与服务端同源的内置人机验证核心及协议测试向量 |
 | `accounts` | 无状态的服务商 API 客户端：登录、订阅状态、账户与安全外链、服务商目录与标志。应用里不购买 |
-| `backup` | 备份快照与自动备份：文件、iCloud、Google Drive；不导入旧版备份 |
+| `backup` | 备份快照与自动备份：文件、iCloud；不导入旧版备份 |
 | `i18n` | 错误、状态、托盘、内置组名和格式的 10 种语言文案（`<语言>-<地区>.ftl`，如 `zh-CN.ftl`，键与 `en-US.ftl` 一致）；界面文案在 `app/shared/strings`：中英写在源码里，其余 8 种在 `locales/<语言>-<地区>.ts`，以英文原文为键 |
 | `platform` | 凭据库（Keychain、Android Keystore、Windows 凭据管理器、Secret Service）、托盘、开机启动、深链与文件关联、提权、单实例 |
 | `app` | 组合根：nsh-bindings 与 ffi 共用的服务 |

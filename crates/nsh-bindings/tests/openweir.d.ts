@@ -714,10 +714,6 @@ export interface BackupModule {
   restoreFile(path: string, mode: RestoreMode): Promise<void>;
   /** Enable Apple cloud backup. */
   enableICloud(): Promise<void>;
-  /** Authorize Drive backup through the platform redirect. */
-  signInGoogle(): Promise<void>;
-  /** Disconnect Drive without deleting remote files. */
-  signOutGoogle(): Promise<void>;
   /** Disable future uploads without deleting files. */
   disableTarget(id: string): Promise<void>;
   /** Start a manual backup. */

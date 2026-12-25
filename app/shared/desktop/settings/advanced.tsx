@@ -1,6 +1,5 @@
 import { signal, View, type Signal } from "nsh";
 import { ActionRow, Button, Field, FormDialog, Label, MenuButton, Mono, os, RadioList, Row, Section } from "../../../ui/Desktop";
-import { Expander } from "../../../ui/DesktopForm";
 import { updateStore } from "../../state/updates";
 import { common, say } from "../../strings/feedback";
 import type { DesktopApp } from "../app";
@@ -55,8 +54,7 @@ export function Advanced(props: { app: DesktopApp }) {
   const nav = props.app.navs[5];
   const snapshot = () => s.snapshot();
   const busy = () => s.busy();
-  const cloudName = t.cloud[os];
-  const cloudLine = () => snapshot().signedIn ? (snapshot().cloud.length ? t.cloudCount(snapshot().cloud.length) : t.noCloud) : t.cloudOff[os];
+  const cloudLine = () => snapshot().signedIn ? (snapshot().cloud.length ? t.cloudCount(snapshot().cloud.length) : t.noCloud) : t.off;
   const hasCloud = () => snapshot().cloud.length > 0;
   const updates = () => {
     const value = updateStore.value();
@@ -69,35 +67,26 @@ export function Advanced(props: { app: DesktopApp }) {
       <Row id="settings-updates" title={t.updates} icon={card("refresh")} value={updates()} chevron onPress={() => nav.push("updates")} />
     </Section>
 
-    <Section title={t.backup} id="settings-backup">
+    <Section title={os === "macos" ? t.backup : t.backups} id="settings-backup">
       <ActionRow id="settings-export" title={t.exportFile} icon={glyph("upload")} label={t.exportAction} disabled={busy()}
         onPress={() => void s.backup("file")} />
       <ActionRow id="settings-from-file" title={t.fromFile} icon={glyph("download")} label={t.restoreAction} disabled={busy()}
         onPress={() => void startRestore(props.app, "file")} />
-      <If when={snapshot().signedIn} else={
-        <Row title={cloudName} subtitle={cloudLine()} icon={glyph("cloud")}>
-          <Button id="settings-cloud-on" size={rowButton} label={os === "macos" ? t.turnOn : t.signIn} describe={`${cloudName}，${os === "macos" ? t.turnOn : t.signIn}`}
+      {os === "macos" ? <If when={snapshot().signedIn} else={
+        <Row title="iCloud" subtitle={cloudLine()} icon={glyph("cloud")}>
+          <Button id="settings-cloud-on" size={rowButton} label={t.turnOn} describe={`iCloud，${t.turnOn}`}
             disabled={busy()} onPress={() => void s.session(true)} />
         </Row>
       }>
-        {os === "linux" ? <Expander id="settings-cloud" title={cloudName} subtitle={cloudLine()} icon="cloud" defaultOpen>
-          <Row title={t.backupNow}><Button label={t.backupShort} icon="upload" describe={t.backupNow} disabled={busy()} onPress={() => void s.backup("cloud")} /></Row>
-          <Row title={t.fromCloudRow}>
-            <Button label={t.restoreAction} describe={t.fromCloudRow} disabled={busy() || !hasCloud()} onPress={() => void startRestore(props.app, "cloud")} />
-          </Row>
-          <Row title={t.signOut}><Button label={t.signOutShort} describe={t.signOut} disabled={busy()} onPress={() => void s.session(false)} /></Row>
-          <Row title={t.removeCloudRow}>
-            <Button variant="danger" label={t.remove} describe={t.removeCloudRow} disabled={busy() || !hasCloud()} onPress={() => void s.remove()} />
-          </Row>
-        </Expander> : <Row title={cloudName} subtitle={cloudLine()} icon={card("cloud")}>
-          <Button size={rowButton} icon={os === "windows" ? "upload" : undefined} label={t.backupNow} disabled={busy()} onPress={() => void s.backup("cloud")} />
+        <Row title="iCloud" subtitle={cloudLine()} icon={card("cloud")}>
+          <Button size={rowButton} label={t.backupNow} disabled={busy()} onPress={() => void s.backup("cloud")} />
           <Button size={rowButton} label={t.fromCloud} disabled={busy() || !hasCloud()} onPress={() => void startRestore(props.app, "cloud")} />
-          <MenuButton iconOnly id="settings-cloud-more" label={t.more(cloudName)} items={() => [
-            os === "macos" ? { label: t.turnOff, disabled: busy(), onSelect: () => void s.session(false) } : { label: t.signOut, disabled: busy(), onSelect: () => void s.session(false) },
+          <MenuButton iconOnly id="settings-cloud-more" label={t.more("iCloud")} items={() => [
+            { label: t.turnOff, disabled: busy(), onSelect: () => void s.session(false) },
             { label: t.removeCloud, destructive: true, disabled: busy() || !hasCloud(), onSelect: () => void s.remove() },
           ]} />
-        </Row>}
-      </If>
+        </Row>
+      </If> : null}
     </Section>
 
     <Section>

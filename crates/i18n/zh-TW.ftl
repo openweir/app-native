@@ -62,7 +62,6 @@ error-cloud_unavailable = 無法使用雲端備份
 error-cloud_unreachable = 無法連線至雲端，請稍後再試
 error-cloud_full = 雲端儲存空間已滿
 error-cloud_failed = 備份未能傳送至雲端
-error-sign_in_timed_out = 登入逾時，請再試一次
 error-sign_in_declined = 未取得雲端儲存空間的存取授權
 error-browser_failed = 無法開啟瀏覽器
 error-account_profile = 服務商的訂閱隨帳號管理，無法重新命名、變更連結或單獨刪除

@@ -16,7 +16,6 @@ async fn provider_sign_in_through_native_instances() {
         credentials: Arc::new(store::secrets::MemoryCredentials::default()),
         login_item: platform::autostart::system().into(),
         icloud: None,
-        oauth: None,
         ui_languages: vec![],
         launched_at_login: false,
         elevated_helper: None,

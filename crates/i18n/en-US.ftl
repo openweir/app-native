@@ -62,7 +62,6 @@ error-cloud_unavailable = Cloud backup isn’t available
 error-cloud_unreachable = Can’t reach the cloud; try again later
 error-cloud_full = Your cloud storage is full
 error-cloud_failed = Couldn’t transfer the backup
-error-sign_in_timed_out = Sign-in timed out; try again
 error-sign_in_declined = Access to your cloud storage wasn’t granted
 error-browser_failed = Couldn’t open the browser
 error-account_profile = A provider’s subscription follows its account: it can’t be renamed, given a link or deleted on its own

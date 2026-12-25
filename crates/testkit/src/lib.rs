@@ -1,6 +1,6 @@
 pub use client::testing::{FakeKernel, Op, Recorder};
 mod clouds;
-pub use clouds::{FakeGoogle, FakeICloud};
+pub use clouds::FakeICloud;
 pub struct FakeClock {
     seconds: std::sync::Mutex<f64>,
 }

@@ -6,7 +6,6 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fmt::Write;
 use store::{ProfileId, StoreError};
-use unicode_segmentation::UnicodeSegmentation;
 
 mod restore;
 pub use restore::restore;
@@ -145,15 +144,6 @@ impl Snapshot {
         }
         Self::new(document)
     }
-}
-
-pub(crate) fn fit<'a>(key: &str, text: &'a str) -> &'a str {
-    let budget = 124usize.saturating_sub(key.len());
-    let end = text
-        .grapheme_indices(true)
-        .find(|(start, cluster)| start + cluster.len() > budget)
-        .map_or(text.len(), |(start, _)| start);
-    &text[..end]
 }
 
 #[derive(Clone, Copy, PartialEq)]

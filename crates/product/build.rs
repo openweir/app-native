@@ -108,7 +108,6 @@ fn main() {
         ("MACOS_BUNDLE_ID", "/macos/bundleId"),
         ("MACOS_DISPLAY_NAME", "/macos/displayName"),
         ("REPOSITORY", "/repository"),
-        ("GOOGLE_DESKTOP_CLIENT_ID", "/googleDesktopClientId"),
         ("UPDATE_FEED_URL", "/updateFeedUrl"),
         ("SERVICE_NAME", "/windows/serviceName"),
         ("UI_EXECUTABLE", "/windows/uiExecutable"),

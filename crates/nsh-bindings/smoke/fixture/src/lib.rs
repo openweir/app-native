@@ -146,7 +146,6 @@ impl Fixture {
                 credentials: Arc::new(MemoryCredentials::default()),
                 login_item: platform::autostart::system().into(),
                 icloud: None,
-                oauth: None,
                 ui_languages: vec!["en".into()],
                 launched_at_login: false,
                 elevated_helper: None,

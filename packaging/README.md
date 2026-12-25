@@ -239,16 +239,9 @@ Test on a systemd host with `systemd-analyze verify openweir.service openweir.so
 `desktop-file-validate /usr/share/applications/org.openweir.app.desktop` and
 `systemctl status openweir.socket` across installation, update and removal.
 
-## Desktop cloud backup
+## iCloud backup
 
-Set `googleDesktopClientId` in `product.json` (empty until provisioned) to a
-Google OAuth **Desktop app** client ID with Drive API enabled, or supply
-`OPENWEIR_GOOGLE_CLIENT_ID` at build time or runtime (and
-`OPENWEIR_GOOGLE_CLIENT_SECRET` at runtime if the OAuth client requires a
-client secret). Windows and Linux use
-the system browser, PKCE and a random port on `127.0.0.1`; tokens stay in the
-system credential store. Do not put credentials in `product.json`. For macOS,
-provision the signed host for the CloudKit container in `OpenWeir.entitlements`.
+Provision the signed macOS host for the CloudKit container in `OpenWeir.entitlements`.
 
 ## Third-party notices
 

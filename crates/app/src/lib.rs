@@ -1,5 +1,5 @@
+use backup::ICloudLibrary;
 pub use backup::RestoreMode;
-use backup::{ICloudLibrary, OAuthRedirect};
 use client::{ElevatedHelper, KernelBackend};
 pub use client::{LogLevel, Mode, Takeover};
 pub use platform::QuitReason;
@@ -520,8 +520,6 @@ pub struct BackupView {
     pub targets: Vec<BackupTarget>,
     pub busy: bool,
     pub icloud_available: bool,
-    pub google_available: bool,
-    pub google_account: Option<String>,
     pub due_at: Option<f64>,
     pub last_error: Option<String>,
 }
@@ -577,7 +575,6 @@ pub struct AppConfig {
     pub credentials: Arc<dyn CredentialStore>,
     pub login_item: Arc<dyn LoginItem>,
     pub icloud: Option<Arc<dyn ICloudLibrary>>,
-    pub oauth: Option<Arc<dyn OAuthRedirect>>,
     pub ui_languages: Vec<String>,
     pub launched_at_login: bool,
     pub elevated_helper: Option<Arc<dyn ElevatedHelper>>,

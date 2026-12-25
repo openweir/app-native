@@ -10,9 +10,6 @@ publish = false
 backup.workspace = true
 net = { workspace = true, features = ["testing"] }
 async-trait.workspace = true
-sha2 = "0.11"
-base64 = "0.22"
-url.workspace = true
 store.workspace = true
 client = { workspace = true, features = ["testing", "control"] }
 tempfile = "3"

@@ -117,26 +117,3 @@ fn a_locked_store_is_unavailable_not_signed_out() {
         SESSION
     );
 }
-
-#[test]
-fn google_grants_are_separate_from_provider_sessions() {
-    let vault = MemoryCredentials::default();
-    let google = GoogleToken(&vault);
-    ProviderTokens(&vault)
-        .write("google-drive", SESSION)
-        .unwrap();
-    assert!(google.read().unwrap().is_none());
-    google.write(&Secret::new("grant".into())).unwrap();
-    assert_eq!(
-        vault.read("google-drive").unwrap().unwrap().expose(),
-        "grant"
-    );
-    google.delete().unwrap();
-    assert!(google.read().unwrap().is_none());
-    assert!(
-        ProviderTokens(&vault)
-            .read("google-drive")
-            .unwrap()
-            .is_some()
-    );
-}

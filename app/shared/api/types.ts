@@ -532,8 +532,6 @@ export interface Backup {
   inspectFile(path: string): Promise<FileInfo>
   restoreFile(path: string, mode: RestoreMode): Promise<void>
   enableICloud(): Promise<void>
-  signInGoogle(): Promise<void>
-  signOutGoogle(): Promise<void>
   disableTarget(id: string): Promise<void>
   backupNow(): Promise<void>
   list(targetId: string): Promise<BackupEntry[]>

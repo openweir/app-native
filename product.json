@@ -3,7 +3,6 @@
   "productId": "openweir",
   "bundleId": "org.openweir.app",
   "repository": "openweir/app-native",
-  "googleDesktopClientId": "",
   "updateFeedUrl": "https://github.com/openweir/app-native/releases/latest/download/latest.json",
   "urlSchemes": ["openweir", "clash", "mihomo", "clashmeta"],
   "macos": {
