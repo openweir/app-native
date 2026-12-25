@@ -1,5 +1,5 @@
 import { feel, unfold } from "../../ui/feel";
-import { createMotion, effect, platform, signal, Text, token, untracked, View } from "nsh";
+import { computed, createMotion, effect, platform, signal, Text, token, untracked, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { Glyph, Turn } from "../../ui/Controls";
@@ -14,7 +14,7 @@ import { nodeLabel } from "../home/label";
 import { offered, protocols } from "../protocols";
 import { accountStore } from "../state/account";
 import { check, GLOBAL, overrideStore } from "../state/overrides";
-import { subscriptionStore } from "../state/subscriptions";
+import { scanned, subscriptionStore } from "../state/subscriptions";
 import { accountStrings } from "../strings/account";
 import { bilingual, common, say } from "../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../strings/subscriptions";
@@ -106,6 +106,8 @@ export function PhoneSubscriptions(props: {
   const refreshing = signal<string[]>([]);
   const error = signal("");
   const problem = () => activationError() || (rows().length ? error() : "");
+  const filled = computed(() => rows().length > 0);
+  effect(() => { if (filled()) error.set(""); });
   const pane = PaneSelection();
   const opening = (title: string, go: () => void) => { pane?.choose(title); go(); };
   const test = (key: string) => void subscriptionStore.test(idOf(key));
@@ -120,7 +122,8 @@ export function PhoneSubscriptions(props: {
     let value: string | null;
     try { value = await store.scan({ ...t.scanner }); } catch { return error.set(say(common.failed)); }
     if (!value) return;
-    if (/^https?:\/\//i.test(value)) props.openAdd(value); else props.openNodes(value);
+    const code = scanned(value);
+    if (code?.link) props.openAdd(code.link); else if (code?.nodes) props.openNodes(code.nodes); else error.set(t.emptyCode);
   }
   async function importFile() {
     error.set("");
@@ -462,7 +465,8 @@ export function AddPage(props: {
     let value: string | null;
     try { value = await store.scan({ ...t.scanner }); } catch { return error.set(say(common.failed)); }
     if (!value) return;
-    if (/^https?:\/\//i.test(value)) url.set(value); else props.openNodes(value);
+    const code = scanned(value);
+    if (code?.link) url.set(code.link); else if (code?.nodes) props.openNodes(code.nodes); else error.set(t.emptyCode);
   }
   async function importFile() {
     error.set("");

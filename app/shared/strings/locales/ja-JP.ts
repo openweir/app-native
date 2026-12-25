@@ -1455,6 +1455,7 @@ export default {
   "Flashlight": "ライト",
   "No QR Code Found": "QRコードが見つかりません",
   "Try a clearer image of the code.": "もっと鮮明なQRコードの画像でお試しください。",
+  "This QR code has no subscription link or node.": "このQRコードにはサブスクリプションリンクもノードも含まれていません。",
   "1 Node Detected": "ノードを1個検出しました",
   "{count} Nodes Detected": "ノードを{count}個検出しました",
   "Save As": "保存名",

@@ -42,7 +42,7 @@ private const val CAMERA_PERMISSION = 1
 private const val PICTURE = 2
 
 /** Answers the app's `scanCode` with the text of a QR code, or null when the user leaves. */
-internal class CodeScanner(private val activity: Activity, private val request: Int, nsh: NshView) {
+internal class CodeScanner(private val activity: Activity, private val request: Int, private val nsh: NshView) {
     private var reply: NshHostReply? = null
 
     init {
@@ -57,9 +57,16 @@ internal class CodeScanner(private val activity: Activity, private val request: 
         }
     }
 
+    /** A link read while Android had ended the app, and with it the page that asked, opens like one from another app. */
     fun finished(data: Intent?) {
-        reply?.resolve(data?.getStringExtra(TEXT))
-        reply = null
+        val text = data?.getStringExtra(TEXT)
+        reply?.let {
+            reply = null
+            return it.resolve(text)
+        }
+        if (text == null || !Regex("https?://.*", RegexOption.IGNORE_CASE).matches(text)) return
+        nsh.handleUrlSchemeIntent(Intent(Intent.ACTION_VIEW, Uri.Builder().scheme("openweir").authority("install-config")
+            .appendQueryParameter("url", text).build()))
     }
 }
 
@@ -70,6 +77,7 @@ class ScanActivity : Activity() {
     private lateinit var hint: TextView
     private lateinit var torch: Button
     private var answered = false
+    private var picking = false
 
     private fun word(key: String) = intent.getBundleExtra(WORDS)?.getString(key).orEmpty()
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -81,17 +89,16 @@ class ScanActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         preview = TextureView(this)
         frame = FrameView(this)
-        hint = label(word("hint"), 14f).apply { alpha = 0.85f }
+        hint = label("", 14f).apply { alpha = 0.85f }
         torch = pill(R.drawable.torch, word("torch")) { light(!torch.isSelected) }
-        camera = CodeCamera(this, preview, ::withoutCamera, ::answer)
+        camera = CodeCamera(this, preview, { show(false) }, ::answer)
         setContentView(FrameLayout(this).apply {
             addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(controls(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         })
-        torch.visibility = if (camera.hasTorch) View.VISIBLE else View.GONE
-        if (!camera.available) withoutCamera()
-        else if (!allowed() && state == null) requestPermissions(arrayOf(CAMERA), CAMERA_PERMISSION)
-        else if (!allowed()) withoutCamera()
+        val ask = camera.available && !allowed() && state == null
+        show(camera.available && (allowed() || ask))
+        if (ask) requestPermissions(arrayOf(CAMERA), CAMERA_PERMISSION)
     }
 
     private fun controls() = FrameLayout(this).apply {
@@ -162,20 +169,23 @@ class ScanActivity : Activity() {
     private fun allowed() = checkSelfPermission(CAMERA) == PERMISSION_GRANTED
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
-        if (code == CAMERA_PERMISSION && !allowed()) withoutCamera()
+        if (code == CAMERA_PERMISSION && !allowed()) show(false)
     }
 
-    /** Pictures can still be read. */
-    private fun withoutCamera() {
-        preview.visibility = View.GONE
-        frame.visibility = View.GONE
-        torch.visibility = View.GONE
-        hint.text = word("noCamera")
+    /** Without the camera, pictures can still be read. */
+    private fun show(live: Boolean) {
+        val shown = if (live) View.VISIBLE else View.GONE
+        preview.visibility = shown
+        frame.visibility = shown
+        torch.visibility = if (camera.hasTorch) shown else View.GONE
+        hint.text = word(if (live) "hint" else "noCamera")
     }
 
     override fun onResume() {
         super.onResume()
-        if (allowed() && preview.visibility == View.VISIBLE) camera.start()
+        if (!camera.available || !allowed()) return
+        show(true)
+        camera.start()
     }
 
     override fun onPause() {
@@ -185,16 +195,19 @@ class ScanActivity : Activity() {
     }
 
     private fun pick() {
+        if (picking) return
+        picking = true
         val file = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
         try {
             startActivityForResult(if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*") else file, PICTURE)
         } catch (_: ActivityNotFoundException) {
-            runCatching { startActivityForResult(file, PICTURE) }
+            runCatching { startActivityForResult(file, PICTURE) }.onFailure { picking = false }
         }
     }
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
+        if (code == PICTURE) picking = false
         val picture = data?.data
         if (code != PICTURE || result != RESULT_OK || picture == null) return
         thread {
@@ -209,13 +222,10 @@ class ScanActivity : Activity() {
     }
 
     // A large photo can read better at half the size.
-    private fun read(picture: Uri): String? = listOf(2048, 1024).firstNotNullOfOrNull { limit ->
+    private fun read(picture: Uri): String? = listOf(4_000_000, 1_000_000).firstNotNullOfOrNull { limit ->
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         contentResolver.openInputStream(picture)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > limit) inSampleSize *= 2
-        }
+        val options = BitmapFactory.Options().apply { inSampleSize = CodeReader.reduction(bounds.outWidth, bounds.outHeight, limit) }
         val decoded = contentResolver.openInputStream(picture)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
         // Codes are often saved black on transparent, which reads as black on black.
         val opaque = Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888)

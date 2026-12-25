@@ -1455,6 +1455,7 @@ export default {
   "Flashlight": "Taschenlampe",
   "No QR Code Found": "Kein QR-Code gefunden",
   "Try a clearer image of the code.": "Versuchen Sie es mit einem schärferen Bild des Codes.",
+  "This QR code has no subscription link or node.": "Dieser QR-Code enthält weder einen Abo-Link noch einen Knoten.",
   "1 Node Detected": "1 Knoten erkannt",
   "{count} Nodes Detected": "{count} Knoten erkannt",
   "Save As": "Speichern als",

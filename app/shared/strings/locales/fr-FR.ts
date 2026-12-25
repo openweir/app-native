@@ -1455,6 +1455,7 @@ export default {
   "Flashlight": "Lampe torche",
   "No QR Code Found": "Aucun code QR trouvé",
   "Try a clearer image of the code.": "Essayez avec une image plus nette du code.",
+  "This QR code has no subscription link or node.": "Ce code QR ne contient ni lien d’abonnement ni nœud.",
   "1 Node Detected": "1 nœud détecté",
   "{count} Nodes Detected": "{count} nœuds détectés",
   "Save As": "Enregistrer sous",

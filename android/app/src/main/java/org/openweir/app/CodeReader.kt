@@ -15,6 +15,16 @@ import com.google.zxing.qrcode.QRCodeReader
 internal object CodeReader {
     private val thorough = mapOf(DecodeHintType.TRY_HARDER to true)
 
+    /**
+     * How many times smaller to read a picture so that it holds at most [limit] pixels. By area, not
+     * by its longer side, which would shrink the code in a long screenshot beyond reading.
+     */
+    fun reduction(width: Int, height: Int, limit: Int): Int {
+        var times = 1
+        while ((width / times).toLong() * (height / times) > limit) times *= 2
+        return times
+    }
+
     /** [luminance] is the frame's Y plane, [stride] bytes a row. */
     fun frame(luminance: ByteArray, stride: Int, width: Int, height: Int): String? {
         val source = PlanarYUVLuminanceSource(luminance, stride, height, 0, 0, width, height, false)

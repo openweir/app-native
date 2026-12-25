@@ -179,6 +179,23 @@ test("a scanned link opens the add page and a scanned node the nodes page", asyn
   app = await scanning(() => "trojan://secret@tokyo.example.com:443#Tokyo");
   await press(app, "text:扫码导入");
   await app.waitFor("text:已识别 1 个节点");
+  app = await scanning(() => `clash://install-config?url=${encodeURIComponent(link)}&name=K3`);
+  await press(app, "text:扫码导入");
+  await app.waitFor("id:link-url");
+  expect(app.value("id:link-url")).toBe(link);
+});
+
+test("a scanned code with nothing to import says so where it was scanned", async () => {
+  const app = await scanning(() => "WIFI:S:Home;T:WPA;P:secret;;");
+  await press(app, "text:扫码导入");
+  await app.waitFor("text:二维码里没有订阅链接或节点");
+  expect(app.count("id:link-url")).toBe(0);
+  expect(app.texts().some(text => text.includes("WIFI:"))).toBe(false);
+  await press(app, "text:添加订阅");
+  await app.waitFor("id:link-url");
+  await press(app, "text:扫码导入");
+  await app.waitFor("text:二维码里没有订阅链接或节点");
+  expect(app.value("id:link-url")).toBe("");
 });
 
 test("leaving the scanner changes nothing, and one that can't open says so instead of filling in a sample", async () => {

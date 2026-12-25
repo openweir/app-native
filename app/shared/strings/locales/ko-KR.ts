@@ -1455,6 +1455,7 @@ export default {
   "Flashlight": "손전등",
   "No QR Code Found": "QR 코드를 찾을 수 없음",
   "Try a clearer image of the code.": "더 선명한 QR 코드 이미지로 다시 시도하세요.",
+  "This QR code has no subscription link or node.": "이 QR 코드에는 구독 링크나 노드가 없습니다.",
   "1 Node Detected": "노드 1개 감지됨",
   "{count} Nodes Detected": "노드 {count}개 감지됨",
   "Save As": "다른 이름으로 저장",

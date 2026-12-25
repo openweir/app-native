@@ -1455,6 +1455,7 @@ export default {
   "Flashlight": "手電筒",
   "No QR Code Found": "找不到 QR 碼",
   "Try a clearer image of the code.": "請換一張清晰的 QR 碼圖片再試",
+  "This QR code has no subscription link or node.": "這個 QR 碼不含訂閱連結或節點",
   "1 Node Detected": "已識別 1 個節點",
   "{count} Nodes Detected": "已識別 {count} 個節點",
   "Save As": "儲存為",

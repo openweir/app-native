@@ -61,7 +61,7 @@ const phoneZh = {
   info: "信息", name: "名称", automatic: "自动更新", interval: "更新间隔",
   intervals: { "1h": "每 1 小时", "6h": "每 6 小时", "12h": "每 12 小时", "24h": "每天" },
   recognized: (name: string, nodes: number, remaining: number, expires: string) => `已识别：${name} · ${nodes} 个节点 · 剩余 ${remaining} GB · ${expires} 到期`,
-  optionalShort: "可选",
+  optionalShort: "可选", emptyCode: "二维码里没有订阅链接或节点",
   lines: "粘贴分享链接，一行一个", paste: "从剪贴板粘贴", pasteShort: "粘贴", clear: "清除", scan: "扫码", found: (count: number) => `已识别 ${count} 个节点`,
   saveAs: "保存为", imported: "导入的节点", staticNote: "导入的节点是一份不会自动更新的订阅，可以随时再往里添加", address: "订阅地址",
   scanner: {
@@ -86,7 +86,7 @@ const phoneEn: typeof phoneZh = {
   info: "Details", name: "Name", automatic: "Automatic Updates", interval: "Update Interval",
   intervals: { "1h": "Every Hour", "6h": "Every 6 Hours", "12h": "Every 12 Hours", "24h": "Daily" },
   recognized: (name, nodes, remaining, expires) => `Detected: ${name} · ${nodeCount(nodes)} · ${remaining} GB left · Expires ${expires}`,
-  optionalShort: "Optional",
+  optionalShort: "Optional", emptyCode: "This QR code has no subscription link or node.",
   lines: "Paste share links, one per line", paste: "Paste", pasteShort: "Paste", clear: "Clear", scan: "Scan QR Code", found: count => count === 1 ? "1 Node Detected" : `${count} Nodes Detected`,
   saveAs: "Save As", imported: "Imported Nodes", staticNote: "Imported nodes are kept as a subscription that doesn’t update automatically. You can add more at any time.", address: "URL",
   scanner: {

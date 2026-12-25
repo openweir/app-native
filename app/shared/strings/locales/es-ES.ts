@@ -1455,6 +1455,7 @@ export default {
   "Flashlight": "Linterna",
   "No QR Code Found": "No se ha encontrado ningún código QR",
   "Try a clearer image of the code.": "Prueba con una imagen más nítida del código.",
+  "This QR code has no subscription link or node.": "Este código QR no contiene ningún enlace de suscripción ni nodo.",
   "1 Node Detected": "1 nodo detectado",
   "{count} Nodes Detected": "{count} nodos detectados",
   "Save As": "Guardar como",

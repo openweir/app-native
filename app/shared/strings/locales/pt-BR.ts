@@ -1455,6 +1455,7 @@ export default {
   "Flashlight": "Lanterna",
   "No QR Code Found": "Nenhum QR code encontrado",
   "Try a clearer image of the code.": "Tente com uma imagem mais nítida do código.",
+  "This QR code has no subscription link or node.": "Este QR code não contém link de assinatura nem nó.",
   "1 Node Detected": "1 nó detectado",
   "{count} Nodes Detected": "{count} nós detectados",
   "Save As": "Salvar como",

@@ -27,6 +27,14 @@ class CodeReaderTest {
         assertEquals(LINK, CodeReader.picture(picture(-1, 0xFF101010.toInt()), WIDTH, HEIGHT))
     }
 
+    @Test fun aLongScreenshotKeepsItsWidth() {
+        assertEquals(1, CodeReader.reduction(1080, 2400, 4_000_000))
+        assertEquals(2, CodeReader.reduction(1080, 8400, 4_000_000))
+        assertEquals(2, CodeReader.reduction(4000, 3000, 4_000_000))
+        assertEquals(4, CodeReader.reduction(4000, 3000, 1_000_000))
+        assertEquals(1, CodeReader.reduction(-1, -1, 1_000_000))
+    }
+
     @Test fun findsNothingWhereThereIsNoCode() {
         assertNull(CodeReader.frame(ByteArray(WIDTH * HEIGHT), WIDTH, WIDTH, HEIGHT))
         assertNull(CodeReader.picture(IntArray(WIDTH * HEIGHT) { -1 }, WIDTH, HEIGHT))

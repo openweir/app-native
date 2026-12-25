@@ -5,6 +5,7 @@ import type * as Api from "../api/types";
 import { samples } from "../samples";
 import { Clipboard, computed, effect, host, Picker, platform, signal, untracked } from "nsh";
 import { sources, type Source } from "../fixtures/subscriptions";
+import { readLink } from "../links";
 import { business, call, preferences, watched } from "../live";
 import { keepFile } from "./export";
 
@@ -17,6 +18,14 @@ export function inspectNodes(text: string) {
     try { return fragment ? `${decodeURIComponent(fragment)} · ${protocol}` : protocol; }
     catch { return protocol; }
   });
+}
+
+/** What the text of a QR code adds: a subscription link, plain or in an install link, or node links. */
+export function scanned(text: string): { link?: string; nodes?: string } | null {
+  if (/^https?:\/\//i.test(text)) return { link: text };
+  const link = readLink(text);
+  if (link?.kind === "install") return { link: link.url };
+  return inspectNodes(text).length ? { nodes: text } : null;
 }
 
 const extensionOf = (filename: string) => {

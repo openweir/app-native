@@ -1455,6 +1455,7 @@ export default {
   "Flashlight": "Torcia",
   "No QR Code Found": "Nessun codice QR trovato",
   "Try a clearer image of the code.": "Prova con un’immagine più nitida del codice.",
+  "This QR code has no subscription link or node.": "Questo codice QR non contiene link di abbonamento né nodi.",
   "1 Node Detected": "1 nodo rilevato",
   "{count} Nodes Detected": "{count} nodi rilevati",
   "Save As": "Salva come",
