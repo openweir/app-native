@@ -122,7 +122,8 @@ pub fn stated(text: &str) -> Vec<&'static str> {
     found
 }
 
-/// Whether the texts state every licence an SPDX expression asks for.
+/// Whether the texts state every licence an SPDX expression asks for. A `LicenseRef-` has no
+/// standard text, so the text must name it.
 pub fn satisfied(expression: &str, texts: &[String]) -> Result<bool> {
     let parsed = spdx::Expression::parse_mode(expression, spdx::ParseMode::LAX)
         .with_context(|| format!("licence {expression:?}"))?;
@@ -131,6 +132,7 @@ pub fn satisfied(expression: &str, texts: &[String]) -> Result<bool> {
         requirement.to_string().split(" WITH ").all(|id| {
             let id = id.trim_end_matches("-only");
             found.contains(&id)
+                || id.starts_with("LicenseRef-") && texts.iter().any(|text| text.contains(id))
         })
     }))
 }
@@ -340,6 +342,9 @@ mod tests {
         assert!(!satisfied("Apache-2.0 WITH LLVM-exception", &mit).unwrap());
         assert!(!satisfied("MIT", &["Licensed under the MIT license.".to_owned()]).unwrap());
         assert!(!satisfied("MIT", &[]).unwrap());
+        let own = ["License: LicenseRef-Rules. Redistribution is permitted.".to_owned()];
+        assert!(satisfied("LicenseRef-Rules", &own).unwrap());
+        assert!(!satisfied("LicenseRef-Other", &own).unwrap());
     }
 
     #[test]

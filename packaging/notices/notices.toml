@@ -106,3 +106,9 @@ version = "48"
 url = "https://cldr.unicode.org"
 license = "Unicode-3.0"
 texts = ["unicode-3.0.txt"]
+
+[[bundled]]
+name = "dler-io/Rules"
+url = "https://github.com/dler-io/Rules"
+license = "LicenseRef-dler-io-Rules"
+texts = ["../../resources/routing/NOTICE.md"]
