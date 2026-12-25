@@ -214,3 +214,38 @@ test("every language names Google Drive and never iCloud", async () => {
     expect(app.texts().filter(text => /icloud/i.test(text))).toEqual([]);
   }
 });
+
+const subscriptionsTab = 4;
+const scanning = (scanCode: (words: unknown) => string | null) => launch({ tab: subscriptionsTab }, { scanCode });
+
+test("a scanned link opens the add page and a scanned node the nodes page", async () => {
+  const link = "https://panel.example.com/s/k3";
+  let app = await scanning(() => link);
+  await press(app, "text:扫码导入");
+  await app.waitFor("id:link-url");
+  expect(app.value("id:link-url")).toBe(link);
+  app = await scanning(() => "trojan://secret@tokyo.example.com:443#Tokyo");
+  await press(app, "text:扫码导入");
+  await app.waitFor("text:已识别 1 个节点");
+});
+
+test("leaving the scanner changes nothing, and one that can't open says so instead of filling in a sample", async () => {
+  let app = await scanning(() => null);
+  await press(app, "text:扫码导入");
+  expect(app.texts()).not.toContain("操作失败，请重试");
+  expect(app.texts()).toContain("扫码导入");
+  app = await scanning(() => { throw new Error("no scanner"); });
+  await press(app, "text:扫码导入");
+  await app.waitFor("text:操作失败，请重试");
+  expect(app.texts().some(text => text.includes("example.com/s/qr"))).toBe(false);
+});
+
+test("the scanner is told its words in the app's language", async () => {
+  for (const { id } of languages) {
+    let words: Record<string, string> = {};
+    const app = await launch({ tab: subscriptionsTab }, { scanCode: (value: unknown) => { words = value as Record<string, string>; return null; } }, id);
+    await press(app, `text:${id === "zh-CN" ? "扫码导入" : localize(id, "Import from QR Code")}`);
+    expect(Object.keys(words).sort()).toEqual(["close", "hint", "noCamera", "notFound", "notFoundHint", "ok", "photos", "title", "torch"]);
+    if (id !== "zh-CN" && id !== "en-US") expect(words.hint).not.toBe("Hold the QR code inside the frame to scan it");
+  }
+});

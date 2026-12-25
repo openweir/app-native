@@ -64,6 +64,11 @@ const phoneZh = {
   optionalShort: "可选",
   lines: "粘贴分享链接，一行一个", paste: "从剪贴板粘贴", pasteShort: "粘贴", clear: "清除", scan: "扫码", found: (count: number) => `已识别 ${count} 个节点`,
   saveAs: "保存为", imported: "导入的节点", staticNote: "导入的节点是一份不会自动更新的订阅，可以随时再往里添加", address: "订阅地址",
+  scanner: {
+    title: "扫一扫", hint: "将二维码放入框内，即可自动扫描", noCamera: "相机不可用，可以从相册选择二维码图片",
+    close: "关闭", photos: "相册", torch: "手电筒",
+    notFound: "没有找到二维码", notFoundHint: "换一张清晰的二维码图片再试", ok: "好",
+  },
 };
 
 const phoneEn: typeof phoneZh = {
@@ -84,6 +89,11 @@ const phoneEn: typeof phoneZh = {
   optionalShort: "Optional",
   lines: "Paste share links, one per line", paste: "Paste", pasteShort: "Paste", clear: "Clear", scan: "Scan QR Code", found: count => count === 1 ? "1 Node Detected" : `${count} Nodes Detected`,
   saveAs: "Save As", imported: "Imported Nodes", staticNote: "Imported nodes are kept as a subscription that doesn’t update automatically. You can add more at any time.", address: "URL",
+  scanner: {
+    title: "Scan QR Code", hint: "Hold the QR code inside the frame to scan it", noCamera: "The camera isn’t available. Choose a QR code image from your photos.",
+    close: "Close", photos: "Photos", torch: "Flashlight",
+    notFound: "No QR Code Found", notFoundHint: "Try a clearer image of the code.", ok: "OK",
+  },
 };
 
 export const phoneSubscriptionStrings = { zh: phoneZh, en: phoneEn };

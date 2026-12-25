@@ -23,9 +23,11 @@ import com.longbridge.nsh.NshView
 import kotlin.concurrent.thread
 
 private const val VPN_PERMISSION = 2
+private const val SCAN_CODE = 3
 
 class MainActivity : Activity() {
     private lateinit var update: AppUpdate
+    private lateinit var scanner: CodeScanner
     private lateinit var nsh: NshView
     private val channel get() = Business.channel
     private var firstStatus = true
@@ -55,6 +57,7 @@ class MainActivity : Activity() {
         nsh = NshView(this)
         update = AppUpdate(this, nsh, state)
         FileShare(this, nsh)
+        scanner = CodeScanner(this, SCAN_CODE, nsh)
         nsh.setErrorListener { Log.e("NSH", it) }
         nsh.handle("tunnel-settings") { value, _ ->
             val options = value as Map<*, *>
@@ -190,6 +193,7 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == SCAN_CODE) return scanner.finished(data)
         if (requestCode != VPN_PERMISSION) return
         permissionPending = false
         Business.permissionResult(resultCode == RESULT_OK)

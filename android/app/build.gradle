@@ -116,6 +116,7 @@ android {
 
 dependencies {
     implementation 'com.google.protobuf:protobuf-javalite:4.33.4'
+    implementation 'com.google.zxing:core:3.6.0'
     testImplementation 'junit:junit:4.13.2'
 }
 
@@ -166,6 +167,7 @@ tasks.register('verifyReleaseLicenses') {
     dependsOn 'releaseEmbedding'
     doLast {
         def reviewed = ['com.google.protobuf:protobuf-javalite:4.33.4',
+                        'com.google.zxing:core:3.6.0',
                         'org.jetbrains.kotlin:kotlin-stdlib:2.1.21',
                         'org.jetbrains:annotations:13.0'] as Set
         def graph = configurations.releaseRuntimeClasspath

@@ -1,5 +1,5 @@
 import { feel, unfold } from "../../ui/feel";
-import { createMotion, effect, host, platform, signal, Text, token, untracked, View } from "nsh";
+import { createMotion, effect, platform, signal, Text, token, untracked, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { Glyph, Turn } from "../../ui/Controls";
@@ -105,6 +105,7 @@ export function PhoneSubscriptions(props: {
   const removing = signal<Source | null>(null);
   const refreshing = signal<string[]>([]);
   const error = signal("");
+  const problem = () => activationError() || (rows().length ? error() : "");
   const pane = PaneSelection();
   const opening = (title: string, go: () => void) => { pane?.choose(title); go(); };
   const test = (key: string) => void subscriptionStore.test(idOf(key));
@@ -115,9 +116,9 @@ export function PhoneSubscriptions(props: {
     try { await accountStore.refresh(host); } finally { refreshing.update(list => list.filter(item => item !== host)); }
   }
   async function scan() {
+    error.set("");
     let value: string | null;
-    try { value = await host.call("scanCode", null, { timeout: 0 }) as string | null; }
-    catch { value = store.scan(false); }
+    try { value = await store.scan({ ...t.scanner }); } catch { return error.set(say(common.failed)); }
     if (!value) return;
     if (/^https?:\/\//i.test(value)) props.openAdd(value); else props.openNodes(value);
   }
@@ -271,8 +272,8 @@ export function PhoneSubscriptions(props: {
         </GlassButton>
       </View>
     }>
-      <If when={activationError()}>
-        <Text class="text-destructive text-[13px] px-8 pb-3" accessibilityLiveRegion="assertive">{activationError()}</Text>
+      <If when={problem()}>
+        <Text class="text-destructive text-[13px] px-8 pb-3" accessibilityLiveRegion="assertive">{problem()}</Text>
       </If>
       <If when={updateQueue.progress()}>
         <Group card class="mb-5">
@@ -457,9 +458,9 @@ export function AddPage(props: {
     if (value) url.set(value);
   }
   async function scan() {
+    error.set("");
     let value: string | null;
-    try { value = await host.call("scanCode", null, { timeout: 0 }) as string | null; }
-    catch { value = store.scan(false); }
+    try { value = await store.scan({ ...t.scanner }); } catch { return error.set(say(common.failed)); }
     if (!value) return;
     if (/^https?:\/\//i.test(value)) url.set(value); else props.openNodes(value);
   }

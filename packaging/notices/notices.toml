@@ -77,6 +77,12 @@ license = "BSD-3-Clause"
 texts = ["protobuf.txt"]
 
 [[maven]]
+name = "com.google.zxing:core"
+url = "https://github.com/zxing/zxing"
+license = "Apache-2.0"
+texts = ["apache-2.0.txt", "zxing-notice.txt"]
+
+[[maven]]
 name = "org.jetbrains.kotlin:kotlin-stdlib"
 url = "https://github.com/JetBrains/kotlin"
 license = "Apache-2.0 AND BSL-1.0 AND BSD-3-Clause"

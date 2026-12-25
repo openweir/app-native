@@ -3,7 +3,7 @@ import { documentOf, protocolLabel, protocolText, settingsFromDocument, type Nod
 import { businessHome } from "../home/business";
 import type * as Api from "../api/types";
 import { samples } from "../samples";
-import { Clipboard, computed, effect, Picker, platform, signal, untracked } from "nsh";
+import { Clipboard, computed, effect, host, Picker, platform, signal, untracked } from "nsh";
 import { sources, type Source } from "../fixtures/subscriptions";
 import { business, call, preferences, watched } from "../live";
 import { keepFile } from "./export";
@@ -275,7 +275,11 @@ export function createSubscriptions(initial = samples ? sources : []) {
       dropSampleEdits(id);
       rows.update(items => items.filter(item => item.id !== id));
     },
-    paste: () => Clipboard.readText(), scan: (nodes: boolean) => nodes ? "vless://sample@hk.example:443#HK" : "https://sub.example.com/s/qr" };
+    paste: () => Clipboard.readText(),
+    /** The text of the QR code the user showed the camera or chose a picture of; null when they left. */
+    scan: async (words: Record<string, string>) => samples ? "https://sub.example.com/s/qr"
+      : await host.call("scanCode", words, { timeout: 0 }) as string | null,
+  };
 }
 
 export const subscriptionStore = createSubscriptions();
