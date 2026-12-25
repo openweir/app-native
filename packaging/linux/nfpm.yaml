@@ -43,3 +43,10 @@ contents:
     dst: /usr/share/icons/hicolor/1024x1024/apps/org.openweir.app.png
   - src: ${UI}/org.openweir.app.metainfo.xml
     dst: /usr/share/metainfo/org.openweir.app.metainfo.xml
+  - src: ${UI}/THIRD_PARTY_NOTICES.txt
+    dst: /usr/share/doc/openweir/copyright
+    packager: deb
+  - src: ${UI}/THIRD_PARTY_NOTICES.txt
+    dst: /usr/share/licenses/openweir/THIRD_PARTY_NOTICES.txt
+    type: license
+    packager: rpm

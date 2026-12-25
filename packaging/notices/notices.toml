@@ -1,0 +1,102 @@
+[[repository]]
+url = "https://github.com/dropbox/rust-alloc-no-stdlib"
+texts = ["rust-alloc-no-stdlib.txt"]
+
+[[repository]]
+url = "https://github.com/Nugine/simd"
+texts = ["simd.txt"]
+
+[[repository]]
+url = "https://github.com/madsmtm/objc2"
+texts = ["objc2.txt"]
+
+[[repository]]
+url = "https://github.com/lifthrasiir/hexf"
+texts = ["cc0-1.0.txt"]
+
+[[repository]]
+url = "https://github.com/reem/rust-mac"
+texts = ["rust-mac.txt"]
+
+[[repository]]
+url = "https://github.com/longbridge/nsh"
+texts = ["nsh.txt"]
+
+[[repository]]
+url = "https://github.com/aclysma/profiling"
+texts = ["profiling.txt"]
+
+[[repository]]
+url = "https://github.com/longbridge/rquickjs"
+texts = ["rquickjs.txt"]
+
+[[repository]]
+url = "https://github.com/erweixin/RaTeX"
+texts = ["ratex.txt"]
+
+[[repository]]
+url = "https://github.com/longbridge/rust-i18n"
+texts = ["rust-i18n.txt"]
+
+[[repository]]
+url = "https://github.com/DioxusLabs/taffy"
+texts = ["taffy.txt"]
+
+[[repository]]
+url = "https://github.com/mozilla/uniffi-rs"
+texts = ["uniffi-rs.txt"]
+
+[[repository]]
+url = "https://github.com/nicoburns/wuff"
+texts = ["wuff.txt"]
+
+[[repository]]
+url = "https://github.com/zakarumych/gpu-descriptor"
+texts = ["gpu-descriptor.txt"]
+
+[[repository]]
+url = "https://github.com/gfx-rs/rspirv"
+texts = ["apache-2.0.txt"]
+
+[[repository]]
+url = "https://github.com/rust-windowing/android-ndk-rs"
+texts = ["android-ndk-rs.txt"]
+
+[[repository]]
+url = "https://github.com/wravery/webview2-rs"
+texts = ["webview2-rs.txt"]
+
+[[repository]]
+url = "https://gitlab.gnome.org/World/Rust/webkit6-rs"
+texts = ["webkit6-rs.txt"]
+
+[[maven]]
+name = "com.google.protobuf:protobuf-javalite"
+url = "https://github.com/protocolbuffers/protobuf"
+license = "BSD-3-Clause"
+texts = ["protobuf.txt"]
+
+[[maven]]
+name = "org.jetbrains.kotlin:kotlin-stdlib"
+url = "https://github.com/JetBrains/kotlin"
+license = "Apache-2.0 AND BSL-1.0 AND BSD-3-Clause"
+texts = ["apache-2.0.txt", "kotlin-notice.txt", "kotlin-boost.txt", "kotlin-threetenbp.txt"]
+
+[[maven]]
+name = "org.jetbrains:annotations"
+url = "https://github.com/JetBrains/java-annotations"
+license = "Apache-2.0"
+texts = ["java-annotations.txt"]
+
+[[bundled]]
+name = "Lucide icons"
+url = "https://github.com/lucide-icons/lucide"
+license = "ISC AND MIT"
+texts = ["lucide.txt"]
+
+[[bundled]]
+name = "Unicode CLDR"
+version = "48"
+url = "https://cldr.unicode.org"
+license = "Unicode-3.0"
+texts = ["unicode-3.0.txt"]

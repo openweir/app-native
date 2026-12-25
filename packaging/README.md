@@ -250,6 +250,34 @@ the system browser, PKCE and a random port on `127.0.0.1`; tokens stay in the
 system credential store. Do not put credentials in `product.json`. For macOS,
 provision the signed host for the CloudKit container in `OpenWeir.entitlements`.
 
+## Third-party notices
+
+Every package carries one notices file: the licence of the app, then each Rust crate, Go module,
+Maven component and bundled asset it ships, with their licence texts.
+
+| Package | Where |
+| --- | --- |
+| macOS `.dmg`, `.tar.gz` | `Contents/Resources/THIRD_PARTY_NOTICES.txt` in the app |
+| Windows `.msi` | beside `OpenWeir.exe`; the `.zip` also has it beside the MSI |
+| Linux `.deb` | `/usr/share/doc/openweir/copyright` |
+| Linux `.rpm` | `/usr/share/licenses/openweir/THIRD_PARTY_NOTICES.txt` |
+| Linux `.tar.gz` | beside the two packages |
+| Android `.apk`, `.aab` | `assets/THIRD_PARTY_NOTICES.txt` |
+
+`cargo xtask package` and Gradle's `:app:releaseNotices` generate it from the dependencies of that
+platform, taking the texts from the packages themselves, the Go and Rust toolchains included. NSH's
+optional parts are all listed, though `nsh package` leaves out those the app does not use. The
+build fails when a package's texts do not state the licence it declares. CI runs the same check;
+to run it by hand after `nsh test` in `app/<platform>`:
+
+```sh
+cargo xtask notices --target macos --out target/notices.txt
+```
+
+For a crate published without its licence, save the file from its repository in
+`packaging/notices/` and list it under `[[repository]]` in `notices.toml`. List a new Maven
+component under `[[maven]]`, and icons, data or fonts added to this repository under `[[bundled]]`.
+
 ## Update feed
 
 Release staging copies `product.json`'s HTTPS `updateFeedUrl` and the public

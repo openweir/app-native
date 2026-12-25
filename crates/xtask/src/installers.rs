@@ -1,4 +1,4 @@
-use crate::{Mode, Package, publish_dir, required, run};
+use crate::{Mode, Package, notices::FILE, publish_dir, required, run};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
@@ -127,11 +127,16 @@ impl Package {
             sign_windows(&installer)?;
         }
         let mut zip = ZipWriter::new(File::create(archive)?);
-        zip.start_file(
-            name,
-            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
-        )?;
-        io::copy(&mut File::open(installer)?, &mut zip)?;
+        for (name, file) in [
+            (name.as_str(), installer),
+            (FILE, output.join("payload").join(FILE)),
+        ] {
+            zip.start_file(
+                name,
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+            )?;
+            io::copy(&mut File::open(file)?, &mut zip)?;
+        }
         zip.finish()?;
         Ok(())
     }
@@ -183,6 +188,8 @@ impl Package {
             sign_linux(output)?;
             files.push("SHA256SUMS.sig".into());
         }
+        fs::copy(ui.join(FILE), output.join(FILE))?;
+        files.push(FILE.into());
         run(Command::new("tar")
             .current_dir(output)
             .env("COPYFILE_DISABLE", "1")

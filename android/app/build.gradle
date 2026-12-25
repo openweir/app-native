@@ -145,7 +145,22 @@ tasks.register('goCore', Exec) {
     commandLine '../build-core.sh'
 }
 
+def notices = new File(generated, 'notices')
+tasks.register('releaseNotices', Exec) {
+    outputs.dir notices
+    outputs.upToDateWhen { false }
+    workingDir '../..'
+    commandLine 'cargo', 'xtask', 'notices', '--target', 'android', '--out', new File(notices, 'THIRD_PARTY_NOTICES.txt')
+    doFirst {
+        configurations.releaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.each {
+            args '--maven', it.moduleVersion.id
+        }
+    }
+}
+android.sourceSets.release.assets.srcDir notices
+
 preBuild.dependsOn runtime, 'controlProto', 'phoneBundle', 'goCore'
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn 'releaseNotices' }
 
 tasks.register('verifyReleaseLicenses') {
     dependsOn 'releaseEmbedding'

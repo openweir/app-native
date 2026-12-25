@@ -16,6 +16,9 @@
                     WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
         </File>
       </Component>
+      <Component Directory="INSTALLFOLDER" Id="Notices" Guid="*">
+        <File Source="payload\THIRD_PARTY_NOTICES.txt" KeyPath="yes" />
+      </Component>
       <ComponentGroupRef Id="Runtime" />
       <Component Directory="INSTALLFOLDER" Id="Tunnel" Guid="*">
         <File Source="payload\openweir-service.exe" KeyPath="yes" />

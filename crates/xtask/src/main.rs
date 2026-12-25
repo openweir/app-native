@@ -1,6 +1,7 @@
 mod imports;
 mod installers;
 mod macos;
+mod notices;
 mod version;
 
 use anyhow::{Context, Result, ensure};
@@ -24,6 +25,8 @@ enum Task {
         #[arg(required = true, num_args = 1..)]
         files: Vec<PathBuf>,
     },
+    /// Write the third-party notices of what ships, or fail when a licence text is missing.
+    Notices(notices::Notices),
     /// Configure the runtime update feed for a release.
     Updater {
         #[arg(value_parser = ["android"])]
@@ -262,6 +265,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
         Task::SetVersion { version } => return version::stamp(root, version),
+        Task::Notices(args) => return args.run(root),
         Task::CheckImports { files } => {
             return files.iter().try_for_each(|file| imports::check(file));
         }
@@ -342,9 +346,10 @@ fn main() -> Result<()> {
             return manifest(&entry, &output, mode, &archives, notes.as_deref(), &link);
         }
         Task::Package(args) => args,
-        Task::Updater { .. } | Task::SetVersion { .. } | Task::CheckImports { .. } => {
-            unreachable!()
-        }
+        Task::Updater { .. }
+        | Task::SetVersion { .. }
+        | Task::CheckImports { .. }
+        | Task::Notices(_) => unreachable!(),
     };
     let target = &args.target;
     let ui = work.join("ui");
@@ -369,6 +374,14 @@ fn main() -> Result<()> {
         product::DISPLAY_NAME
     };
     let archive = output.join(format!("{name}-{version}-{target}-{cpu}.{ext}"));
+    let mut notices = notices::Book::new(root)?;
+    notices.app(root, target, &args.arch, &entry)?;
+    notices.write(&if target == "macos" {
+        ui.join(format!("{name}.app/Contents/Resources"))
+            .join(notices::FILE)
+    } else {
+        ui.join(name).join(notices::FILE)
+    })?;
     if target == "macos" {
         args.macos(root, work, &metadata, version)?;
         let app = format!("{name}.app");

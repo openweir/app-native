@@ -121,6 +121,9 @@ jobs:
             check_app windows
             check_app android
           fi
+      - if: matrix.app == 'linux' || matrix.app == 'macos'
+        name: Collect the licence texts of what ships
+        run: cargo xtask notices --target ${{ matrix.app }} --arch ${{ matrix.app == 'macos' && 'arm64' || 'amd64' }} --out "$RUNNER_TEMP/notices.txt"
       - if: matrix.app == 'android'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.1' 'ndk;28.2.13676358' platform-tools
@@ -146,7 +149,7 @@ jobs:
           cargo build --manifest-path android/runtime/Cargo.toml --locked --features dev --target aarch64-linux-android
       - if: matrix.app == 'android'
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:verifyReleaseLicenses
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:verifyReleaseLicenses :app:releaseNotices
       - if: matrix.app == 'macos'
         run: mise exec -- cargo test -p client --features foreign --locked
       - if: matrix.app == 'macos'
