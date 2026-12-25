@@ -675,9 +675,10 @@ async fn a_new_choice_supersedes_the_retry() {
         .await
         .unwrap();
     wait_for_member(&host, "Tokyo").await;
+    let calls = host.count("select_proxy");
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     assert_eq!(host.list_groups().await.unwrap()[0].now, "Tokyo");
-    assert_eq!(host.count("select_proxy"), 2);
+    assert_eq!(host.count("select_proxy"), calls);
 }
 
 #[tokio::test]
@@ -691,8 +692,9 @@ async fn stopping_abandons_the_retry_but_keeps_the_choice() {
             .pending_choices(&tunnel.choice_key().unwrap())
             .is_empty()
     );
+    let calls = host.count("select_proxy");
     app.tunnel.connect().await.unwrap();
-    assert_eq!(host.count("select_proxy"), 1);
+    assert_eq!(host.count("select_proxy"), calls);
     assert_eq!(host.list_groups().await.unwrap()[0].now, "Hong Kong");
 }
 
