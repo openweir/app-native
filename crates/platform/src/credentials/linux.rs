@@ -13,6 +13,8 @@ type Release = unsafe extern "C" fn(Object);
 type Lookup = unsafe extern "C" fn(Object, Object, *mut Object, ...) -> *mut c_char;
 type Store = unsafe extern "C" fn(Object, Text, Text, Text, Object, *mut Object, ...) -> i32;
 type Clear = unsafe extern "C" fn(Object, Object, *mut Object, ...) -> i32;
+type Search = unsafe extern "C" fn(Object, i32, Object, *mut Object, ...) -> Object;
+type FreeList = unsafe extern "C" fn(Object, Release);
 static LIBRARY: OnceLock<Option<Library>> = OnceLock::new();
 
 pub(super) fn access(key: &str, operation: Operation<'_>) -> Reply {
@@ -96,16 +98,41 @@ fn access_service(key: &str, operation: Operation<'_>) -> Reply {
             ) != 0)
                 .then_some(None)
                 .ok_or(Unavailable),
+            // Only an unlocked item is removed, and a locked one left behind is no error to libsecret.
             Operation::Delete => {
-                clear(
+                let removed = clear(
                     schema,
                     null_mut(),
                     &mut error,
                     attribute,
                     account.as_ptr(),
                     end,
-                );
-                Ok(None)
+                ) != 0;
+                let mut left = null_mut();
+                if !removed
+                    && error.is_null()
+                    && let Ok(search) = library.get::<Search>(b"secret_password_search_sync")
+                    && let Ok(free_list) = library.get::<FreeList>(b"g_list_free_full")
+                    && let Ok(unref) = library.get::<Release>(b"g_object_unref")
+                {
+                    left = search(
+                        schema,
+                        0,
+                        null_mut(),
+                        &mut error,
+                        attribute,
+                        account.as_ptr(),
+                        end,
+                    );
+                    if !left.is_null() {
+                        free_list(left, *unref);
+                    }
+                }
+                if left.is_null() {
+                    Ok(None)
+                } else {
+                    Err(Unavailable)
+                }
             }
         };
         release(schema);
