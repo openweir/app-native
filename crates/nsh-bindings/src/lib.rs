@@ -1429,12 +1429,7 @@ impl Accounts {
 
     /// Return the account security destination.
     pub fn security_url(id: String) -> String {
-        views::provider_url(&id, true)
-    }
-
-    /// Return the device management destination.
-    pub fn devices_url(id: String) -> String {
-        views::provider_url(&id, false)
+        views::security_url(&id)
     }
 }
 

@@ -1196,7 +1196,6 @@ export default {
   "Account and security": "帳號與安全性",
   "User center": "會員中心",
   "Password and two-factor authentication": "密碼與兩步驟驗證",
-  "Signed-in devices": "已登入的裝置",
   "These pages open on the provider’s website": "這些頁面會在服務商的網站上開啟",
   "Sign out of {name}?": "要登出「{name}」嗎？",
   "{0} for {email} will be removed from this device. Your subscriptions with the provider are not affected.": "{email} 的 {0}會從這台裝置移除，服務商那邊的訂閱不受影響。",

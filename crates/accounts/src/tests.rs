@@ -442,12 +442,8 @@ fn user_center_links() {
         "https://example.com/settings/security"
     );
     assert_eq!(
-        web::devices(&base).as_str(),
-        "https://example.com/settings/devices"
-    );
-    assert_eq!(
-        web::devices(&origin("http://127.0.0.1:8787").unwrap()).as_str(),
-        "http://127.0.0.1:8787/settings/devices"
+        web::security(&origin("http://127.0.0.1:8787").unwrap()).as_str(),
+        "http://127.0.0.1:8787/settings/security"
     );
 }
 
@@ -460,9 +456,8 @@ fn user_center_links_stay_on_the_origin() {
         "https://example.com//evil.example?secret#x",
     ] {
         let base = origin(address).unwrap();
-        for page in [web::security(&base), web::devices(&base)] {
-            assert_eq!(page.origin().ascii_serialization(), BASE);
-            assert!(page.query().is_none() && page.fragment().is_none());
-        }
+        let page = web::security(&base);
+        assert_eq!(page.origin().ascii_serialization(), BASE);
+        assert!(page.query().is_none() && page.fragment().is_none());
     }
 }

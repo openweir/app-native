@@ -1196,7 +1196,6 @@ export default {
   "Account and security": "アカウントとセキュリティ",
   "User center": "ユーザーセンター",
   "Password and two-factor authentication": "パスワードと2段階認証",
-  "Signed-in devices": "ログイン中のデバイス",
   "These pages open on the provider’s website": "これらのページはプロバイダーのWebサイトで開きます",
   "Sign out of {name}?": "{name}からログアウトしますか？",
   "{0} for {email} will be removed from this device. Your subscriptions with the provider are not affected.": "{email}の{0}がこのデバイスから削除されます。プロバイダー側のサブスクリプションには影響しません。",

@@ -489,7 +489,6 @@ export interface Accounts {
   signOut(id: string): Promise<void>
   use(id: string, remoteId: number): Promise<void>
   securityUrl(id: string): string
-  devicesUrl(id: string): string
 }
 
 export interface SignInFlow {

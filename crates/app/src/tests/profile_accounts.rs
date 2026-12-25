@@ -781,8 +781,7 @@ fn nothing_is_sold_in_the_app() {
             "sign_out_removal",
             "sign_out",
             "r#use",
-            "security_url",
-            "devices_url"
+            "security_url"
         ]
     );
 }

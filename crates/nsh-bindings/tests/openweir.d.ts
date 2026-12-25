@@ -649,8 +649,6 @@ export interface AccountsModule {
   use(id: string, remoteId: number): Promise<void>;
   /** Return the account security destination. */
   securityUrl(id: string): string;
-  /** Return the device management destination. */
-  devicesUrl(id: string): string;
 }
 
 /** Accounts native API. */

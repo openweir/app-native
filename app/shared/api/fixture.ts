@@ -290,7 +290,7 @@ export function createFixture(): Api.OpenWeir {
     },
     async signOut() { accounts.set({ rows: [] }); await Profiles.remove(sample.id); },
     async use() { await Profiles.activate(sample.id); },
-    securityUrl: () => `${origin}/security`, devicesUrl: () => `${origin}/devices`,
+    securityUrl: () => `${origin}/security`,
   };
   const backup = signal<Api.BackupView>({ targets: [], icloudAvailable: true, busy: false });
   const info = () => ({ legacy: false, createdAt: now(), device: "Demo", appVersion: "0.1.0", profiles: profiles().rows.length, plans: 0 });

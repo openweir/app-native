@@ -58,7 +58,7 @@ impl From<&app::HomePanel> for HomePanel {
     }
 }
 
-pub(super) fn provider_url(id: &str, security: bool) -> String {
+pub(super) fn security_url(id: &str) -> String {
     let Some(origin) = services().ok().and_then(|host| {
         host.library
             .state()
@@ -70,12 +70,7 @@ pub(super) fn provider_url(id: &str, security: bool) -> String {
     }) else {
         return String::new();
     };
-    if security {
-        accounts::web::security(&origin)
-    } else {
-        accounts::web::devices(&origin)
-    }
-    .to_string()
+    accounts::web::security(&origin).to_string()
 }
 
 pub(super) fn hours(value: Option<f64>) -> Result<Option<i32>, Failure> {

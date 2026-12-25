@@ -1196,7 +1196,6 @@ export default {
   "Account and security": "계정 및 보안",
   "User center": "사용자 센터",
   "Password and two-factor authentication": "비밀번호 및 2단계 인증",
-  "Signed-in devices": "로그인한 기기",
   "These pages open on the provider’s website": "이 페이지는 제공업체 웹사이트에서 열립니다",
   "Sign out of {name}?": "{name}에서 로그아웃할까요?",
   "{0} for {email} will be removed from this device. Your subscriptions with the provider are not affected.": "{email}의 {0}가 이 기기에서 제거됩니다. 제공업체에 있는 구독에는 영향이 없습니다.",

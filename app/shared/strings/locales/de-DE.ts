@@ -1196,7 +1196,6 @@ export default {
   "Account and security": "Konto und Sicherheit",
   "User center": "Benutzerbereich",
   "Password and two-factor authentication": "Passwort und Zwei-Faktor-Authentifizierung",
-  "Signed-in devices": "Angemeldete Geräte",
   "These pages open on the provider’s website": "Diese Seiten öffnen sich auf der Website des Anbieters",
   "Sign out of {name}?": "Von {name} abmelden?",
   "{0} for {email} will be removed from this device. Your subscriptions with the provider are not affected.": "Entfernt {0} für {email} von diesem Gerät. Ihre Abos beim Anbieter sind nicht betroffen.",

@@ -322,10 +322,10 @@ export function createAccounts(initial: AccountData[] = samples ? [exampleAccoun
     }).catch(error => console.error(String(error)));
   }
 
-  async function openProvider(provider: Provider, section: "profile" | "passwordSettings" | "sessions" | "forgot") {
+  async function openProvider(provider: Provider, section: "profile" | "passwordSettings" | "forgot") {
     const api = business();
     const id = idOf(provider.host);
-    const url = api && id ? section === "sessions" ? api.Accounts.devicesUrl(id) : section === "passwordSettings" ? api.Accounts.securityUrl(id) : `https://${provider.host}`
+    const url = api && id ? section === "passwordSettings" ? api.Accounts.securityUrl(id) : `https://${provider.host}`
       : api ? `https://${provider.host}` : `https://${provider.host}/${section}`;
     const result = await openUrl(url).catch(() => ({ opened: false }));
     if (!result.opened) throw new Error("openFailed");

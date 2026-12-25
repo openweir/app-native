@@ -213,10 +213,4 @@ impl AccountsService {
             .map(|origin| accounts::web::security(&origin).into())
             .unwrap_or_default()
     }
-
-    pub fn devices_url(&self, id: String) -> String {
-        self.origin(id)
-            .map(|origin| accounts::web::devices(&origin).into())
-            .unwrap_or_default()
-    }
 }
