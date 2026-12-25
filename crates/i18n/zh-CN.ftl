@@ -63,6 +63,7 @@ error-cloud_unreachable = 无法连接云端，请稍后重试
 error-cloud_full = 云端存储空间已满
 error-cloud_failed = 备份未能传输到云端
 error-sign_in_timed_out = 登录超时，请重试
+error-sign_in_declined = 没有获得云端存储的访问授权
 error-browser_failed = 无法打开浏览器
 error-account_profile = 服务商的订阅随账户管理，不能改名、改链接或单独删除
 error-provider_invalid_address = 请输入服务商的 https 地址

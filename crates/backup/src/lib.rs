@@ -33,7 +33,7 @@ impl BackupError {
             Self::Cancelled => "cancelled",
             Self::Full => "cloud_full",
             Self::Unreachable => "cloud_unreachable",
-            Self::NotAuthorized => "not_authorized",
+            Self::NotAuthorized => "sign_in_declined",
             Self::SignInTimedOut => "sign_in_timed_out",
             Self::BrowserFailed => "browser_failed",
             Self::Credentials => "credentials_unavailable",

@@ -63,6 +63,7 @@ error-cloud_unreachable = 클라우드에 연결할 수 없습니다. 나중에 
 error-cloud_full = 클라우드 저장 공간이 가득 찼습니다
 error-cloud_failed = 백업을 전송하지 못했습니다
 error-sign_in_timed_out = 로그인 시간이 초과되었습니다. 다시 시도하세요
+error-sign_in_declined = 클라우드 저장 공간에 대한 접근이 허용되지 않았습니다
 error-browser_failed = 브라우저를 열지 못했습니다
 error-account_profile = 제공업체의 구독은 계정을 따르므로 따로 이름을 바꾸거나 링크를 지정하거나 삭제할 수 없습니다
 error-provider_invalid_address = 제공업체의 https 주소를 입력하세요

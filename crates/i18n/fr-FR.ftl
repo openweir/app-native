@@ -63,6 +63,7 @@ error-cloud_unreachable = Cloud injoignable ; réessayez plus tard
 error-cloud_full = Votre stockage cloud est plein
 error-cloud_failed = Impossible de transférer la sauvegarde
 error-sign_in_timed_out = La connexion a expiré ; réessayez
+error-sign_in_declined = L’accès à votre stockage cloud n’a pas été accordé
 error-browser_failed = Impossible d’ouvrir le navigateur
 error-account_profile = L’abonnement d’un fournisseur suit son compte : il ne peut pas être renommé, recevoir un lien ni être supprimé séparément
 error-provider_invalid_address = Saisissez l’adresse https du fournisseur

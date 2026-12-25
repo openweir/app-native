@@ -63,6 +63,7 @@ error-cloud_unreachable = No se puede conectar con la nube; inténtalo más tard
 error-cloud_full = Tu almacenamiento en la nube está lleno
 error-cloud_failed = No se pudo transferir la copia
 error-sign_in_timed_out = El inicio de sesión caducó; inténtalo de nuevo
+error-sign_in_declined = No se concedió el acceso a tu almacenamiento en la nube
 error-browser_failed = No se pudo abrir el navegador
 error-account_profile = La suscripción de un proveedor va ligada a su cuenta: no se puede renombrar, asignarle un enlace ni eliminar por separado
 error-provider_invalid_address = Introduce la dirección https del proveedor

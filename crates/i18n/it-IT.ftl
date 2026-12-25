@@ -63,6 +63,7 @@ error-cloud_unreachable = Impossibile raggiungere il cloud; riprova più tardi
 error-cloud_full = Lo spazio nel cloud è pieno
 error-cloud_failed = Impossibile trasferire il backup
 error-sign_in_timed_out = Accesso scaduto; riprova
+error-sign_in_declined = L’accesso allo spazio nel cloud non è stato concesso
 error-browser_failed = Impossibile aprire il browser
 error-account_profile = L’abbonamento di un fornitore segue il suo account: non si può rinominare, collegare a un link o eliminare da solo
 error-provider_invalid_address = Inserisci l’indirizzo https del fornitore

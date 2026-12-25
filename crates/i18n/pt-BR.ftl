@@ -63,6 +63,7 @@ error-cloud_unreachable = Não foi possível acessar a nuvem; tente de novo mais
 error-cloud_full = Seu armazenamento na nuvem está cheio
 error-cloud_failed = Não foi possível transferir o backup
 error-sign_in_timed_out = O login expirou; tente de novo
+error-sign_in_declined = O acesso ao seu armazenamento na nuvem não foi concedido
 error-browser_failed = Não foi possível abrir o navegador
 error-account_profile = A assinatura de um provedor acompanha a conta: ela não pode ser renomeada, receber um link nem ser excluída sozinha
 error-provider_invalid_address = Digite o endereço https do provedor

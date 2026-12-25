@@ -301,7 +301,7 @@ async fn google_drive_sign_in_cancelled_or_declined() {
     scene.google.grant_scope("other");
     assert_eq!(
         scene.app.backup.sign_in_google().await.unwrap_err().code,
-        "not_authorized"
+        "sign_in_declined"
     );
     assert!(scene.view().targets.is_empty());
     assert!(!scene.view().busy);

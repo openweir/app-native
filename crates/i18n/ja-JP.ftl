@@ -63,6 +63,7 @@ error-cloud_unreachable = クラウドに接続できません。しばらくし
 error-cloud_full = クラウドの容量がいっぱいです
 error-cloud_failed = バックアップを転送できませんでした
 error-sign_in_timed_out = サインインがタイムアウトしました。もう一度お試しください
+error-sign_in_declined = クラウドストレージへのアクセスが許可されませんでした
 error-browser_failed = ブラウザを開けませんでした
 error-account_profile = プロバイダーのサブスクリプションはアカウントに連動しているため、個別に名前の変更、リンクの設定、削除はできません
 error-provider_invalid_address = プロバイダーのhttpsアドレスを入力してください

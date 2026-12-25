@@ -63,6 +63,7 @@ error-cloud_unreachable = Cloud nicht erreichbar; später erneut versuchen
 error-cloud_full = Der Cloud-Speicher ist voll
 error-cloud_failed = Backup konnte nicht übertragen werden
 error-sign_in_timed_out = Anmeldung abgelaufen; erneut versuchen
+error-sign_in_declined = Der Zugriff auf den Cloud-Speicher wurde nicht erlaubt
 error-browser_failed = Browser konnte nicht geöffnet werden
 error-account_profile = Das Abo eines Anbieters gehört zu dessen Konto: Es kann nicht einzeln umbenannt, mit einem Link versehen oder gelöscht werden
 error-provider_invalid_address = Die https-Adresse des Anbieters eingeben
