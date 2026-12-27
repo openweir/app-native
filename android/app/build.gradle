@@ -9,11 +9,11 @@ def runtime = tasks.register('embedRuntime') {
     outputs.files(new File(embed, 'nsh.aar'), new File(embed, 'nsh-dev.aar'))
     doLast {
         def archive = new File(generated, 'embed.zip')
-        def url = 'https://github.com/longbridge/nsh/releases/download/v0.9.0/nsh-embed-android.zip'
+        def url = 'https://github.com/longbridge/nsh/releases/download/v0.11.1/nsh-embed-android.zip'
         if (!archive.exists()) new URL(url).withInputStream { input -> archive.withOutputStream { it << input } }
         def digest = java.security.MessageDigest.getInstance('SHA-256')
         archive.eachByte(65536) { bytes, size -> digest.update(bytes, 0, size) }
-        if (digest.digest().encodeHex().toString() != 'aee36e3f63a01d04aee601e3437a744e6c2cc01aa27a85eaaf7c224f50f1e818') {
+        if (digest.digest().encodeHex().toString() != '9102f125ad1effbe613f8ba07bb566d066819c179c7f1775907211337ca4e2c8') {
             delete archive
             throw new GradleException('NSH archive checksum mismatch')
         }

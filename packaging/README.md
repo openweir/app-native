@@ -296,7 +296,7 @@ those archives to `openweir/app-native` at `v<version>`. Do not overwrite the
 combined feed with individual manifests. Native installers may also be offered
 directly. Never publish dry runs or sign untrusted archives.
 
-NSH 0.9 accepts `.tar.gz` and `.zip`, not `.deb`, `.rpm` or `.msi`, and has one
+NSH 0.11 accepts `.tar.gz`, `.zip` and `.apk`, not `.deb`, `.rpm` or `.msi`, and has one
 entry per OS/CPU. macOS gets the app; Windows gets a ZIP containing the MSI;
 Linux gets both packages and their checksum files in one tarball per CPU.
 **Do not use NSH's app-directory replacement on Windows or Linux.** After

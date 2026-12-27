@@ -420,7 +420,7 @@ export function TextField(props: { label: string; value: string; onChange: (valu
   const inline = !props.multiline && (!!props.inline || !!field);
   if (inline) field?.();
   return <Input testID={props.id ?? `field-${props.label}`} accessibilityLabel={props.label} value={props.value} placeholder={props.placeholder} masked={props.masked}
-    autoCapitalize="none" multiline={props.multiline} readonly={props.disabled} onSubmit={props.onSubmit} onBlur={props.onBlur}
+    autoCapitalize="none" autoCorrect={false} multiline={props.multiline} readonly={props.disabled} onSubmit={props.onSubmit} onBlur={props.onBlur}
     onChange={({ value }) => props.onChange(value)}
     class={`text-foreground ${props.multiline ? "focus-visible:ring-2 focus-visible:ring-ring" : "caret-ring"} ${inline ? "flex-1 min-w-0 self-stretch" : os === "windows" ? "bg-foreground/5 border border-foreground/10" : os === "linux" ? "bg-foreground/10" : "bg-card border border-foreground/15"} ${props.mono ? "font-mono" : ""}`}
     classList={inline ? { "text-destructive": !!props.invalid, "opacity-60": !!props.disabled }

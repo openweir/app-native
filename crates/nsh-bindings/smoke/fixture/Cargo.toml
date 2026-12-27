@@ -16,6 +16,6 @@ accounts = { path = "../../../accounts" }
 net = { path = "../../../net" }
 store = { path = "../../../store" }
 tokio = { version = "1", features = ["rt-multi-thread"] }
-nsh-core = "=0.9.0"
+nsh-core = "=0.11.1"
 tempfile = "3"
 async-trait = "0.1"

@@ -115,7 +115,7 @@ export function useSystem(app: DesktopApp) {
   const nodes = computed(() => nodeChoices(home, () => { app.go(0); show(); }));
   const desktop = () => (business() as DesktopBusiness | null)?.Desktop;
   const speed = () => home.traffic().bytesPerSecond;
-  const tray = computed<TrayOptions | null>(() => {
+  const tray = computed((): TrayOptions | null => {
     if (!app.settings.prefs().tray) return null;
     const visible = ratesShown() && home.phase() === "on";
     // AppKit updates the two lines independently of the menu. Keep a plain

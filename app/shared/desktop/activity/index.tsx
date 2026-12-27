@@ -167,7 +167,7 @@ function Connections(props: { app: DesktopApp; state: ActivityState; act: Return
   const wide = () => windowSize().width >= (os === "windows" ? 1100 : 1000);
   const pane = () => wide() && !!state.detail();
   const latest = () => state.rates()[state.rates().length - 1] ?? { down: 0, up: 0 };
-  const columns = computed<TableColumn<Connection>[]>(() => {
+  const columns = computed((): TableColumn<Connection>[] => {
     const numbers: TableColumn<Connection>[] = [
       { key: "rate", title: words.rate, width: 84, align: "end", sortable: true, numeric: true, text: row => rate(row.rate) },
       { key: "volume", title: words.volume, width: 76, align: "end", sortable: true, numeric: true, muted: os !== "macos", text: row => size(row.volume) },

@@ -12,7 +12,7 @@ export function SearchField(props: { label: string; clearLabel: string; value: s
       paddingLeft: os === "windows" ? 11 : toolbar ? 11 : 8, paddingRight: 4, gap: 6 }}>
     <If when={os !== "windows" || (props.icon && props.icon !== "search")}><Icon name={props.icon ?? "search"} size={os === "macos" ? 13 : 15} tone="muted" /></If>
     <Input testID={props.id ?? `search-${props.label}`} ref={props.ref} accessibilityLabel={props.label} value={props.value} placeholder={props.placeholder}
-      autoCapitalize="none" onChange={({ value }) => props.onChange(value)}
+      autoCapitalize="none" autoCorrect={false} onChange={({ value }) => props.onChange(value)}
       onSubmit={props.onSubmit} class={`flex-1 self-stretch caret-ring text-foreground bg-transparent ${props.mono ? "font-mono" : ""}`}
       style={{ fontSize: (os === "macos" ? 13 : 14) - (props.mono ? 1 : 0) }} />
     <If when={props.value} else={<If when={os === "windows" && (!props.icon || props.icon === "search")}><View class="items-center justify-center" style={{ width: 24, height: 24 }}><Icon name="search" size={14} tone="muted" /></View></If>}>

@@ -36,7 +36,7 @@ bytes = "1"
 url = "2"
 uniffi = { version = "0.32", default-features = false }
 thiserror = "2"
-nsh-core = "=0.9.0"
+nsh-core = "=0.11.1"
 
 # Keep verification responsive during development.
 [profile.dev.package.api-pow]
