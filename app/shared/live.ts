@@ -34,7 +34,11 @@ export const preferences = watched(api => api.Settings.settings(), null as Api.S
 
 const saving = new Set<Promise<void>>();
 /** Resolves once the changes made so far are saved and the running configuration has them. */
-export const settingsSaved = () => Promise.all(saving);
+export async function settingsSaved() {
+  // The effects that start the saves run only after the event handler that made the changes returns.
+  await Promise.resolve();
+  await Promise.all(saving);
+}
 
 export function keepInSettings(field: "tunnelSettings" | "dnsSettings" | "networkSettings" | "desktopSettings", current: () => unknown,
   restore: (stored: Record<string, unknown>, refused?: unknown) => void) {

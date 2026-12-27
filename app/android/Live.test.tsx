@@ -154,6 +154,20 @@ test("VPN 与隐私 asks for the missing VPN permission until it is allowed", as
   expect(app.host.posts().filter(post => post.name === "vpn-permission").length).toBe(2);
 });
 
+test("a reset keeps the login of a shared proxy that could not be closed", async () => {
+  const app = await launch({ tab: settingsTab, shareStays: true });
+  await press(app, "text:还原 >> nth=0");
+  await press(app, "text:还原所有设置 >> nth=0");
+  await press(app, "id:confirm-sheet-confirm");
+  await app.clock!.runFor(3000);
+  expect(app.texts().some(text => text.includes("inbound_failed"))).toBe(true);
+  await app.back();
+  await app.clock!.runFor(500);
+  await press(app, "text:代理 >> nth=0");
+  await press(app, "text:代理共享 >> nth=1");
+  expect(app.value("label:用户名")).toBe("ann");
+});
+
 test("backups are files alone, with no cloud to turn on, in every language", async () => {
   for (const { id } of languages) {
     const say = (chinese: string, english: string) => id === "zh-CN" ? chinese : localize(id, english);
