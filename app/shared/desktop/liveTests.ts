@@ -653,6 +653,37 @@ export function liveTests(platform: Platform) {
     expect(app.texts().some(text => text.startsWith("2 个节点"))).toBe(false);
   });
 
+  test("live: a valid link the core can't import, or can't change to, says the core's reason, not that the link is invalid", async () => {
+    const invalid = "请输入有效的订阅链接，以 https:// 开头";
+    const app = await launch(platform);
+    await app.clock!.runFor(600);
+    await app.press("label:订阅");
+    await app.clock!.runFor(600);
+    await app.press("id:add-subscription");
+    await app.waitFor("id:add-page");
+    await app.clear("id:link-url");
+    await app.type("id:link-url", "https://sub.example.com/s/refused");
+    await app.press("id:import-link");
+    await app.waitFor("text:download refused");
+    expect(app.count("id:add-page")).toBe(1);
+    expect(app.texts()).not.toContain(invalid);
+    await app.clear("id:link-url");
+    await app.type("id:link-url", "https://sub.example.com/s/7f3a");
+    await app.press("id:import-link");
+    await app.waitFor("id:subscriptions-page");
+    await app.waitFor("text:Subscription");
+    await app.rightClick("text:Subscription");
+    await app.chooseMenuItem("编辑名称和地址…");
+    await app.waitFor("id:edit-dialog");
+    await app.waitUntil(() => app.value("id:edit-url") === "https://sub.example.com/s/7f3a");
+    await app.clear("id:edit-url");
+    await app.type("id:edit-url", "https://sub.example.com/s/refused");
+    await app.press("id:dialog-submit");
+    await app.waitFor("text:download refused");
+    expect(app.count("id:edit-dialog")).toBe(1);
+    expect(app.texts()).not.toContain(invalid);
+  });
+
   for (const refused of ["port", "lan"] as const) test(`live: a reset keeps the shared proxy's login unless the proxy was closed (${refused} refused)`, async () => {
     const app = await launch(platform, { shared: refused });
     await app.clock!.runFor(600);

@@ -5,7 +5,7 @@ import { protocols } from "../../protocols";
 import { subscriptionStore } from "../../state/subscriptions";
 import { bilingual } from "../../strings/feedback";
 import { phoneSubscriptionStrings, subscriptionStrings } from "../../strings/subscriptions";
-import type { SubscriptionsUi } from "./controller";
+import { refusal, type SubscriptionsUi } from "./controller";
 import { s } from "./strings";
 
 const words = bilingual(subscriptionStrings);
@@ -39,7 +39,7 @@ export function AddPage(props: { ui: SubscriptionsUi }) {
       leave();
       ui.feedback.show({ message: s.saved });
     } catch (failure) {
-      error.set((failure as Error).message === "forbidden" ? s.forbidden : s.invalid);
+      error.set(refusal(failure, (failure as Error).message === "forbidden" ? s.forbidden : s.invalid));
     } finally { busy.set(false); }
   }
   const actions = () => <ToolbarGroup>

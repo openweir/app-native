@@ -8,7 +8,7 @@ import { idOf, isUsed, profiles, updateEverything, useProfile } from "../../home
 import { accountStore } from "../../state/account";
 import { GLOBAL } from "../../state/overrides";
 import { profileView, subscriptionStore } from "../../state/subscriptions";
-import { business } from "../../live";
+import { business, BusinessError } from "../../live";
 import { accountStrings } from "../../strings/account";
 import { bilingual, language } from "../../strings/feedback";
 import { subscriptionStrings } from "../../strings/subscriptions";
@@ -18,6 +18,9 @@ import { s } from "./strings";
 
 const words = bilingual(subscriptionStrings);
 const w = bilingual(accountStrings);
+
+/** The core's own reason for a failure, or `fallback` when the failure is not the core's. */
+export const refusal = (failure: unknown, fallback: string) => failure instanceof BusinessError ? failure.message : fallback;
 
 export const nodeSeparator = "\u001f";
 export const nodeRoute = (key: string, name: string) => `${key}${nodeSeparator}${name}`;
@@ -60,7 +63,7 @@ export function createSubscriptionsUi(app: DesktopApp) {
       feedback.show({ message: s.saved });
       if (nav.top().id === "add") nav.pop();
       return true;
-    } catch { feedback.show({ message: s.unsupported, error: true }); return false; }
+    } catch (failure) { feedback.show({ message: refusal(failure, s.unsupported), error: true }); return false; }
   }
   async function openFile(path: string) {
     const name = path.split(/[\\/]/).pop() ?? path;

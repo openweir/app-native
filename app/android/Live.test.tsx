@@ -1,6 +1,7 @@
 import { expect, open, test } from "nsh/test";
 import { languages } from "../shared/strings/feedback";
 import { localize } from "../shared/strings/locales";
+import { subscriptionStrings } from "../shared/strings/subscriptions";
 
 // The bar is the system's own and takes no press here.
 const settingsTab = 5;
@@ -211,6 +212,19 @@ test("a scanned code with nothing to import says so where it was scanned", async
   await app.waitFor("text:二维码里没有订阅链接或节点");
   expect(app.value("id:link-url")).toBe("");
 });
+
+for (const [device, width, height] of [["phone", 412, 844], ["tablet", 1280, 800]] as const)
+  test(`a valid link the core can't import says the core's reason, not that the link is invalid (${device})`, async () => {
+    const app = await launch({ tab: 4 });
+    await app.setViewport(width, height);
+    await app.clock!.runFor(300);
+    await press(app, "id:add-subscription");
+    await app.type("id:link-url", "https://sub.example.org/s/refused");
+    await press(app, "id:import-link");
+    expect(app.count("id:link-url")).toBe(1);
+    expect(app.texts()).toContain("download refused");
+    expect(app.texts()).not.toContain(subscriptionStrings.zh.invalid);
+  });
 
 test("leaving the scanner changes nothing, and one that can't open says so instead of filling in a sample", async () => {
   let app = await scanning(() => null);

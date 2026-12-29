@@ -1,11 +1,10 @@
 import { batch, effect, signal, untracked } from "nsh";
 import { Field, FormDialog, Label, os, TextField } from "../../../ui/Desktop";
 import { CodeField } from "../../../ui/DesktopCode";
-import { BusinessError } from "../../live";
 import { accountStore } from "../../state/account";
 import { check, GLOBAL, overrideStore } from "../../state/overrides";
 import { fileStem, subscriptionStore } from "../../state/subscriptions";
-import { planName, sourceName, type SubscriptionsUi } from "./controller";
+import { planName, refusal, sourceName, type SubscriptionsUi } from "./controller";
 import { s } from "./strings";
 
 const widths = {
@@ -43,7 +42,7 @@ function NodesDialog(props: { ui: SubscriptionsUi }) {
       ui.nodesDialog.set(false);
       ui.feedback.show({ message: s.nodesSaved(count) });
       if (ui.nav.top().id === "add") ui.nav.pop();
-    } catch { error.set(s.unsupported); }
+    } catch (failure) { error.set(refusal(failure, s.unsupported)); }
     finally { busy.set(false); }
   }
   return <FormDialog id="nodes-dialog" title={s.nodesTitle} open={ui.nodesDialog()} onClose={() => ui.nodesDialog.set(false)} cancel={s.cancel} busy={busy()}
@@ -96,7 +95,7 @@ function EditDialog(props: { ui: SubscriptionsUi }) {
       else accountStore.editSource(value.host, value.id, { localName: name().trim() });
       ui.editDialog.set(null);
     } catch (failure) {
-      if ((failure as Error).message === "required") nameError.set(s.required); else urlError.set(s.invalid);
+      if ((failure as Error).message === "required") nameError.set(s.required); else urlError.set(refusal(failure, s.invalid));
     }
   }
   return <FormDialog id="edit-dialog" title={s.editTitle} open={!!target()} onClose={() => ui.editDialog.set(null)} cancel={s.cancel}
@@ -154,7 +153,7 @@ function FileDialog(props: { ui: SubscriptionsUi }) {
       await subscriptionStore.importFileText(request.name, request.text, name());
       ui.fileDialog.set(null);
       ui.feedback.show({ message: s.saved });
-    } catch (failure) { error.set(failure instanceof BusinessError ? failure.message : s.unsupported); }
+    } catch (failure) { error.set(refusal(failure, s.unsupported)); }
     finally { busy.set(false); }
   }
   return <FormDialog id="file-dialog" title={s.fileTitle} open={!!ui.fileDialog()} onClose={() => ui.fileDialog.set(null)} cancel={s.cancel} busy={busy()}

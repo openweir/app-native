@@ -119,6 +119,9 @@ export function createFixture(): Api.OpenWeir {
     profiles.set({ active, rows: items.map(item => ({ ...item, active: item.id === active })) });
   }
   const links = new Map<string, string>();
+  function refuseLink(url?: string | null) {
+    if (url?.endsWith("/refused")) throw { code: "download_failed", message: "download refused", retryable: true };
+  }
   function add(kind: Api.ProfileKind, name: string, autoUpdate = false, hours = 24, inPool = true) {
     const id = String(nextId++);
     publish([...profiles().rows, { ...sample, providerId: null, remoteId: null, id, name, kind, autoUpdate, hours, inPool, usage: null, condition: null }]);
@@ -230,6 +233,7 @@ export function createFixture(): Api.OpenWeir {
     async checkTemplate() { return "up to date"; },
     async view() { return profiles; },
     async importUrl(url, name, auto, hours, inPool) {
+      refuseLink(url);
       const id = add("link", name || "Subscription", auto ?? true, hours ?? 24, inPool ?? true);
       links.set(id, url);
       if (url.endsWith("/mesh")) change(id, { meshSkipped: ["家里", "公司"] });
@@ -238,6 +242,7 @@ export function createFixture(): Api.OpenWeir {
     async importLinks(_text, name) { add("file", name); },
     async link(id) { return links.get(id) ?? null; },
     async edit(id, { name, url, autoUpdate, hours }) {
+      refuseLink(url);
       if (url != null && links.has(id)) links.set(id, url);
       change(id, { ...(name != null && { name }), ...(autoUpdate != null && { autoUpdate }), ...(hours != null && { hours }) });
     },
